@@ -28,6 +28,8 @@
 #include "orc_agent.h"
 #include "orc_queue.h"
 #include "panel_config.h"
+#include "panel_card.h"
+#include "../clips/clip_sd.h"
 #include "panel_lua.h"
 
 extern WebServer server;
@@ -38,10 +40,10 @@ namespace {
 
 const size_t   kPoolLimit   = 1200 * 1024;     // PSRAM; the core's own figure, peak measured 32 KB without a search
 const size_t   kBodyLimit   = 96 * 1024;       // an answer of OpenSky or Open-Meteo
-const uint32_t kSceneMs     = 16000;           // our choice: two turns of an 8 s scene
+const uint32_t kSceneMs     = 16000;           // the scene plays at least this long, always in whole turns
 const uint16_t kSlowMs      = 60;              // a frame; 20 a second need 50, and past this motion is seen to stutter
 const uint8_t  kSlowTries   = 2;               // times Claude is asked for a lighter scene; then the slow one is shown
-const uint32_t kSceneAloneMs = 30000;          // a scene with no text after it
+const uint32_t kErrorMs     = 20000;           // "the network is down" need not wait for anybody
 const uint32_t kTryWaitMs   = 25000;           // loop() may be in a web request when a scene arrives
 const uint8_t  kPinTries    = 5;
 const uint32_t kPinLockMs   = 60000;
@@ -153,7 +155,8 @@ struct Around {
 // A scene on its way to loop(), which owns the effects.
 enum : uint8_t { TRY_IDLE, TRY_ASKED, TRY_RUNNING, TRY_DONE };
 
-struct PanelWorld : World {
+struct PanelWorld : World, Card {
+  std::atomic<uint8_t> cardState{TRY_IDLE}; const char *cardPath = nullptr; Buf *cardOut = nullptr; bool cardOk = false;
   Tls &net; MemPool &pool; Lock &lock; Around around;
   std::atomic<uint8_t> tryState{TRY_IDLE};
   const char *lua = nullptr; size_t luaLen = 0; char luaErr[200]; uint16_t lit = 0, luaMs = 0; bool luaOk = false;
@@ -252,6 +255,33 @@ struct PanelWorld : World {
     if (!tryState.compare_exchange_strong(asked, TRY_RUNNING)) return;
     luaOk = luaEffectsTry(lua, luaLen, luaErr, sizeof luaErr, &lit, &luaMs);
     tryState.store(TRY_DONE, std::memory_order_release);
+  }
+  // The card, by the same road: loop() is where the portal works on it too.
+  bool list(Buf &out, uint32_t ms) override { return card(nullptr, out, ms); }
+  bool make(const char *path, Buf &out, uint32_t ms) override { return card(path, out, ms); }
+  bool card(const char *path, Buf &out, uint32_t) {
+    cardPath = path; cardOut = &out; cardOk = false;
+    cardState.store(TRY_ASKED, std::memory_order_release);
+    const uint32_t t0 = millis();
+    while (cardState.load(std::memory_order_acquire) != TRY_DONE) {
+      uint8_t asked = TRY_ASKED;
+      if (millis() - t0 > kTryWaitMs && cardState.compare_exchange_strong(asked, TRY_IDLE)) { out.put("панель занята"); return false; }
+      vTaskDelay(pdMS_TO_TICKS(20));
+    }
+    cardState.store(TRY_IDLE, std::memory_order_relaxed);
+    return cardOk;
+  }
+  void tryCard() {
+    uint8_t asked = TRY_ASKED;
+    if (!cardState.compare_exchange_strong(asked, TRY_RUNNING)) return;
+    String s;
+#if defined(CLIPS_SD_ENABLED)
+    cardOk = cardPath ? clipSdMakeFolder(cardPath, s) : clipSdList(s);
+#else
+    s = "в этой прошивке нет SD-карты";
+#endif
+    cardOut->put(s.c_str());
+    cardState.store(TRY_DONE, std::memory_order_release);
   }
   char *takeScene(size_t &n) { Guard g(lock); char *s = scene; n = sceneLen; scene = nullptr; return s; }
 };
@@ -417,25 +447,48 @@ bool buildCard(const char *text) {
   return true;
 }
 
+// The answer stays until somebody turns to another screen (the owner's wish, 2026-12-25): the scene in
+// whole turns, the text with every page twice, and round again. A picture alone, or a text alone, just stays.
+char    *s_scene = nullptr; size_t s_sceneLen = 0;
+uint32_t s_sceneMs = 0;
+
+void dropAnswer() {
+  psFree(s_scene); s_scene = nullptr;
+  psFree(s_card); s_card = nullptr;
+}
+bool showScene() {
+  if (!s_scene || !luaEffectsSetRam(s_scene, s_sceneLen)) return false;
+  stage(SCENE, s_card ? s_sceneMs : 0);
+  return true;
+}
+bool showCard() {
+  if (!s_card || !luaEffectsSetRam(s_card, s_cardLen)) return false;
+  stage(CARD, s_cardMs);
+  return true;
+}
+
 void showAnswer(uint16_t id) {
+  dropAnswer();
   size_t n = 0;
   char *scene = S->world.takeScene(n);
   Board::Row *row = (Board::Row *)psAlloc(sizeof(Board::Row));
-  uint32_t cardMs = 0;
-  const bool have = id != s_dismissed && row && S->board.get(id, *row) && row->n;
-  const bool alone = have && !strcmp(row->text, ".");   // the picture is the whole answer (panel_sdk.h)
-  psFree(s_card); s_card = nullptr;
-  if (have && !alone && buildCard(row->text)) {
-    const uint32_t pages = (utf8_chars(row->text, row->n) + 107) / 108;     // about 18 letters a line, 6 lines
-    cardMs = pages < 2 ? 12000 : pages * 10000;                            // each page twice, 5 s a time
+  if (id != s_dismissed && row && S->board.get(id, *row) && row->n) {
+    if (scene) {
+      int period = 8;
+      sscanf(scene, "PERIOD=%d", &period);     // t_draw puts it first
+      if (period < 1) period = 8;
+      const uint32_t turn = (uint32_t)period * 1000;
+      s_sceneMs = (kSceneMs + turn - 1) / turn * turn;
+      s_scene = scene; s_sceneLen = n; scene = nullptr;
+    }
+    const bool alone = !strcmp(row->text, ".");   // the picture is the whole answer (panel_sdk.h)
+    if (!alone && buildCard(row->text)) {
+      const uint32_t pages = (utf8_chars(row->text, row->n) + 107) / 108;     // about 18 letters a line, 6 lines
+      s_cardMs = !s_scene ? (row->code == Code::Ok ? 0 : kErrorMs) : pages < 2 ? 12000 : pages * 12000;   // 6 s a page, twice
+    }
   }
-  if (alone && scene && luaEffectsSetRam(scene, n)) stage(SCENE, kSceneAloneMs);
-  else if (!cardMs) stage(OFF, 0);
-  else if (scene && luaEffectsSetRam(scene, n)) stage(SCENE, kSceneMs);
-  else if (luaEffectsSetRam(s_card, s_cardLen)) stage(CARD, cardMs);
-  else stage(OFF, 0);
-  s_cardMs = cardMs;                           // for the card after a scene
   psFree(row); psFree(scene);
+  if (!showScene() && !showCard()) { dropAnswer(); stage(OFF, 0); }
 }
 
 void screenLoop() {
@@ -444,9 +497,16 @@ void screenLoop() {
   const uint16_t now = S->sink.working.load();
   if (now && s_stage != THINKING && now != s_dismissed && luaEffectsSetRam(kThinkingLua, sizeof(kThinkingLua) - 1)) stage(THINKING, 0);
   if (!now && !done && s_stage == THINKING && !S->sink.finished.load()) stage(OFF, 0);   // cancelled
+  if (s_stage == THINKING && millis() - s_stageMs > 1000 && luaEffectRamFailed()) {  // the handshake can starve its load
+    if (luaEffectsSetRam(kThinkingLua, sizeof(kThinkingLua) - 1)) stage(THINKING, 0);
+  }
+  if (s_stage == SCENE && millis() - s_stageMs > 1000 && luaEffectRamFailed()) {   // it passed the trial and broke later
+    psFree(s_scene); s_scene = nullptr;
+    s_cardMs = 0;                                // the text stays alone
+    if (!showCard()) { dropAnswer(); stage(OFF, 0); }
+  }
   if (s_stageFor && millis() - s_stageMs >= s_stageFor) {
-    if (s_stage == SCENE && s_card && luaEffectsSetRam(s_card, s_cardLen)) stage(CARD, s_cardMs);
-    else stage(OFF, 0);
+    if (!(s_stage == SCENE ? showCard() : showScene())) { dropAnswer(); stage(OFF, 0); }
   }
 }
 
@@ -554,6 +614,8 @@ void handlePost() {
     psFree(row);
   } else if (in["cancel"].is<int>()) {
     d["cancelled"] = S->queue.cancel((uint16_t)in["cancel"].as<int>());
+  } else if (in["dismiss"] | false) {
+    agentDismiss();
   } else if (in["memory"] | false) {
     if (!s_loaded.load()) d["facts"].to<JsonArray>();
     else {
@@ -566,7 +628,7 @@ void handlePost() {
   } else if (in["forget"].is<int>()) {
     MemPool pool(RawHeap{psAlloc, psResize, psFree}, 32 * 1024);
     d["forgot"] = s_loaded.load() && S->memory.forget(pool, (uint16_t)in["forget"].as<int>());
-  } else return refuse(400, "one of ask, state, cancel, memory, forget, setPin");
+  } else return refuse(400, "one of ask, state, cancel, dismiss, memory, forget, setPin");
   reply(200, d);
 }
 
@@ -579,6 +641,7 @@ void agentBegin() {
   if (!p) { Serial.println("[agent] no PSRAM: the agent is off"); return; }
   S = new (p) Service();
   panel_config(S->cfg);
+  g_card = &S->world;
   dbgLogf("[agent] ready, %u B in PSRAM\n", (unsigned)sizeof(Service));
 }
 
@@ -592,6 +655,7 @@ void agentLoop() {
   if (s_again.exchange(false)) s_wantRun = true;
   if (s_wantRun && nbRunLong(conversation, nullptr)) s_wantRun = false;
   S->world.tryScene();
+  S->world.tryCard();
   uint16_t id; uint8_t sinks;
   while (S->queue.pop_dropped(id, sinks)) { Outcome o; memset(&o, 0, sizeof o); o.code = Code::Cancelled; S->board.on_end(id, o, 0); }
   screenLoop();
@@ -601,6 +665,7 @@ void agentLoop() {
 bool agentOnScreen() { return s_stage != OFF; }
 void agentDismiss() {
   if (S) s_dismissed = S->sink.working.load();
+  dropAnswer();
   stage(OFF, 0);
 }
 

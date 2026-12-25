@@ -2,7 +2,7 @@
 
 Ask Claude from the page at `http://<panel>/agent`. It looks at the aircraft
 overhead, the yachts, the air and the web, remembers facts, and can draw a
-scene. The answer is on the page and, for half a minute, on the panel.
+scene. The answer is on the page and on the panel.
 Built on `oracle_core` v0.4 of NickoScope32. **Off by default**: only
 `env:matrix-waveshare-rgb-agent` has `AGENT_ENABLED`. Tried on virtual twins,
 never on a panel (2026-12-25).
@@ -20,10 +20,13 @@ never on a panel (2026-12-25).
 big pages answer 503. A scene is tried by `loop()`, as an upload is, and shown
 from memory (`LUA_FX_RAM`): no slot and no flash write.
 
-**On the screen:** "Думаю…", then the scene for 16 s, then the answer. Claude is told
-to draw for every question; when the picture says it all the text is a lone full
-stop, no card follows and the scene stays for 30 s. Any touch
-of the knob or the remote gives the page back.
+**On the screen:** a crystal while Claude thinks, then the scene in whole turns
+(16 s or more), then the text, and round again until somebody turns to another
+screen: the knob, the remote, a page chosen in the portal, or "Убрать с экрана"
+on `/agent`. The carousel waits. Scenes start at their beginning (`px.t()` 0),
+not at the wall clock's. Claude is told to draw for every question; when the
+picture says it all the text is a lone full stop and no card follows. An error
+goes away after 20 s.
 
 **What it can draw.** Everything a gallery effect can: `panel/panel_sdk.h` tells
 Claude all 46 `px` functions, what each costs and how good scenes are made, with
@@ -31,6 +34,12 @@ one example. `tools/claude_agent/test/sdk_check.py` fails if a function is added
 to `lua_px.cpp` and not told. The SDK is cached by Anthropic for five minutes.
 A scene is tried on eight frames along its loop; past 60 ms a frame it goes back
 to Claude, twice at most, and the slow one is shown if nothing lighter comes.
+
+**The SD card.** The tool `sd_card` lists the card and makes folders when the owner
+asks (`photos`, `photos/2026`; Latin names, two deep). It cannot delete, and it
+changes nothing after a web search. The work is done by `loop()`, as the portal's
+is. This build also makes `/scenes /effects /photos /sounds /journal` at mount;
+nothing reads them yet. Not tried with a real card: the twin has none.
 
 **Money and access.** About $0.03-0.045 a question with its scene, $0.085 with a web search. Questions cost, so they need a PIN of 4-12 digits, set on
 the page; five wrong ones lock it for a minute. 20 questions and 5 searches a

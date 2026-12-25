@@ -299,6 +299,7 @@ void effectTask(void *) {
   s_canvas.rgb = s_work;
   char       id[LUA_EFFECT_NAME_CAP] = "?";
   uint32_t   runningWord = 0;
+  uint32_t   openedMs = 0;              // LUA_FX_RAM only: its px.t() starts at 0 when it opens
   int16_t    running = -1;
   bool       failed = false;
   TickType_t lastWake = xTaskGetTickCount();
@@ -393,6 +394,7 @@ void effectTask(void *) {
 #endif
         } else {
           s_fps = s_fx.fps();
+          openedMs = millis();
 #if defined(LUA_STORE_ENABLED)
           // The chunk is compiled and the state owns it; the text is finished
           // with. Up to 24 KB of PSRAM back for as long as the effect runs.
@@ -415,6 +417,10 @@ void effectTask(void *) {
     }
 
     fillClock(s_canvas.clock, s_fx.periodSeconds());
+    if (running == LUA_FX_RAM) {          // a story told once has a beginning; pages stay on the wall clock
+      const uint32_t turn = (uint32_t)(s_fx.periodSeconds() * 1000);
+      if (turn) s_canvas.clock.phase = (double)((millis() - openedMs) % turn) / turn;
+    }
     s_canvas.clicks = s_clicks.load(std::memory_order_relaxed);
     fillWorld(s_canvas);
     const int64_t t0 = esp_timer_get_time();
@@ -568,6 +574,7 @@ void luaEffectShow(uint8_t i) {
 }
 
 int16_t luaEffectCurrent() { return s_selected == LUA_FX_RAM ? -1 : s_selected; }
+bool luaEffectRamFailed() { return s_selected == LUA_FX_RAM && luaEffectsHasError(s_wantWord); }
 bool luaEffectOnScreen() { return s_selected >= 0; }
 
 void luaEffectStop() { luaEffectsSelect(-1); }

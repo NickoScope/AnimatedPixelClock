@@ -77,6 +77,13 @@ uint64_t clipSdTotalBytes();
 uint64_t clipSdFreeBytes();
 void clipSdRefresh();
 
+#if defined(AGENT_ENABLED)
+// For the agent, from loop() only, like the portal's own card work. Both mount the
+// card first if it was put in after boot. The answer is a sentence or JSON in Russian.
+bool clipSdList(String& out);
+bool clipSdMakeFolder(const char* path, String& out);   // "photos" or "photos/2026"
+#endif
+
 fs::FS& clipSdFs();
 String clipSdPath(const char* name);          // "/clips/<name>.pca"
 bool clipSdIsRef(const char* setting);        // "sd:..."

@@ -64,4 +64,5 @@ const char *luaEffectsTrialReport();   // the last upload's trial run, "" before
 #define LUA_FX_RAM 253
 bool        luaEffectsTry(const char *src, size_t len, char *err, size_t errlen, uint16_t *lit, uint16_t *ms);
 bool        luaEffectsSetRam(const char *src, size_t len);
+bool        luaEffectRamFailed();         // the one from memory has stopped with an error
 bool        luaEffectOnScreen();          // a page's effect or the one from memory

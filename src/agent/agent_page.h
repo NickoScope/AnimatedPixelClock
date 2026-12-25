@@ -24,7 +24,7 @@ button.go{background:var(--go);border-color:var(--go);color:var(--on);font-weigh
 <form id="fKey"><label for="key">Ключ, начинается с sk-ant-</label><input id="key" type="password" autocomplete="off" maxlength="159">
 <div class="row"><button class="go">Сохранить ключ</button><span class="dim" id="keyE" role="status"></span></div></form></section>
 <section id="sAsk" hidden><form id="fAsk"><label for="q">Вопрос</label><textarea id="q" maxlength="500" placeholder="Что летит надо мной? Нарисуй маяк в шторм."></textarea>
-<div class="row"><button class="go" id="go">Спросить</button><button type="button" id="stop" hidden>Отменить</button>
+<div class="row"><button class="go" id="go">Спросить</button><button type="button" id="stop" hidden>Отменить</button><button type="button" id="off" hidden>Убрать с экрана</button>
 <label class="chk"><input type="checkbox" id="scr" checked>Показать на панели</label><span class="dim" id="st" role="status"></span></div></form></section>
 <section id="sLog" hidden><h2>Ответы</h2><div id="log" aria-live="polite"></div></section>
 <section id="sMem" hidden><h2>Что Оракул помнит</h2><ul id="mem"></ul><p class="dim" id="memE">Пока ничего. Скажите: «Запомни, что…»</p></section>
@@ -34,7 +34,7 @@ const $=i=>document.getElementById(i),show=(i,v)=>$(i).hidden=!v;
 let pin=sessionStorage.pin||'',info={},busy=0,sess=1+Math.floor(Math.random()*2e9),mode='enter';
 const RU={'wrong PIN':'Неверный PIN','too many wrong PINs, wait a minute':'Слишком много попыток, подождите минуту','the queue is full or the question is empty':'Очередь занята или вопрос пуст'};
 async function api(b){const r=await fetch('/api/agent',b?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin,...b})}:{});const j=await r.json();if(!j.success){const e=Error(RU[j.error]||j.error);e.code=r.status;throw e}return j}
-function draw(){show('sKey',!info.key||mode=='key');const need=!info.pin||!pin||mode=='pin';show('sPin',need);
+function draw(){show('off',!!info.onScreen);show('sKey',!info.key||mode=='key');const need=!info.pin||!pin||mode=='pin';show('sPin',need);
 $('pinT').textContent=info.pin?(mode=='pin'?'Новый PIN-код':'Введите PIN-код'):'Придумайте PIN-код';
 $('pinH').textContent=info.pin?(mode=='pin'?'Старый PIN перестанет действовать.':'Вопросы платные, поэтому они закрыты PIN-кодом.'):'Вопросы платные. PIN не даст задавать их всем в домашней сети.';
 $('pinB').textContent=info.pin&&mode!='pin'?'Войти':'Сохранить';const ok=!need&&info.key;for(const s of['sAsk','sMem','sSet'])show(s,ok);
@@ -45,13 +45,14 @@ $('fPin').onsubmit=async e=>{e.preventDefault();const v=$('pin').value;if(!/^\d{
 try{if(!info.pin||mode=='pin')await api({setPin:v});const old=pin;pin=v;try{await api({memory:true})}catch(x){pin=old;throw x}sessionStorage.pin=v;mode='enter';$('pin').value='';$('pinE').textContent='';load()}catch(x){$('pinE').textContent=x.message}};
 $('fKey').onsubmit=async e=>{e.preventDefault();const v=$('key').value.trim();if(!v.startsWith('sk-ant-')){$('keyE').textContent='Это не похоже на ключ Anthropic';return}
 const r=await fetch('/api/keys',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:'claude',value:v})});$('key').value='';if(r.ok){mode='enter';$('keyE').textContent='';load()}else $('keyE').textContent=r.status==503?'Панель занята, попробуйте ещё раз':'Ключ не принят'};
-const ST={accepted:'Принято',thinking:'Думаю…',search:'Ищу в интернете…',answer:'Готово'},TL={get_aircraft:'Смотрю самолёты…',get_ships:'Смотрю яхты…',get_air_quality:'Смотрю воздух…',draw_scene:'Рисую…',remember:'Запоминаю…',forget:'Забываю…'};
+const ST={accepted:'Принято',thinking:'Думаю…',search:'Ищу в интернете…',answer:'Готово'},TL={get_aircraft:'Смотрю самолёты…',get_ships:'Смотрю яхты…',get_air_quality:'Смотрю воздух…',draw_scene:'Рисую…',sd_card:'Смотрю SD-карту…',remember:'Запоминаю…',forget:'Забываю…'};
 $('fAsk').onsubmit=async e=>{e.preventDefault();const q=$('q').value.trim();if(!q||busy)return;try{busy=(await api({ask:q,screen:$('scr').checked,session:sess})).id}catch(x){$('st').textContent=x.message;return}
 $('go').disabled=true;show('stop',true);$('st').textContent='Принято';let miss=0;
 while(busy){await new Promise(r=>setTimeout(r,1000));let s;try{s=await api({state:busy});miss=0}catch(x){if(++miss>8){$('st').textContent='Связь потеряна';break}continue}
 $('st').textContent=s.state=='tool'?TL[s.tool]||'Работаю…':ST[s.state]||'';if(s.done){if(s.code!=8){const d=document.createElement('div'),a=document.createElement('div'),b=document.createElement('div');a.className='q';b.className='a';a.textContent=q;b.textContent=s.text=='.'?'Ответ нарисован на экране.':s.text;d.append(a,b);$('log').prepend(d);show('sLog',true);$('q').value=''}$('st').textContent='';break}}
 busy=0;$('go').disabled=false;show('stop',false);load()};
 $('stop').onclick=()=>busy&&api({cancel:busy});
+$('off').onclick=async()=>{try{await api({dismiss:true})}catch(x){}load()};
 $('newPin').onclick=()=>{mode='pin';draw();$('pin').focus()};$('newKey').onclick=()=>{mode='key';draw();$('key').focus()};
 $('delKey').onclick=async()=>{if($('delKey').dataset.s){await fetch('/api/keys',{method:'POST',headers:{'Content-Type':'application/json'},body:'{"id":"claude","clear":true}'});delete $('delKey').dataset.s;$('delKey').textContent='Удалить ключ';load()}else{$('delKey').dataset.s=1;$('delKey').textContent='Точно удалить?'}};
 load()</script></body></html>

@@ -19,7 +19,7 @@ for word in TEXT:gmatch("%S+") do
 end
 if cur ~= "" then lines[#lines + 1] = cur end
 local PAGES = math.max(1, (#lines + ROWS - 1) // ROWS)
-PERIOD, FPS = 5 * PAGES, 10
+PERIOD, FPS = 6 * PAGES, 10
 
 function draw()
   px.clear(0, 0, 0)

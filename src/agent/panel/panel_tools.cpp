@@ -2,6 +2,7 @@
 // вместо BeamLua и луча здесь px-API панели. Ядро отмечает вызовы в массиве на 8 мест, больше 8 инструментов нельзя.
 #include "orc_tools.h"
 #include "panel_sdk.h"
+#include "panel_card.h"
 #include <math.h>
 #include <stdio.h>
 
@@ -104,6 +105,19 @@ static bool t_forget(ToolCtx &c, Span in, Buf &o) {
     return false;
 }
 
+Card *g_card = nullptr;
+static bool t_card(ToolCtx &c, Span in, Buf &o) {
+    if (!g_card) { o.put("в этом устройстве нет SD-карты"); return false; }
+    Buf name(c.pool);
+    json_str(json_get(in, "folder"), name);
+    if (name.bad()) { o.mark_bad(); return false; }
+    if (!name.size()) return g_card->list(o, c.budget_ms);
+    // Чужой текст из сети не должен ничего менять на карте.
+    if (c.web_used) { o.put("после веб-поиска карту менять нельзя: попроси хозяина повторить отдельно"); return false; }
+    if (!card_path_ok(name.c_str())) { o.put("имя не подходит: латинские буквы, цифры, - и _, до 24 знаков, не глубже двух папок"); return false; }
+    return g_card->make(name.c_str(), o, c.budget_ms);
+}
+
 // Панель: Claude пишет сцену целиком, прибор добавляет одну строку с настройками.
 // Она стоит в той же строке, что и начало скрипта, чтобы номера строк в ошибках
 // совпадали с тем, что видел Claude. Проверка и пробный прогон: World::draw.
@@ -159,6 +173,11 @@ const ToolDef TOOLS[] = {
       "\"required\":[\"fact\"],\"additionalProperties\":false}", 3, true, t_remember, false },
     { "forget", "Удалить факт из памяти, когда хозяин просит забыть. Номер бери из блока с памятью.",
       "{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"integer\"}},\"required\":[\"id\"],\"additionalProperties\":false}", 3, true, t_forget, false },
+    { "sd_card", "SD-карта панели. Без поля folder: какие там папки, сколько в них файлов и сколько свободно. С полем folder: создать "
+      "папку, только когда хозяин просит об этом. Имя латиницей: переведи или запиши латинскими буквами (рецепты: recipes) и назови "
+      "его в ответе. Можно вложить одну папку в другую: photos/2026. Удалять и переименовывать нельзя.",
+      "{\"type\":\"object\",\"properties\":{\"folder\":{\"type\":\"string\",\"description\":\"Латиница, цифры, - и _; до 24 знаков\"}},"
+      "\"additionalProperties\":false}", 5, true, t_card, false },
     { "draw_scene", DRAW_HELP,
       "{\"type\":\"object\",\"properties\":{\"lua\":{\"type\":\"string\"},\"period_s\":{\"type\":\"integer\",\"description\":\"Длина цикла, 2-30 секунд\"}},"
       "\"required\":[\"lua\",\"period_s\"],\"additionalProperties\":false}"

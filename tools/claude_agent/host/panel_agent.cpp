@@ -6,6 +6,7 @@
 #include "orc_queue.h"
 #include "panel_config.h"
 #include "live_data.h"
+#include "panel_card.h"
 #include <math.h>
 #include <poll.h>
 #include <signal.h>
@@ -127,6 +128,11 @@ struct Term : Sink {
     void on_text(uint16_t id, const char *t, size_t) override { printf("\n%s\n\n", t); fflush(stdout); card(id, t); }
     void on_end(uint16_t, const Outcome &o, size_t) override { fprintf(stderr, "  код %d, запросов %d, инструментов %d, поисков %u, токенов %u + %u, %.1f с %s\n", (int)o.code, o.calls, o.tools, o.searches, o.in_tokens, o.out_tokens, o.elapsed_ms / 1000.0, o.detail); }
 };
+// The card of this computer is a folder.
+struct DirCard : Card {
+    bool list(Buf &o, uint32_t) override { std::string r = run({ "sh", "-c", "mkdir -p agent_data/card; ls agent_data/card | tr '\\n' ' '" }); o.put("папки: "); o.put(r.empty() ? "нет" : r.c_str()); o.put("; свободно МБ: 29808 из 29808"); return true; }
+    bool make(const char *p, Buf &o, uint32_t) override { std::string d = std::string("agent_data/card/") + p; run({ "mkdir", "-p", d }); o.put("папка создана: "); o.put(p); return true; }
+};
 int main(int ac, char **av) {
     signal(SIGPIPE, SIG_IGN);
     g_dir = av[0]; g_dir = g_dir.find('/') == std::string::npos ? "." : g_dir.substr(0, g_dir.rfind('/'));
@@ -138,6 +144,7 @@ int main(int ac, char **av) {
     const char *k = getenv("ANTHROPIC_API_KEY"); if (k && strlen(k) < sizeof c.api_key) strcpy(c.api_key, k);
     const char *m = getenv("AGENT_MODEL"); if (m && strlen(m) < sizeof c.model) strcpy(c.model, m);
     const char *e = getenv("AGENT_EFFORT"); if (e && strlen(e) < sizeof c.effort) strcpy(c.effort, e);
+    static DirCard card; g_card = &card;
     mem.load(pool); qu.load();
     Agent::Deps d = { pool, net, ck, q, w, mem, qu, out }; Agent a(d, c); static AskRequest r;
     memset(&r, 0, sizeof r); r.sinks = SINK_WEB | SINK_SCREEN; r.session = 1; Outcome o; memset(&o, 0, sizeof o);

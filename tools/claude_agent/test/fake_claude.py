@@ -77,6 +77,14 @@ def special(req):
         if results:
             return 200, say("Запомнил: " + results[0]["content"])
         return 200, message([tool(1, "remember", fact="Хозяин собирает осциллографы")], "tool_use")
+    if "folder" in q:
+        if results:
+            return 200, say(results[0]["content"])
+        return 200, message([tool(1, "sd_card", folder="photos/2026")], "tool_use")
+    if "breaks" in q:                     # passes the trial (eight frames), fails in the 40th
+        if results:
+            return 200, say("Текст остаётся.")
+        return 200, message([tool(1, "draw_scene", lua="local n=0 function draw() n=n+1 px.clear(0,40,0) if n>40 then px.oops() end end", period_s=8)], "tool_use")
     if "picture" in q:                    # drawn, and nothing to add
         if results:
             return 200, say(".")

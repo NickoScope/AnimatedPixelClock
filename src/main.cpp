@@ -1226,6 +1226,13 @@ void loop() {
   loopMark("knob and pages");
   // Opens the effect on its task when its page arrives, closes it when it goes.
 #if defined(AGENT_ENABLED)
+  {
+    // An answer stays until somebody turns to another screen. The knob and the
+    // remote say so above; a page or a clock style chosen in the portal, here.
+    static uint8_t agentPage = 0xff, agentStyle = 0;
+    if ((ctrlPage != agentPage || settings.clockStyle != agentStyle) && agentPage != 0xff && agentOnScreen()) agentDismiss();
+    agentPage = ctrlPage; agentStyle = settings.clockStyle;
+  }
   luaEffectsSelect(agentOnScreen() ? LUA_FX_RAM : ctrlLuaEffect(ctrlPage));
 #else
   luaEffectsSelect(ctrlLuaEffect(ctrlPage));

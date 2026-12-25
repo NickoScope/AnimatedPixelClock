@@ -14,6 +14,7 @@
 #if defined(CLIPS_SD_ENABLED)
 
 #include <SD_MMC.h>
+#include <esp_task_wdt.h>
 #include <esp_heap_caps.h>
 
 #include "clip_stream.h"
@@ -96,6 +97,13 @@ bool clipSdMount() {
     SD_MMC.end();
     return false;
   }
+#if defined(AGENT_ENABLED)
+  // The owner's layout of the card (2026-12-25). Only /clips is read so far; a folder that
+  // cannot be made is no reason to refuse the card.
+  static const char *const FOLDERS[] = {"/scenes", "/effects", "/photos", "/sounds", "/journal"};
+  for (const char *f : FOLDERS)
+    if (!SD_MMC.exists(f) && !SD_MMC.mkdir(f)) Serial.printf("ClipSD: cannot create %s\n", f);
+#endif
   if (SD_MMC.exists(CLIP_SD_TMP)) SD_MMC.remove(CLIP_SD_TMP);  // a broken-off upload
   if (!ringBuf) ringBuf = (uint8_t*)heap_caps_malloc((CLIP_RING_FRAMES + 1) * PCA_FRAME_BYTES, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   if (!delayBuf) delayBuf = (uint16_t*)heap_caps_malloc(CLIP_SD_MAX_FRAMES * sizeof(uint16_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
@@ -116,6 +124,54 @@ bool clipSdMount() {
   clipSdRefresh();
   return true;
 }
+
+#if defined(AGENT_ENABLED)
+static bool noCard(String& out) {
+  if (clipSdMount()) return false;
+  out = "панель не видит SD-карту: слот пуст или карта не в формате FAT32";
+  return true;
+}
+bool clipSdList(String& out) {
+  if (noCard(out)) return false;
+  File root = SD_MMC.open("/");
+  if (!root) { out = "карта не читается"; return false; }
+  String dirs, files;
+  uint16_t shown = 0, more = 0;
+  for (File f = root.openNextFile(); f; f = root.openNextFile()) {
+    if (f.name()[0] == '.') continue;                 // what a Mac leaves behind
+    if (shown >= 40) { if (++more >= 200) break; continue; }
+    shown++;
+    if (f.isDirectory()) {
+      uint16_t n = 0;                                 // a folder of thousands would hold loop() up
+      for (File g = f.openNextFile(); g && n < 200; g = f.openNextFile()) n++;
+      dirs += (dirs.length() ? ", " : "") + String(f.name()) + " (" + (n >= 200 ? String("200+") : String(n)) + ")";
+    } else {
+      files += (files.length() ? ", " : "") + String(f.name());
+    }
+    esp_task_wdt_reset();
+  }
+  out = "папки и сколько в них всего: " + (dirs.length() ? dirs : String("нет")) + "; файлы в корне: " +
+        (files.length() ? files : String("нет")) + (more ? "; показано не всё" : "") + "; свободно МБ: " +
+        String((uint32_t)(freeBytes >> 20)) + " из " + String((uint32_t)(totalBytes >> 20));
+  return true;
+}
+bool clipSdMakeFolder(const char* path, String& out) {
+  if (noCard(out)) return false;
+  char p[56];
+  snprintf(p, sizeof(p), "/%s", path);
+  if (SD_MMC.exists(p)) { out = String("такая папка уже есть: ") + path; return true; }
+  char* cut = strchr(p + 1, '/');                     // the outer folder first
+  if (cut) {
+    *cut = 0;
+    const bool ok = SD_MMC.exists(p) || SD_MMC.mkdir(p);
+    *cut = '/';
+    if (!ok) { out = "не удалось создать внешнюю папку"; return false; }
+  }
+  if (!SD_MMC.mkdir(p)) { out = "карта отказала: папка не создана"; return false; }
+  out = String("папка создана: ") + path;
+  return true;
+}
+#endif
 
 void clipSdInit() {
   if (clipSdMount()) {
