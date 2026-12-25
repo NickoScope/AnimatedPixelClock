@@ -257,3 +257,13 @@ if git diff --cached --name-only | grep -qE '^(src/web/web_panel_js\.h|tools/web
     exit 1
   }
 fi
+
+# The XIAO's firmware travels inside the panel's as xiao/dist/xiao.bin. Its sources and that file go into one commit.
+if git diff --cached --name-only | grep -qE '^(xiao/|src/link/link_proto\.h|src/audio/audio_dsp\.)'; then
+  python3 tools/link/xiao_build.py --check || {
+    echo
+    echo "pre-commit: xiao/dist/xiao.bin is not made from these sources."
+    echo "            run  python3 tools/link/xiao_build.py  and stage xiao/dist."
+    exit 1
+  }
+fi
