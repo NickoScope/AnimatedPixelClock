@@ -11,6 +11,8 @@
 // knob's pins stop being sampled. Five seconds without a HELLO: IO46 is let go,
 // and a knob on the header works again.
 //
+// The XIAO's firmware is inside the panel's: a module with another build is given this one over the wire.
+//
 // For loop() only. Internal RAM: the driver and a 1 KB ring.
 #include <ArduinoJson.h>
 
@@ -20,6 +22,7 @@ void linkLoop();
 bool linkUp();
 void linkInfoJson(JsonObject o);        // "link" of /api/info
 #if defined(AGENT_TEST_HOST)
+size_t linkTestTake(const uint8_t **p);
 void linkTestFeed(const uint8_t *p, size_t n);   // a twin has no second UART: bytes as if they came by it
 #endif
 #endif

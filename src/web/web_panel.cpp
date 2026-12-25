@@ -1726,10 +1726,15 @@ void panelWebBegin() {
   sdJournalWebBegin();                 // /api/journal
   sdFilesWebBegin();                   // /sd, /api/sd
 #if defined(AGENT_TEST_HOST) && defined(XIAO_LINK_ENABLED)
-  server.on("/api/link/test", HTTP_GET, []() {          // the test build only: ?hex=a75c...
+  server.on("/api/link/test", HTTP_ANY, []() {          // the test build only: hex=a75c... in, what the panel says out
     const String h = server.arg("hex");
     for (size_t i = 0; i + 1 < h.length(); i += 2) { const uint8_t b = (uint8_t)strtoul(h.substring(i, i + 2).c_str(), nullptr, 16); linkTestFeed(&b, 1); }
-    server.send(200, "text/plain", "ok");
+    const uint8_t *p;
+    const size_t n = linkTestTake(&p);
+    String o;
+    char x[3];
+    for (size_t i = 0; i < n; i++) { snprintf(x, sizeof x, "%02x", p[i]); o += x; }
+    server.send(200, "text/plain", o);
   });
 #endif
 #endif

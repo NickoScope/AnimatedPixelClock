@@ -11,7 +11,7 @@ static int fails = 0;
 typedef std::vector<uint8_t> V;
 static V frame(uint8_t t, uint8_t s, const void *d, size_t n) { V v(n + 8); CHECK(pack(v.data(), v.size(), t, s, d, n) == n + 8); return v; }
 static void add(V &a, const V &b) { a.insert(a.end(), b.begin(), b.end()); }
-static std::vector<int> read(Reader &r, const V &v) { std::vector<int> o; Frame f; for (uint8_t b : v) if (r.feed(b, f)) o.push_back(f.seq); return o; }
+static std::vector<int> read(Reader &r, const V &v) { std::vector<int> o; Frame f; for (uint8_t b : v) if (r.feed(b, f)) o.push_back(f.seq); while (r.idle(f)) o.push_back(f.seq); return o; }
 int main() {
   CHECK(crc16((const uint8_t *)"123456789", 9) == 0x29B1);                      // the check value of CRC-16/CCITT-FALSE
   Knob k = {3, 1, 2, 0};
@@ -27,6 +27,10 @@ int main() {
   { srand(5); Reader r; Frame f; size_t got = 0, sent = 0; for (int i = 0; i < 20000; i++) { V v; for (int n = rand() % 12; n--;) v.push_back((uint8_t)rand()); uint8_t d[kMaxData]; size_t n = (size_t)rand() % 40; for (size_t j = 0; j < n; j++) d[j] = (uint8_t)rand();
       add(v, frame(TEXT, (uint8_t)i, d, n)); sent++; for (uint8_t b : v) if (r.feed(b, f)) { if (f.type == TEXT) got++; } }
     printf("noise between frames: %zu of %zu read\n", got, sent); CHECK(got > sent * 97 / 100); }
+  { uint8_t d[kMaxData]; for (size_t i = 0; i < kMaxData; i++) d[i] = (uint8_t)(i % 7 ? 0xA7 : 0x5C); Reader r; V v = frame(FW_DATA, 21, d, kMaxData), w; for (int i = 0; i < 5; i++) add(w, v); CHECK(read(r, w).size() == 5 && !r.bad);
+    // a big frame cut short, then quiet: the ones after it are not held up
+    Reader q; V x(v.begin(), v.begin() + 500); CHECK(read(q, x).empty()); CHECK(read(q, frame(KNOB, 22, &k, sizeof k)) == std::vector<int>{22}); }
+  { V v = frame(KNOB, 30, &k, sizeof k); v[4] = 100; for (int i = 31; i < 40; i++) add(v, frame(KNOB, (uint8_t)i, &k, sizeof k)); Reader r; CHECK(read(r, v).size() == 9); }   // a broken length swallows nothing
   { uint16_t seen = 65534; CHECK(more(1, seen) == 3 && more(1, seen) == 0); }
   { uint8_t s[8]; CHECK(!pack(s, sizeof s, 1, 1, s, 1) && !pack(s, sizeof s, 1, 1, s, kMaxData + 1)); }
   printf("link_test: %s\n", fails ? "FAILED" : "ok"); return fails != 0;

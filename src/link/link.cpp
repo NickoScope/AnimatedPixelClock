@@ -5,6 +5,7 @@
 #include <driver/gpio.h>
 #include <driver/uart.h>
 #include <esp_heap_caps.h>
+#include <mbedtls/sha256.h>
 #include "../control/control.h"
 #include "../debug/dbg_log.h"
 #include "link_proto.h"
@@ -21,9 +22,19 @@ const int kRing = 1024;
 lnk::Reader *s_reader = nullptr;               // PSRAM
 bool     s_ready = false, s_up = false, s_counted = false;
 uint8_t  s_hellos = 0, s_seq = 0;
-uint32_t s_helloMs = 0, s_upMs = 0, s_downs = 0, s_clicks = 0;
+uint32_t s_byteMs = 0, s_helloMs = 0, s_upMs = 0, s_downs = 0, s_clicks = 0;
 lnk::Hello s_hello = {};
 uint16_t s_cw = 0, s_ccw = 0, s_press = 0, s_hold = 0;
+
+#if defined(AGENT_TEST_HOST)
+uint8_t *s_out = nullptr; size_t s_outN = 0;   // a twin has no second UART: linkTestTake() carries it
+void put(const uint8_t *p, size_t n) {
+  if (!s_out) s_out = (uint8_t *)heap_caps_malloc(8192, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  if (s_out && s_outN + n <= 8192) { memcpy(s_out + s_outN, p, n); s_outN += n; }
+}
+#else
+void put(const uint8_t *p, size_t n) { uart_write_bytes(kPort, p, n); }
+#endif
 
 void drive(bool on) {
   if (on) uart_set_pin(kPort, kTx, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE);
@@ -36,7 +47,81 @@ void drive(bool on) {
 void say(uint8_t type, const void *data, size_t n) {
   uint8_t f[40];
   const size_t len = lnk::pack(f, sizeof f, type, s_seq++, data, n);
-  if (len) uart_write_bytes(kPort, f, len);    // under the 128 bytes of the hardware's own queue: does not wait
+  if (len) put(f, len);    // under the 128 bytes of the hardware's own queue: does not wait
+}
+
+// ---- its firmware is part of this one (xiao/dist, embedded by platformio.ini): the owner updates the panel
+// and nothing else. A XIAO with another build is given this one, twice at most in a run of the panel: one
+// that came back to its old firmware had a reason.
+extern const uint8_t kXiaoStart[] asm("_binary_xiao_dist_xiao_bin_start");
+extern const uint8_t kXiaoEnd[] asm("_binary_xiao_dist_xiao_bin_end");
+uint8_t  s_fwTries = 0;
+uint32_t s_fwOverMs = 0;                       // when the last one ended
+const uint8_t *s_fw = nullptr;                 // in flash, inside this firmware
+uint8_t *s_piece = nullptr;
+uint32_t s_fwSize = 0, s_fwAt = 0, s_fwMs = 0, s_fwFromMs = 0;
+uint8_t  s_fwSha[32];
+bool     s_fwSend = false, s_fwOffered = false;
+char     s_fwNote[64] = "";
+
+void fwOver(bool ok, const char *note) {
+  snprintf(s_fwNote, sizeof s_fwNote, "%s", note);
+  dbgLogf("[link] XIAO firmware, %u B: %s after %u s\n", (unsigned)s_fwSize, note, (unsigned)((millis() - s_fwFromMs) / 1000));
+  s_fwOverMs = millis() | 1;
+  heap_caps_free(s_piece);
+  s_fw = s_piece = nullptr;
+  s_fwSend = s_fwOffered = false;
+  (void)ok;
+}
+
+void fwStart() {
+  const size_t n = (size_t)(kXiaoEnd - kXiaoStart);
+  if (!(s_hello.can & lnk::CAN_UPDATE) || n < 65536 || s_fwTries >= 2) return;
+  if (s_fwOverMs && millis() - s_fwOverMs < 15000) return;      // it is restarting: its HELLO is still the old one's
+  // esp_app_desc_t stands at 32 of an image, its ELF's SHA-256 at 144 of that.
+  if (memcmp(kXiaoStart + 32, "\x32\x54\xCD\xAB", 4) || !memcmp(kXiaoStart + 32 + 144, s_hello.build, sizeof s_hello.build)) return;
+  s_piece = static_cast<uint8_t *>(heap_caps_malloc(2 * lnk::kMaxData + 8, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+  if (!s_piece) return;
+  s_fwTries++;
+  s_fwSize = (uint32_t)n;
+  mbedtls_sha256_ret(kXiaoStart, n, s_fwSha, 0);
+  s_fw = kXiaoStart;
+  s_fwAt = 0;
+  s_fwSend = s_fwOffered = false;
+  s_fwMs = s_fwFromMs = millis();
+  snprintf(s_fwNote, sizeof s_fwNote, "going over");
+  dbgLogf("[link] the XIAO has another build: giving it the one in this firmware, %u B, try %u\n", (unsigned)n, s_fwTries);
+}
+
+void fwLoop() {
+  if (!s_fw) {
+    static uint32_t looked = 0;
+    if (s_up && millis() - s_upMs > 5000 && millis() - looked > 5000) { looked = millis(); fwStart(); }
+    return;
+  }
+  const uint32_t now = millis();
+  if (!s_up) { if (now - s_fwMs > 15000) fwOver(false, "the XIAO is gone"); return; }
+  if (!s_fwOffered || (s_fwAt == 0 && !s_fwSend && now - s_fwMs > 3000)) {      // and again if nobody asked
+    if (s_fwOffered && now - s_fwFromMs > 15000) { fwOver(false, "the XIAO does not ask for it"); return; }
+    lnk::FwOffer o;
+    o.size = s_fwSize;
+    memcpy(o.sha256, s_fwSha, 32);
+    uint8_t f[sizeof o + 8];
+    const size_t len = lnk::pack(f, sizeof f, lnk::FW_OFFER, s_seq++, &o, sizeof o);
+    put(f, len);
+    s_fwOffered = true;
+    s_fwMs = now;
+    return;
+  }
+  if (now - s_fwMs > 20000) { fwOver(false, "the XIAO went silent half way"); return; }
+  if (!s_fwSend) return;
+  s_fwSend = false;
+  const uint32_t n = s_fwSize - s_fwAt < lnk::kPiece ? s_fwSize - s_fwAt : lnk::kPiece;
+  uint8_t *d = s_piece + lnk::kMaxData + 8;    // the payload is put together beside the frame
+  memcpy(d, &s_fwAt, 4);
+  memcpy(d + 4, s_fw + s_fwAt, n);
+  const size_t len = lnk::pack(s_piece, lnk::kMaxData + 8, lnk::FW_DATA, s_seq++, d, n + 4);
+  put(s_piece, len);       // waits for the hardware's queue: 10 ms
 }
 
 void take(const lnk::Frame &f) {
@@ -78,6 +163,24 @@ void take(const lnk::Frame &f) {
     if (cw > 100 || ccw > 100 || press > 20 || hold > 20) return;        // it restarted before its HELLO said so
     s_clicks += cw + ccw + press + hold;
     controlRemoteKnob((int)cw - (int)ccw, (uint8_t)press, (uint8_t)hold);
+    break;
+  }
+  case lnk::FW_ASK: {
+    if (!s_up || !s_fw || f.n < sizeof(lnk::FwAsk)) return;
+    lnk::FwAsk a;
+    memcpy(&a, f.data, sizeof a);
+    if (a.at >= s_fwSize) return;
+    s_fwAt = a.at;
+    s_fwMs = millis();
+    s_fwSend = true;                           // from linkLoop(): one piece a turn
+    break;
+  }
+  case lnk::FW_END: {
+    if (!s_fw || f.n < sizeof(lnk::FwEnd)) return;
+    lnk::FwEnd e;
+    memcpy(&e, f.data, sizeof e);
+    e.why[sizeof e.why - 1] = 0;
+    fwOver(e.ok, e.ok ? "installed, restarting" : e.why);
     break;
   }
   case lnk::TEXT: {
@@ -125,9 +228,12 @@ void linkLoop() {
       const int n = uart_read_bytes(kPort, b, sizeof b, 0);
       if (n <= 0) break;
       feed(b, (size_t)n);
+      s_byteMs = millis();
     }
   }
-  if (s_hellos && millis() - s_helloMs > lnk::kLostMs) {
+  if (millis() - s_byteMs > lnk::kQuietMs) { lnk::Frame f; while (s_reader->idle(f)) take(f); }
+  fwLoop();
+  if (s_hellos && millis() - s_helloMs > (s_fw ? 15000 : lnk::kLostMs)) {      // it may be erasing its flash
     s_hellos = 0;
     if (s_up) {
       s_up = false;
@@ -145,12 +251,15 @@ void linkInfoJson(JsonObject o) {
   o["up"] = s_up;
   if (!s_reader) return;
   o["frames"] = s_reader->good; o["bad"] = s_reader->bad; o["noise"] = s_reader->noise; o["downs"] = s_downs;
+  if (s_fwNote[0]) o["update"] = (const char *)s_fwNote;
+  if (s_fw) { o["updateAt"] = s_fwAt; o["updateOf"] = s_fwSize; }
   if (!s_up) return;
   o["fw"] = (const char *)s_hello.fw; o["can"] = s_hello.can; o["xiaoUpS"] = s_hello.upS; o["rttUs"] = s_hello.rttUs;
   o["badThere"] = s_hello.bad; o["upS"] = (millis() - s_upMs) / 1000; o["clicks"] = s_clicks;
 }
 
 #if defined(AGENT_TEST_HOST)
-void linkTestFeed(const uint8_t *p, size_t n) { if (s_reader) feed(p, n); }
+void linkTestFeed(const uint8_t *p, size_t n) { if (s_reader) { feed(p, n); s_byteMs = millis(); } }
+size_t linkTestTake(const uint8_t **p) { const size_t n = s_outN; *p = s_out; s_outN = 0; return n; }
 #endif
 #endif
