@@ -150,6 +150,15 @@ bool nbBegin();
 // Is the broker running at all?
 bool nbUp();
 
+// One long job on the broker's own task: the agent's conversation with Claude
+// (src/agent/agent.cpp), which streams an answer and opens several connections
+// in turn. It runs with the network lock held and when no fetch is waiting, so
+// there is still one TLS session and no second 10 KB stack. **The other callers
+// wait while it runs**, up to two minutes; the job closes its connection before
+// it returns. False: one is already queued or running, or there is no broker.
+typedef void (*NbLongFn)(void *ctx);
+bool nbRunLong(NbLongFn fn, void *ctx);
+
 // Is EVERY consumer on the broker? The portal's heap reserve asks this, not
 // nbUp(): the reserve exists for modules that still create their own fetch
 // task, and a module does that when nbReady() is false for it - which is not

@@ -172,7 +172,7 @@ std::atomic<uint32_t> s_run{0};
 void effectId(int16_t i, char *out, size_t cap) {
   if (cap == 0) return;
   out[0] = '\0';
-  if (i < 0) { strncpy(out, "?", cap - 1); out[cap - 1] = '\0'; return; }
+  if (i < 0 || i == LUA_FX_RAM) { strncpy(out, i < 0 ? "?" : "answer", cap - 1); out[cap - 1] = '\0'; return; }
   if (i < (int16_t)LUA_EFFECT_COUNT) {
     strncpy(out, kLuaEffectScripts[i].id, cap - 1);
     out[cap - 1] = '\0';
@@ -193,6 +193,20 @@ void effectId(int16_t i, char *out, size_t cap) {
 // The source of an uploaded script, held in PSRAM while its effect is open and
 // released when it closes. Only the task touches it.
 char *s_userSrc = nullptr;
+// The script shown from memory (LUA_FX_RAM). loop() replaces it, the task copies
+// it when it opens; the mutex keeps the text alive for the length of the copy.
+char             *s_ramSrc = nullptr;
+size_t            s_ramLen = 0;
+SemaphoreHandle_t s_ramMx  = nullptr;
+
+char *ramCopy(size_t *len) {
+  if (!s_ramMx) return nullptr;
+  xSemaphoreTake(s_ramMx, portMAX_DELAY);
+  char *c = s_ramSrc ? (char *)heap_caps_malloc(s_ramLen + 1, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) : nullptr;
+  if (c) { memcpy(c, s_ramSrc, s_ramLen + 1); *len = s_ramLen; }
+  xSemaphoreGive(s_ramMx);
+  return c;
+}
 
 void releaseUser() {
   if (s_userSrc) { luaStoreRelease(s_userSrc); s_userSrc = nullptr; }
@@ -213,6 +227,7 @@ struct Trial {
   bool     abandoned = false;
   uint32_t openMs = 0;
   uint16_t ms[kTrialFrames] = {};
+  uint16_t lit = 0;                     // the most pixels lit in a frame
   uint8_t  n = 0;
   char     err[160] = "";
 };
@@ -248,6 +263,9 @@ void runTrial() {
       const bool drew = s_fx.draw();
       const uint32_t ms = (uint32_t)((esp_timer_get_time() - t0) / 1000);
       t.ms[t.n++] = (uint16_t)(ms > 65535 ? 65535 : ms);
+      uint16_t lit = 0;
+      for (size_t p = 0; p < LUA_PX_BYTES; p += 3) lit += (s_work[p] | s_work[p + 1] | s_work[p + 2]) != 0;
+      if (lit > t.lit) t.lit = lit;
       if (!drew) {
         if (strstr(s_fx.error(), "over the time budget")) { over++; }
         else {
@@ -320,7 +338,8 @@ void effectTask(void *) {
           // Read it now rather than at boot: a slot may be empty, the file may
           // have been replaced since, and 24 KB of PSRAM is not worth holding
           // for an effect nobody is looking at.
-          s_userSrc = luaStoreRead((uint8_t)(running - LUA_EFFECT_COUNT), &srcLen);
+          s_userSrc = running == LUA_FX_RAM ? ramCopy(&srcLen)
+                                            : luaStoreRead((uint8_t)(running - LUA_EFFECT_COUNT), &srcLen);
           src = s_userSrc;
           // Checked again on the way out of storage, not only on the way in.
           // luaStoreFinish validates an upload, but a file can reach /lua
@@ -544,7 +563,8 @@ void luaEffectShow(uint8_t i) {
   if (i < luaEffectCount()) s_showRequest = i;
 }
 
-int16_t luaEffectCurrent() { return s_selected; }
+int16_t luaEffectCurrent() { return s_selected == LUA_FX_RAM ? -1 : s_selected; }
+bool luaEffectOnScreen() { return s_selected >= 0; }
 
 void luaEffectStop() { luaEffectsSelect(-1); }
 
@@ -573,7 +593,7 @@ void luaEffectsReload() {
 void luaEffectsClick() { s_clicks.fetch_add(1, std::memory_order_relaxed); }
 
 void luaEffectsFx(int16_t *id, uint32_t *run, uint32_t *clicks, bool *open) {
-  *id = s_selected;
+  *id = luaEffectCurrent();
   *run = s_run.load(std::memory_order_relaxed);
   *clicks = s_clicks.load(std::memory_order_relaxed) - s_clicksBase.load(std::memory_order_relaxed);
   portENTER_CRITICAL(&s_mux);
@@ -622,6 +642,35 @@ static bool luaEffectsTrial(const char *src, size_t len, char *err, size_t errle
 
 const char *luaEffectsTrialReport() { return s_trialReport; }
 
+bool luaEffectsTry(const char *src, size_t len, char *err, size_t errlen, uint16_t *lit) {
+  *lit = 0;
+#if defined(LUA_STORE_ENABLED)
+  if (!luaStoreValidate(src, len, err, errlen)) return false;
+#endif
+  if (!s_task) { snprintf(err, errlen, "the effects are not running"); return false; }
+  const bool ok = luaEffectsTrial(src, len, err, errlen);
+  *lit = s_trial.lit;
+  return ok;
+}
+
+#if defined(LUA_STORE_ENABLED)
+bool luaEffectsSetRam(const char *src, size_t len) {
+  if (!s_ramMx) s_ramMx = xSemaphoreCreateMutex();
+  char *c = s_ramMx ? (char *)heap_caps_malloc(len + 1, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) : nullptr;
+  if (!c) return false;
+  memcpy(c, src, len);
+  c[len] = '\0';
+  xSemaphoreTake(s_ramMx, portMAX_DELAY);
+  char *old = s_ramSrc;
+  s_ramSrc = c;
+  s_ramLen = len;
+  xSemaphoreGive(s_ramMx);
+  heap_caps_free(old);
+  if (s_selected == LUA_FX_RAM) luaEffectsReload();
+  return true;
+}
+#endif
+
 // ---------------------------------------------------------------- page hooks
 void luaEffectsBegin() {
 #if defined(LUA_STORE_ENABLED)
@@ -659,7 +708,7 @@ int16_t luaEffectsTakeShowRequest() {
 }
 
 void luaEffectsSelect(int16_t index) {
-  if (index >= (int16_t)luaEffectCount()) index = -1;
+  if (index != LUA_FX_RAM && index >= (int16_t)luaEffectCount()) index = -1;
   if (index == s_selected) return;
   s_selected = index;
   if (index >= 0) {
@@ -670,7 +719,7 @@ void luaEffectsSelect(int16_t index) {
   if (s_seq == 0) s_seq = 1;               // word 0 means "never selected"
   s_wantWord = selWord(s_seq, index);
   if (s_task) xTaskNotifyGive(s_task);
-  if (index >= 0) {
+  if (index >= 0 && index != LUA_FX_RAM) {
     // ctrlToast keeps the pointer until the banner goes (clock_style.h), so the
     // text has to outlive this call. This buffer is written only here, and
     // luaEffectsSelect runs on the loop task alone.

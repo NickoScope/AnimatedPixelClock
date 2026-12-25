@@ -1,6 +1,6 @@
 // The panel's half of the agent, on the core's own fakes: tools, scene wrapper, limits, prompts.
 // The core's 57 tests live with the core, in NickoScope32_Oracle-Kit/oracle_core.
-#include "../core/test/fake.h"
+#include "fake.h"
 #include "panel_config.h"
 int g_checks = 0, g_fail = 0;
 #define T(name) static void name(); static struct R_##name { R_##name() { tests().push_back({#name, name}); } } r_##name; static void name()

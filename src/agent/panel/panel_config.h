@@ -11,5 +11,9 @@ inline void panel_config(Config &c) {
 }
 // Measured: about $0.012 a question, $0.03 a scene, $0.04 with a web search. 20 and 5 a day keep
 // an ordinary month near $10; the hard limit is the one set on the key in Anthropic's console.
+#if defined(AGENT_TEST_HOST)
+inline QuotaLimits panel_limits() { QuotaLimits q = { 900, 5, 900 }; return q; }   // the scripted server costs nothing
+#else
 inline QuotaLimits panel_limits() { QuotaLimits q = { 20, 5, 5 }; return q; }
+#endif
 }  // namespace orc

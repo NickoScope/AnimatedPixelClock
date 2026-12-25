@@ -179,6 +179,7 @@ int getOptimalRefreshRate();
 #include "lua/nslua_bench.h"
 #include "railboard/railboard.h"
 #include "media/media.h"
+#include "agent/agent.h"
 #include "network/tls_psram.h"
 
 #if defined(CAROUSEL_ENABLED) && defined(CONTROL_ENCODER_ENABLED)
@@ -288,7 +289,7 @@ int getOptimalRefreshRate() {
 #endif
 #if defined(LUA_EFFECTS_ENABLED)
   // The effect's own frame cap, lowered to what its task actually delivers.
-  if (luaEffectCurrent() >= 0) return luaEffectsRefreshHz();
+  if (luaEffectOnScreen()) return luaEffectsRefreshHz();
 #endif
 #if defined(RAILBOARD_ENABLED)
   // The header clock shows seconds; the data itself changes every 20 s.
@@ -549,6 +550,9 @@ void setup() {
     nslua_bindings_dump();
 #if defined(LUA_EFFECTS_ENABLED)
     luaEffectsBegin();           // the effect task on core 0 and its frame buffers
+#if defined(AGENT_ENABLED)
+    agentBegin();                // its state in PSRAM; the work is on the broker's task
+#endif
   MEMTRACE("lua effects");
 #endif
 #if defined(NSLUA_BENCH)
@@ -1094,6 +1098,9 @@ void loop() {
 #if defined(FX3D_ENABLED)
     if (fx3dOwnsScreen()) { fx3dStop(); continue; }   // the first touch gives the panel back
 #endif
+#if defined(AGENT_ENABLED)
+    if (agentOnScreen()) { agentDismiss(); continue; }   // the first touch gives the page back
+#endif
     // One meaning for the switch: held a little too long, it is still a click.
     if (e == CTRL_LONG) e = CTRL_PRESS;
 #if defined(CARDS_ENABLED)
@@ -1180,6 +1187,13 @@ void loop() {
     default:               ctrlEntered = false; ctrlBrowse(d); break;
     }
   }
+#if defined(AGENT_ENABLED)
+  agentLoop();               // before the carousel: an answer on the screen holds it
+#if defined(CAROUSEL_ENABLED)
+  if (agentOnScreen()) carouselNote();
+#endif
+  loopMark("agent");
+#endif
 #if defined(CAROUSEL_ENABLED)
   // Advance only when the knob has been quiet for a while, so the page you
   // chose stays where you left it until you have walked away from it.
@@ -1211,7 +1225,11 @@ void loop() {
   }
   loopMark("knob and pages");
   // Opens the effect on its task when its page arrives, closes it when it goes.
+#if defined(AGENT_ENABLED)
+  luaEffectsSelect(agentOnScreen() ? LUA_FX_RAM : ctrlLuaEffect(ctrlPage));
+#else
   luaEffectsSelect(ctrlLuaEffect(ctrlPage));
+#endif
   loopMark("lua select");
 #endif
 #if defined(FLIGHTBOARD_ENABLED)
@@ -1431,7 +1449,7 @@ void loop() {
                            settings.ambientStyle == 6 && ambientCustomPlaying();
 #if defined(LUA_EFFECTS_ENABLED)
     // An effect's blit writes all 8192 pixels; a clear first would only flash black.
-    if (luaEffectCurrent() >= 0) animFullRepaint = true;
+    if (luaEffectOnScreen()) animFullRepaint = true;
 #endif
 #if defined(FX3D_ENABLED)
     if (fx3dOwnsScreen()) animFullRepaint = true;   // a 3D scene writes every pixel
@@ -1444,6 +1462,11 @@ void loop() {
 #if defined(FX3D_ENABLED)
     if (fx3dOwnsScreen()) {
       fx3dRender();
+    } else
+#endif
+#if defined(AGENT_ENABLED)
+    if (agentOnScreen() && luaEffectOnScreen()) {
+      luaEffectsRender();          // over whatever page is up
     } else
 #endif
 #if defined(CARDS_ENABLED) && defined(CONTROL_ENCODER_ENABLED)
@@ -1461,7 +1484,7 @@ void loop() {
 #endif
 #if defined(LUA_EFFECTS_ENABLED)
     // The newest frame the effect task finished, blitted from its PSRAM canvas.
-    if (luaEffectCurrent() >= 0) {
+    if (luaEffectOnScreen()) {
       luaEffectsRender();
     } else
 #endif

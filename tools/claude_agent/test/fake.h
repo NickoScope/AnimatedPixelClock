@@ -1,8 +1,8 @@
 // fake.h: имитация сервера Claude, сети, времени и хранилища.
 #pragma once
-#include "../src/orc_agent.h"
-#include "../src/orc_queue.h"
-#include "../src/orc_nsp.h"
+#include "orc_agent.h"
+#include "orc_queue.h"
+#include "orc_nsp.h"
 #include <math.h>
 #include <functional>
 #include <map>

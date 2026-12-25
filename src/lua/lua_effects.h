@@ -54,3 +54,13 @@ void        luaEffectsClick();
 // whether its first frame has arrived.
 void        luaEffectsFx(int16_t *id, uint32_t *run, uint32_t *clicks, bool *open);
 const char *luaEffectsTrialReport();   // the last upload's trial run, "" before one
+
+// A script that is shown from memory: never stored, no page, no slot. The agent
+// draws its answers this way (src/agent). loop() only.
+//   luaEffectsTry    the checks and the trial run an upload gets; `lit` is the
+//                    most pixels lit in a frame. Blocks loop() while it runs.
+//   luaEffectsSetRam what luaEffectsSelect(LUA_FX_RAM) shows; replaces it while on screen
+#define LUA_FX_RAM 253
+bool        luaEffectsTry(const char *src, size_t len, char *err, size_t errlen, uint16_t *lit);
+bool        luaEffectsSetRam(const char *src, size_t len);
+bool        luaEffectOnScreen();          // a page's effect or the one from memory

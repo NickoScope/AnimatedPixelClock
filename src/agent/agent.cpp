@@ -1,0 +1,593 @@
+#include "agent.h"
+#if defined(AGENT_ENABLED)
+
+#include <Arduino.h>
+#include <LittleFS.h>
+#include <Preferences.h>
+#include <WebServer.h>
+#include <WiFi.h>
+#include <WiFiClientSecure.h>
+#include <atomic>
+#include <esp_heap_caps.h>
+#include <new>
+#include <time.h>
+
+#include "../config/config.h"
+#include "../debug/dbg_log.h"
+#include "../lua/lua_effects.h"
+#include "../net/net_broker.h"
+#include "../network/network.h"
+#include "../weather/weather.h"
+#include "../web/web.h"
+#include "../web/web_panel.h"
+#include "../worldclock/worldclock.h"
+#include "../yachtradar/yachtradar.h"
+#include "agent_page.h"
+#include "agent_roots.h"
+#include "live_data.h"
+#include "orc_agent.h"
+#include "orc_queue.h"
+#include "panel_config.h"
+#include "panel_lua.h"
+
+extern WebServer server;
+
+using namespace orc;
+
+namespace {
+
+const size_t   kPoolLimit   = 1200 * 1024;     // PSRAM; the core's own figure, peak measured 32 KB without a search
+const size_t   kBodyLimit   = 96 * 1024;       // an answer of OpenSky or Open-Meteo
+const uint32_t kSceneMs     = 16000;           // our choice: two turns of an 8 s scene
+const uint32_t kTryWaitMs   = 25000;           // loop() may be in a web request when a scene arrives
+const uint8_t  kPinTries    = 5;
+const uint32_t kPinLockMs   = 60000;
+
+void *psAlloc(size_t n) { return heap_caps_malloc(n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT); }
+void *psResize(void *p, size_t n) { return heap_caps_realloc(p, n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT); }
+void  psFree(void *p) { heap_caps_free(p); }
+
+struct RtosLock : Lock {
+  SemaphoreHandle_t h;
+  RtosLock() : h(xSemaphoreCreateMutex()) {}
+  void lock() override { xSemaphoreTake(h, portMAX_DELAY); }
+  void unlock() override { xSemaphoreGive(h); }
+};
+
+struct PanelClock : Clock {
+  uint32_t now_ms() override { return millis(); }
+  void sleep_ms(uint32_t ms) override { vTaskDelay(pdMS_TO_TICKS(ms ? ms : 1)); }
+  uint32_t local_day() override {
+    const time_t t = time(nullptr);
+    if (t < 1600000000) return 0;              // no NTP yet
+    struct tm l;
+    localtime_r(&t, &l);
+    return (uint32_t)(l.tm_year * 366 + l.tm_yday + 1);
+  }
+};
+
+struct FlashStore : Store {
+  static void path(char *d, size_t cap, const char *name, const char *end) { snprintf(d, cap, "/agent/%s%s", name, end); }
+  int load(const char *name, char *p, size_t cap) override {
+    char f[48];
+    path(f, sizeof f, name, "");
+    if (!LittleFS.exists(f)) return -1;        // open() would log an error
+    File o = LittleFS.open(f, "r");
+    if (!o) return -1;
+    const size_t n = o.size();
+    const int r = n <= cap && o.read((uint8_t *)p, n) == n ? (int)n : -1;
+    o.close();
+    return r;
+  }
+  bool save(const char *name, const char *p, size_t n) override {
+    char f[48], t[48];
+    path(f, sizeof f, name, "");
+    path(t, sizeof t, name, ".tmp");
+    LittleFS.mkdir("/agent");
+    File o = LittleFS.open(t, "w");
+    if (!o) return false;
+    const bool ok = o.write((const uint8_t *)p, n) == n;
+    o.close();
+    return ok && LittleFS.rename(t, f);        // LittleFS replaces the target in one step
+  }
+};
+
+// One connection at a time, on the broker's task.
+struct Tls : Transport {
+  WiFiClient *c = nullptr;
+  bool online() override { return WiFi.status() == WL_CONNECTED; }
+  bool open(const char *host, uint16_t port, uint32_t ms) override {
+    close();
+#if defined(AGENT_TEST_HOST)
+    if (!strcmp(host, "api.anthropic.com")) {
+      c = new (std::nothrow) WiFiClient;
+      return c && c->connect(AGENT_TEST_HOST, AGENT_TEST_PORT, (int32_t)ms);
+    }
+#endif
+    WiFiClientSecure *t = new (std::nothrow) WiFiClientSecure;
+    c = t;
+    if (!t) return false;
+    t->setCACert(kAgentRootsPem);
+    t->setHandshakeTimeout(ms / 1000 ? ms / 1000 : 1);
+    if (t->connect(host, port, (int32_t)ms)) return true;
+    char why[80] = "";
+    t->lastError(why, sizeof why);
+    dbgLogf("[agent] %s: no connection: %s\n", host, why);
+    return false;
+  }
+  bool write(const char *p, size_t n) override {
+    while (n) {
+      const size_t k = c ? c->write((const uint8_t *)p, n) : 0;
+      if (!k) return false;
+      p += k; n -= k;
+    }
+    return true;
+  }
+  int read(char *p, size_t cap, uint32_t ms) override {
+    const uint32_t t0 = millis();
+    for (;;) {
+      if (!c) return -1;
+      const int a = c->available();
+      if (a > 0) return c->read((uint8_t *)p, (size_t)a < cap ? (size_t)a : cap);
+      if (!c->connected()) return -1;
+      if (millis() - t0 >= ms) return 0;
+      vTaskDelay(pdMS_TO_TICKS(5));
+    }
+  }
+  void close() override { if (c) { c->stop(); delete c; c = nullptr; } }
+};
+
+// What loop() knows, copied when a question is asked.
+struct Around {
+  Snapshot snap;
+  float    lat, lon;                           // 0,0: the panel has no location
+  Ship     ships[8];
+  int      nships;                             // -1: the radar has nothing
+  uint32_t shipAge;                            // s, when copied
+  uint32_t atMs;
+};
+
+// A scene on its way to loop(), which owns the effects.
+enum : uint8_t { TRY_IDLE, TRY_ASKED, TRY_RUNNING, TRY_DONE };
+
+struct PanelWorld : World {
+  Tls &net; MemPool &pool; Lock &lock; Around around;
+  std::atomic<uint8_t> tryState{TRY_IDLE};
+  const char *lua = nullptr; size_t luaLen = 0; char luaErr[200]; uint16_t lit = 0; bool luaOk = false;
+  char *scene = nullptr; size_t sceneLen = 0;  // the accepted one, for loop(); under lock
+
+  PanelWorld(Tls &n, MemPool &p, Lock &l) : net(n), pool(p), lock(l) { memset(&around, 0, sizeof around); around.nships = -1; }
+
+  void snapshot(Snapshot &s) override { Guard g(lock); s = around.snap; }
+
+  // A small GET with the core's own HTTP reader. The body, or false.
+  bool get(const char *host, const char *path, Buf &out, uint32_t ms) {
+    struct S : HttpReader::Sink { Buf &b; explicit S(Buf &x) : b(x) {} bool on_body(const char *p, size_t n) override { return b.put(p, n); } } sink(out);
+    const uint32_t t0 = millis();
+    if (ms > 12000) ms = 12000;
+    auto put = [this](const char *t) { return net.write(t, strlen(t)); };
+    bool ok = net.online() && net.open(host, 443, ms) && put("GET ") && put(path) && put(" HTTP/1.1\r\nHost: ") && put(host) &&
+              put("\r\nConnection: close\r\nAccept: application/json\r\n\r\n");
+    HttpReader http;
+    char *rx = ok ? (char *)pool.allocate(1024) : nullptr;
+    ok = rx != nullptr;
+    while (ok && !http.finished()) {
+      const uint32_t gone = millis() - t0;
+      const int k = gone < ms ? net.read(rx, 1024, 200) : -2;
+      if (k == -1) break;                      // closed: complete if the server sent no length
+      ok = k >= 0 && (!k || http.feed(rx, (size_t)k, sink));
+    }
+    pool.deallocate(rx);
+    net.close();
+    ok = ok && http.have_headers() && http.status() == 200 && (http.finished() || http.until_close()) && !out.bad() &&
+         json_valid(out.c_str(), out.size());
+    if (!ok) dbgLogf("[agent] %s: HTTP %d, %u B in %u ms\n", host, http.have_headers() ? http.status() : 0,
+                     (unsigned)out.size(), (unsigned)(millis() - t0));
+    return ok;
+  }
+  bool place(float &lat, float &lon) { Guard g(lock); lat = around.lat; lon = around.lon; return lat != 0 || lon != 0; }
+
+  int aircraft(Aircraft *a, int cap, uint32_t &age, uint32_t ms) override {
+    float lat, lon; char p[112];
+    if (!place(lat, lon)) return -1;
+    sky_path(p, sizeof p, lat, lon);
+    Buf b(pool, kBodyLimit);
+    return get(LIVE_SKY_HOST, p, b, ms) ? read_aircraft(Span(b.c_str(), b.size()), lat, lon, (uint32_t)time(nullptr), a, cap, age) : -1;
+  }
+  int air(Air &a, uint32_t &age, uint32_t ms) override {
+    float lat, lon; char p[176];
+    if (!place(lat, lon)) return -1;
+    air_path(p, sizeof p, lat, lon);
+    Buf b(pool, kBodyLimit);
+    return get(LIVE_AIR_HOST, p, b, ms) ? read_air(Span(b.c_str(), b.size()), (uint32_t)time(nullptr), a, age) : -1;
+  }
+  int ships(Ship *s, int cap, uint32_t &age, uint32_t) override {
+    Guard g(lock);
+    if (around.nships < 0) return -1;
+    const int n = around.nships < cap ? around.nships : cap;
+    memcpy(s, around.ships, (size_t)n * sizeof(Ship));
+    age = around.shipAge + (millis() - around.atMs) / 1000;
+    return n;
+  }
+
+  bool can_draw() override { return true; }
+  int draw(uint16_t, const char *src, size_t n, uint32_t, char *err, size_t cap, uint32_t) override {
+    lua = src; luaLen = n; luaErr[0] = 0; lit = 0; luaOk = false;
+    tryState.store(TRY_ASKED, std::memory_order_release);
+    const uint32_t t0 = millis();
+    while (tryState.load(std::memory_order_acquire) != TRY_DONE) {
+      uint8_t asked = TRY_ASKED;
+      if (millis() - t0 > kTryWaitMs && tryState.compare_exchange_strong(asked, TRY_IDLE)) {
+        snprintf(err, cap, "панель занята");
+        return -1;                             // loop() never took it, so src is ours alone again
+      }
+      vTaskDelay(pdMS_TO_TICKS(20));
+    }
+    tryState.store(TRY_IDLE, std::memory_order_relaxed);
+    if (!luaOk) { snprintf(err, cap, "%s", luaErr); return -1; }
+    if (lit) {
+      char *copy = (char *)psAlloc(n + 1);
+      if (!copy) { snprintf(err, cap, "нет памяти для сцены"); return -1; }
+      memcpy(copy, src, n + 1);
+      Guard g(lock);
+      psFree(scene);
+      scene = copy; sceneLen = n;
+    }
+    return lit;
+  }
+  // loop(): the other half of draw().
+  void tryScene() {
+    uint8_t asked = TRY_ASKED;
+    if (!tryState.compare_exchange_strong(asked, TRY_RUNNING)) return;
+    luaOk = luaEffectsTry(lua, luaLen, luaErr, sizeof luaErr, &lit);
+    tryState.store(TRY_DONE, std::memory_order_release);
+  }
+  char *takeScene(size_t &n) { Guard g(lock); char *s = scene; n = sceneLen; scene = nullptr; return s; }
+};
+
+// The page's board, and a note for loop() about what the screen should do.
+struct PanelSink : Sink {
+  Board &board;
+  std::atomic<uint16_t> working{0}, finished{0};    // ids of questions meant for the screen
+  explicit PanelSink(Board &b) : board(b) {}
+  bool screen = false;
+  void on_begin(const AskRequest &r) override { screen = r.sinks & SINK_SCREEN; board.on_begin(r); if (screen) working.store(r.id); }
+  void on_state(uint16_t id, State s, const char *t) override { board.on_state(id, s, t); }
+  void on_text(uint16_t id, const char *t, size_t n) override { board.on_text(id, t, n); }
+  void on_end(uint16_t id, const Outcome &o, size_t n) override {
+    board.on_end(id, o, n);
+    working.store(0);
+    if (screen && o.code != Code::Cancelled) finished.store(id);
+    dbgLogf("[agent] question %u: code %u, %u calls, %u tools, %u searches, %u + %u tokens, %u ms %s\n", (unsigned)id,
+            (unsigned)o.code, (unsigned)o.calls, (unsigned)o.tools, (unsigned)o.searches, (unsigned)o.in_tokens,
+            (unsigned)o.out_tokens, (unsigned)o.elapsed_ms, o.detail);
+  }
+};
+
+struct Service {
+  RtosLock memL, boardL, quotaL, queueL, worldL;
+  PanelClock clock; FlashStore store; Tls net;
+  MemPool pool; Memory memory; Quota quota; AskQueue queue; Board board;
+  PanelWorld world; PanelSink sink; Config cfg; Agent agent;
+  Service()
+    : pool(RawHeap{psAlloc, psResize, psFree}, kPoolLimit), memory(memL, store), quota(quotaL, store, clock, panel_limits()),
+      queue(queueL, (uint16_t)esp_random()), board(boardL), world(net, pool, worldL), sink(board),
+      agent(Agent::Deps{pool, net, clock, queue, world, memory, quota, sink}, cfg) {}
+};
+Service *S = nullptr;                          // about 65 KB, in PSRAM
+std::atomic<bool> s_loaded{false};
+
+// ------------------------------------------------------------ the settings
+void readConfig() {                            // on the broker's task, before a conversation
+  panel_config(S->cfg);
+#if defined(AGENT_TEST_HOST)
+  strcpy(S->cfg.api_key, "sk-ant-test-000000000000000000");
+#else
+  S->cfg.api_key[0] = 0;
+  Preferences p;
+  if (p.begin("agent", false)) {
+    if (p.isKey("key")) p.getString("key", S->cfg.api_key, sizeof S->cfg.api_key);
+    p.end();
+  }
+#endif
+  S->agent.set_config(S->cfg);
+}
+
+void conversation(void *) {                    // on the broker's task
+  if (!s_loaded.load()) { S->memory.load(S->pool); S->quota.load(); s_loaded.store(true); }
+  readConfig();
+  AskRequest *r = (AskRequest *)psAlloc(sizeof(AskRequest));
+  while (r && S->queue.next(*r)) { S->agent.run(*r); S->queue.finish(); }
+  psFree(r);
+  memset(S->cfg.api_key, 0, sizeof S->cfg.api_key);
+  S->agent.set_config(S->cfg);                 // the key does not stay in memory
+  S->quota.tick(true);
+  dbgLogf("[agent] pool peak %u B, internal free %u min %u, stack free %u B\n", (unsigned)S->pool.peak(),
+          (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL), (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL),
+          (unsigned)uxTaskGetStackHighWaterMark(nullptr));
+}
+bool s_wantRun = false;                        // loop(): questions wait for the broker
+
+// ------------------------------------------------------------ asking
+void lookAround(Around &a) {
+  memset(&a, 0, sizeof a);
+  Snapshot &s = a.snap;
+  s.temp_c = s.feels_c = s.wind_ms = s.rain_mm = s.room_c = s.room_rh = NAN;
+  s.room_iaq = -1;
+  const time_t t = time(nullptr);
+  if (t > 1600000000) {
+    struct tm l;
+    localtime_r(&t, &l);
+    s.year = l.tm_year + 1900; s.month = l.tm_mon + 1; s.day = l.tm_mday;
+    s.hour = l.tm_hour; s.minute = l.tm_min; s.weekday = l.tm_wday;
+  }
+  if (weatherConfigured()) { a.lat = settings.weatherLat; a.lon = settings.weatherLon; }
+  weatherNoteShown();                          // keeps the forecast coming while questions are asked
+  const WeatherData w = getWeather();
+  if (w.valid) { s.temp_c = w.tempC; s.wind_ms = w.windKmh / 3.6f; strncpy(s.sky, sky_text(w.weatherCode), sizeof s.sky - 1); }
+#if defined(WORLDCLOCK_ENABLED)
+  // The nearest of the world clock's cities names the place, if one is near.
+  float best = 40;                             // km, our choice: the same town or the next one
+  for (int id = 0; (a.lat != 0 || a.lon != 0) && id < 256; id++) {
+    WcCity c;
+    if (!worldClockCity((uint8_t)id, &c)) continue;
+    const float dy = (c.lat - a.lat) * 111.2f, dx = (c.lon - a.lon) * 111.2f * cosf(a.lat * (float)M_PI / 180), d = sqrtf(dx * dx + dy * dy);
+    if (d < best) { best = d; strncpy(s.place, c.name, sizeof s.place - 1); s.place[sizeof s.place - 1] = 0; }
+  }
+#endif
+  a.nships = -1;
+#if defined(YACHTRADAR_ENABLED)
+  if (yachtRadarHasData()) {
+    JsonDocument d(webJsonAllocator());
+    yachtRadarStatusJson(d.to<JsonObject>());
+    if (!d["age"].isNull()) {
+      a.shipAge = d["age"].as<uint32_t>();
+      a.nships = 0;
+      for (JsonObjectConst v : d["vessels"].as<JsonArrayConst>()) {
+        if (a.nships >= 8) break;
+        Ship &x = a.ships[a.nships++];
+        strncpy(x.name, v["name"] | "", sizeof x.name - 1);
+        x.dist_km = v["km"] | NAN; x.speed_kn = v["sog"] | NAN; x.length_m = v["len"] | NAN; x.bearing_deg = NAN;
+      }
+    }
+  }
+#endif
+  a.atMs = millis();
+}
+
+uint16_t ask(const char *text, bool screen, uint32_t session) {
+  AskRequest *r = (AskRequest *)heap_caps_calloc(1, sizeof(AskRequest), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  Around *a = (Around *)psAlloc(sizeof(Around));
+  uint16_t id = 0;
+  if (r && a) {
+    lookAround(*a);
+    { Guard g(S->worldL); S->world.around = *a; }
+    r->source = AskSource::Web; r->kind = AskKind::Question; r->session = session; r->created_ms = millis();
+    r->sinks = SINK_WEB | (screen ? SINK_SCREEN : 0);
+    const size_t n = utf8_cut(text, strlen(text), sizeof r->text - 1);
+    memcpy(r->text, text, n);
+    id = S->queue.submit(*r);
+    if (id) { S->board.waiting(id); s_wantRun = true; }
+  }
+  psFree(a); psFree(r);
+  return id;
+}
+
+// ------------------------------------------------------------ the screen
+enum Stage : uint8_t { OFF, THINKING, SCENE, CARD };
+Stage    s_stage = OFF;
+uint32_t s_stageMs = 0, s_stageFor = 0;        // since when, for how long; 0 until the answer
+uint16_t s_dismissed = 0;                      // the question whose answer nobody wants on the screen
+char    *s_card = nullptr; size_t s_cardLen = 0;
+uint32_t s_cardMs = 0;
+
+void stage(Stage s, uint32_t ms) { s_stage = s; s_stageMs = millis(); s_stageFor = ms; }
+
+// card.lua with the answer in it, as a Lua string.
+bool buildCard(const char *text) {
+  psFree(s_card); s_card = nullptr;
+  const char *mark = strstr(kCardLua, "@TEXT@");
+  const size_t n = strlen(text), head = (size_t)(mark - kCardLua);
+  char *d = (char *)psAlloc(sizeof(kCardLua) + 2 * n + 4);
+  if (!d) return false;
+  size_t o = head;
+  memcpy(d, kCardLua, head);
+  d[o++] = '"';
+  for (size_t i = 0; i < n; i++) {
+    const char c = text[i];
+    if (c == '"' || c == '\\') d[o++] = '\\';
+    d[o++] = (unsigned char)c < 0x20 ? ' ' : c;
+  }
+  d[o++] = '"';
+  strcpy(d + o, mark + 6);
+  s_card = d; s_cardLen = o + strlen(mark + 6);
+  return true;
+}
+
+void showAnswer(uint16_t id) {
+  size_t n = 0;
+  char *scene = S->world.takeScene(n);
+  Board::Row *row = (Board::Row *)psAlloc(sizeof(Board::Row));
+  uint32_t cardMs = 0;
+  if (id != s_dismissed && row && S->board.get(id, *row) && row->n && buildCard(row->text)) {
+    const uint32_t pages = (utf8_chars(row->text, row->n) + 107) / 108;     // about 18 letters a line, 6 lines
+    cardMs = pages < 2 ? 12000 : pages * 10000;                            // each page twice, 5 s a time
+  }
+  if (!cardMs) stage(OFF, 0);
+  else if (scene && luaEffectsSetRam(scene, n)) stage(SCENE, kSceneMs);
+  else if (luaEffectsSetRam(s_card, s_cardLen)) stage(CARD, cardMs);
+  else stage(OFF, 0);
+  s_cardMs = cardMs;                           // for the card after a scene
+  psFree(row); psFree(scene);
+}
+
+void screenLoop() {
+  const uint16_t done = S->sink.finished.exchange(0);
+  if (done) showAnswer(done);
+  const uint16_t now = S->sink.working.load();
+  if (now && s_stage != THINKING && now != s_dismissed && luaEffectsSetRam(kThinkingLua, sizeof(kThinkingLua) - 1)) stage(THINKING, 0);
+  if (!now && !done && s_stage == THINKING && !S->sink.finished.load()) stage(OFF, 0);   // cancelled
+  if (s_stageFor && millis() - s_stageMs >= s_stageFor) {
+    if (s_stage == SCENE && s_card && luaEffectsSetRam(s_card, s_cardLen)) stage(CARD, s_cardMs);
+    else stage(OFF, 0);
+  }
+}
+
+// ------------------------------------------------------------ the page
+uint8_t  s_wrongPins = 0;
+uint32_t s_lockedMs = 0;
+
+void reply(int code, JsonDocument &d) {
+  String out;
+  serializeJson(d, out);
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(code, "application/json", out);
+}
+void refuse(int code, const char *why) { JsonDocument d(webJsonAllocator()); d["success"] = false; d["error"] = why; reply(code, d); }
+
+bool pinWellFormed(const char *p) {
+  const size_t n = p ? strlen(p) : 0;
+  if (n < 4 || n > 12) return false;
+  for (size_t i = 0; i < n; i++) if (p[i] < '0' || p[i] > '9') return false;
+  return true;
+}
+bool pinStored(char *d, size_t cap) {
+  d[0] = 0;
+  Preferences p;
+  if (p.begin("agent", false)) { if (p.isKey("pin")) p.getString("pin", d, cap); p.end(); }
+  return d[0] != 0;
+}
+// 0 right, else the HTTP code of the refusal, already sent.
+int pinCheck(const char *given) {
+  char want[16];
+  if (!pinStored(want, sizeof want)) { refuse(409, "pin not set"); return 409; }
+  if (s_wrongPins >= kPinTries) {
+    if (millis() - s_lockedMs < kPinLockMs) { refuse(429, "too many wrong PINs, wait a minute"); return 429; }
+    s_wrongPins = 0;
+  }
+  const size_t n = strlen(want);
+  uint8_t diff = !given || strlen(given) != n;
+  for (size_t i = 0; !diff && i < n; i++) diff |= (uint8_t)(given[i] ^ want[i]);
+  if (!diff) { s_wrongPins = 0; return 0; }
+  if (++s_wrongPins >= kPinTries) s_lockedMs = millis();
+  refuse(403, "wrong PIN");
+  return 403;
+}
+bool keyStored() {
+#if defined(AGENT_TEST_HOST)
+  return true;
+#else
+  Preferences p; bool have = false;
+  if (p.begin("agent", false)) { have = p.isKey("key"); p.end(); }
+  return have;
+#endif
+}
+
+void handleGet() {                             // nothing personal: no PIN is asked
+  netMarkHttp();
+  char pin[16];
+  JsonDocument d(webJsonAllocator());
+  d["success"] = true; d["key"] = keyStored(); d["pin"] = pinStored(pin, sizeof pin);
+  d["model"] = S->cfg.model; d["loaded"] = s_loaded.load();
+  const QuotaState q = S->quota.state(); const QuotaLimits l = panel_limits();
+  d["asks"] = q.asks; d["asksMax"] = l.asks; d["searches"] = q.searches; d["searchesMax"] = l.searches;
+  d["tokensIn"] = q.in_tokens; d["tokensOut"] = q.out_tokens;
+  d["poolPeak"] = S->pool.peak(); d["onScreen"] = agentOnScreen();
+  reply(200, d);
+}
+
+void handlePost() {
+  netMarkHttp();
+  if (webOriginForeign() || webHostForeign()) return refuse(403, "refused: this request came from another origin");
+  if (!server.header("Content-Type").startsWith("application/json")) return refuse(415, "Content-Type must be application/json");
+  if (server.clientContentLength() > 4096) return refuse(413, "body too large");
+  JsonDocument in(webJsonAllocator());
+  if (deserializeJson(in, server.arg("plain")) || !in.is<JsonObject>()) return refuse(400, "invalid JSON");
+  const char *pin = in["pin"] | (const char *)nullptr;
+
+  if (!in["setPin"].isNull()) {
+    const char *fresh = in["setPin"] | (const char *)nullptr;
+    if (!pinWellFormed(fresh)) return refuse(400, "a PIN is 4 to 12 digits");
+    char old[16];
+    if (pinStored(old, sizeof old) && pinCheck(pin)) return;
+    Preferences p;
+    const bool ok = p.begin("agent", false) && p.putString("pin", fresh) == strlen(fresh);
+    p.end();
+    if (!ok) return refuse(500, "the settings store refused the write");
+    JsonDocument d(webJsonAllocator()); d["success"] = true; return reply(200, d);
+  }
+  if (pinCheck(pin)) return;
+
+  JsonDocument d(webJsonAllocator());
+  d["success"] = true;
+  if (in["ask"].is<const char *>()) {
+    const char *q = in["ask"];
+    if (strlen(q) > sizeof(AskRequest::text) - 1) return refuse(400, "the question is too long");
+    const uint16_t id = ask(q, in["screen"] | true, in["session"] | 1u);
+    if (!id) return refuse(503, "the queue is full or the question is empty");
+    d["id"] = id;
+  } else if (in["state"].is<int>()) {
+    Board::Row *row = (Board::Row *)psAlloc(sizeof(Board::Row));
+    if (!row) return refuse(503, "out of memory");
+    if (!S->board.get((uint16_t)in["state"].as<int>(), *row)) { psFree(row); return refuse(404, "no such question"); }
+    static const char *const N[] = {"", "accepted", "thinking", "tool", "search", "answer"};
+    d["state"] = N[(uint8_t)row->state < 6 ? (uint8_t)row->state : 0]; d["tool"] = (const char *)row->tool;
+    d["done"] = row->done; d["code"] = (uint8_t)row->code;
+    if (row->done) d["text"] = String(row->text);
+    psFree(row);
+  } else if (in["cancel"].is<int>()) {
+    d["cancelled"] = S->queue.cancel((uint16_t)in["cancel"].as<int>());
+  } else if (in["memory"] | false) {
+    if (!s_loaded.load()) d["facts"].to<JsonArray>();
+    else {
+      MemPool pool(RawHeap{psAlloc, psResize, psFree}, 32 * 1024);
+      Buf b(pool);
+      S->memory.put_facts(b);
+      JsonDocument f(webJsonAllocator());
+      if (!deserializeJson(f, b.c_str())) d["facts"] = f; else d["facts"].to<JsonArray>();
+    }
+  } else if (in["forget"].is<int>()) {
+    MemPool pool(RawHeap{psAlloc, psResize, psFree}, 32 * 1024);
+    d["forgot"] = s_loaded.load() && S->memory.forget(pool, (uint16_t)in["forget"].as<int>());
+  } else return refuse(400, "one of ask, state, cancel, memory, forget, setPin");
+  reply(200, d);
+}
+
+}  // namespace
+
+// ------------------------------------------------------------ public
+void agentBegin() {
+  if (S) return;
+  void *p = psAlloc(sizeof(Service));
+  if (!p) { Serial.println("[agent] no PSRAM: the agent is off"); return; }
+  S = new (p) Service();
+  panel_config(S->cfg);
+  dbgLogf("[agent] ready, %u B in PSRAM\n", (unsigned)sizeof(Service));
+}
+
+void agentLoop() {
+  if (!S) return;
+  if (s_wantRun && nbRunLong(conversation, nullptr)) s_wantRun = false;
+  S->world.tryScene();
+  uint16_t id; uint8_t sinks;
+  while (S->queue.pop_dropped(id, sinks)) { Outcome o; memset(&o, 0, sizeof o); o.code = Code::Cancelled; S->board.on_end(id, o, 0); }
+  screenLoop();
+}
+
+
+bool agentOnScreen() { return s_stage != OFF; }
+void agentDismiss() {
+  if (S) s_dismissed = S->sink.working.load();
+  stage(OFF, 0);
+}
+
+void agentWebBegin() {
+  if (!S) return;
+  // Not behind webBusyRefuse(): the conversation itself holds the network lock,
+  // and the page asks how it goes. The answers here are a few hundred bytes.
+  server.on("/api/agent", HTTP_GET, handleGet);
+  server.on("/api/agent", HTTP_POST, handlePost);
+  server.on("/agent", HTTP_GET, []() { server.send_P(200, "text/html; charset=utf-8", kAgentPage); });
+}
+
+#endif  // AGENT_ENABLED

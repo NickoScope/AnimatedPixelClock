@@ -130,6 +130,7 @@
 #include "../sync/sync_events.h"
 #endif
 #include "web.h"
+#include "../agent/agent.h"
 #include "../fonts/pxfb_text.h"   // the Cyrillic advances the portal measures names with
 
 extern bool httpForceClock;
@@ -1049,6 +1050,9 @@ static const KeySpec kKeys[] = {
 #if defined(RAILBOARD_DIRECT_ENABLED)
   {"rtt", "rb", "token", 2047},        // rtt_direct.cpp kTokenMax = 2048
 #endif
+#if defined(AGENT_ENABLED)
+  {"claude", "agent", "key", 159},     // orc_agent.h Config::api_key; entered on /agent
+#endif
 #if defined(YACHTRADAR_ENABLED)
   {"ais", "yr", "ais", 128},           // a String there; 128 is our room, aisstream's keys are 40
 #endif
@@ -1710,6 +1714,9 @@ void panelWebBegin() {
   // large response like the portal's own, and refusing it costs nothing yet.
   routeGet("/api/lua/source", handleLuaSource);
 #endif
+#endif
+#if defined(AGENT_ENABLED)
+  agentWebBegin();                     // /agent, /api/agent
 #endif
 #if defined(MEDIAPLAYER_ENABLED)
   route("/api/media", handleMedia);

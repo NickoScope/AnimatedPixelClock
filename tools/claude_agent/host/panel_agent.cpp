@@ -5,6 +5,7 @@
 #include "orc_agent.h"
 #include "orc_queue.h"
 #include "panel_config.h"
+#include "live_data.h"
 #include <math.h>
 #include <poll.h>
 #include <signal.h>
@@ -76,9 +77,6 @@ static std::string get(const std::string &url, uint32_t budget_ms) {
     std::string r = run({ "/usr/bin/curl", "-sS", "-f", "-m", std::to_string(s), "--max-filesize", "400000", url });
     return json_valid(r.data(), r.size()) ? r : "";
 }
-static double jnum(Span v, double def = NAN) { if (!v.ok() || !v.n || !(v.p[0] == '-' || (v.p[0] >= '0' && v.p[0] <= '9'))) return def; return atof(std::string(v.p, v.n).c_str()); }
-static void jcopy(Span v, char *d, size_t cap) { std::string s = v.ok() && v.n > 1 && v.p[0] == '"' ? std::string(v.p + 1, v.n - 2) : ""; if (s.find('\\') != std::string::npos) s.clear(); while (!s.empty() && s.back() == ' ') s.pop_back(); s.resize(utf8_cut(s.data(), s.size(), cap - 1)); strcpy(d, s.c_str()); }
-static const char *sky(int c) { return c == 0 ? "ясно" : c <= 2 ? "малооблачно" : c == 3 ? "пасмурно" : c <= 48 ? "туман" : c <= 57 ? "морось" : c <= 67 ? "дождь" : c <= 77 ? "снег" : c <= 82 ? "ливень" : c <= 86 ? "снегопад" : "гроза"; }
 struct LiveWorld : World {
     std::string q() { char t[80]; snprintf(t, sizeof t, "latitude=%.2f&longitude=%.2f", g_lat, g_lon); return t; }
     std::string shown;                         // путь к последней принятой сцене
@@ -87,44 +85,25 @@ struct LiveWorld : World {
         snprintf(s.place, sizeof s.place, "%s", g_place.c_str());
         std::string j = get("https://api.open-meteo.com/v1/forecast?" + q() + "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,precipitation&wind_speed_unit=ms", 6000);
         Span c = json_get(Span(j.data(), j.size()), "current"); if (j.empty() || !c.ok()) return;
-        s.temp_c = (float)jnum(json_get(c, "temperature_2m")); s.feels_c = (float)jnum(json_get(c, "apparent_temperature")); s.wind_ms = (float)jnum(json_get(c, "wind_speed_10m")); s.rain_mm = (float)jnum(json_get(c, "precipitation"));
-        double w = jnum(json_get(c, "weather_code")); if (!isnan(w)) strcpy(s.sky, sky((int)w));
+        s.temp_c = span_num(json_get(c, "temperature_2m")); s.feels_c = span_num(json_get(c, "apparent_temperature")); s.wind_ms = span_num(json_get(c, "wind_speed_10m")); s.rain_mm = span_num(json_get(c, "precipitation"));
+        float w = span_num(json_get(c, "weather_code")); if (!isnan(w)) strcpy(s.sky, sky_text((int)w));
     }
-    // OpenSky без входа: коробка около 50 км вокруг города. Поля массива states по документации OpenSky REST.
     int aircraft(Aircraft *a, int cap, uint32_t &age, uint32_t ms) override {
-        char u[200]; snprintf(u, sizeof u, "https://opensky-network.org/api/states/all?lamin=%.2f&lomin=%.2f&lamax=%.2f&lomax=%.2f", g_lat - 0.45, g_lon - 0.62, g_lat + 0.45, g_lon + 0.62);
-        std::string j = get(u, ms); if (j.empty()) return -1;
-        Span o(j.data(), j.size()); double at = jnum(json_get(o, "time"), 0); age = (uint32_t)fmax(0, difftime(time(nullptr), (time_t)at));
-        Span st = json_get(o, "states"); std::vector<Aircraft> v;
-        if (st.ok() && st.p[0] == '[') { JsonIter it(st); while (it.next()) {
-            Span f[17]; int n = 0; JsonIter e(it.val); while (n < 17 && e.next()) f[n++] = e.val;
-            if (n < 14 || (f[8].n == 4 && !strncmp(f[8].p, "true", 4))) continue;          // on_ground
-            double lon = jnum(f[5]), lat = jnum(f[6]); if (isnan(lon) || isnan(lat)) continue;
-            Aircraft x; memset(&x, 0, sizeof x); jcopy(f[1], x.callsign, sizeof x.callsign); jcopy(f[2], x.country, sizeof x.country);
-            double dy = (lat - g_lat) * 111.2, dx = (lon - g_lon) * 111.2 * cos(g_lat * M_PI / 180);
-            x.dist_km = (float)sqrt(dx * dx + dy * dy); x.bearing_deg = (float)fmod(atan2(dx, dy) * 180 / M_PI + 360, 360);
-            double alt = jnum(f[13]); if (isnan(alt)) alt = jnum(f[7]);
-            x.alt_m = (float)alt; x.speed_kmh = (float)(jnum(f[9]) * 3.6); x.track_deg = (float)jnum(f[10]); v.push_back(x);
-        } }
-        std::sort(v.begin(), v.end(), [](const Aircraft &p, const Aircraft &r) { return p.dist_km < r.dist_km; });
-        int k = 0; for (auto &x : v) if (k < cap) a[k++] = x;
-        return k;
+        char u[160]; sky_path(u, sizeof u, g_lat, g_lon); std::string j = get(std::string("https://" LIVE_SKY_HOST) + u, ms);
+        return j.empty() ? -1 : read_aircraft(Span(j.data(), j.size()), g_lat, g_lon, (uint32_t)time(nullptr), a, cap, age);
     }
     // Суда даёт сама панель, и только пока на ней открыт радар яхт.
     int ships(Ship *s, int cap, uint32_t &age, uint32_t ms) override {
         const char *h = getenv("AGENT_PANEL"); std::string host = h ? h : "NickoScopeMatrix-64x128-01.local";
         std::string j = get("http://" + host + "/api/yachtradar", ms); if (j.empty()) return -1;
-        Span o(j.data(), j.size()); double g = jnum(json_get(o, "age")); if (isnan(g)) return -1;
+        Span o(j.data(), j.size()); float g = span_num(json_get(o, "age")); if (isnan(g)) return -1;
         age = (uint32_t)g; int n = 0; Span l = json_get(o, "vessels"); if (!l.ok() || l.p[0] != '[') return -1;
-        JsonIter it(l); while (n < cap && it.next()) { Ship &x = s[n++]; memset(&x, 0, sizeof x); jcopy(json_get(it.val, "name"), x.name, sizeof x.name); x.dist_km = (float)jnum(json_get(it.val, "km")); x.bearing_deg = NAN; x.speed_kn = (float)jnum(json_get(it.val, "sog")); x.length_m = (float)jnum(json_get(it.val, "len")); }
+        JsonIter it(l); while (n < cap && it.next()) { Ship &x = s[n++]; memset(&x, 0, sizeof x); span_text(json_get(it.val, "name"), x.name, sizeof x.name); x.dist_km = span_num(json_get(it.val, "km")); x.bearing_deg = NAN; x.speed_kn = span_num(json_get(it.val, "sog")); x.length_m = span_num(json_get(it.val, "len")); }
         return n;
     }
     int air(Air &a, uint32_t &age, uint32_t ms) override {
-        std::string j = get("https://air-quality-api.open-meteo.com/v1/air-quality?" + q() + "&timeformat=unixtime&current=european_aqi,pm2_5,pm10,nitrogen_dioxide,ozone", ms);
-        Span c = json_get(Span(j.data(), j.size()), "current"); if (j.empty() || !c.ok()) return -1;
-        double i = jnum(json_get(c, "european_aqi")); if (isnan(i)) return -1;
-        a.aqi = (int)i; a.pm25 = (float)jnum(json_get(c, "pm2_5")); a.pm10 = (float)jnum(json_get(c, "pm10")); a.no2 = (float)jnum(json_get(c, "nitrogen_dioxide")); a.o3 = (float)jnum(json_get(c, "ozone"));
-        age = (uint32_t)fmax(0, difftime(time(nullptr), (time_t)jnum(json_get(c, "time"), 0))); return 1;
+        char u[200]; air_path(u, sizeof u, g_lat, g_lon); std::string j = get(std::string("https://" LIVE_AIR_HOST) + u, ms);
+        return j.empty() ? -1 : read_air(Span(j.data(), j.size()), (uint32_t)time(nullptr), a, age);
     }
     bool can_draw() override { return !getenv("AGENT_NO_DRAW"); }
     int draw(uint16_t id, const char *lua, size_t n, uint32_t, char *err, size_t cap, uint32_t) override {
@@ -137,7 +116,7 @@ struct LiveWorld : World {
 };
 // Ответ карточкой, как его показала бы панель.
 static void card(uint16_t id, const std::string &text) {
-    FILE *f = fopen((g_dir + "/../panel/card.lua").c_str(), "rb"); if (!f) return; std::string t; char b[1024]; size_t k; while ((k = fread(b, 1, sizeof b, f)) > 0) t.append(b, k); fclose(f);
+    FILE *f = fopen((g_dir + "/../../../src/agent/panel/card.lua").c_str(), "rb"); if (!f) return; std::string t; char b[1024]; size_t k; while ((k = fread(b, 1, sizeof b, f)) > 0) t.append(b, k); fclose(f);
     std::string s = "\""; for (char c : text) { if (c == '"' || c == '\\') s += '\\'; s += c == '\n' ? ' ' : c; } s += '"';
     size_t p = t.find("@TEXT@"); if (p == std::string::npos) return; t.replace(p, 6, s);
     std::string n = "agent_data/card_" + std::to_string(id); f = fopen((n + ".lua").c_str(), "wb"); if (!f) return; fwrite(t.data(), 1, t.size(), f); fclose(f);

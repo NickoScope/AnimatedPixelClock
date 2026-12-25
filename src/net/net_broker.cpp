@@ -407,6 +407,9 @@ void publish(uint8_t who, int32_t code, uint32_t tag, uint32_t startMs) {
   mb.seq.store(mb.seq.load(std::memory_order_relaxed) + 1, std::memory_order_release);
 }
 
+std::atomic<NbLongFn> s_longFn{nullptr};
+void *s_longCtx = nullptr;          // written before s_longFn is
+
 void brokerTask(void *) {
   for (;;) {
     // Look without committing. Nothing is marked on-air yet, so the wait for the
@@ -416,6 +419,19 @@ void brokerTask(void *) {
     uint8_t who = nbPick(&s_q, millis());
     portEXIT_CRITICAL(&s_mux);
     if (who >= NB_CALLER_COUNT) {
+      const NbLongFn longFn = s_longFn.load(std::memory_order_acquire);
+      if (longFn) {
+        NetLockGuard net(NET_LOCK_WAIT_MS);
+        if (!net.held()) continue;            // still queued: it waits for its turn
+        longFn(s_longCtx);
+        const uint32_t freeMin = (uint32_t)uxTaskGetStackHighWaterMark(nullptr);
+        portENTER_CRITICAL(&s_mux);
+        if (freeMin < s_stackFreeMin) s_stackFreeMin = freeMin;
+        portEXIT_CRITICAL(&s_mux);
+        s_longFn.store(nullptr, std::memory_order_release);
+        dbgLogf("[nb] long job done, stack low-water %u B free\n", (unsigned)freeMin);
+        continue;
+      }
       xSemaphoreTake(s_wake, pdMS_TO_TICKS(kIdleWaitMs));
       continue;
     }
@@ -545,6 +561,15 @@ bool nbBegin() {
 
 bool nbUp() { return s_task != nullptr; }
 
+// loop() only, like every submit.
+bool nbRunLong(NbLongFn fn, void *ctx) {
+  if (!s_task || !fn || s_longFn.load(std::memory_order_acquire)) return false;
+  s_longCtx = ctx;
+  s_longFn.store(fn, std::memory_order_release);
+  xSemaphoreGive(s_wake);
+  return true;
+}
+
 bool nbAllMigrated() {
   for (uint8_t i = 0; i < NB_CALLER_COUNT; i++)
     if (!nbReady(i)) return false;
@@ -618,6 +643,7 @@ void nbGetStats(NbStats *out) {
 // The broker is not built in. Every caller keeps its own path; nbUp() says so
 // and a submit is simply refused, so nothing changes for a build without it.
 bool nbBegin() { return false; }
+bool nbRunLong(NbLongFn, void *) { return false; }
 bool nbUp() { return false; }
 bool nbReady(uint8_t) { return false; }
 bool nbAllMigrated() { return false; }

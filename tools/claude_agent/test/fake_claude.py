@@ -3,8 +3,17 @@
 
 It proves the plumbing end to end (curl, SSE, the tool loop, live data, the
 scene's trial and its correction), not what Claude would say. Its answer quotes
-the first aircraft from the real tool result, so a broken round trip shows."""
-import http.server, json, pathlib, re, sys
+the first aircraft from the real tool result, so a broken round trip shows.
+
+The firmware's test build comes here too (platformio.ini, -agent-fake); it reads
+the aircraft and the air from the live services itself, over TLS.
+A word in the question picks the scene played:
+    search   a web search with a 90 KB block, as they are     long   2000 characters
+    busy     529 twice, then an answer     drop    the stream cut in the middle, once
+    silent   no bytes for 40 s             refuse  a refusal     remember   stores a fact
+    badkey   401                           plain   one short answer
+anything else is the aircraft, a scene refused, corrected, and the answer."""
+import http.server, json, os, pathlib, re, sys, time
 
 SCENE = (pathlib.Path(__file__).parent / "demo_plane.lua").read_text(encoding="utf-8")
 LOG = []
@@ -33,6 +42,57 @@ def message(blocks, stop):
 
 def tool(i, name, **kw):
     return {"type": "tool_use", "id": f"toolu_{i}", "name": name, "input": kw}
+
+
+def question(req):
+    last = [m for m in req["messages"] if m["role"] == "user" and isinstance(m["content"], str)][-1]["content"]
+    return last.split("Вопрос хозяина: ")[-1]
+
+
+TRIES = {}
+
+
+def special(req):
+    """(status, body) or (status, body, how) for the questions that name a scene; None for the usual one."""
+    q = question(req).lower()
+    results = [b for m in req["messages"] if m["role"] == "user" and isinstance(m["content"], list) for b in m["content"]]
+    n = TRIES[q] = TRIES.get(q, 0) + 1
+    say = lambda t: message([{"type": "text", "text": t}], "end_turn")
+    err = lambda code, kind, text: (code, json.dumps({"type": "error", "error": {"type": kind, "message": text}}))
+    if "plain" in q:
+        return 200, say("Короткий ответ. Всё в порядке.")
+    if "long" in q:
+        return 200, say("Очень длинный ответ про море и ветер. " * 53)
+    if "busy" in q:
+        return err(529, "overloaded_error", "Overloaded") if n % 3 else (200, say("Со второго повтора получилось."))
+    if "badkey" in q:
+        return err(401, "authentication_error", "invalid x-api-key")
+    if "refuse" in q:
+        return 200, message([{"type": "text", "text": "Нач"}], "refusal")
+    if "drop" in q:
+        return (200, say("Этот ответ оборвётся на середине."), "drop") if n % 2 else (200, say("После обрыва ответ пришёл целиком."))
+    if "silent" in q:
+        return 200, say("Поздно."), "silent"
+    if "remember" in q:
+        if results:
+            return 200, say("Запомнил: " + results[0]["content"])
+        return 200, message([tool(1, "remember", fact="Хозяин собирает осциллографы")], "tool_use")
+    if "search" in q:
+        big = "Eq9+/A" * 15000
+        out = message([], "end_turn").split("event: message_delta")[0]
+        out += sse("content_block_start", index=0, content_block={"type": "server_tool_use", "id": "srv1", "name": "web_search", "input": {}})
+        out += sse("content_block_delta", index=0, delta={"type": "input_json_delta", "partial_json": '{"query":"новости"}'})
+        out += sse("content_block_stop", index=0)
+        out += sse("content_block_start", index=1, content_block={"type": "web_search_tool_result", "tool_use_id": "srv1", "content": [
+            {"type": "web_search_result", "title": "Т", "url": "https://example.com", "encrypted_content": big, "page_age": None}]})
+        out += sse("content_block_stop", index=1)
+        if not results:
+            t = tool(9, "get_air_quality")
+            out += sse("content_block_start", index=2, content_block=dict(t, input={}))
+            out += sse("content_block_stop", index=2)
+            return 200, out + sse("message_delta", delta={"stop_reason": "tool_use", "stop_sequence": None}, usage={"output_tokens": 90, "server_tool_use": {"web_search_requests": 1}}) + sse("message_stop")
+        return 200, say("Нашёл в сети и сверил с воздухом.")
+    return None
 
 
 def reply(req):
@@ -65,14 +125,30 @@ class H(http.server.BaseHTTPRequestHandler):
             if m["role"] == "user" and isinstance(m["content"], list) and m is req["messages"][-1]:
                 for b in m["content"]:
                     print("   ", "ERR" if b.get("is_error") else "ok ", b["content"][:230], file=sys.stderr, flush=True)
-        body = reply(req).encode()
+        got = special(req)
+        status, text, how = (got + ("",))[:3] if got else (200, reply(req), "")
+        body = text.encode()
+        if status != 200:
+            self.send_response(status)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Transfer-Encoding", "chunked")
         self.end_headers()
+        if how == "silent":
+            time.sleep(40)
+            return
+        if how == "drop":
+            body = body[:len(body) // 2]
         for k in range(0, len(body), 700):
             c = body[k:k + 700]
             self.wfile.write(b"%x\r\n" % len(c) + c + b"\r\n")
+        if how == "drop":
+            self.close_connection = True
+            return
         self.wfile.write(b"0\r\n\r\n")
 
     def log_message(self, *a):
@@ -80,6 +156,8 @@ class H(http.server.BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    s = http.server.HTTPServer(("127.0.0.1", int(sys.argv[1]) if len(sys.argv) > 1 else 0), H)
+    port = int(sys.argv[1]) if len(sys.argv) > 1 else 0
+    bind = os.environ.get("FAKE_BIND", "127.0.0.1")
+    s = http.server.ThreadingHTTPServer((bind, port), H)
     print(s.server_address[1], flush=True)
     s.serve_forever()
