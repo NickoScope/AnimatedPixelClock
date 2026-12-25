@@ -293,11 +293,13 @@ void readConfig() {                            // on the broker's task, before a
   S->agent.set_config(S->cfg);
 }
 
+std::atomic<bool> s_again{false};               // there may be another question in the queue
+
 void conversation(void *) {                    // on the broker's task
-  if (!s_loaded.load()) { S->memory.load(S->pool); S->quota.load(); s_loaded.store(true); }
   readConfig();
   AskRequest *r = (AskRequest *)psAlloc(sizeof(AskRequest));
-  while (r && S->queue.next(*r)) { S->agent.run(*r); S->queue.finish(); }
+  // One question a job: the trains and the weather get their turn between two.
+  if (r && S->queue.next(*r)) { S->agent.run(*r); S->queue.finish(); s_again.store(true); }
   psFree(r);
   memset(S->cfg.api_key, 0, sizeof S->cfg.api_key);
   S->agent.set_config(S->cfg);                 // the key does not stay in memory
@@ -567,6 +569,12 @@ void agentBegin() {
 
 void agentLoop() {
   if (!S) return;
+  if (!s_loaded.load()) {                      // the first pass: no conversation can be running yet
+    S->memory.load(S->pool);
+    S->quota.load();
+    s_loaded.store(true);
+  }
+  if (s_again.exchange(false)) s_wantRun = true;
   if (s_wantRun && nbRunLong(conversation, nullptr)) s_wantRun = false;
   S->world.tryScene();
   uint16_t id; uint8_t sinks;

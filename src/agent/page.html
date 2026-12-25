@@ -15,7 +15,7 @@ button.go{background:var(--go);border-color:var(--go);color:var(--on);font-weigh
 <h1>Оракул панели</h1><p class="dim" id="use">Загрузка…</p>
 <section id="sPin" hidden><h2 id="pinT">PIN-код</h2><p class="dim" id="pinH"></p>
 <form id="fPin"><label for="pin">PIN, 4–12 цифр</label><input id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="12">
-<div class="row"><button class="go">Сохранить</button><span class="dim" id="pinE" role="status"></span></div></form></section>
+<div class="row"><button class="go" id="pinB">Сохранить</button><span class="dim" id="pinE" role="status"></span></div></form></section>
 <section id="sKey" hidden><h2>Ключ Anthropic</h2><p class="dim">Хранится только в этом устройстве, обратно не выдаётся.</p>
 <form id="fKey"><label for="key">Ключ, начинается с sk-ant-</label><input id="key" type="password" autocomplete="off" maxlength="159">
 <div class="row"><button class="go">Сохранить ключ</button><span class="dim" id="keyE" role="status"></span></div></form></section>
@@ -33,7 +33,7 @@ async function api(b){const r=await fetch('/api/agent',b?{method:'POST',headers:
 function draw(){show('sKey',!info.key||mode=='key');const need=!info.pin||!pin||mode=='pin';show('sPin',need);
 $('pinT').textContent=info.pin?(mode=='pin'?'Новый PIN-код':'Введите PIN-код'):'Придумайте PIN-код';
 $('pinH').textContent=info.pin?(mode=='pin'?'Старый PIN перестанет действовать.':'Вопросы платные, поэтому они закрыты PIN-кодом.'):'Вопросы платные. PIN не даст задавать их всем в домашней сети.';
-const ok=!need&&info.key;for(const s of['sAsk','sMem','sSet'])show(s,ok);
+$('pinB').textContent=info.pin&&mode!='pin'?'Войти':'Сохранить';const ok=!need&&info.key;for(const s of['sAsk','sMem','sSet'])show(s,ok);
 $('use').textContent=`Сегодня вопросов: ${info.asks} из ${info.asksMax}, поисков: ${info.searches} из ${info.searchesMax}`}
 async function load(){try{info=await api();draw();if(pin&&info.pin)await mem()}catch(e){$('use').textContent='Панель не отвечает. Обновите страницу.'}}
 async function mem(){try{const m=await api({memory:true}),u=$('mem');u.textContent='';for(const f of m.facts){const l=document.createElement('li'),b=document.createElement('button');l.textContent=f.text+' ';b.textContent='Забыть';b.onclick=async()=>{await api({forget:f.id});mem()};l.append(b);u.append(l)}$('memE').hidden=m.facts.length>0}catch(e){if(e.code==403){pin='';delete sessionStorage.pin;draw();$('pinE').textContent=e.message}}}
