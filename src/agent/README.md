@@ -1,0 +1,49 @@
+# The panel's agent
+
+Ask Claude from the page at `http://<panel>/agent`. It looks at the aircraft
+overhead, the yachts, the air and the web, remembers facts, and can draw a
+scene. The answer is on the page and, for half a minute, on the panel.
+Built on `oracle_core` v0.4 of NickoScope32. **Off by default**: only
+`env:matrix-waveshare-rgb-agent` has `AGENT_ENABLED`. Tried on virtual twins,
+never on a panel (2026-12-25).
+
+| Part | |
+|---|---|
+| `core/` | `oracle_core`, unchanged; `SHA256SUMS` holds it to that |
+| `panel/` | the panel's tools, character, limits, Lua screens; shared with `tools/claude_agent` |
+| `agent.cpp` | what the core asks of a firmware: TLS, clock, files, the world, the screen, the page's API |
+| `page.html` | the page. After editing it or `panel/*.lua` run `tools/claude_agent/gen_embed.py` |
+
+**Threads.** A conversation is one long job on the network broker's task
+(`nbRunLong`): no second task, stack or TLS session. While it runs, usually
+3-20 s and 120 s at most, the trains, flights and weather wait and the portal's
+big pages answer 503. A scene is tried by `loop()`, as an upload is, and shown
+from memory (`LUA_FX_RAM`): no slot and no flash write.
+
+**On the screen:** "Думаю…", then the scene for 16 s, then the answer. Any touch
+of the knob or the remote gives the page back.
+
+**Money and access.** Questions cost, so they need a PIN of 4-12 digits, set on
+the page; five wrong ones lock it for a minute. 20 questions and 5 searches a
+day (`panel/panel_config.h`). The key is `claude` in `/api/keys`: written, never
+read back, kept out of memory between conversations. Without a PIN yet, anyone
+on the network can set the first one.
+
+**`/api/agent`.** GET: is there a key and a PIN, today's counts. POST JSON with
+`pin` and one of `ask` (`screen`, `session`), `state`, `cancel`, `memory`,
+`forget`, or `setPin`.
+
+**Measured on a virtual twin**, whose pace is calibrated to the panel but whose
+memory is only a guide: 50 questions in a row with the portal in use, no failed
+allocation, no leak; lowest internal heap 46.1 KB against 58-59 KB before the
+first question; the broker's stack never under 3.7 KB free of 10 (a TLS
+handshake with api.anthropic.com). Ten scenes drawn by Claude: 3-22 ms a frame.
+On a panel, watch `netBroker.stackFreeMin`, `dmaMin` and `allocFails` first.
+
+**Not here:** the drum's topics, Home Assistant and Alice, the voice. The yachts
+are known only while the yacht radar has data.
+
+**Tests.** `tools/claude_agent/test/run_tests.sh` on the host. For the firmware,
+`env:matrix-waveshare-rgb-agent-fake` talks to `test/fake_claude.py`:
+`FAKE_BIND=<this computer> test/fake_claude.py 8799`, and build with
+`AGENT_TEST_HOST` set to the same address.
