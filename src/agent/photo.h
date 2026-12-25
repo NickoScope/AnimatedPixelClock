@@ -11,5 +11,7 @@
 #if defined(AGENT_ENABLED)
 // A script in PSRAM (free() it), or nullptr with a word about the reason.
 // credit is one line for the bottom of the screen.
+// A JPEG of exactly w x h into RGB888 of that size. The panel's loop() can bear it at the screen's size: some 5 ms.
+bool photoUnpack(const uint8_t *jpeg, size_t n, uint8_t *rgb, int w, int h);
 char *photoScript(const uint8_t *jpeg, size_t n, const char *credit, size_t &len, const char *&why);
 #endif

@@ -238,6 +238,27 @@ void pieceDone() {
 }
 }  // namespace
 
+const char *sdFileWrite(const char *path, const uint8_t *p, size_t n) {
+  if (!cardIn()) return "карта не подключена";
+  if (!pathOk(path)) return "такое имя не подходит";
+  const String to = full(path);
+  const int cut = to.lastIndexOf('/');
+  if (cut > (int)strlen(kRoot)) mkdir(to.substring(0, cut).c_str(), 0755);
+  const int fd = open(to.c_str(), O_WRONLY | O_CREAT | O_EXCL, 0644);
+  if (fd < 0) return why(errno);
+  size_t at = 0;
+  while (at < n) {
+    const ssize_t k = write(fd, p + at, min(kPiece, n - at));
+    if (k <= 0) break;
+    at += (size_t)k;
+    esp_task_wdt_reset();
+  }
+  const int e = at < n ? errno : 0;
+  if (close(fd) || at < n) { unlink(to.c_str()); return why(e ? e : EIO); }
+  clipSdRefresh();
+  return nullptr;
+}
+
 void sdFilesWebBegin() {
   auto page = []() { server.send_P(200, "text/html; charset=utf-8", kSdPage); };
   server.on("/sd", HTTP_GET, page);

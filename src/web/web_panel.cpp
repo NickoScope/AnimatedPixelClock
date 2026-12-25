@@ -135,6 +135,7 @@
 #include "../debug/sd_journal.h"
 #include "../sdfiles/sd_files.h"
 #include "../link/link.h"
+#include "../link/sense.h"
 #include "../fonts/pxfb_text.h"   // the Cyrillic advances the portal measures names with
 
 extern bool httpForceClock;
@@ -1726,13 +1727,7 @@ void panelWebBegin() {
   sdJournalWebBegin();                 // /api/journal
   sdFilesWebBegin();                   // /sd, /api/sd
 #if defined(XIAO_LINK_ENABLED)
-  server.on("/api/sense", HTTP_GET, []() {
-    JsonDocument d(&s_alloc);
-    linkSenseJson(d.to<JsonObject>());
-    String o;
-    serializeJson(d, o);
-    server.send(200, "application/json", o);
-  });
+  senseWebBegin();                     // /sense, /api/sense
 #endif
 #if defined(AGENT_TEST_HOST) && defined(XIAO_LINK_ENABLED)
   server.on("/api/link/test", HTTP_ANY, []() {          // the test build only: hex=a75c... in, what the panel says out

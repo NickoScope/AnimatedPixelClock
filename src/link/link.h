@@ -13,6 +13,8 @@
 //
 // The XIAO's firmware is inside the panel's: a module with another build is given this one over the wire.
 //
+// What the camera and the microphone bring is in sense.h.
+//
 // For loop() only. Internal RAM: the driver and a 1 KB ring.
 #include <ArduinoJson.h>
 
@@ -20,6 +22,8 @@
 void linkBegin();
 void linkLoop();
 bool linkUp();
+bool linkPart(const char *name);        // that part of the Sense is there and works
+void linkSay(uint8_t type, const void *data, size_t n);
 void linkInfoJson(JsonObject o);        // "link" of /api/info
 void linkSenseJson(JsonObject o);       // GET /api/sense: its parts and what they measure
 #if defined(AGENT_TEST_HOST)

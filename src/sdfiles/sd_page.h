@@ -22,7 +22,7 @@ li b{font-weight:500;overflow-wrap:anywhere}li small{color:var(--dim);display:bl
 pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;background:#0b0519;border-radius:12px;padding:12px;max-height:60vh;overflow:auto;margin:10px 0}img{max-width:100%;border-radius:12px;display:block;margin:10px 0}
 [hidden]{display:none!important}input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
 </style></head><body><main>
-<nav aria-label="Разделы"><a href="/agent">Агент</a><a href="/sd" aria-current="page">SD card</a><a href="/">Портал</a></nav>
+<nav aria-label="Разделы"><a href="/agent">Агент</a><a href="/sense">Sense</a><a href="/sd" aria-current="page">SD card</a><a href="/">Портал</a></nav>
 <h1>SD card</h1><p class="dim" id="st" role="status">Загрузка…</p>
 <section id="sPin" hidden><form id="fPin"><label for="pin">PIN агента</label><div class="row"><input id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="12"><button class="go">Войти</button></div><p class="err" id="pinE" role="status" style="margin:10px 0 0"></p></form></section>
 <section id="sOut" hidden><p>Карта не подключена. Вставьте карту в формате FAT32 и нажмите кнопку.</p><button class="go" id="mount">Подключить карту</button></section>

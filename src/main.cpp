@@ -137,6 +137,9 @@ enum CtrlPage : uint8_t {
 #if defined(AGENT_ENABLED)
   PAGE_AGENT,                    // a QR code to /agent: src/agent
 #endif
+#if defined(XIAO_LINK_ENABLED)
+  PAGE_CAMERA,                   // what the Sense sees: src/link/sense.h
+#endif
   PAGE_COUNT
 };
 static uint8_t ctrlPage = PAGE_CLOCK;
@@ -187,6 +190,7 @@ int getOptimalRefreshRate();
 #include "agent/agent.h"
 #include "debug/sd_journal.h"
 #include "link/link.h"
+#include "link/sense.h"
 #include "util/psram_json.h"
 #include "network/tls_psram.h"
 
@@ -302,6 +306,9 @@ int getOptimalRefreshRate() {
 #if defined(RAILBOARD_ENABLED)
   // The header clock shows seconds; the data itself changes every 20 s.
   if (ctrlPage == PAGE_RAILBOARD) return 5;
+#endif
+#if defined(XIAO_LINK_ENABLED)
+  if (ctrlPage == PAGE_CAMERA) return 20;
 #endif
 #if defined(MEDIAPLAYER_ENABLED) && defined(CONTROL_ENCODER_ENABLED)
   // 20 Hz while a title scrolls or the knob's countdown runs, else 5 Hz.
@@ -727,6 +734,9 @@ static uint32_t ctrlEnterTimeoutMs(uint8_t page) {
 // A page its own module keeps off the walk, beyond the portal's switches: a
 // market page switched off with display.pages.
 static bool ctrlPageVisitable(uint8_t page) {
+#if defined(XIAO_LINK_ENABLED)
+  if (page == PAGE_CAMERA) return senseScreenOn();   // switched on in /sense, and the camera is there
+#endif
 #if defined(MARKET_ENABLED)
   if (ctrlMarketSub(page) >= 0) return marketPageEnabled((uint8_t)ctrlMarketSub(page));
 #endif
@@ -770,6 +780,9 @@ static const char *ctrlPageName(uint8_t page) {
 #endif
 #if defined(AGENT_ENABLED)
   if (page == PAGE_AGENT) return "AGENT";
+#endif
+#if defined(XIAO_LINK_ENABLED)
+  if (page == PAGE_CAMERA) return "CAMERA";
 #endif
 #if defined(MARKET_ENABLED)
   if (ctrlMarketSub(page) >= 0) return marketPageName((uint8_t)ctrlMarketSub(page));
@@ -1276,6 +1289,9 @@ void loop() {
     const bool stay = (ctrlPage == PAGE_CLOCK) && panelCarousel().allStyles &&
                       clockStyleCarouselNext();
     if (!stay) ctrlPage = ctrlNextVisited(ctrlPage, +1);
+#if defined(XIAO_LINK_ENABLED)
+    if (!stay && ctrlPage == PAGE_CAMERA) ctrlPage = ctrlNextVisited(ctrlPage, +1);   // a camera is switched on by a person only
+#endif
   }
   if (ctrlPage >= ctrlPageCount()) ctrlPage = PAGE_CLOCK;
 #endif
@@ -1437,6 +1453,9 @@ void loop() {
   // is on a 30 s cadence and needs to still be wanted when it arrives. So the
   // microphone also runs while it is still trying. The leak stays closed:
   // `wanted` goes false the moment httpForceViz does.
+#if defined(XIAO_LINK_ENABLED)
+  senseWants(ctrlPage == PAGE_CAMERA && !agentOnScreen(), httpForceViz);
+#endif
   audioPoll(httpForceViz && vizShouldDisplay(), httpForceViz);
 #endif
 
@@ -1539,6 +1558,11 @@ void loop() {
     if (showViz && settings.vizStyle == 5) display.waitForScanCompletion();
     if (!animFullRepaint) display.clearDisplay();
 
+#if defined(XIAO_LINK_ENABLED)
+    if (senseFlash()) {
+      display.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, DISPLAY_WHITE);   // the camera's flash, over everything
+    } else
+#endif
 #if defined(FX3D_ENABLED)
     if (fx3dOwnsScreen()) {
       fx3dRender();
@@ -1547,6 +1571,11 @@ void loop() {
 #if defined(AGENT_ENABLED)
     if ((agentOnScreen() || ctrlPage == PAGE_AGENT) && luaEffectOnScreen()) {
       luaEffectsRender();          // over whatever page is up
+    } else
+#endif
+#if defined(XIAO_LINK_ENABLED)
+    if (ctrlPage == PAGE_CAMERA) {
+      senseRender();
     } else
 #endif
 #if defined(CARDS_ENABLED) && defined(CONTROL_ENCODER_ENABLED)

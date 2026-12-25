@@ -25,7 +25,7 @@ def frames(buf):
         buf = buf[i:]
         if len(buf) < 6: return out, buf
         n = struct.unpack("<H", buf[4:6])[0]
-        if n > 1032: buf = buf[1:]; continue
+        if n > (1032 if buf[2] in (9, 18) else 192): buf = buf[1:]; continue
         if len(buf) < n + 8: return out, buf
         if struct.unpack("<H", buf[6 + n:8 + n])[0] != crc(buf[2:6 + n]): buf = buf[1:]; continue
         out.append((buf[2], buf[3], buf[6:6 + n])); buf = buf[8 + n:]
@@ -37,9 +37,12 @@ def show(t, s, d):
     if t == 3: return "TEXT " + d.decode(errors="replace")
     if t == 4: return "FW_ASK %d" % struct.unpack("<I", d)
     if t == 5: return f"FW_END {'ok' if d[0] else 'refused'} {d[1:].split(bytes(1))[0].decode()}"
+    if t == 8: return "SHOT kind %d id %d, %d B, %dx%d" % struct.unpack("<BBIHH", d)
+    if t == 10: return "SOUND " + "".join(" .:-=+*#%@"[min(9, v // 26)] for v in d[4:36])
     if t == 6: return f"MODULE {d[0]} {d[2:14].split(bytes(1))[0].decode()} {['absent', 'working', 'FAULT'][d[1]]} {d[14:].split(bytes(1))[0].decode()}"
     if t == 7: return f"VALUES {d[0]} " + ", ".join("%s %.1f %s" % (k.split(bytes(1))[0].decode(), v, u.split(bytes(1))[0].decode()) for k, v, u in struct.iter_unpack("<8sf6s", d[1:]))
     return f"{t} {d.hex()}"
+def order(part, what, arg=0, id=0): return pack(19, 0, struct.pack("<12s12sHB", part.encode(), what.encode(), arg, id))
 def main():
     port, panel, secs = sys.argv[1], sys.argv[2] if len(sys.argv) > 2 and sys.argv[2] != "-" else None, float(sys.argv[3]) if len(sys.argv) > 3 else 20
     s = serial.Serial(port, 115200, timeout=0.02); buf, last, t0, woke, heard = b"", None, time.time(), 0, 0

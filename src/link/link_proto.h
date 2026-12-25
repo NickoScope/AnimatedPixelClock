@@ -29,7 +29,7 @@ namespace lnk {
 const uint32_t kBaud      = 921600;
 const uint8_t  kProto     = 1;
 const size_t   kMaxData   = 1032;           // a piece of firmware and its place; big things are asked for piece by piece
-const size_t   kMaxSmall  = 128;            // of every other frame
+const size_t   kMaxSmall  = 192;            // of every other frame
 const size_t   kPiece     = 1024;
 const uint32_t kHelloMs   = 1000;
 const uint32_t kLostMs    = 5000;           // this long without a HELLO: the other side is gone
@@ -43,11 +43,18 @@ enum Type : uint8_t {
   FW_END = 5,     // FwEnd: written and checked, or why not
   MODULE = 6,     // Module: one of its parts, when it changes and every 10 s
   VALUES = 7,     // the module's number, then up to 6 Value: they carry their own names and units
+  SHOT   = 8,     // Shot: a picture or a recording is ready to be fetched; said again until it is asked for
+  PIECE  = 9,     // Ask, then up to kPiece bytes from there
+  SOUND  = 10,    // the visualizer's packet: "FFT1", 32 bands, 128 points of the wave (src/audio/audio_dsp.h)
   // panel -> XIAO
   WELCOME = 16,   // Welcome: the answer to each HELLO
   FW_OFFER = 17,  // FwOffer: there is firmware for you
   FW_DATA  = 18,  // where it goes (4 bytes), then up to kPiece bytes
+  ORDER    = 19,  // Order: what a part is to do. A state, not an event: said again every kOrderMs, or the part stops
+  ASK      = 20,  // Ask: a piece of a Shot; at == its size: got it all, thank you
 };
+const uint32_t kOrderMs = 2000, kOrderLostMs = 7000;
+inline size_t maxOf(uint8_t type) { return type == FW_DATA || type == PIECE ? kMaxData : kMaxSmall; }
 enum Can : uint16_t { CAN_KNOB = 1, CAN_CAMERA = 2, CAN_MIC = 4, CAN_RADAR = 8, CAN_UPDATE = 16 };
 
 #pragma pack(push, 1)
@@ -58,6 +65,10 @@ struct Welcome { uint8_t proto; uint8_t helloSeq; uint32_t upS; };
 enum State : uint8_t { ABSENT = 0, WORKING = 1, FAULT = 2 };
 struct Module  { uint8_t id, state; char name[12]; char note[40]; };
 struct Value   { char key[8]; float v; char unit[6]; };
+enum What : uint8_t { LIVE = 1, PHOTO = 2, RECORDING = 3 };
+struct Order   { char part[12]; char what[12]; uint16_t arg; uint8_t id; };     // id: of a photo or a recording, its Shot carries it
+struct Shot    { uint8_t kind, id; uint32_t size; uint16_t w, h; };
+struct Ask     { uint8_t kind, id; uint32_t at; };
 struct FwOffer { uint32_t size; uint8_t sha256[32]; };
 struct FwAsk   { uint32_t at; };
 struct FwEnd   { uint8_t ok; char why[40]; };
@@ -73,7 +84,7 @@ inline uint16_t crc16(const uint8_t *p, size_t n, uint16_t c = 0xFFFF) {
 
 // Writes a whole frame to out (n + 8 bytes); 0 if it does not fit.
 inline size_t pack(uint8_t *out, size_t cap, uint8_t type, uint8_t seq, const void *data, size_t n) {
-  if (n > (type == FW_DATA ? kMaxData : kMaxSmall) || cap < n + 8) return 0;
+  if (n > maxOf(type) || cap < n + 8) return 0;
   out[0] = 0xA7; out[1] = 0x5C; out[2] = type; out[3] = seq;
   out[4] = (uint8_t)n; out[5] = (uint8_t)(n >> 8);
   if (n) memcpy(out + 6, data, n);
@@ -117,7 +128,7 @@ private:
       if (i) skip(i);
       if (at_ < 6) return false;
       const size_t n = (size_t)(buf_[4] | buf_[5] << 8);
-      if (n > (buf_[2] == FW_DATA ? kMaxData : kMaxSmall)) { bad++; skip(1); continue; }
+      if (n > maxOf(buf_[2])) { bad++; skip(1); continue; }
       if (at_ < n + 8) return false;
       if ((buf_[6 + n] | buf_[7 + n] << 8) != crc16(buf_ + 2, n + 4)) { bad++; skip(1); continue; }
       good++;

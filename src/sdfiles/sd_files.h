@@ -1,4 +1,6 @@
 #pragma once
+#include <stddef.h>
+#include <stdint.h>
 // ============================================================
 // sd_files.h - the SD card in a browser: /sd
 // ============================================================
@@ -16,5 +18,7 @@
 // Files go in pieces so that the screen goes on moving: every piece is one turn
 // of loop(). For loop() only.
 #if defined(AGENT_ENABLED)
+// A whole file onto the card, its folder made if there is none ("/photos/x.jpg"). nullptr: done; else why not, in Russian.
+const char *sdFileWrite(const char *path, const uint8_t *p, size_t n);
 void sdFilesWebBegin();
 #endif

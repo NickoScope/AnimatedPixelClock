@@ -1,0 +1,54 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0a0616">
+<title>Sense</title><style>
+:root{color-scheme:dark;--ink:#efe9ff;--dim:#a99cc9;--line:#3b2a68;--card:#150c2ccc;--gold:#ffc26b;--bad:#ff9db0}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;color:var(--ink);font:16px/1.5 system-ui,sans-serif;background:radial-gradient(90vw 50vh at 50% 0,#2c1560 0,#120828 55%,#0a0616 100%) no-repeat #0a0616}
+main{max-width:820px;margin:0 auto;padding:14px 16px 150px}h1{font-size:24px;margin:16px 0 4px;color:var(--gold)}p{margin:0 0 10px}.dim{color:var(--dim);font-size:14px}.err{color:var(--bad);font-size:14px}
+nav{display:flex;gap:6px;border-bottom:1px solid var(--line)}nav a{color:var(--dim);text-decoration:none;padding:10px 14px;border-bottom:2px solid transparent}nav a[aria-current]{color:var(--gold);border-color:var(--gold)}
+section{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-top:16px}
+button,.btn{font:inherit;border:1px solid var(--line);background:#221344;color:inherit;border-radius:12px;padding:9px 14px;min-height:44px;cursor:pointer;display:inline-flex;align-items:center}
+.go{background:linear-gradient(#ffd48a,#e9993a);border-color:#ffd48a;color:#2a1400;font-weight:650}button:disabled{opacity:.5;cursor:default}
+:focus-visible,input[type=file]:focus-visible+span{outline:2px solid var(--gold);outline-offset:2px}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+input[type=password]{font:inherit;color:inherit;background:#0b0519;border:1px solid var(--line);border-radius:12px;padding:12px;width:100%;max-width:280px}label{display:block;font-size:14px;color:var(--dim);margin-bottom:6px}
+.bar{height:8px;border-radius:4px;background:#0b0519;overflow:hidden;margin:10px 0 4px}.bar i{display:block;height:100%;min-width:3px;background:linear-gradient(90deg,#8a5cff,#ffc26b)}
+#crumbs{margin:14px 0 6px;overflow-wrap:anywhere}#crumbs button{padding:4px 8px;min-height:36px;background:none;border-color:transparent;color:var(--gold)}
+ul{list-style:none;margin:0;padding:0}li{display:flex;gap:10px;align-items:center;border-top:1px solid var(--line);padding:6px 0}li>button{flex:1;min-width:0;background:none;border-color:transparent;text-align:left;padding:6px 4px;gap:10px}
+li b{font-weight:500;overflow-wrap:anywhere}li small{color:var(--dim);display:block}.more{position:relative}.more>button{padding:6px 13px}
+.menu{position:absolute;right:0;top:46px;z-index:2;background:#1c1038;border:1px solid var(--line);border-radius:12px;padding:6px;min-width:190px;box-shadow:0 10px 30px #000a}.menu button{width:100%;background:none;border-color:transparent}.menu .danger{color:var(--bad)}
+.drop{outline:2px dashed var(--gold);outline-offset:4px}dialog{background:#150c2c;color:inherit;border:1px solid var(--line);border-radius:16px;width:min(94vw,780px);max-height:88vh;padding:16px}dialog::backdrop{background:#000b}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;background:#0b0519;border-radius:12px;padding:12px;max-height:60vh;overflow:auto;margin:10px 0}img{max-width:100%;border-radius:12px;display:block;margin:10px 0}
+[hidden]{display:none!important}input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+.val{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:0}.val div{border-top:1px solid var(--line);padding-top:8px}.val dt{color:var(--dim);font-size:13px}.val dd{margin:0;font-size:20px;font-weight:600;overflow-wrap:anywhere}
+.sw{display:flex;gap:12px;align-items:flex-start;padding:10px 0;margin:0;color:inherit;font-size:16px}.sw input{width:22px;height:22px;margin:2px 0 0;accent-color:var(--gold);flex:none}.sw small{display:block;color:var(--dim)}h2{font-size:17px;margin:0 0 10px}audio{width:100%;margin:10px 0}
+</style></head><body><main>
+<nav aria-label="Разделы"><a href="/agent">Агент</a><a href="/sense" aria-current="page">Sense</a><a href="/sd">SD card</a><a href="/">Портал</a></nav>
+<h1>Модуль Sense</h1><p class="dim" id="st" role="status">Загрузка…</p>
+<section id="sPin" hidden><form id="fPin"><label for="pin">PIN агента</label><div class="row"><input id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="12"><button class="go">Войти</button></div></form></section>
+<p class="err" id="err" role="status" style="margin:10px 0 0"></p>
+<section id="sCam" hidden><h2>Камера</h2><div class="row"><button class="go" id="snap">Сделать фото</button><button id="flash">Фото со вспышкой</button></div><p class="dim" id="camT" role="status" style="margin:10px 0 0"></p>
+<div id="shot" hidden><img id="img" alt="Последнее фото с камеры Sense"><div class="row"><a class="btn" id="get">Скачать</a><button id="keepP">Сохранить на SD-карту</button></div></div>
+<label class="sw" style="margin-top:12px"><input type="checkbox" id="screen"><span>Экран CAMERA на панели<small>Живая картинка: поверните ручку до страницы CAMERA. Карусель её пропускает.</small></span></label>
+<label class="sw"><input type="checkbox" id="watch"><span>Следить за движением и светом<small>Камера включена всё время, картинки никуда не передаются, только числа.</small></span></label></section>
+<section id="sMic" hidden><h2>Микрофон</h2><p class="dim">Визуализатор на панели слышит этот микрофон сам.</p><div class="row"><button class="go" id="rec">Записать 5 секунд</button></div><p class="dim" id="micT" role="status" style="margin:10px 0 0"></p>
+<div id="wav" hidden><audio id="aud" controls></audio><div class="row"><a class="btn" id="getW">Скачать</a><button id="keepR">Сохранить на SD-карту</button></div></div></section>
+<div id="parts"></div>
+</main><script>
+const $=i=>document.getElementById(i),show=(i,v)=>$(i).hidden=!v,el=(t,x)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;return e};
+let pin=sessionStorage.pin||'',D=null,have={},T=0;
+const RU={'wrong PIN':'Неверный PIN','too many wrong PINs, wait a minute':'Слишком много попыток, подождите минуту','pin not set':'Сначала придумайте PIN на странице «Агент»'};
+const NAME={camera:'Камера',sound:'Микрофон',knob:'Ручка',i2c:'Датчики I2C',sense:'Модуль'},KEY={motion:'Движение',light:'Свет',fps:'Кадров в секунду',level:'Громкость',bpm:'Темп',beats:'Удары',dsp:'Анализ',chip:'Чип',ram:'Память',psram:'PSRAM',up:'Работает'},STATE=['не подключено','работает','неисправность'];
+async function call(u,o){let r;try{r=await fetch(u,o)}catch(e){throw Error('Панель не отвечает')}if(r.ok)return r;let j={};try{j=await r.json()}catch(e){}const e=Error(RU[j.error]||j.error||'Ошибка '+r.status);e.code=r.status;throw e}
+async function post(b){$('err').textContent='';try{await call('/api/sense',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin,...b})});await load();return true}catch(e){fail(e);return false}}
+function fail(e){$('err').textContent=e.message;if(e.code==403||e.code==429||/PIN/.test(e.message)){pin='';delete sessionStorage.pin;draw();$('pin').focus()}}
+async function fetchShot(k,s){if(!pin||s.step!='ready'||have[k]==s.id)return;have[k]=s.id;try{const b=await(await call('/api/sense/shot?what='+k,{headers:{'X-Agent-Pin':pin}})).blob(),u=URL.createObjectURL(b);const[i,a,box]=k=='rec'?['aud','getW','wav']:['img','get','shot'];if($(i).src)URL.revokeObjectURL($(i).src);$(i).src=u;$(a).href=u;$(a).download=s.name;show(box,true)}catch(e){delete have[k];fail(e)}}
+const line=(s,ask,ok)=>s.step=='asked'?ask:s.step=='coming'?`Передаю: ${Math.round(s.at/s.of*100)}%`:s.step=='failed'?'Не получилось, попробуйте ещё раз.':s.step=='ready'?ok+`, ${Math.round(s.size/1024)} КБ`:'';
+function draw(){if(!D)return;const p=n=>D.parts.find(x=>x.name==n&&x.state==1);$('st').textContent=D.up?'На связи с панелью.':'Модуль не подключён к панели или не отвечает.';
+show('sPin',D.up&&!pin);show('sCam',!!pin&&!!p('camera'));show('sMic',!!pin&&!!p('sound'));$('screen').checked=D.screen;$('watch').checked=D.watch;
+$('camT').textContent=line(D.photo,'Снимаю…','Готово');$('micT').textContent=line(D.rec,'Идёт запись, говорите…','Готово');const b=s=>s.step=='asked'||s.step=='coming';$('snap').disabled=$('flash').disabled=b(D.photo);$('rec').disabled=b(D.rec);
+$('parts').replaceChildren(...D.parts.map(x=>{const s=el('section'),h=el('h2',NAME[x.name]||x.name),q=el('p',STATE[x.state]+(x.note?': '+x.note:''));q.className='dim';s.append(h,q);if(x.values.length){const l=el('dl');l.className='val';for(const v of x.values){const d=el('div');d.append(el('dt',KEY[v.key]||v.key),el('dd',(v.v==null?'?':(+v.v.toFixed(1)).toLocaleString('ru'))+' '+v.unit));l.append(d)}s.append(l)}return s}));
+fetchShot('photo',D.photo);fetchShot('rec',D.rec)}
+async function load(){clearTimeout(T);let quick=false;try{D=await(await call('/api/sense')).json();draw();quick=[D.photo,D.rec].some(s=>s.step=='asked'||s.step=='coming')}catch(e){$('st').textContent=e.message}T=setTimeout(load,quick?700:3000)}
+$('fPin').onsubmit=async e=>{e.preventDefault();pin=$('pin').value;$('pin').value='';if(await post({})){sessionStorage.pin=pin;draw()}};
+$('snap').onclick=()=>post({photo:true});$('flash').onclick=()=>post({photo:true,flash:true});$('rec').onclick=()=>post({rec:5});
+for(const i of['screen','watch'])$(i).onchange=e=>post({[i]:e.target.checked});
+const keep=(b,k)=>$(b).onclick=async()=>{if(await post({keep:k})){$(b).textContent='Сохранено';setTimeout(()=>$(b).textContent='Сохранить на SD-карту',3000)}};keep('keepP','photo');keep('keepR','rec');
+load()</script></body></html>

@@ -428,7 +428,12 @@ bool audioStartPending() {
          s_state == MIC_I2C_HELD || s_state == MIC_I2C_STALLED;
 }
 
+static bool s_remote = false;                 // the Sense's microphone is there: the panel's own rest
+bool audioRemote(bool there) { s_remote = there; return micFeedsViz(); }
+void audioRemotePacket(const uint8_t *p, int n) { if (s_remote && micFeedsViz()) vizIngest(p, n); }
+
 void audioPoll(bool vizShown, bool vizSelected) {
+  if (s_remote) vizShown = vizSelected = false;
   const unsigned long now = millis();
   // Two questions, not one. `wanted` is "keep going", and it is what stops the
   // task - fold anything else into it and a task that came up useless is never
@@ -517,7 +522,8 @@ void audioInfoJson(JsonObject out) {
   const bool dspLive = have && millis() - s_lastActiveMs < kActiveHoldMs;
 
   const char *active = "none";
-  if (micFeedsViz()) {
+  if (s_remote && micFeedsViz()) active = "sense";
+  else if (micFeedsViz()) {
     if (s_state == MIC_OK) active = "mic";
   } else if (pcFresh()) {
     active = "pc";

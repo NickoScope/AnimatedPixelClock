@@ -10,6 +10,7 @@ enum : uint8_t {
   WIRE_TX = 43, WIRE_RX = 44,                // D6, D7: the panel
   RADAR_RX = 7, RADAR_TX = 8,                // D8, D9: the microSD's, no card in the XIAO
   LEDS = 9,                                  // D10
+  MIC_CLK = 42, MIC_DATA = 41,               // on the camera board
   CAM_XCLK = 10, CAM_SDA = 40, CAM_SCL = 39, // on the camera board
   LED = 21,                                  // the yellow one, lit by LOW
 };

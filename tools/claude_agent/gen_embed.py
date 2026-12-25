@@ -9,6 +9,7 @@ OUT = {
     A / "panel/panel_lua.h": [("kCardLua", A / "panel/card.lua"), ("kThinkingLua", A / "panel/thinking.lua"),
                               ("kHomeLua", A / "panel/home.lua"), ("kListenLua", A / "panel/listen.lua")],
     A / "agent_page.h": [("kAgentPage", A / "page.html")],
+    A.parent / "link/sense_page.h": [("kSensePage", A.parent / "link/sense.html")],
     A.parent / "sdfiles/sd_page.h": [("kSdPage", A.parent / "sdfiles/sd.html")],
 }
 bad = 0

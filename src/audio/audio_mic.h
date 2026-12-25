@@ -50,6 +50,11 @@ void audioPoll(bool vizShown, bool vizSelected);
 // own retry came round.
 bool audioStartPending();
 
+// The microphone of the XIAO Sense (src/link/sense.cpp) stands in for the panel's own two: while it is there they
+// are not started. The answer: a microphone is what the visualizer should hear now, not the PC.
+bool audioRemote(bool there);
+void audioRemotePacket(const uint8_t *p, int n);   // its "FFT1" packet
+
 // network.cpp, for each "FFT1" packet from the PC: false when it must be dropped.
 bool audioAcceptPcPacket();
 

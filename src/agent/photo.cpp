@@ -92,6 +92,13 @@ end
 )LUA";
 }  // namespace
 
+bool photoUnpack(const uint8_t *jpeg, size_t n, uint8_t *rgb, int w, int h) {
+  static uint8_t *pool = (uint8_t *)ps(4096);
+  JDEC jd;
+  Job j = {jpeg, n, 0, rgb, w, h};
+  return pool && jd_prepare(&jd, feed, pool, 4096, &j) == JDR_OK && (int)jd.width == w && (int)jd.height == h && jd_decomp(&jd, store, 0) == JDR_OK;
+}
+
 char *photoScript(const uint8_t *jpeg, size_t n, const char *credit, size_t &len, const char *&why) {
   uint8_t *pool = (uint8_t *)ps(4096), *full = nullptr, *pic = nullptr, *copy = nullptr;
   char *out = nullptr;

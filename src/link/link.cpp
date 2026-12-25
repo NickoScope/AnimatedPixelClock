@@ -9,6 +9,7 @@
 #include "../control/control.h"
 #include "../debug/dbg_log.h"
 #include "link_proto.h"
+#include "sense.h"
 
 #if !defined(BOARD_WAVESHARE_RGB_MATRIX) || !defined(CONTROL_ENCODER_ENABLED)
 #error "XIAO_LINK_ENABLED is the header U8 of the Waveshare ESP32-S3-RGB-Matrix, and its knob's module"
@@ -45,7 +46,7 @@ void drive(bool on) {
 }
 
 void say(uint8_t type, const void *data, size_t n) {
-  uint8_t f[40];
+  uint8_t f[64];
   const size_t len = lnk::pack(f, sizeof f, type, s_seq++, data, n);
   if (len) put(f, len);    // under the 128 bytes of the hardware's own queue: does not wait
 }
@@ -226,6 +227,7 @@ void take(const lnk::Frame &f) {
   }
   case lnk::MODULE: takeModule(f); break;
   case lnk::VALUES: takeValues(f); break;
+  case lnk::SHOT: case lnk::PIECE: case lnk::SOUND: if (s_up) senseTake(f); break;
   case lnk::TEXT: {
     char line[121];
     const size_t n = f.n < sizeof line - 1 ? f.n : sizeof line - 1;
@@ -277,6 +279,7 @@ void linkLoop() {
   }
   if (millis() - s_byteMs > lnk::kQuietMs) { lnk::Frame f; while (s_reader->idle(f)) take(f); }
   fwLoop();
+  senseLoop();
   if (s_hellos && millis() - s_helloMs > (s_fw ? 15000 : lnk::kLostMs)) {      // it may be erasing its flash
     s_hellos = 0;
     if (s_up) {
@@ -291,6 +294,12 @@ void linkLoop() {
 }
 
 bool linkUp() { return s_up; }
+void linkSay(uint8_t type, const void *data, size_t n) { if (s_up && !s_fw) say(type, data, n); }
+bool linkPart(const char *name) {
+  for (uint8_t i = 0; s_up && !s_fw && s_parts && i < kParts; i++)
+    if (s_parts[i].ms && s_parts[i].m.state == lnk::WORKING && !strcmp(s_parts[i].m.name, name)) return true;
+  return false;
+}
 
 void linkInfoJson(JsonObject o) {
   o["up"] = s_up;
