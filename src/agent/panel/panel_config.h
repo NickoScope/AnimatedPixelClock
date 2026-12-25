@@ -6,11 +6,13 @@
 namespace orc {
 inline void panel_config(Config &c) {
     strcpy(c.model, "claude-sonnet-5-6");
-    c.max_tokens = 8000;            // a scene in Lua is longer than a drawing for the beam
-    c.deadline_ms = 120000; c.idle_ms = 30000; c.reserve_ms = 20000;
+    strcpy(c.effort, "medium");     // against low, on the same questions: fuller scenes for 2 s and a fifth of a cent more
+    c.max_tokens = 12000;           // a scene of 14000 characters
+    c.max_calls = 6;                // live data, up to three tries at a scene, the answer
+    c.deadline_ms = 170000; c.idle_ms = 30000; c.reserve_ms = 20000;
 }
-// Measured: about $0.012 a question, $0.03 a scene, $0.04 with a web search. 20 and 5 a day keep
-// an ordinary month near $10; the hard limit is the one set on the key in Anthropic's console.
+// Measured 2026-12-25 with the whole SDK in the request: $0.03-0.045 a question with its scene, about $0.085 with
+// a web search. Every day to the limits is about $25 a month; the hard limit is the one set on the key in Anthropic's console.
 #if defined(AGENT_TEST_HOST)
 inline QuotaLimits panel_limits() { QuotaLimits q = { 900, 5, 900 }; return q; }   // the scripted server costs nothing
 #else

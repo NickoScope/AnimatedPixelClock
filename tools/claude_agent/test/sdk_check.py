@@ -1,0 +1,23 @@
+#!/usr/bin/env python3
+"""The SDK the agent is told about (src/agent/panel/panel_sdk.h) against the one the firmware has
+(src/lua/lua_px.cpp): no function missing, none invented. And its example runs, whole, on the
+firmware's own Lua under the panel's limits. An optional argument is a PNG to draw the example to."""
+import pathlib, re, subprocess, sys, tempfile
+
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+text = (ROOT / "src/agent/panel/panel_sdk.h").read_text(encoding="utf-8")
+sdk = text[text.index('R"SDK(') + 6:text.index(')SDK"')]
+has = set(re.findall(r'\{"(\w+)", l_\w+\}', (ROOT / "src/lua/lua_px.cpp").read_text(encoding="utf-8")))
+told = set(re.findall(r"px\.(\w+)", sdk))
+if has - told or told - has:
+    sys.exit(f"sdk_check: not told {sorted(has - told)}, invented {sorted(told - has)}")
+tools = (ROOT / "src/agent/panel/panel_tools.cpp").read_text(encoding="utf-8")
+shim = "".join(re.findall(r'^    "(.*)"', tools[tools.index("SHIM[]"):tools.index("static bool t_draw")], re.M))
+lua = "PERIOD=8 FPS=20 " + shim + sdk[sdk.index("\n", sdk.index("EXAMPLE")) + 1:] + "\n"
+with tempfile.TemporaryDirectory() as d:
+    f = pathlib.Path(d) / "example.lua"
+    f.write_text(lua, encoding="utf-8")
+    r = subprocess.run([sys.executable, str(ROOT / "tools/claude_agent/host/scene_try.py"), str(f), *sys.argv[1:2]],
+                       capture_output=True, text=True)
+print(f"sdk_check: {len(has)} functions, example {r.stdout.strip()}")
+sys.exit(not r.stdout.startswith("OK"))

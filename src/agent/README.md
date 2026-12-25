@@ -16,14 +16,23 @@ never on a panel (2026-12-25).
 
 **Threads.** A conversation is one long job on the network broker's task
 (`nbRunLong`): no second task, stack or TLS session. While it runs, usually
-3-20 s and 120 s at most, the trains, flights and weather wait and the portal's
+3-20 s and 170 s at most, the trains, flights and weather wait and the portal's
 big pages answer 503. A scene is tried by `loop()`, as an upload is, and shown
 from memory (`LUA_FX_RAM`): no slot and no flash write.
 
-**On the screen:** "Думаю…", then the scene for 16 s, then the answer. Any touch
+**On the screen:** "Думаю…", then the scene for 16 s, then the answer. Claude is told
+to draw for every question; when the picture says it all the text is a lone full
+stop, no card follows and the scene stays for 30 s. Any touch
 of the knob or the remote gives the page back.
 
-**Money and access.** Questions cost, so they need a PIN of 4-12 digits, set on
+**What it can draw.** Everything a gallery effect can: `panel/panel_sdk.h` tells
+Claude all 46 `px` functions, what each costs and how good scenes are made, with
+one example. `tools/claude_agent/test/sdk_check.py` fails if a function is added
+to `lua_px.cpp` and not told. The SDK is cached by Anthropic for five minutes.
+A scene is tried on eight frames along its loop; past 60 ms a frame it goes back
+to Claude, twice at most, and the slow one is shown if nothing lighter comes.
+
+**Money and access.** About $0.03-0.045 a question with its scene, $0.085 with a web search. Questions cost, so they need a PIN of 4-12 digits, set on
 the page; five wrong ones lock it for a minute. 20 questions and 5 searches a
 day (`panel/panel_config.h`). The key is `claude` in `/api/keys`: written, never
 read back, kept out of memory between conversations. Without a PIN yet, anyone
@@ -37,7 +46,7 @@ on the network can set the first one.
 memory is only a guide: 50 questions in a row with the portal in use, no failed
 allocation, no leak; lowest internal heap 46.1 KB against 58-59 KB before the
 first question; the broker's stack never under 3.7 KB free of 10 (a TLS
-handshake with api.anthropic.com). Ten scenes drawn by Claude: 3-22 ms a frame.
+handshake with api.anthropic.com). Fourteen scenes drawn with the whole SDK: 2-50 ms a frame, one of 98.
 On a panel, watch `netBroker.stackFreeMin`, `dmaMin` and `allocFails` first.
 
 **Not here:** the drum's topics, Home Assistant and Alice, the voice. The yachts

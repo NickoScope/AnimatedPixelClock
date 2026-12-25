@@ -34,11 +34,12 @@ security add-generic-password -a "$USER" -s panel-agent-anthropic -w
 | `host/panel_agent.cpp` | live data (OpenSky, Open-Meteo, the panel's yachts), curl as the network |
 | `host/scene_try.py` | the panel's own checks and a trial run in `fxhost` with the panel's limits |
 | `test/run_tests.sh` | 15 host tests, no key and no network |
+| `test/sdk_check.py` | the SDK told to Claude against the functions the firmware has |
 | `test/e2e.sh` | the whole chain with live data and a scripted server in place of Claude |
 
 Worth knowing:
 
-- `px.pixel`, `line`, `rect`, `circle`, `text` and `clear` refuse a fraction, and
+- `px.pixel`, `line`, `rect`, `circle`, `text`, `clear` and a few more refuse a fraction, and
   motion makes fractions, so a scene gets a `px` that rounds them (`SHIM`).
 - The core marks tool use in an array of 8, so 8 tools is the limit; a
   `static_assert` holds it.

@@ -6,3 +6,5 @@ cd "$(dirname "$0")/.."; B=$(mktemp -d); trap 'rm -rf "$B"' EXIT; C=${CXX:-c++}
 for f in ../../src/agent/core/*.cpp ../../src/agent/panel/*.cpp; do $C -std=gnu++11 -Wall -Wextra -Wshadow -I../../src/agent/core -I../../src/agent/panel -fno-exceptions -fno-rtti -fsyntax-only "$f"; done
 $C -std=gnu++17 -g -O1 -Wall -Wextra -I../../src/agent/core -I../../src/agent/panel -fsanitize=address,undefined -fno-sanitize-recover=undefined ../../src/agent/core/*.cpp test/fake.cpp ../../src/agent/panel/*.cpp test/panel_test.cpp -o "$B/t"
 "$B/t"
+[ -x ../luasim/fxhost ] || python3 host/scene_try.py --build >/dev/null
+python3 test/sdk_check.py

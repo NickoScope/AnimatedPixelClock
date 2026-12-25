@@ -58,9 +58,10 @@ const char *luaEffectsTrialReport();   // the last upload's trial run, "" before
 // A script that is shown from memory: never stored, no page, no slot. The agent
 // draws its answers this way (src/agent). loop() only.
 //   luaEffectsTry    the checks and the trial run an upload gets; `lit` is the
-//                    most pixels lit in a frame. Blocks loop() while it runs.
+//                    most pixels lit in a frame, `ms` its slowest frame but one, of
+//                    eight along the PERIOD. Blocks loop() while it runs.
 //   luaEffectsSetRam what luaEffectsSelect(LUA_FX_RAM) shows; replaces it while on screen
 #define LUA_FX_RAM 253
-bool        luaEffectsTry(const char *src, size_t len, char *err, size_t errlen, uint16_t *lit);
+bool        luaEffectsTry(const char *src, size_t len, char *err, size_t errlen, uint16_t *lit, uint16_t *ms);
 bool        luaEffectsSetRam(const char *src, size_t len);
 bool        luaEffectOnScreen();          // a page's effect or the one from memory

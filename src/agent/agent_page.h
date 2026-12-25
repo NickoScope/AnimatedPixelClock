@@ -49,7 +49,7 @@ const ST={accepted:'Принято',thinking:'Думаю…',search:'Ищу в �
 $('fAsk').onsubmit=async e=>{e.preventDefault();const q=$('q').value.trim();if(!q||busy)return;try{busy=(await api({ask:q,screen:$('scr').checked,session:sess})).id}catch(x){$('st').textContent=x.message;return}
 $('go').disabled=true;show('stop',true);$('st').textContent='Принято';let miss=0;
 while(busy){await new Promise(r=>setTimeout(r,1000));let s;try{s=await api({state:busy});miss=0}catch(x){if(++miss>8){$('st').textContent='Связь потеряна';break}continue}
-$('st').textContent=s.state=='tool'?TL[s.tool]||'Работаю…':ST[s.state]||'';if(s.done){if(s.code!=8){const d=document.createElement('div'),a=document.createElement('div'),b=document.createElement('div');a.className='q';b.className='a';a.textContent=q;b.textContent=s.text;d.append(a,b);$('log').prepend(d);show('sLog',true);$('q').value=''}$('st').textContent='';break}}
+$('st').textContent=s.state=='tool'?TL[s.tool]||'Работаю…':ST[s.state]||'';if(s.done){if(s.code!=8){const d=document.createElement('div'),a=document.createElement('div'),b=document.createElement('div');a.className='q';b.className='a';a.textContent=q;b.textContent=s.text=='.'?'Ответ нарисован на экране.':s.text;d.append(a,b);$('log').prepend(d);show('sLog',true);$('q').value=''}$('st').textContent='';break}}
 busy=0;$('go').disabled=false;show('stop',false);load()};
 $('stop').onclick=()=>busy&&api({cancel:busy});
 $('newPin').onclick=()=>{mode='pin';draw();$('pin').focus()};$('newKey').onclick=()=>{mode='key';draw();$('key').focus()};

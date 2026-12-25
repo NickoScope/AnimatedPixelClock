@@ -1,6 +1,7 @@
 // Инструменты Оракула для панели 128x64. Взято из oracle_core v0.4 (orc_tools.cpp), другой только draw_scene:
 // вместо BeamLua и луча здесь px-API панели. Ядро отмечает вызовы в массиве на 8 мест, больше 8 инструментов нельзя.
 #include "orc_tools.h"
+#include "panel_sdk.h"
 #include <math.h>
 #include <stdio.h>
 
@@ -106,8 +107,8 @@ static bool t_forget(ToolCtx &c, Span in, Buf &o) {
 // Панель: Claude пишет сцену целиком, прибор добавляет одну строку с настройками.
 // Она стоит в той же строке, что и начало скрипта, чтобы номера строк в ошибках
 // совпадали с тем, что видел Claude. Проверка и пробный прогон: World::draw.
-enum { PANEL_LUA_MAX = 8192 };
-// px.pixel, line, rect, circle, text и clear принимают только целые, иначе «number has no integer
+enum { PANEL_LUA_MAX = 16384 };
+// px.pixel, line, rect, circle, text, clear, get, blend, pal, show, scroll и remap принимают только целые, иначе «number has no integer
 // representation». Движение почти всегда даёт дробь, поэтому сцена получает px с округлением.
 static const char SHIM[] =
     "local px=(function(P) local F=math.floor local px=setmetatable({},{__index=P}) "
@@ -117,17 +118,23 @@ static const char SHIM[] =
     "function px.rect(x,y,w,h,r,g,b,f) P.rect(F(x),F(y),F(w),F(h),F(r),F(g),F(b),f) end "
     "function px.circle(x,y,d,r,g,b,f) P.circle(F(x),F(y),F(d),F(r),F(g),F(b),f) end "
     "function px.text(x,y,s,r,g,b,f) P.text(F(x),F(y),s,F(r),F(g),F(b),f) end "
+    "function px.get(x,y) return P.get(F(x),F(y)) end "
+    "function px.blend(x,y,r,g,b,a) P.blend(F(x),F(y),r,g,b,a) end "
+    "function px.pal(p,i,b) return P.pal(p,F(i),b) end "
+    "function px.show(L,p,o,b,m) P.show(L,p,F(o or 0),b,m) end "
+    "function px.scroll(x,y,w) P.scroll(F(x),F(y),w) end "
+    "function px.remap(M,s,u,v,p) P.remap(M,s,F(u or 0),F(v or 0),p) end "
     "return px end)(px) ";
 static bool t_draw(ToolCtx &c, Span in, Buf &o) {
     if (c.drawn) { o.put("рисунок уже принят, вторая сцена не нужна: дай текст ответа"); return false; }
     int s = json_int(json_get(in, "period_s"), 6);
     s = s < 2 ? 2 : s > 30 ? 30 : s;
-    char pre[40]; snprintf(pre, sizeof pre, "PERIOD=%d FPS=15 ", s);
+    char pre[40]; snprintf(pre, sizeof pre, "PERIOD=%d FPS=20 ", s);
     Buf lua(c.pool, PANEL_LUA_MAX + sizeof SHIM + 64);
     lua.put(pre); lua.put(SHIM);
     size_t head = lua.size();
     json_str(json_get(in, "lua"), lua);
-    if (lua.bad() || lua.size() - head > PANEL_LUA_MAX) { o.put("сцена длиннее 8192 байт или не хватило памяти: упрости"); return false; }
+    if (lua.bad() || lua.size() - head > PANEL_LUA_MAX) { o.put("сцена длиннее 16384 байт или не хватило памяти: упрости"); return false; }
     if (lua.size() == head) { o.put("поле lua пустое"); return false; }
     lua.put("\n");
     char err[240]; err[0] = 0;
@@ -140,21 +147,6 @@ static bool t_draw(ToolCtx &c, Span in, Buf &o) {
     o.put("сцена принята, горит точек "); o.put_i32(n); o.put(" из 8192");
     return true;
 }
-
-static const char DRAW_HELP[] =
-    "Нарисовать на светодиодной панели короткую зацикленную анимацию к ответу. Вызывай, когда у ответа есть ясный образ: "
-    "предмет, движение, место, схема. Одна сцена на ответ. Если вернулась ошибка, исправь и вызови ещё раз.\n"
-    "Экран 128 на 64 точки, цвет RGB 0-255, x вправо 0..127, y вниз 0..63. Язык Lua 5.4. Напиши скрипт целиком: "
-    "таблицы и заготовки один раз сверху, затем обязательная функция draw() без аргументов, она вызывается 15 раз в секунду. "
-    "PERIOD и FPS прибор задаёт сам, не пиши их.\n"
-    "Время только из px.t(): фаза от 0 до 1 за period_s, конец цикла должен совпасть с началом. Начинай кадр с px.clear(r,g,b).\n"
-    "Функции: px.pixel(x,y,r,g,b); px.line(x0,y0,x1,y1,r,g,b); px.rect(x,y,w,h,r,g,b,заливка true/false); "
-    "px.circle(x,y,радиус,r,g,b,заливка); px.tri(x0,y0,x1,y1,x2,y2,r,g,b); px.aline(x0,y0,x1,y1,r,g,b) сглаженная линия; "
-    "px.glow(x,y,радиус,r,g,b,сила 0..1) мягкий свет; px.noise(x,y,z) шум -1..1; "
-    "px.text(x,y,строка,r,g,b,\"5x7\") буква шириной 6 точек, знает русский; px.width(строка,\"5x7\"). Есть math, string, table. "
-    "Координаты могут быть дробными. Других функций px, а также io, os, require и pcall нет.\n"
-    "Рисуй крупно и ярко: панель смотрят издалека, важны силуэт и движение, тёмный фон лучше светлого. "
-    "Небо и фон закрашивай полосами px.rect, а не точками: на кадр до 1500 вызовов px. До 6000 знаков.";
 
 #define NO_ARGS "{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false}"
 const ToolDef TOOLS[] = {
@@ -169,7 +161,10 @@ const ToolDef TOOLS[] = {
       "{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"integer\"}},\"required\":[\"id\"],\"additionalProperties\":false}", 3, true, t_forget, false },
     { "draw_scene", DRAW_HELP,
       "{\"type\":\"object\",\"properties\":{\"lua\":{\"type\":\"string\"},\"period_s\":{\"type\":\"integer\",\"description\":\"Длина цикла, 2-30 секунд\"}},"
-      "\"required\":[\"lua\",\"period_s\"],\"additionalProperties\":false}", 2, false, t_draw, true },
+      "\"required\":[\"lua\",\"period_s\"],\"additionalProperties\":false}"
+      // The core writes the schema as it is, so this adds a field to the tool itself: the end of what Anthropic
+      // caches. The tools up to here are the same in every question, and the SDK above is most of a request.
+      ",\"cache_control\":{\"type\":\"ephemeral\"}", 3, false, t_draw, true },
 };
 const int TOOLS_N = (int)(sizeof(TOOLS) / sizeof(TOOLS[0]));
 static_assert(sizeof(TOOLS) / sizeof(TOOLS[0]) <= 8, "Agent::used_ holds 8 tools");

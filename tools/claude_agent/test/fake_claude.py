@@ -77,6 +77,18 @@ def special(req):
         if results:
             return 200, say("Запомнил: " + results[0]["content"])
         return 200, message([tool(1, "remember", fact="Хозяин собирает осциллографы")], "tool_use")
+    if "picture" in q:                    # drawn, and nothing to add
+        if results:
+            return 200, say(".")
+        return 200, message([tool(1, "draw_scene", lua=SCENE, period_s=8)], "tool_use")
+    if "slow" in q:                       # a scene past the panel's 60 ms a frame, then a light one ("slowest": never light)
+        heavy = "function draw() for y=0,63 do for x=0,127 do px.pixel(x,y,x,y,90) end end end"
+        if len(results) < (2 if "slowest" in q else 1):
+            return 200, message([tool(7 + len(results), "draw_scene", lua=heavy, period_s=8)], "tool_use")
+        if results[-1].get("is_error") and "slowest" not in q:
+            assert "slow: " in results[-1]["content"], results[-1]
+            return 200, message([tool(9, "draw_scene", lua="function draw() px.clear(0,0,60) px.circle(64,32,9+9*px.t(),255,200,0,true) end", period_s=8)], "tool_use")
+        return 200, say("Готово: " + results[-1]["content"][:60])
     if "search" in q:
         big = "Eq9+/A" * 15000
         out = message([], "end_turn").split("event: message_delta")[0]

@@ -218,6 +218,7 @@ void releaseUser() {
 // and loop() waits. The task takes its own copy of the text, so a loop() that
 // gives up waiting can free its buffer while the task is still compiling.
 const uint8_t  kTrialFrames  = 4;
+const uint8_t  kSweepFrames  = 8;      // luaEffectsTry: spread over the whole PERIOD
 const uint8_t  kTrialOverMax = 1;      // frames over the budget a trial forgives (Wi-Fi shares the core)
 const uint32_t kTrialWaitMs  = 15000;  // load deadline 3 s + 4 frames x 0.5 s, with room
 struct Trial {
@@ -226,7 +227,8 @@ struct Trial {
   bool     ok = false;
   bool     abandoned = false;
   uint32_t openMs = 0;
-  uint16_t ms[kTrialFrames] = {};
+  uint16_t ms[kSweepFrames] = {};
+  bool     sweep = false;               // frames all along the PERIOD, not four in a row
   uint16_t lit = 0;                     // the most pixels lit in a frame
   uint8_t  n = 0;
   char     err[160] = "";
@@ -255,8 +257,10 @@ void runTrial() {
     snprintf(t.err, sizeof(t.err), "it does not load on the panel: %s", s_fx.error());
   } else {
     uint8_t over = 0;
-    for (uint8_t k = 0; k < kTrialFrames && ok; k++) {
+    const uint8_t frames = t.sweep ? kSweepFrames : kTrialFrames;
+    for (uint8_t k = 0; k < frames && ok; k++) {
       fillClock(s_canvas.clock, s_fx.periodSeconds());
+      if (t.sweep) s_canvas.clock.phase = (float)k / (float)frames;
       s_canvas.clicks = s_clicks.load(std::memory_order_relaxed);
       fillWorld(s_canvas);
       t0 = esp_timer_get_time();
@@ -278,7 +282,7 @@ void runTrial() {
     if (ok && over > kTrialOverMax) {
       snprintf(t.err, sizeof(t.err),
                "too slow for the panel: %u of %u frames over the %u ms a frame may take "
-               "(%u %u %u %u ms). Draw less per frame", (unsigned)over, (unsigned)kTrialFrames,
+               "(%u %u %u %u ms). Draw less per frame", (unsigned)over, (unsigned)frames,
                (unsigned)kLuaFxPanelLimits.drawMs, t.ms[0], t.ms[1], t.ms[2], t.ms[3]);
       ok = false;
     }
@@ -609,7 +613,7 @@ uint32_t luaEffectsStackFreeMin() {
 }
 
 // ---------------------------------------------------------------- the trial
-static bool luaEffectsTrial(const char *src, size_t len, char *err, size_t errlen) {
+static bool runTrialOf(const char *src, size_t len, char *err, size_t errlen, bool sweep) {
   if (!s_task) return true;                 // no effect task: nothing to try it on
   if (s_trialState != 0) { snprintf(err, errlen, "another upload is being tried: send it again"); return false; }
   char *copy = (char *)heap_caps_malloc(len + 1, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
@@ -619,6 +623,7 @@ static bool luaEffectsTrial(const char *src, size_t len, char *err, size_t errle
   s_trial = Trial();
   s_trial.src = copy;
   s_trial.len = len;
+  s_trial.sweep = sweep;
   s_trialState = 1;
   xTaskNotifyGive(s_task);
   const uint32_t t0 = millis();
@@ -640,16 +645,23 @@ static bool luaEffectsTrial(const char *src, size_t len, char *err, size_t errle
   return false;
 }
 
+static bool luaEffectsTrial(const char *src, size_t len, char *err, size_t errlen) { return runTrialOf(src, len, err, errlen, false); }
+
 const char *luaEffectsTrialReport() { return s_trialReport; }
 
-bool luaEffectsTry(const char *src, size_t len, char *err, size_t errlen, uint16_t *lit) {
-  *lit = 0;
+bool luaEffectsTry(const char *src, size_t len, char *err, size_t errlen, uint16_t *lit, uint16_t *ms) {
+  *lit = 0; *ms = 0;
 #if defined(LUA_STORE_ENABLED)
   if (!luaStoreValidate(src, len, err, errlen)) return false;
 #endif
   if (!s_task) { snprintf(err, errlen, "the effects are not running"); return false; }
-  const bool ok = luaEffectsTrial(src, len, err, errlen);
+  const bool ok = runTrialOf(src, len, err, errlen, true);
   *lit = s_trial.lit;
+  uint16_t top = 0;                         // the slowest but one: Wi-Fi may take a frame's time once
+  for (uint8_t k = 0; k < s_trial.n; k++) {
+    if (s_trial.ms[k] > top) { *ms = top; top = s_trial.ms[k]; }
+    else if (s_trial.ms[k] > *ms) *ms = s_trial.ms[k];
+  }
   return ok;
 }
 

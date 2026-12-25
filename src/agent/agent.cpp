@@ -39,6 +39,9 @@ namespace {
 const size_t   kPoolLimit   = 1200 * 1024;     // PSRAM; the core's own figure, peak measured 32 KB without a search
 const size_t   kBodyLimit   = 96 * 1024;       // an answer of OpenSky or Open-Meteo
 const uint32_t kSceneMs     = 16000;           // our choice: two turns of an 8 s scene
+const uint16_t kSlowMs      = 60;              // a frame; 20 a second need 50, and past this motion is seen to stutter
+const uint8_t  kSlowTries   = 2;               // times Claude is asked for a lighter scene; then the slow one is shown
+const uint32_t kSceneAloneMs = 30000;          // a scene with no text after it
 const uint32_t kTryWaitMs   = 25000;           // loop() may be in a web request when a scene arrives
 const uint8_t  kPinTries    = 5;
 const uint32_t kPinLockMs   = 60000;
@@ -153,7 +156,8 @@ enum : uint8_t { TRY_IDLE, TRY_ASKED, TRY_RUNNING, TRY_DONE };
 struct PanelWorld : World {
   Tls &net; MemPool &pool; Lock &lock; Around around;
   std::atomic<uint8_t> tryState{TRY_IDLE};
-  const char *lua = nullptr; size_t luaLen = 0; char luaErr[200]; uint16_t lit = 0; bool luaOk = false;
+  const char *lua = nullptr; size_t luaLen = 0; char luaErr[200]; uint16_t lit = 0, luaMs = 0; bool luaOk = false;
+  uint16_t slowId = 0; uint8_t slow = 0;      // the question whose scenes were too slow, and how many
   char *scene = nullptr; size_t sceneLen = 0;  // the accepted one, for loop(); under lock
 
   PanelWorld(Tls &n, MemPool &p, Lock &l) : net(n), pool(p), lock(l) { memset(&around, 0, sizeof around); around.nships = -1; }
@@ -211,7 +215,7 @@ struct PanelWorld : World {
   }
 
   bool can_draw() override { return true; }
-  int draw(uint16_t, const char *src, size_t n, uint32_t, char *err, size_t cap, uint32_t) override {
+  int draw(uint16_t id, const char *src, size_t n, uint32_t, char *err, size_t cap, uint32_t) override {
     lua = src; luaLen = n; luaErr[0] = 0; lit = 0; luaOk = false;
     tryState.store(TRY_ASKED, std::memory_order_release);
     const uint32_t t0 = millis();
@@ -231,7 +235,14 @@ struct PanelWorld : World {
       memcpy(copy, src, n + 1);
       Guard g(lock);
       psFree(scene);
-      scene = copy; sceneLen = n;
+      scene = copy; sceneLen = n;              // a slow one too: it is shown if nothing better comes
+    }
+    if (id != slowId) { slowId = id; slow = 0; }
+    if (lit && luaMs > kSlowMs && slow < kSlowTries) {
+      slow++;
+      snprintf(err, cap, "slow: %u ms a frame on the panel, aim for 45. Keep the picture as rich but move per-pixel work "
+               "to load (px.save, px.grab, layers), use fewer field terms and loop calls", (unsigned)luaMs);
+      return -1;
     }
     return lit;
   }
@@ -239,7 +250,7 @@ struct PanelWorld : World {
   void tryScene() {
     uint8_t asked = TRY_ASKED;
     if (!tryState.compare_exchange_strong(asked, TRY_RUNNING)) return;
-    luaOk = luaEffectsTry(lua, luaLen, luaErr, sizeof luaErr, &lit);
+    luaOk = luaEffectsTry(lua, luaLen, luaErr, sizeof luaErr, &lit, &luaMs);
     tryState.store(TRY_DONE, std::memory_order_release);
   }
   char *takeScene(size_t &n) { Guard g(lock); char *s = scene; n = sceneLen; scene = nullptr; return s; }
@@ -411,11 +422,15 @@ void showAnswer(uint16_t id) {
   char *scene = S->world.takeScene(n);
   Board::Row *row = (Board::Row *)psAlloc(sizeof(Board::Row));
   uint32_t cardMs = 0;
-  if (id != s_dismissed && row && S->board.get(id, *row) && row->n && buildCard(row->text)) {
+  const bool have = id != s_dismissed && row && S->board.get(id, *row) && row->n;
+  const bool alone = have && !strcmp(row->text, ".");   // the picture is the whole answer (panel_sdk.h)
+  psFree(s_card); s_card = nullptr;
+  if (have && !alone && buildCard(row->text)) {
     const uint32_t pages = (utf8_chars(row->text, row->n) + 107) / 108;     // about 18 letters a line, 6 lines
     cardMs = pages < 2 ? 12000 : pages * 10000;                            // each page twice, 5 s a time
   }
-  if (!cardMs) stage(OFF, 0);
+  if (alone && scene && luaEffectsSetRam(scene, n)) stage(SCENE, kSceneAloneMs);
+  else if (!cardMs) stage(OFF, 0);
   else if (scene && luaEffectsSetRam(scene, n)) stage(SCENE, kSceneMs);
   else if (luaEffectsSetRam(s_card, s_cardLen)) stage(CARD, cardMs);
   else stage(OFF, 0);

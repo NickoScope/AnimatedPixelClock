@@ -137,6 +137,7 @@ int main(int ac, char **av) {
     Quota qu(l, st, ck, ql); static AskQueue q(l, 1); CurlNet net; LiveWorld w; Term out; Config c; panel_config(c);
     const char *k = getenv("ANTHROPIC_API_KEY"); if (k && strlen(k) < sizeof c.api_key) strcpy(c.api_key, k);
     const char *m = getenv("AGENT_MODEL"); if (m && strlen(m) < sizeof c.model) strcpy(c.model, m);
+    const char *e = getenv("AGENT_EFFORT"); if (e && strlen(e) < sizeof c.effort) strcpy(c.effort, e);
     mem.load(pool); qu.load();
     Agent::Deps d = { pool, net, ck, q, w, mem, qu, out }; Agent a(d, c); static AskRequest r;
     memset(&r, 0, sizeof r); r.sinks = SINK_WEB | SINK_SCREEN; r.session = 1; Outcome o; memset(&o, 0, sizeof o);
