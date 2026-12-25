@@ -5,7 +5,7 @@ overhead, the yachts, the air and the web, remembers facts, and can draw a
 scene. The answer is on the page and on the panel.
 Built on `oracle_core` v0.4 of NickoScope32. **Off by default**: only
 `env:matrix-waveshare-rgb-agent` has `AGENT_ENABLED`. Tried on virtual twins;
-on the owner's panel since 2026-12-25, a conversation there not yet measured.
+on the owner's panel since 2026-12-25: 12 questions there after the TlsClient fix, no restart, no new failed allocation.
 
 | Part | |
 |---|---|
