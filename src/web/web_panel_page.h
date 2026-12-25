@@ -28,6 +28,8 @@ static const char PANEL_NAV_HTML[] PROGMEM = R"PNL(<div class="nav-group" data-n
         <button type="button" class="nav-item" data-nav="pkeys" data-need="keys">Keys</button>
         <button type="button" class="nav-item" data-nav="plua" data-need="lua">Effects &amp; clips<span class="nv-tag">Lua</span></button>
         <button type="button" class="nav-item" data-nav="pknob">Knob</button>
+        <a class="nav-item" style="text-decoration:none" href="/agent" data-need="agent">Agent<span class="nv-tag">Claude</span></a>
+        <a class="nav-item" style="text-decoration:none" href="/sd" data-need="agent">SD card</a>
       </div>
       <div class="nav-group" data-need="market">
         <div class="nav-label">Market</div>

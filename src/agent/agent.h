@@ -32,6 +32,9 @@ void agentDismiss();                   // the knob or the remote was touched
 // whether that page is the one chosen.
 void agentHome(bool on);
 
+// The PIN, for the other pages behind it. false: the refusal has been sent.
+bool agentPinOk(const char *given);
+
 // The Anthropic key, for /api/keys. A file, not NVS (agent.cpp, secretGet).
 bool agentKeySave(const char *v);      // nullptr removes it
 bool agentKeyStored();

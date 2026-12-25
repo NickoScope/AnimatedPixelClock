@@ -183,6 +183,8 @@ int getOptimalRefreshRate();
 #include "railboard/railboard.h"
 #include "media/media.h"
 #include "agent/agent.h"
+#include "debug/sd_journal.h"
+#include "util/psram_json.h"
 #include "network/tls_psram.h"
 
 #if defined(CAROUSEL_ENABLED) && defined(CONTROL_ENCODER_ENABLED)
@@ -1073,6 +1075,38 @@ static void loopMark(const char *tag) {
 const char *loopSlowPart() { return s_partMaxLastTag; }
 uint32_t loopSlowPartMs() { return s_partMaxLastUs / 1000UL; }
 
+#if defined(SD_JOURNAL_ENABLED)
+// Into the journal on the card: once at the start why the panel started, then
+// every minute how it is.
+extern uint32_t webRefusedCount();
+static void journalState() {
+#if defined(AGENT_TEST_HOST)
+  sdJournalWrite("/littlefs/card", 1ULL << 40);           // a twin has no card, so no card task: this one, for the tests
+#endif
+  static uint32_t next = 0;
+  static bool first = true;
+  if (!first && (int32_t)(millis() - next) < 0) return;
+  char line[256];
+  if (first) {
+    if (time(nullptr) < 1600000000 && millis() < 90000) return;   // for the right time on it
+    first = false;
+    JsonDocument d(psramJson());
+    crashReportToJson(d);
+    String crash;
+    if (d["lastCrash"]["thisBoot"] | false) serializeJson(d["lastCrash"], crash);
+    sdJournalNote((String("[start] firmware ") + FIRMWARE_VERSION + ", built " __DATE__ " " __TIME__ ", reset reason " + (int)esp_reset_reason() +
+                   (crash.length() ? ", after a crash: " + crash : String(""))).c_str());
+  }
+  next = millis() + 60000;
+  snprintf(line, sizeof line, "[state] up %u s, page %s, internal free %u min %u largest %u, dma min %u, psram free %u, alloc fails %u, rssi %d, web refused %u",
+           (unsigned)(millis() / 1000), ctrlPageName(ctrlPage), (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+           (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL), (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
+           (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA), (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM),
+           (unsigned)s_allocFails, (int)WiFi.RSSI(), (unsigned)webRefusedCount());
+  sdJournalNote(line);
+}
+#endif
+
 void loop() {
   loopMark("between passes");
   {
@@ -1194,6 +1228,7 @@ void loop() {
     }
   }
 #if defined(AGENT_ENABLED)
+  journalState();
   agentLoop();               // before the carousel: an answer on the screen holds it
 #if defined(CAROUSEL_ENABLED)
   if (agentOnScreen()) carouselNote();

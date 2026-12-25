@@ -131,6 +131,8 @@
 #endif
 #include "web.h"
 #include "../agent/agent.h"
+#include "../debug/sd_journal.h"
+#include "../sdfiles/sd_files.h"
 #include "../fonts/pxfb_text.h"   // the Cyrillic advances the portal measures names with
 
 extern bool httpForceClock;
@@ -294,6 +296,9 @@ String panelWebFeatures() {
 #endif
 #if defined(CLIPS_SD_ENABLED)
   f += " sdclips";
+#endif
+#if defined(AGENT_ENABLED)
+  f += " agent";
 #endif
 #if defined(LUA_EFFECTS_ENABLED)
   f += " lua";
@@ -1728,6 +1733,8 @@ void panelWebBegin() {
 #endif
 #if defined(AGENT_ENABLED)
   agentWebBegin();                     // /agent, /api/agent
+  sdJournalWebBegin();                 // /api/journal
+  sdFilesWebBegin();                   // /sd, /api/sd
 #endif
 #if defined(MEDIAPLAYER_ENABLED)
   route("/api/media", handleMedia);

@@ -14,10 +14,12 @@
 #if defined(CLIPS_SD_ENABLED)
 
 #include <SD_MMC.h>
+#include <atomic>
 #include <esp_task_wdt.h>
 #include <esp_heap_caps.h>
 
 #include "clip_stream.h"
+#include "../debug/sd_journal.h"
 
 static const int SD_PIN_CLK = 1;
 static const int SD_PIN_CMD = 44;
@@ -44,6 +46,8 @@ static uint32_t reqGen = 0;              // under reqMux; written by the loop ta
 static volatile uint32_t doneGen = 0;    // reader: the request it has acted on
 static volatile uint8_t readerState = CLIP_SD_IDLE;
 static char openName[25] = "";           // reader: for the stats
+
+static std::atomic<bool> leaving{false}, inJournal{false};
 
 static void readerTask(void*) {
   File f;
@@ -77,6 +81,11 @@ static void readerTask(void*) {
       f.close();  // card pulled, file cut short: the loop task retries
       readerState = CLIP_SD_FAILED;
     }
+#if defined(SD_JOURNAL_ENABLED)
+    inJournal.store(true);                             // then `leaving`: clipSdUnmount looks the other way round
+    if (mounted && !leaving.load()) sdJournalWrite("/sdcard", freeBytes);   // every 5 s, a few hundred bytes
+    inJournal.store(false);
+#endif
     // A request wakes the task at once; a full ring frees a slot every 40 ms.
     const bool full = readerState != CLIP_SD_PLAYING || stream.queued() >= CLIP_RING_FRAMES;
     ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(full ? 10 : 1));
@@ -170,6 +179,28 @@ bool clipSdMakeFolder(const char* path, String& out) {
   if (!SD_MMC.mkdir(p)) { out = "карта отказала: папка не создана"; return false; }
   out = String("папка создана: ") + path;
   return true;
+}
+#endif
+
+#if defined(AGENT_ENABLED)
+// So that the card can be pulled out: the clip stops, the journal waits, the
+// file system is closed. clipSdMount() takes it back.
+bool clipSdUnmount() {
+  if (!mounted) return true;
+  clipSdStop();
+  if (doneGen != reqGen) return false;
+  leaving.store(true);
+  const unsigned long t0 = millis();
+  while (inJournal.load() && millis() - t0 < 3000) vTaskDelay(1);
+  const bool ok = !inJournal.load();
+  if (ok) {
+    mounted = false;
+    reason = "the card was taken out on the SD card page";
+    SD_MMC.end();
+    clipSdRefresh();
+  }
+  leaving.store(false);
+  return ok;
 }
 #endif
 

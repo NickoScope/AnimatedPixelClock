@@ -78,6 +78,7 @@ uint64_t clipSdFreeBytes();
 void clipSdRefresh();
 
 #if defined(AGENT_ENABLED)
+bool clipSdUnmount();   // loop() only; false: still busy
 // For the agent, from loop() only, like the portal's own card work. Both mount the
 // card first if it was put in after boot. The answer is a sentence or JSON in Russian.
 bool clipSdList(String& out);

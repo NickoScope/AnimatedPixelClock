@@ -24,6 +24,7 @@
 #include "../yachtradar/yachtradar.h"
 #include "agent_page.h"
 #include "album.h"
+#include "../debug/sd_journal.h"
 #include "agent_roots.h"
 #include "live_data.h"
 #include "orc_agent.h"
@@ -451,6 +452,7 @@ uint16_t ask(const char *text, bool screen, uint32_t session) {
       S->board.waiting(id); s_wantRun = true;
       Asked &q = s_asked[s_askedAt++ % 4];
       q.id = id; q.text = r->text;
+      sdJournalPrivate((String("Q ") + id + ": " + r->text).c_str());
     }
   }
   psFree(a); psFree(r);
@@ -565,6 +567,10 @@ void showAnswer(uint16_t id) {
   char *scene = S->world.takeScene(n);
   Board::Row *row = (Board::Row *)psAlloc(sizeof(Board::Row));
   const bool have = row && S->board.get(id, *row) && row->n;
+  if (have) {                                  // for the card only: personal
+    String line = String("A ") + id + " code " + (int)row->code + (scene ? " with a scene: " : ": ") + row->text;
+    sdJournalPrivate(line.c_str());
+  }
   keepLast(id, scene, n, have ? row->text : "");
   if (have && id != s_dismissed) present(scene, n, row->text, row->code == Code::Ok);
   else { psFree(scene); dropAnswer(); stage(OFF, 0); }
@@ -803,6 +809,7 @@ void agentLoop() {
 }
 
 
+bool agentPinOk(const char *given) { return S && !pinCheck(given); }
 bool agentKeySave(const char *v) { return secretSet("key", v); }
 bool agentKeyStored() { return LittleFS.exists("/agent/key"); }
 void agentForget() {

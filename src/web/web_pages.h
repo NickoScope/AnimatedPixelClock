@@ -1404,7 +1404,7 @@ window.scrollTo(0, 0);
 closeNav();
 try { localStorage.setItem('soled_section', key); } catch (e) {}
 }
-navItems.forEach(function (n) { n.addEventListener('click', function () {
+navItems.forEach(function (n) { if (n.dataset.nav) n.addEventListener('click', function () {
  if (window.loadPanelAssets) window.loadPanelAssets();   // going anywhere means the first burst is over
  showPage(n.dataset.nav);
 }); });

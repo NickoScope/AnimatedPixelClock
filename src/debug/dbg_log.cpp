@@ -8,6 +8,7 @@
 #include <stdarg.h>
 
 #include "dbg_ring.h"
+#include "sd_journal.h"
 
 namespace {
 
@@ -101,9 +102,13 @@ bool dbgLogSetEnabled(bool on) {
 
 void dbgLogBegin() {
   Preferences p;
+#if defined(SD_JOURNAL_ENABLED)
+  uint8_t want = 1;           // on unless it was switched off: the journal on the card reads it
+#else
   uint8_t want = 0;
+#endif
   if (p.begin(kNs, true)) {   // false here just means the namespace is new
-    want = p.getUChar(kKey, 0);
+    want = p.getUChar(kKey, want);
     p.end();
   }
   if (want == 1) dbgLogSetEnabled(true);

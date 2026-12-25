@@ -9,6 +9,7 @@ OUT = {
     A / "panel/panel_lua.h": [("kCardLua", A / "panel/card.lua"), ("kThinkingLua", A / "panel/thinking.lua"),
                               ("kHomeLua", A / "panel/home.lua"), ("kListenLua", A / "panel/listen.lua")],
     A / "agent_page.h": [("kAgentPage", A / "page.html")],
+    A.parent / "sdfiles/sd_page.h": [("kSdPage", A.parent / "sdfiles/sd.html")],
 }
 bad = 0
 for dst, parts in OUT.items():

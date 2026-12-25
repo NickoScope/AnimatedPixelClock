@@ -9,6 +9,7 @@ static const char kAgentPage[] = R"LIT(<!doctype html><html lang="ru"><head><met
 main{max-width:600px;margin:0 auto;padding:18px 16px 48px}header{text-align:center}
 h1{font-size:26px;letter-spacing:.14em;margin:6px 0 0;text-transform:uppercase;color:var(--gold)}h2{font-size:16px;margin:0 0 8px}
 p{margin:0 0 10px}.dim{color:var(--dim);font-size:14px}
+nav{display:flex;gap:6px;border-bottom:1px solid var(--line);margin-bottom:16px}nav a{color:var(--dim);text-decoration:none;padding:10px 14px;border-bottom:2px solid transparent}nav a[aria-current]{color:var(--gold);border-color:var(--gold)}
 .ball{position:relative;width:132px;height:132px;margin:4px auto 0;border-radius:50%;overflow:hidden;background:#12062e;box-shadow:0 0 46px #7b3cff88,inset 0 0 22px #000}
 .ball i{position:absolute;inset:-22%;border-radius:50%;filter:blur(9px);background:conic-gradient(#7a35ff,#1b0a48,#ff3fb0,#2a0d5e,#28c8d8,#1b0a48,#7a35ff);animation:s 9s linear infinite}
 .ball i+i{inset:2%;opacity:.7;mix-blend-mode:screen;background:conic-gradient(from 90deg,#0000,#c58bff,#0000 40%,#ff9ad8,#0000 75%,#8fe8ff,#0000);animation:s 6s linear infinite reverse}
@@ -27,6 +28,7 @@ button.keep{border-color:var(--gold);color:var(--gold)}#alb{display:grid;grid-te
 #alb p{font-size:14px;margin:6px 0;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}#alb .row{margin:0;gap:6px;flex-wrap:nowrap}#alb button{padding:6px 10px;font-size:14px;flex:1}
 li{margin:6px 0}li button{min-height:36px;padding:5px 12px;margin-left:6px}ul{padding-left:20px;margin:0}[hidden]{display:none!important}
 </style></head><body><main>
+<nav aria-label="Разделы"><a href="/agent" aria-current="page">Агент</a><a href="/sd">SD card</a><a href="/">Портал</a></nav>
 <header><div class="ball"><i></i><i></i></div><div class="stand"></div><h1>Агент</h1><p class="dim" id="use" role="status">Загрузка…</p></header>
 <section id="sPin" hidden><h2 id="pinT">PIN-код</h2><p class="dim" id="pinH"></p>
 <form id="fPin"><label for="pin">PIN, 4–12 цифр</label><input id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="12">

@@ -197,7 +197,7 @@ void setupWebServer() {
  // absent, and a guard that asks for one that was never collected is a guard
  // that never fires - which is how the Origin check shipped doing nothing.
  // X-Twin-Sync is GET|HEAD /api/firmware/image's door (handleFirmwareImage).
- static const char* kHeaders[] = {"If-None-Match", "Content-Type", "Origin", "X-Twin-Sync"};
+ static const char* kHeaders[] = {"If-None-Match", "Content-Type", "Origin", "X-Twin-Sync", "X-Agent-Pin"};
  server.collectHeaders(kHeaders, sizeof(kHeaders) / sizeof(kHeaders[0]));
  // Arduino's getSketchSize verifies the entire flash image. Cache it before
  // rendering starts, never repeat it in the five-second /api/info poll.
