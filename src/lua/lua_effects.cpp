@@ -45,6 +45,7 @@
 #include <string.h>
 #include <time.h>
 #include <atomic>
+#include <new>
 
 #include "../control/clock_style.h"   // ctrlToast
 #include "../display/display.h"
@@ -313,7 +314,7 @@ struct Film {
   bool        given_up = false;
 };
 Film              s_film;
-LuaFx             s_filmFx;                     // effect task only
+LuaFx            *s_filmFx = nullptr;           // effect task only; in PSRAM
 LuaPxCanvas       s_filmCanvas;
 volatile bool     s_filmAsked = false, s_filmDone = false, s_filmOn = false;
 uint32_t          s_filmFromMs = 0;             // loop() only, these too:
@@ -352,14 +353,19 @@ bool filmStep(uint32_t gapMs) {
   Film &f = s_film;
   if (!s_filmAsked || s_filmDone || f.given_up) return false;
   if (millis() - last < gapMs) return true;
-  if (!s_filmFx.isOpen()) {
+  if (!s_filmFx) {
+    void *p = heap_caps_malloc(sizeof(LuaFx), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!p) { f.given_up = true; return false; }
+    s_filmFx = new (p) LuaFx();
+  }
+  if (!s_filmFx->isOpen()) {
     if (!s_filmCanvas.rgb) s_filmCanvas.rgb = (uint8_t *)heap_caps_malloc(LUA_PX_BYTES, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (!f.frame) f.frame = (uint8_t **)heap_caps_calloc(f.n, sizeof(uint8_t *), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (!s_filmCanvas.rgb || !f.frame) { f.given_up = true; return false; }
     memset(s_filmCanvas.rgb, 0, LUA_PX_BYTES);
     fillClock(s_filmCanvas.clock, 60.0);
-    if (!s_filmFx.open("film", f.src, f.len, &s_filmCanvas, kLuaFxPanelLimits)) {
-      dbgLogf("[luafx] film: %s\n", s_filmFx.error());
+    if (!s_filmFx->open("film", f.src, f.len, &s_filmCanvas, kLuaFxPanelLimits)) {
+      dbgLogf("[luafx] film: %s\n", s_filmFx->error());
       static uint8_t tries = 0;
       if (++tries >= 5) f.given_up = true;
       last = millis() + 5000;                    // the core was busy: later
@@ -368,15 +374,15 @@ bool filmStep(uint32_t gapMs) {
     f.at = -(int)f.n / 4;
   }
   s_filmCanvas.clock.phase = (double)((f.at + f.n) % f.n) / f.n;
-  if (!s_filmFx.draw()) { last = millis(); return true; }   // over its time: the same frame again
+  if (!s_filmFx->draw()) { last = millis(); return true; }   // over its time: the same frame again
   if (f.at >= 0) {
     if (!f.frame[f.at]) f.frame[f.at] = (uint8_t *)heap_caps_malloc(LUA_PX_BYTES, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-    if (!f.frame[f.at]) { s_filmFx.close(); f.given_up = true; return false; }
+    if (!f.frame[f.at]) { s_filmFx->close(); f.given_up = true; return false; }
     memcpy(f.frame[f.at], s_filmCanvas.rgb, LUA_PX_BYTES);
   }
   last = millis();
   if (++f.at < f.n) return true;
-  s_filmFx.close();
+  s_filmFx->close();
   heap_caps_free(s_filmCanvas.rgb);
   s_filmCanvas.rgb = nullptr;
   s_filmDone = true;

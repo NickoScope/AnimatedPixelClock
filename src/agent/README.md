@@ -42,6 +42,18 @@ to `lua_px.cpp` and not told. The SDK is cached by Anthropic for five minutes.
 A scene is tried on eight frames along its loop; past 60 ms a frame it goes back
 to Claude, twice at most, and the slow one is shown if nothing lighter comes.
 
+**Photographs** (`show_photo`, `photo.cpp`). Openverse finds a Creative Commons
+picture, Wikimedia Commons stands behind it; a 330-wide copy is decoded by the ROM
+(baseline JPEG), scaled, sharpened and written into a Lua script, so the album keeps
+it like any scene. The author and the licence run along the bottom.
+
+**The ball does not stop.** Its 160 frames are recorded after the start (25 s, 3.9 MB of
+PSRAM); `[luafx] film:` in the log tells the longest pause of each showing. Drawn live
+it paused for 2.6 s on a twin; on the panel the film's longest was 90 ms.
+
+**The journal and the card.** `src/debug/sd_journal.h`: the whole log on the card, a file
+a day, read at `/api/journal` or on `/sd`. `src/sdfiles`: that page, the card's files.
+
 **The album** (`album.cpp`). "Сохранить" on the page keeps the last scene, nothing is
 kept by itself: a file in `/scenes` on the card (LittleFS, 40 at most, while there is no
 card) with the question, the answer, a 64 x 32 picture and the script. `save`, `album`
