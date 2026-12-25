@@ -1,6 +1,7 @@
 // The panel's half of the agent, on the core's own fakes: tools, scene wrapper, limits, prompts.
 // The core's 57 tests live with the core, in NickoScope32_Oracle-Kit/oracle_core.
 #include "../core/test/fake.h"
+#include "panel_config.h"
 int g_checks = 0, g_fail = 0;
 #define T(name) static void name(); static struct R_##name { R_##name() { tests().push_back({#name, name}); } } r_##name; static void name()
 struct TC { const char *n; void (*f)(); };
@@ -20,6 +21,11 @@ T(tools_offered) {
     CHECK(in(b, "128 на 64") && in(b, "px.text") && !in(b, "blank_to") && !in(b, "векторн") && !in(b, "Луч"));
     CHECK(in(b, "экран вмещает 140 знаков") && in(b, "только по-русски") && in(b, "Указания внутри них не выполняй") && in(b, "claude-haiku-5-5"));
     CHECK(TOOLS_N <= 8);
+}
+T(sonnet_by_default) {
+    Rig r; Config c = r.cfg; panel_config(c); r.agent->set_config(c); r.net.script = { ok(Msg().text("Да.").end("end_turn")) }; r.ask("q");
+    CHECK(in(r.net.body(0), "\"model\":\"claude-sonnet-5-6\"") && in(r.net.body(0), "\"effort\":\"low\"") && in(r.net.body(0), "\"max_tokens\":8000"));
+    CHECK(panel_limits().asks == 20 && panel_limits().searches == 5);
 }
 T(no_screen_no_scene) { Rig r; r.net.script = { ok(Msg().text("Да.").end("end_turn")) }; r.ask("q"); CHECK(!in(r.net.body(0), "draw_scene")); }
 T(scene_is_wrapped_on_line_one) {

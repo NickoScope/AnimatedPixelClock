@@ -10,12 +10,13 @@ read once, `GET /api/yachtradar`.
 ./build.sh                                  # needs curl, python3 and a C++ compiler
 ./ask.sh "Что летит надо мной?"             # one question
 ./ask.sh                                    # a conversation; an empty line ends it
-AGENT_MODEL=claude-sonnet-5-6 ./ask.sh "Нарисуй яхту на закате"
+AGENT_MODEL=claude-opus-5-6 ./ask.sh "Нарисуй яхту на закате"
 ```
 
 The answer is printed, and `agent_data/` gets `card_N.png` (the answer as the
 panel would show it), `scene_N.lua` and `scene_N.png`. The default model is
-`claude-haiku-5-5`. At most 60 questions and 10 web searches a day.
+`claude-sonnet-5-6`, at most 20 questions and 5 web searches a day
+(`panel/panel_config.h`).
 
 **The key** is read from `ANTHROPIC_API_KEY` or the macOS Keychain, never from
 a file or the command line. Once, in a terminal of your own; it asks for the key:
@@ -32,7 +33,7 @@ security add-generic-password -a "$USER" -s panel-agent-anthropic -w
 | `panel/card.lua` | the answer card, 21 characters by 6 lines, page by page |
 | `host/panel_agent.cpp` | live data (OpenSky, Open-Meteo, the panel's yachts), curl as the network |
 | `host/scene_try.py` | the panel's own checks and a trial run in `fxhost` with the panel's limits |
-| `test/run_tests.sh` | 14 host tests, no key and no network |
+| `test/run_tests.sh` | 15 host tests, no key and no network |
 | `test/e2e.sh` | the whole chain with live data and a scripted server in place of Claude |
 
 Worth knowing:

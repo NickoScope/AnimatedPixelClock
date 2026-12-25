@@ -4,6 +4,7 @@
 // Панель только читается: один GET /api/yachtradar. Ничего на неё не отправляется.
 #include "orc_agent.h"
 #include "orc_queue.h"
+#include "panel_config.h"
 #include <math.h>
 #include <poll.h>
 #include <signal.h>
@@ -153,11 +154,10 @@ int main(int ac, char **av) {
     if (getenv("AGENT_PLACE")) g_place = getenv("AGENT_PLACE");
     if (getenv("AGENT_LAT")) g_lat = atof(getenv("AGENT_LAT"));
     if (getenv("AGENT_LON")) g_lon = atof(getenv("AGENT_LON"));
-    RawHeap h = { malloc, realloc, free }; static MemPool pool(h, 1200 * 1024); NoLock l; PcStore st; PcClock ck; static Memory mem(l, st); QuotaLimits ql = { 60, 10, 10 };
-    Quota qu(l, st, ck, ql); static AskQueue q(l, 1); CurlNet net; LiveWorld w; Term out; Config c;
+    RawHeap h = { malloc, realloc, free }; static MemPool pool(h, 1200 * 1024); NoLock l; PcStore st; PcClock ck; static Memory mem(l, st); QuotaLimits ql = panel_limits();
+    Quota qu(l, st, ck, ql); static AskQueue q(l, 1); CurlNet net; LiveWorld w; Term out; Config c; panel_config(c);
     const char *k = getenv("ANTHROPIC_API_KEY"); if (k && strlen(k) < sizeof c.api_key) strcpy(c.api_key, k);
     const char *m = getenv("AGENT_MODEL"); if (m && strlen(m) < sizeof c.model) strcpy(c.model, m);
-    c.max_tokens = 8000; c.deadline_ms = 120000; c.idle_ms = 30000; c.reserve_ms = 20000;   // сцена на Lua длиннее, чем рисунок лучом
     mem.load(pool); qu.load();
     Agent::Deps d = { pool, net, ck, q, w, mem, qu, out }; Agent a(d, c); static AskRequest r;
     memset(&r, 0, sizeof r); r.sinks = SINK_WEB | SINK_SCREEN; r.session = 1; Outcome o; memset(&o, 0, sizeof o);
