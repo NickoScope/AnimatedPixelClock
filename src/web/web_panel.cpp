@@ -83,6 +83,7 @@
 #include <ArduinoJson.h>
 #include <Preferences.h>
 #include <WebServer.h>
+#include "../config/key_file.h"
 #include <esp_heap_caps.h>
 #include <string.h>
 #include <time.h>
@@ -1086,15 +1087,7 @@ static bool keyStored(const KeySpec &k) {
 #if defined(AGENT_ENABLED)
   if (!strcmp(k.id, "claude")) return agentKeyStored();
 #endif
-  Preferences p;
-  bool have = false;
-  // Read-write although nothing is written: a read-only open of a namespace
-  // never written logs an error, and this page asks every 15 s.
-  if (p.begin(k.ns, false)) {          // isKey() logs nothing for a missing key
-    have = p.isKey(k.key);
-    p.end();
-  }
-  return have;
+  return keyFileHas(k.ns, k.key);
 }
 
 static void keyTell(const KeySpec &k) {
@@ -1133,22 +1126,18 @@ static void handleKeys() {
     } else
 #endif
     {
+    ok = keyFileSet(k->ns, k->key, clear ? nullptr : value);
     Preferences p;
-    if (!p.begin(k->ns, false)) REJECT(500, "the settings store would not open");
-    if (clear) {
-      if (p.isKey(k->key)) ok = p.remove(k->key);   // remove() logs an error for a key that is not there
-      if (!strcmp(k->id, "rtt") && p.isKey("kind")) ok &= p.remove("kind");
-    } else {
-      ok = p.putString(k->key, value) == strlen(value);
-      if (ok && kind) {
-        if (!strcmp(kind, "auto")) { if (p.isKey("kind")) ok = p.remove("kind"); }
-        else ok = p.putString("kind", kind) == strlen(kind);
-      }
-      // The document's copy of the key, now that it is in NVS. The request's
+    if (!strcmp(k->id, "rtt") && p.begin(k->ns, false)) {   // which of RTT's two tokens it is: short, still in NVS
+      if (clear || (kind && !strcmp(kind, "auto"))) { if (p.isKey("kind")) ok &= p.remove("kind"); }
+      else if (ok && kind) ok = p.putString("kind", kind) == strlen(kind);
+      p.end();
+    }
+    if (value) {
+      // The document's copy of the key, now that it is stored. The request's
       // own copies inside WebServer are out of reach from here.
       memset(const_cast<char *>(value), 0, strlen(value));
     }
-    p.end();
     }
     keyTell(*k);                        // even after a failure: what is stored now is what counts
     if (!ok) REJECT(500, "the settings store refused the write");

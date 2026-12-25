@@ -67,7 +67,7 @@ nothing reads them yet. The folders were made on a real 32 GB card (2026-12-25);
 
 **Money and access.** About $0.03-0.045 a question with its scene, $0.085 with a web search. Questions cost, so they need a PIN of 4-12 digits, set on
 the page; five wrong ones lock it for a minute. 20 questions and 5 searches a
-day (`panel/panel_config.h`). The key is `claude` in `/api/keys`: written, never
+day (`panel/panel_config.h`); "Сбросить лимит" on the page starts the day anew for the PIN typed again. The key is `claude` in `/api/keys`: written, never
 read back, kept out of memory between conversations. The PIN and the key are files in
 `/agent` on LittleFS: the owner's NVS was full (`nvs` in `/api/info`), and refused both. Without a PIN yet, anyone
 on the network can set the first one.

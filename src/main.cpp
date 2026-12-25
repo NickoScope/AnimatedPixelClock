@@ -25,6 +25,8 @@
 #include <time.h>
 
 
+#include <nvs.h>
+#include "config/key_file.h"
 #include "config/config.h"
 #include "utils/utils.h"
 #include "utils/crash_report.h"
@@ -458,6 +460,7 @@ void setup() {
 
   // Mount the animation filesystem (formats the partition on first use)
   animStoreInit();
+  keyFilesMove();              // API keys out of NVS, once: config/key_file.h
   MEMTRACE("animstore");
 #if defined(CLIPS_SD_ENABLED)
   // The clip gallery on the TF card; without a card it says so and carries on.
@@ -1096,6 +1099,24 @@ static void journalState() {
     if (d["lastCrash"]["thisBoot"] | false) serializeJson(d["lastCrash"], crash);
     sdJournalNote((String("[start] firmware ") + FIRMWARE_VERSION + ", built " __DATE__ " " __TIME__ ", reset reason " + (int)esp_reset_reason() +
                    (crash.length() ? ", after a crash: " + crash : String(""))).c_str());
+    // Who fills the settings store: entries of 32 bytes by namespace.
+    nvs_stats_t st;
+    if (nvs_get_stats(nullptr, &st) == ESP_OK) {
+      String l = String("[nvs] ") + (unsigned)st.used_entries + " used, " + (unsigned)(st.free_entries > 126 ? st.free_entries - 126 : 0) + " left:", seen = " ";
+      for (nvs_iterator_t it = nvs_entry_find("nvs", nullptr, NVS_TYPE_ANY); it; it = nvs_entry_next(it)) {
+        nvs_entry_info_t e;
+        nvs_entry_info(it, &e);
+        if (seen.indexOf(String(" ") + e.namespace_name + " ") >= 0) continue;
+        seen += String(e.namespace_name) + " ";
+        nvs_handle_t h;
+        size_t n = 0;
+        if (nvs_open(e.namespace_name, NVS_READONLY, &h)) continue;
+        nvs_get_used_entry_count(h, &n);
+        nvs_close(h);
+        l += String(" ") + e.namespace_name + " " + (unsigned)n;
+      }
+      sdJournalNote(l.c_str());
+    }
   }
   next = millis() + 60000;
   snprintf(line, sizeof line, "[state] up %u s, page %s, internal free %u min %u largest %u, dma min %u, psram free %u, alloc fails %u, rssi %d, web refused %u",

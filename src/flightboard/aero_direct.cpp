@@ -6,6 +6,7 @@
 #include <Arduino.h>
 #include <HTTPClient.h>
 #include <Preferences.h>
+#include "../config/key_file.h"
 #include <WiFi.h>
 #include "../net/tls_client.h"
 #include <atomic>
@@ -179,10 +180,7 @@ void loadNvs() {
   // Read-write opens: a read-only open of a namespace never written logs an
   // error on every boot (src/panel/panel.cpp, arduino-esp32 2.0.17). isKey()
   // before any getter that logs a missing key.
-  if (p.begin(kKeyNs, false)) {
-    s_keyStored = p.isKey("key") && p.getString("key", "").length() > 0;
-    p.end();
-  }
+  s_keyStored = keyFileHas(kKeyNs, "key");
   if (p.begin(kUseNs, false)) {
     UseRecord r;
     if (p.isKey("u") && p.getBytesLength("u") == sizeof(r) && p.getBytes("u", &r, sizeof(r)) == sizeof(r) && r.v == kUseV)
@@ -362,13 +360,7 @@ void consumeBody(Outcome &o, const Job &j, const char *body, size_t len) {
 // has taken its copy.
 bool buildRequest(const Job &j, Outcome &o, char *url, size_t urlCap, char *key, size_t keyCap) {
   key[0] = '\0';
-  {
-    Preferences p;
-    if (p.begin(kKeyNs, true)) {
-      if (p.isKey("key")) p.getString("key", key, keyCap);
-      p.end();
-    }
-  }
+  keyFileGet(kKeyNs, "key", key, keyCap);
   if (!key[0]) { o.state = ST_NOKEY; return false; }
   char path[200];
   const bool built = j.kind == JOB_LIST
@@ -389,13 +381,7 @@ void runCall(Outcome &o) {
   if (!key || !body) {
     o.state = ST_NOMEM;
   } else {
-    {
-      Preferences p;
-      if (p.begin(kKeyNs, true)) {
-        if (p.isKey("key")) p.getString("key", key, kKeyMax);
-        p.end();
-      }
-    }
+    keyFileGet(kKeyNs, "key", key, kKeyMax);
     char path[200], url[260];
     const bool built = j.kind == JOB_LIST ? aero::listQuery(j.icao, (aero::List)j.list, j.now, path, sizeof(path))
                                           : aero::trackQuery(j.ident, j.now, path, sizeof(path));
@@ -692,12 +678,7 @@ void aeroDirectLoop(const AeroWant &w) {
   // it earned is cleared here with everything else the old key caused.
   if (s_keyDirty && !running && !s_nbWaiting) {
     s_keyDirty = false;
-    Preferences p;
-    s_keyStored = false;
-    if (p.begin(kKeyNs, false)) {        // read-write, as loadNvs: a read-only open of a new namespace logs
-      s_keyStored = p.isKey("key") && p.getString("key", "").length() > 0;   // loadNvs's test
-      p.end();
-    }
+    s_keyStored = keyFileHas(kKeyNs, "key");
     s_authStepS = 0;
     s_holdUntilMs = 0;
     s_errStreak = 0;

@@ -866,6 +866,16 @@ void handlePost() {
     psFree(row);
   } else if (in["cancel"].is<int>()) {
     d["cancelled"] = S->queue.cancel((uint16_t)in["cancel"].as<int>());
+  } else if (in["resetLimit"] | false) {        // the day's counters, for the PIN typed once more
+    if (pinCheck(in["confirm"] | (const char *)nullptr)) return;
+    const QuotaState q = S->quota.state();
+    char b[200];
+    // What Quota::tick writes, with nothing asked yet; the tokens stay, they were paid for.
+    const int n = snprintf(b, sizeof b, "{\"day\":%lu,\"asks\":0,\"auto\":0,\"searches\":0,\"in\":%lu,\"out\":%lu}",
+                           (unsigned long)q.day, (unsigned long)q.in_tokens, (unsigned long)q.out_tokens);
+    if (!S->store.save("oracle_quota.json", b, (size_t)n)) return refuse(500, "the settings store refused the write");
+    S->quota.load();
+    dbgLogf("[agent] the day's limit was reset: %u questions, %u searches before\n", q.asks, q.searches);
   } else if (in["save"] | false) {
     if (!s_last.lua) return refuse(409, "сохранять нечего: рисунка ещё не было");
     if (!s_last.saved) {
@@ -917,7 +927,7 @@ void handlePost() {
   } else if (in["forget"].is<int>()) {
     MemPool pool(RawHeap{psAlloc, psResize, psFree}, 32 * 1024);
     d["forgot"] = s_loaded.load() && S->memory.forget(pool, (uint16_t)in["forget"].as<int>());
-  } else return refuse(400, "one of ask, state, cancel, here, save, album, pic, show, remove, dismiss, memory, forget, setPin");
+  } else return refuse(400, "one of ask, state, cancel, here, resetLimit, save, album, pic, show, remove, dismiss, memory, forget, setPin");
   reply(200, d);
 }
 

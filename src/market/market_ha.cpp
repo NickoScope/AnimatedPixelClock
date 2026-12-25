@@ -19,6 +19,7 @@
 #include <ArduinoJson.h>
 #include <FS.h>
 #include <LittleFS.h>
+#include "../config/key_file.h"
 #include <Preferences.h>
 #include <WiFi.h>
 #include <esp_heap_caps.h>
@@ -245,26 +246,17 @@ static void ensureTopics() {
                 s_subscribed ? "" : " - MQTT bus is full: subscription REFUSED");
 }
 
-// ── NVS: one blob ───────────────────────────────────────────────────────────
+// ── one blob: a file, NVS before 2026-12-25 (config/key_file.h) ───────────────────────────────────────────────────────────
 static void loadSettings() {
   mks::defaults(s_st->s);
-  Preferences p;
-  // Read-write: a read-only open of a namespace never written logs an error on
-  // every boot (src/panel/panel.cpp, arduino-esp32 2.0.17). isKey() first.
-  if (!p.begin(NVS_NS, false)) { snprintf(s_st->nvsNote, sizeof(s_st->nvsNote), "no namespace"); return; }
-  if (p.isKey(NVS_BLOB)) {
-    const size_t n = p.getBytesLength(NVS_BLOB);
-    if (n > 0 && n < mks::kBlobMax && p.getBytes(NVS_BLOB, s_st->blob, n) == n) {
-      const int rows = mks::blobRead(s_st->blob, n, s_st->s);
-      s_blobBytes = n;
-      snprintf(s_st->nvsNote, sizeof(s_st->nvsNote), "%d rows, %u B", rows, (unsigned)n);
-    } else {
-      snprintf(s_st->nvsNote, sizeof(s_st->nvsNote), "blob unreadable");
-    }
+  const size_t n = blobFileGet(NVS_NS, NVS_BLOB, (uint8_t *)s_st->blob, mks::kBlobMax - 1);
+  if (n) {
+    const int rows = mks::blobRead(s_st->blob, n, s_st->s);
+    s_blobBytes = n;
+    snprintf(s_st->nvsNote, sizeof(s_st->nvsNote), "%d rows, %u B", rows, (unsigned)n);
   } else {
     snprintf(s_st->nvsNote, sizeof(s_st->nvsNote), "defaults");
   }
-  p.end();
 }
 
 // Now. False when the blob does not fit or NVS refused it; retried after a settle.
@@ -275,11 +267,10 @@ static bool writeSettings() {
     snprintf(s_st->nvsNote, sizeof(s_st->nvsNote), "blob too long");
     return false;
   }
+  const bool ok = blobFileSet(NVS_NS, NVS_BLOB, (const uint8_t *)s_st->blob, n);
   Preferences p;
-  bool ok = p.begin(NVS_NS, false);
-  if (ok) {
-    ok = p.putBytes(NVS_BLOB, s_st->blob, n) == n;
-    p.putUShort(NVS_VER, mks::kSchema);
+  if (ok && p.begin(NVS_NS, false)) {
+    if (p.getUShort(NVS_VER, 0) != mks::kSchema) p.putUShort(NVS_VER, mks::kSchema);
     p.end();
   }
   if (ok) {

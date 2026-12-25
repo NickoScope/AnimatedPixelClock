@@ -8,7 +8,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 #include <freertos/task.h>
-#include <Preferences.h>
+#include "../config/key_file.h"
 #include <WebSocketsClient.h>
 #include <math.h>
 #include <string.h>
@@ -385,14 +385,9 @@ bool yachtRadarBegin() {
   if (s_key.isEmpty()) {
     // Read once, and again after the portal's Keys page changes it
     // (yachtRadarKeyPoll): the stream task reads s_key when it subscribes.
-    Preferences p;
-    if (p.begin("yr", true)) {          // read-only
-      // isKey first: getString() logs an error for a missing key, and the
-      // carousel reaches this page every 75 s - on an unprovisioned board that
-      // was one error line every lap. isKey() reads without logging.
-      s_key = p.isKey("ais") ? p.getString("ais", "") : String();
-      p.end();
-    }
+    char key[130];
+    keyFileGet("yr", "ais", key, sizeof(key));
+    s_key = key;
   }
   if (s_key.isEmpty()) { s_noKey = true; return false; }
   s_noKey = false;
@@ -737,12 +732,7 @@ void yachtRadarSetSortBySize(bool bySize) {
 static bool keyStored() {
   if (s_open) return true;                   // begin() opens only with a key
   if (s_keyKnown < 0) {
-    s_keyKnown = 0;
-    Preferences p;
-    if (p.begin("yr", true)) {
-      s_keyKnown = p.isKey("ais") ? 1 : 0;
-      p.end();
-    }
+    s_keyKnown = keyFileHas("yr", "ais") ? 1 : 0;
   }
   return s_keyKnown == 1 && !s_noKey;        // stored but empty: begin() said so
 }

@@ -5,6 +5,7 @@
 #include <Arduino.h>
 #include <HTTPClient.h>
 #include <Preferences.h>
+#include "../config/key_file.h"
 #include <WiFi.h>
 #include "../net/tls_client.h"
 #include <atomic>
@@ -427,9 +428,9 @@ bool exchange(const char *stored, Outcome &o) {
 bool readStored(char *out, size_t cap, char *kind, size_t kindCap) {
   memset(out, 0, cap);            // not just out[0]: a failure must leave nothing behind
   if (kind) kind[0] = '\0';
+  keyFileGet(kNvsNs, "token", out, cap);
   Preferences p;
   if (p.begin(kNvsNs, true)) {
-    if (p.isKey("token")) p.getString("token", out, cap);
     if (kind && p.isKey("kind")) p.getString("kind", kind, kindCap);
     p.end();
   }
@@ -517,9 +518,9 @@ void runFetch(Outcome &o) {
   char kind[12] = "";
   if (!stored || !body) { o.state = ST_NOMEM; goto done; }
   {
+    keyFileGet(kNvsNs, "token", stored, kTokenMax);
     Preferences p;
     if (p.begin(kNvsNs, true)) {
-      if (p.isKey("token")) p.getString("token", stored, kTokenMax);
       if (p.isKey("kind"))  p.getString("kind", kind, sizeof(kind));
       p.end();
     }
@@ -666,11 +667,7 @@ uint32_t nextDelayS(const Outcome &o) {
 void rttDirectBegin() {
   if (s_begun) return;
   s_begun = true;
-  Preferences p;
-  if (p.begin(kNvsNs, true)) {         // read-only; isKey() logs nothing for a missing key
-    s_tokenStored = p.isKey("token");
-    p.end();
-  }
+  s_tokenStored = keyFileHas(kNvsNs, "token");
   s_result = static_cast<rtt::Lists *>(heap_caps_calloc(1, sizeof(rtt::Lists), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
   s_access = static_cast<char *>(heap_caps_calloc(1, kTokenMax, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
   if (!s_result || !s_access) {
@@ -715,15 +712,10 @@ bool rttDirectLoop(const char *crs, rtt::Lists *out, int64_t *fetchedAt) {
     portEXIT_CRITICAL(&s_mux);
     if (!busy) {
       s_tokenDirty = false;
-      Preferences p;
       s_tokenStored = false;
-      // Read-write: a read-only open of a namespace never written logs an error.
       // Without s_access (no PSRAM at begin) the direct fetch stays off, as it
       // was: an exchange would write into it.
-      if (s_access && p.begin(kNvsNs, false)) {
-        s_tokenStored = p.isKey("token");
-        p.end();
-      }
+      if (s_access) s_tokenStored = keyFileHas(kNvsNs, "token");
       wipeAccess();
       s_accessUntil = 0;
       s_kind        = KIND_UNKNOWN;
