@@ -37,6 +37,14 @@
       "by": "openclaw"
     },
     {
+      "stem": "flip_wall_clock",
+      "name": "FLIP_WALL_CLOCK",
+      "file": "flip_wall_clock.lua",
+      "line": "a calendar wall clock in a metal frame, with an analogue dial",
+      "bytes": 7411,
+      "preview": "preview/flip_wall_clock.png"
+    },
+    {
       "stem": "flow",
       "name": "FLOW",
       "file": "flow.lua",
@@ -142,6 +150,14 @@
       "preview": "preview/oceanarium.png"
     },
     {
+      "stem": "oceanarium_24h",
+      "name": "OCEANARIUM_24H",
+      "file": "oceanarium_24h.lua",
+      "line": "the same tank with its day run in five minutes, to watch the light change.",
+      "bytes": 140639,
+      "preview": "preview/oceanarium_24h.png"
+    },
+    {
       "stem": "reaction",
       "name": "REACTION",
       "file": "reaction.lua",
@@ -156,6 +172,14 @@
       "line": "who is in the room, as the 24 GHz presence radar sees it.",
       "bytes": 16583,
       "preview": "preview/room_radar.png"
+    },
+    {
+      "stem": "showreel",
+      "name": "SHOWREEL",
+      "file": "showreel.lua",
+      "line": "a 15-second demoscene reel: plasma, a tunnel, 3D wireframe and moving type",
+      "bytes": 8213,
+      "preview": "preview/showreel.png"
     },
     {
       "stem": "snake_clock",
@@ -208,6 +232,14 @@
       "preview": "preview/starship.png"
     },
     {
+      "stem": "terrain_land",
+      "name": "TERRAIN_LAND",
+      "file": "terrain_land.lua",
+      "line": "a slow flight round a green river valley in 3D",
+      "bytes": 4533,
+      "preview": "preview/terrain_land.png"
+    },
+    {
       "stem": "tetris_clock",
       "name": "TETRIS_CLOCK",
       "file": "tetris_clock.lua",
@@ -230,6 +262,14 @@
       "line": "a tunnel, a planet, a neon road and a whirlpool",
       "bytes": 7615,
       "preview": "preview/warp.png"
+    },
+    {
+      "stem": "waterfront_dusk",
+      "name": "WATERFRONT_DUSK",
+      "file": "waterfront_dusk.lua",
+      "line": "a city waterfront at dusk, neon signs and glints on the water",
+      "bytes": 6850,
+      "preview": "preview/waterfront_dusk.png"
     }
   ]
 }

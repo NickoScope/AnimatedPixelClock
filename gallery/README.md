@@ -451,6 +451,46 @@ Each scene is a flat picture seen through a map: for every pixel of the screen t
 
 ---
 
+## FLIP WALL CLOCK
+
+![Flip Wall Clock](preview/flip_wall_clock.png)
+
+A calendar wall clock in a metal frame. On the left is an analogue dial with a red second hand; on the right the day of the month stands in big flip digits, with the year, the month, the day of the week and AM or PM on small flaps round it.
+
+---
+
+## SHOWREEL
+
+![Showreel](preview/showreel.png)
+
+A 15-second demoscene reel in a loop: rainbow plasma, a fiery tunnel, a spinning 3D wireframe over a star field and a closing title, cut together through black. Plasma and tunnel are drawn in 2x2 blocks to stay inside the panel's frame budget. The time sits in the bottom right corner.
+
+---
+
+## TERRAIN LAND
+
+![Terrain Land](preview/terrain_land.png)
+
+The camera slowly circles a green valley in 3D: rolling hills, a winding river with sand banks, distant woods, the sun and haze on the horizon. The ground is drawn by the firmware's px.terrain, so it needs firmware 2.7.0 or later. The time is in the bottom left corner.
+
+---
+
+## WATERFRONT DUSK
+
+![Waterfront Dusk](preview/waterfront_dusk.png)
+
+A city on the water at dusk: a violet and orange sky, a crescent moon, lit windows, the neon signs LUX and BAR, and their reflections. The scene is painted once, and after that only the glints on the water and a few stars move. It is an alternative take on SOTD 0923 EVENING that ran on the panel under that name.
+
+---
+
+## OCEANARIUM 24H
+
+![Oceanarium 24H](preview/oceanarium_24h.png)
+
+The same tank as OCEANARIUM with its day run in five minutes, to watch the light change from noon to night. The fast day keeps to the clock: midnight in the tank every five minutes, on the five, so every panel shows the same hour. One press of the knob switches the tank lights, two stop or start the fast day, three go back to the real time of day. It needs firmware 2.7.3 or later for the button.
+
+---
+
 ## Adding one
 
 The loop, and only the last step needs a panel:
