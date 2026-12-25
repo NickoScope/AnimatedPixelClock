@@ -24,7 +24,7 @@ extern WebServer server;
 namespace {
 const int    W = 128, H = 64;
 const size_t kMostLive = 32 * 1024, kMostShot = 1536 * 1024;
-const char  *kConfig = "/agent/sense";            // one digit: 1 the page CAMERA, 2 movement and light
+const char  *kConfig = "/agent/sense";            // one digit: 1 the page CAMERA, 2 movement and light, 4 the camera is upside down
 void *ps(size_t n) { return heap_caps_malloc(n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT); }
 
 int      s_cfg = -1;
@@ -48,7 +48,7 @@ int cfg() {
   if (s_cfg < 0) {
     File f = LittleFS.exists(kConfig) ? LittleFS.open(kConfig, "r") : File();
     s_cfg = f ? f.read() - '0' : 0;
-    if (s_cfg < 0 || s_cfg > 3) s_cfg = 0;
+    if (s_cfg < 0 || s_cfg > 7) s_cfg = 0;
   }
   return s_cfg;
 }
@@ -68,15 +68,15 @@ void order(const char *part, const char *what, uint16_t arg = 0, uint8_t id = 0)
   linkSay(lnk::ORDER, &o, sizeof o);
 }
 // The state a part should be in: said when it changes and again and again, "off" three times and no more.
-struct Said { const char *what = "off"; uint32_t ms = 0; uint8_t offs = 3; } s_cam, s_mic;
-void keep(Said &s, const char *part, const char *what) {
+struct Said { const char *what = "off"; uint32_t ms = 0; uint8_t offs = 3; uint16_t arg = 0; } s_cam, s_mic;
+void keep(Said &s, const char *part, const char *what, uint16_t arg = 0) {
   const bool off = !strcmp(what, "off");
-  if (strcmp(s.what, what)) { s.what = what; s.offs = 0; s.ms = 0; }
+  if (strcmp(s.what, what) || s.arg != arg) { s.what = what; s.arg = arg; s.offs = 0; s.ms = 0; }
   if (s.ms && millis() - s.ms < lnk::kOrderMs) return;
   if (off && s.offs >= 3) return;
   if (off) s.offs++;
   s.ms = millis() | 1;
-  order(part, what);
+  order(part, what, arg);
 }
 
 void ask() {
@@ -188,6 +188,7 @@ void handleGet() {
   linkSenseJson(o);
   o["screen"] = (cfg() & 1) != 0;
   o["watch"] = (cfg() & 2) != 0;
+  o["turn"] = (cfg() & 4) != 0;
   o["pictures"] = s_pics;
   o["lost"] = s_lost;
   tell(o["photo"].to<JsonObject>(), s_photo);
@@ -201,16 +202,17 @@ void handlePost() {
   JsonDocument in(psramJson());
   if (server.clientContentLength() > 1024 || deserializeJson(in, server.arg("plain")) || !in.is<JsonObject>()) return refuse(400, "invalid JSON");
   if (!agentPinOk(in["pin"] | (const char *)nullptr)) return;
-  if (in["screen"].is<bool>() || in["watch"].is<bool>()) {
+  if (in["screen"].is<bool>() || in["watch"].is<bool>() || in["turn"].is<bool>()) {
     int v = cfg();
     if (in["screen"].is<bool>()) v = in["screen"].as<bool>() ? v | 1 : v & ~1;
     if (in["watch"].is<bool>()) v = in["watch"].as<bool>() ? v | 2 : v & ~2;
+    if (in["turn"].is<bool>()) v = in["turn"].as<bool>() ? v | 4 : v & ~4;
     if (v != cfg() && !cfgSet(v)) return refuse(500, "настройка не записалась");
   }
   if (in["photo"] | false) {
     if (!linkPart("camera")) return refuse(503, "камера не на связи");
     if (s_photo.step == ASKED || s_photo.step == COMING) return refuse(409, "снимок уже делается");
-    want(s_photo, "photo", lnk::PHOTO, 0, in["flash"] | false);
+    want(s_photo, "photo", lnk::PHOTO, (cfg() & 4) ? 1 : 0, in["flash"] | false);
   }
   if (in["rec"].is<int>()) {
     if (!linkPart("sound")) return refuse(503, "микрофон не на связи");
@@ -260,7 +262,7 @@ void senseTake(const lnk::Frame &f) {
 void senseLoop() {
   const uint32_t now = millis();
   const bool cam = linkPart("camera"), mic = linkPart("sound");
-  if (cam) keep(s_cam, "camera", s_page ? "live" : (cfg() & 2) ? "watch" : "off");
+  if (cam) keep(s_cam, "camera", s_page ? "live" : (cfg() & 2) ? "watch" : "off", (cfg() & 4) ? 1 : 0);
   else s_cam = Said();
   const bool forMic = audioRemote(mic);
   if (mic) keep(s_mic, "sound", s_viz && forMic ? "listen" : "off");

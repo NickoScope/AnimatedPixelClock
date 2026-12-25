@@ -22,6 +22,8 @@ const int SW = 320, SH = 240, W = 128, H = 64, MW = 40, MH = 30;
 enum Mode : uint8_t { OFF, WATCH, LIVE };
 volatile uint8_t  s_mode = OFF, s_photo = 0;                // s_photo: the id of the photo asked for, 0 none
 volatile uint32_t s_orderMs = 0;
+volatile bool     s_turn = false;                           // upside down: the order's arg, bit 0
+bool     s_turned = false, s_upV = false, s_upH = false;    // as it is now; the two flips of the board the right way up
 uint8_t  s_photoDone = 0;                                   // the last id taken: orders are repeated
 volatile bool     s_on = false, s_measured = false;
 volatile float    s_motion = 0, s_light = 0, s_fps = 0;
@@ -51,10 +53,22 @@ bool power(bool on) {
   if (esp_camera_init(&c) != ESP_OK) { s_trouble = "the camera does not start"; return false; }
   sensor_t *s = esp_camera_sensor_get();
   if (s->id.PID == OV3660_PID) { s->set_vflip(s, 1); s->set_brightness(s, 1); s->set_saturation(s, 0); }
+  s_upV = s->status.vflip; s_upH = s->status.hmirror;
+  s_turned = false;
   s->set_framesize(s, FRAMESIZE_QVGA);
   s_on = true;
   s_trouble = nullptr;
   return true;
+}
+
+// Both flips together turn the picture half round.
+void turn() {
+  if (!s_on || s_turned == s_turn) return;
+  s_turned = s_turn;
+  sensor_t *s = esp_camera_sensor_get();
+  s->set_vflip(s, s_upV != s_turned);
+  s->set_hmirror(s, s_upH != s_turned);
+  s_haveWas = false;
 }
 
 struct In { const uint8_t *p; size_t n; };
@@ -139,6 +153,7 @@ void screen() {
 
 void photo(uint8_t id) {
   if (!power(true)) return;
+  turn();
   sensor_t *s = esp_camera_sensor_get();
   s->set_framesize(s, FRAMESIZE_UXGA);
   const uint32_t t0 = millis();
@@ -177,6 +192,7 @@ void work(void *) {
     }
     idle = millis();
     if (!power(true)) { delay(3000); continue; }
+    turn();
     camera_fb_t *fb = esp_camera_fb_get();
     if (!fb) { s_trouble = "no picture from the camera"; delay(500); continue; }
     s_trouble = nullptr;
@@ -223,6 +239,7 @@ static void take(const lnk::Frame &f) {
   s_blob.take(f);
   lnk::Order o;
   if (!orderFor("camera", f, o)) return;
+  s_turn = o.arg & 1;
   if (!strcmp(o.what, "photo")) {
     if (o.id && o.id != s_photoDone && !s_photo) { s_photoDone = o.id; s_photo = o.id; }
     return;

@@ -27,7 +27,8 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;background:#0b051
 <section id="sCam" hidden><h2>Камера</h2><div class="row"><button class="go" id="snap">Сделать фото</button><button id="flash">Фото со вспышкой</button></div><p class="dim" id="camT" role="status" style="margin:10px 0 0"></p>
 <div id="shot" hidden><img id="img" alt="Последнее фото с камеры Sense"><div class="row"><a class="btn" id="get">Скачать</a><button id="keepP">Сохранить на SD-карту</button></div></div>
 <label class="sw" style="margin-top:12px"><input type="checkbox" id="screen"><span>Экран CAMERA на панели<small>Живая картинка: поверните ручку до страницы CAMERA. Карусель её пропускает.</small></span></label>
-<label class="sw"><input type="checkbox" id="watch"><span>Следить за движением и светом<small>Камера включена всё время, картинки никуда не передаются, только числа.</small></span></label></section>
+<label class="sw"><input type="checkbox" id="watch"><span>Следить за движением и светом<small>Камера включена всё время, картинки никуда не передаются, только числа.</small></span></label>
+<label class="sw"><input type="checkbox" id="turn"><span>Перевернуть картинку<small>Если модуль стоит вверх ногами.</small></span></label></section>
 <section id="sMic" hidden><h2>Микрофон</h2><p class="dim">Визуализатор на панели слышит этот микрофон сам.</p><div class="row"><button class="go" id="rec">Записать 5 секунд</button></div><p class="dim" id="micT" role="status" style="margin:10px 0 0"></p>
 <div id="wav" hidden><audio id="aud" controls></audio><div class="row"><a class="btn" id="getW">Скачать</a><button id="keepR">Сохранить на SD-карту</button></div></div></section>
 <div id="parts"></div>
@@ -42,13 +43,13 @@ function fail(e){$('err').textContent=e.message;if(e.code==403||e.code==429||/PI
 async function fetchShot(k,s){if(!pin||s.step!='ready'||have[k]==s.id)return;have[k]=s.id;try{const b=await(await call('/api/sense/shot?what='+k,{headers:{'X-Agent-Pin':pin}})).blob(),u=URL.createObjectURL(b);const[i,a,box]=k=='rec'?['aud','getW','wav']:['img','get','shot'];if($(i).src)URL.revokeObjectURL($(i).src);$(i).src=u;$(a).href=u;$(a).download=s.name;show(box,true)}catch(e){delete have[k];fail(e)}}
 const line=(s,ask,ok)=>s.step=='asked'?ask:s.step=='coming'?`Передаю: ${Math.round(s.at/s.of*100)}%`:s.step=='failed'?'Не получилось, попробуйте ещё раз.':s.step=='ready'?ok+`, ${Math.round(s.size/1024)} КБ`:'';
 function draw(){if(!D)return;const p=n=>D.parts.find(x=>x.name==n&&x.state==1);$('st').textContent=D.up?'На связи с панелью.':'Модуль не подключён к панели или не отвечает.';
-show('sPin',D.up&&!pin);show('sCam',!!pin&&!!p('camera'));show('sMic',!!pin&&!!p('sound'));$('screen').checked=D.screen;$('watch').checked=D.watch;
+show('sPin',D.up&&!pin);show('sCam',!!pin&&!!p('camera'));show('sMic',!!pin&&!!p('sound'));$('screen').checked=D.screen;$('watch').checked=D.watch;$('turn').checked=D.turn;
 $('camT').textContent=line(D.photo,'Снимаю…','Готово');$('micT').textContent=line(D.rec,'Идёт запись, говорите…','Готово');const b=s=>s.step=='asked'||s.step=='coming';$('snap').disabled=$('flash').disabled=b(D.photo);$('rec').disabled=b(D.rec);
 $('parts').replaceChildren(...D.parts.map(x=>{const s=el('section'),h=el('h2',NAME[x.name]||x.name),q=el('p',STATE[x.state]+(x.note?': '+x.note:''));q.className='dim';s.append(h,q);if(x.values.length){const l=el('dl');l.className='val';for(const v of x.values){const d=el('div');d.append(el('dt',KEY[v.key]||v.key),el('dd',(v.v==null?'?':(+v.v.toFixed(1)).toLocaleString('ru'))+' '+v.unit));l.append(d)}s.append(l)}return s}));
 fetchShot('photo',D.photo);fetchShot('rec',D.rec)}
 async function load(){clearTimeout(T);let quick=false;try{D=await(await call('/api/sense')).json();draw();quick=[D.photo,D.rec].some(s=>s.step=='asked'||s.step=='coming')}catch(e){$('st').textContent=e.message}T=setTimeout(load,quick?700:3000)}
 $('fPin').onsubmit=async e=>{e.preventDefault();pin=$('pin').value;$('pin').value='';if(await post({})){sessionStorage.pin=pin;draw()}};
 $('snap').onclick=()=>post({photo:true});$('flash').onclick=()=>post({photo:true,flash:true});$('rec').onclick=()=>post({rec:5});
-for(const i of['screen','watch'])$(i).onchange=e=>post({[i]:e.target.checked});
+for(const i of['screen','watch','turn'])$(i).onchange=e=>post({[i]:e.target.checked});
 const keep=(b,k)=>$(b).onclick=async()=>{if(await post({keep:k})){$(b).textContent='Сохранено';setTimeout(()=>$(b).textContent='Сохранить на SD-карту',3000)}};keep('keepP','photo');keep('keepR','rec');
 load()</script></body></html>

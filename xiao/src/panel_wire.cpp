@@ -25,7 +25,7 @@ void wireSend(uint8_t type, const void *data, size_t n) {
   uint8_t f[lnk::kMaxData + 8];
   const size_t len = lnk::pack(f, sizeof f, type, s_seq++, data, n);
   if (!len) return;
-  if (usb()) { Serial.write(f, len); Serial.flush(); }
+  if (usb()) Serial.write(f, len);
   else uart_write_bytes(PORT, f, len);
 }
 static void say(const char *text) { if (!usb()) Serial.println(text); }

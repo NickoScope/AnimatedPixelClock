@@ -25,6 +25,7 @@ static void tellOf(Module *m) {
 
 void setup() {
   Serial.setRxBufferSize(4096);
+  Serial.setTxBufferSize(8192);              // of 256 B by default: a piece of a picture came out cut
   Serial.begin(115200);                      // its own USB-C, for a person or tools/link/bridge.py
   pinMode(pin::LED, OUTPUT);
   digitalWrite(pin::LED, HIGH);
