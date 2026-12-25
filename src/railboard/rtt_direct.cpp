@@ -6,7 +6,7 @@
 #include <HTTPClient.h>
 #include <Preferences.h>
 #include <WiFi.h>
-#include <WiFiClientSecure.h>
+#include "../net/tls_client.h"
 #include <atomic>
 
 #include "../net/net_broker.h"
@@ -278,7 +278,7 @@ struct Reply {
 void get(const char *url, const char *bearer, uint8_t *buf, size_t cap, Reply *r, Outcome &o) {
   memset(r, 0, sizeof(*r));
   r->leftDay = r->limitDay = r->leftHour = r->leftMinute = r->retryS = -1;
-  WiFiClientSecure tls;
+  TlsClient tls;
   tls.setCACert(kRttRootsPem);
   tls.setHandshakeTimeout(12);          // seconds; the library default is 120
   HTTPClient http;

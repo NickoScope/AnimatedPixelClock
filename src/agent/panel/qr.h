@@ -1,18 +1,19 @@
-// One QR code: version 2 (25 x 25), error level Q, alphanumeric, up to 29 characters. Enough for
-// "HTTP://192.168.100.100/AGENT", and a quarter of it may be lost to glare. ISO/IEC 18004.
+// Two kinds of QR code, alphanumeric (ISO/IEC 18004): version 1-L, 21 x 21 and up to 25 characters, enough for
+// "HTTP://192.168.100.100/A"; version 2-Q, 25 x 25 and up to 29, of which a quarter may be lost to glare.
 #pragma once
 #include <stdint.h>
 #include <string.h>
 
 namespace orc {
-enum { QR_N = 25, QR_TEXT_MAX = 29 };
+struct Qr1L { enum { N = 21, DATA = 19, EC = 7, LEVEL = 1, TEXT_MAX = 25, ALIGN = 0 }; };
+struct Qr2Q { enum { N = 25, DATA = 22, EC = 22, LEVEL = 3, TEXT_MAX = 29, ALIGN = 18 }; };
 
 // m: 1 dark. false: the text does not fit or has a character outside 0-9 A-Z $%*+-./: and space.
-inline bool qr_make(const char *text, uint8_t m[QR_N][QR_N]) {
+template <class V> inline bool qr_make(const char *text, uint8_t m[V::N][V::N]) {
     static const char SET[] = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
-    enum { DATA = 22, EC = 22, N = QR_N };
+    enum { DATA = V::DATA, EC = V::EC, N = V::N };
     const size_t len = strlen(text);
-    if (!len || len > QR_TEXT_MAX) return false;
+    if (!len || len > V::TEXT_MAX) return false;
     uint8_t cw[DATA + EC]; memset(cw, 0, sizeof cw);
     int bit = 0;
     auto put = [&](uint32_t v, int n) { while (n--) { if ((v >> n) & 1) cw[bit >> 3] |= (uint8_t)(0x80 >> (bit & 7)); bit++; } };
@@ -45,9 +46,9 @@ inline bool qr_make(const char *text, uint8_t m[QR_N][QR_N]) {
     };
     finder(0, 0); finder(0, N - 7); finder(N - 7, 0);
     for (int i = 8; i < N - 8; i++) m[6][i] = m[i][6] = !(i & 1);
-    for (int i = -2; i <= 2; i++) for (int j = -2; j <= 2; j++) m[18 + i][18 + j] = i == -2 || i == 2 || j == -2 || j == 2 || (!i && !j);
-    // the format: level Q, mask 0, with its BCH code; twice, and the dark module
-    const uint32_t d = 3u << 3; uint32_t rem = d;
+    if (V::ALIGN) for (int i = -2; i <= 2; i++) for (int j = -2; j <= 2; j++) m[V::ALIGN + i][V::ALIGN + j] = i == -2 || i == 2 || j == -2 || j == 2 || (!i && !j);
+    // the format: the level, mask 0, with its BCH code; twice, and the dark module
+    const uint32_t d = (uint32_t)V::LEVEL << 3; uint32_t rem = d;
     for (int i = 0; i < 10; i++) rem = (rem << 1) ^ ((rem >> 9) * 0x537);
     const uint32_t f = (d << 10 | rem) ^ 0x5412;
     auto fb = [&](int i) { return (uint8_t)((f >> i) & 1); };

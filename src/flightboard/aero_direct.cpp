@@ -7,7 +7,7 @@
 #include <HTTPClient.h>
 #include <Preferences.h>
 #include <WiFi.h>
-#include <WiFiClientSecure.h>
+#include "../net/tls_client.h"
 #include <atomic>
 
 #include "../net/net_broker.h"
@@ -404,7 +404,7 @@ void runCall(Outcome &o) {
     } else if (!built || snprintf(url, sizeof(url), "%s%s", kBase, path) >= (int)sizeof(url)) {
       o.state = ST_BAD;
     } else {
-      WiFiClientSecure tls;
+      TlsClient tls;
       tls.setCACert(kAeroRootsPem);
       tls.setHandshakeTimeout(12);        // seconds; the library default is 120
       HTTPClient http;

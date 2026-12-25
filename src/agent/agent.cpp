@@ -6,7 +6,7 @@
 #include <Preferences.h>
 #include <WebServer.h>
 #include <WiFi.h>
-#include <WiFiClientSecure.h>
+#include "../net/tls_client.h"
 #include <atomic>
 #include <esp_heap_caps.h>
 #include <new>
@@ -146,7 +146,7 @@ struct Tls : Transport {
       return c && c->connect(AGENT_TEST_HOST, AGENT_TEST_PORT, (int32_t)ms);
     }
 #endif
-    WiFiClientSecure *t = new (std::nothrow) WiFiClientSecure;
+    TlsClient *t = new (std::nothrow) TlsClient;
     c = t;
     if (!t) return false;
     t->setCACert(kAgentRootsPem);
@@ -457,7 +457,8 @@ char    *s_card = nullptr; size_t s_cardLen = 0;
 uint32_t s_cardMs = 0;
 
 bool     s_home = false;                       // the script in memory is the AGENT page
-uint32_t s_homeIp = 0;
+String   s_homeHost;                           // the address in it
+String   s_askedAs = "127.0.0.1:8080";         // the Host of the last request for the agent's page
 char     s_view[1100] = "";                    // what the agent's page shows: its state letter and the text
 uint32_t s_viewMs = 0;                         // when it was last heard of
 
@@ -728,26 +729,28 @@ void agentForget() {
   for (const char *n : {"oracle_facts.json", "oracle_answers.json", "oracle_quota.json"}) LittleFS.remove(String("/agent/") + n);
 }
 
-// The AGENT page: home.lua with this panel's address in it.
+// The AGENT page: home.lua with this panel's address in it, as text and as two codes.
+template <class V> void codeText(const char *url, String &out) {
+  uint8_t m[V::N][V::N];
+  if (!qr_make<V>(url, m)) return;
+  for (int y = 0; y < V::N; y++) for (int x = 0; x < V::N; x++) out += m[y][x] ? '1' : '0';
+}
 void agentHome(bool on) {
   if (!on || !S || s_stage != OFF) return;
-  const uint32_t ip = (uint32_t)WiFi.localIP();
-  if (s_home && ip == s_homeIp) return;
-  char url[40];
-  uint8_t m[QR_N][QR_N];
-  snprintf(url, sizeof url, "HTTP://%s/AGENT", WiFi.localIP().toString().c_str());   // capitals: a smaller code
-  if (!qr_make(url, m)) return;
-  const size_t n = sizeof(kHomeLua) - 1, at = (size_t)(strstr(kHomeLua, "@QR@") - kHomeLua);
-  char *d = (char *)psAlloc(n + QR_N * QR_N + 1);
-  if (!d) return;
-  memcpy(d, kHomeLua, at);
-  size_t o = at;
-  for (int y = 0; y < QR_N; y++) for (int x = 0; x < QR_N; x++) d[o++] = m[y][x] ? '1' : '0';
-  memcpy(d + o, kHomeLua + at + 4, n - at - 4);
-  o += n - at - 4;
-  d[o] = 0;
-  if (luaEffectsSetRam(d, o)) { s_home = true; s_homeIp = ip; }
-  psFree(d);
+  const IPAddress ip = WiFi.localIP();
+  // A virtual twin lives behind its computer's address translation (10.0.2.x): what opens it is the
+  // address the portal was last asked by.
+  const bool twin = ip[0] == 10 && ip[1] == 0 && ip[2] == 2;
+  const String host = twin ? s_askedAs : ip.toString();
+  if (s_home && host == s_homeHost) return;
+  const String url = "HTTP://" + host + "/A";    // capitals and a short path: a smaller code
+  String lua, big, safe;
+  codeText<Qr1L>(url.c_str(), big);
+  codeText<Qr2Q>(url.c_str(), safe);
+  if (!lua.reserve(sizeof(kHomeLua) + 1200)) return;
+  lua = kHomeLua;
+  lua.replace("@QR1@", big); lua.replace("@QR2@", safe); lua.replace("@HOST@", host);
+  if (luaEffectsSetRam(lua.c_str(), lua.length())) { s_home = true; s_homeHost = host; }
 }
 
 bool agentOnScreen() { return s_stage != OFF; }
@@ -763,9 +766,9 @@ void agentWebBegin() {
   // and the page asks how it goes. The answers here are a few hundred bytes.
   server.on("/api/agent", HTTP_GET, handleGet);
   server.on("/api/agent", HTTP_POST, handlePost);
-  auto page = []() { server.send_P(200, "text/html; charset=utf-8", kAgentPage); };
+  auto page = []() { if (!webHostForeign() && server.hostHeader().length() < 22) s_askedAs = server.hostHeader(); server.send_P(200, "text/html; charset=utf-8", kAgentPage); };
   server.on("/agent", HTTP_GET, page);
-  server.on("/AGENT", HTTP_GET, page);         // as the QR code spells it
+  server.on("/A", HTTP_GET, page);             // as the QR code spells it
 }
 
 #endif  // AGENT_ENABLED

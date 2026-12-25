@@ -7,7 +7,7 @@
 
 #include <Arduino.h>
 #include <HTTPClient.h>
-#include <WiFiClientSecure.h>
+#include "../net/tls_client.h"
 #include <esp_heap_caps.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
@@ -244,7 +244,7 @@ int32_t runJob(uint8_t who, NbMailbox &mb, uint32_t *tagOut) {
     // ~HTTPClient (which calls _client->stop(), HTTPClient.cpp:107-110) runs
     // while `tls` is still alive. Swap these two lines and that stop() lands
     // on a destroyed object.
-    WiFiClientSecure tls;
+    TlsClient tls;
     HTTPClient http;
 
     // Exactly one of these, on every request, never conditionally. A request

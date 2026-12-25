@@ -20,8 +20,9 @@ on the owner's panel since 2026-12-25, a conversation there not yet measured.
 big pages answer 503. A scene is tried by `loop()`, as an upload is, and shown
 from memory (`LUA_FX_RAM`): no slot and no flash write.
 
-**The AGENT page** (`panel/home.lua`) shows a QR code to `/agent` (`panel/qr.h`: version
-2-Q, checked with macOS Vision). While `/agent` is open in a browser the panel shows
+**The AGENT page** (`panel/home.lua`) shows a QR code to `/A`, the same page (`panel/qr.h`), by
+turns large and dim, sturdier, and large and bright: rows are lit one after another, and a
+camera that shortens its exposure sees only some of them (the twin's "camera, 1/250 s" shows it). While `/agent` is open in a browser the panel shows
 the same (`panel/listen.lua`): the question letter by letter, of a PIN or a key only
 as many dots. The page posts `here` on every change and every 9 s; 30 s of silence
 or `bye` ends it. The question itself needs the PIN to appear.

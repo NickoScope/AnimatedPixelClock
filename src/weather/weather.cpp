@@ -16,7 +16,7 @@
 #include <atomic>
 #include <HTTPClient.h>
 #include <WiFi.h>
-#include <WiFiClientSecure.h>
+#include "../net/tls_client.h"
 #include <esp_heap_caps.h>
 
 #include "../config/config.h"
@@ -187,7 +187,7 @@ static bool fetchWeather() {
   char url[320];
   weatherBuildUrl(url, sizeof url);
 
-  WiFiClientSecure client;
+  TlsClient client;
   client.setInsecure();  // public, non-sensitive data; saves a cert bundle
   HTTPClient http;
   http.setTimeout(10000);

@@ -6,7 +6,7 @@
 #include <ArduinoJson.h>
 #include <HTTPClient.h>
 #include <WiFi.h>
-#include <WiFiClientSecure.h>
+#include "../net/tls_client.h"
 #include <math.h>
 #include <string.h>
 #include <time.h>
@@ -209,7 +209,7 @@ static void ipTask(void *) {
   bool ok = false;
   {
     NetLockGuard net(2 * NET_LOCK_WAIT_MS);   // declared first: released after the connection closes
-    WiFiClientSecure client;
+    TlsClient client;
     client.setInsecure();   // as the weather fetch: public, non-sensitive data, no certificate bundle
     HTTPClient http;
     http.setTimeout(10000);
