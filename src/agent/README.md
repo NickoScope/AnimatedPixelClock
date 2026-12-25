@@ -4,8 +4,8 @@ Ask Claude from the page at `http://<panel>/agent`. It looks at the aircraft
 overhead, the yachts, the air and the web, remembers facts, and can draw a
 scene. The answer is on the page and on the panel.
 Built on `oracle_core` v0.4 of NickoScope32. **Off by default**: only
-`env:matrix-waveshare-rgb-agent` has `AGENT_ENABLED`. Tried on virtual twins,
-never on a panel (2026-12-25).
+`env:matrix-waveshare-rgb-agent` has `AGENT_ENABLED`. Tried on virtual twins;
+on the owner's panel since 2026-12-25, a conversation there not yet measured.
 
 | Part | |
 |---|---|
@@ -39,7 +39,7 @@ to Claude, twice at most, and the slow one is shown if nothing lighter comes.
 asks (`photos`, `photos/2026`; Latin names, two deep). It cannot delete, and it
 changes nothing after a web search. The work is done by `loop()`, as the portal's
 is. This build also makes `/scenes /effects /photos /sounds /journal` at mount;
-nothing reads them yet. Not tried with a real card: the twin has none.
+nothing reads them yet. The folders were made on a real 32 GB card (2026-12-25); the tool itself was not yet asked there.
 
 **Money and access.** About $0.03-0.045 a question with its scene, $0.085 with a web search. Questions cost, so they need a PIN of 4-12 digits, set on
 the page; five wrong ones lock it for a minute. 20 questions and 5 searches a
