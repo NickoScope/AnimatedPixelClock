@@ -109,6 +109,14 @@
       "preview": "preview/la_gioconda.png"
     },
     {
+      "stem": "las_vegas",
+      "name": "LAS_VEGAS",
+      "file": "las_vegas.lua",
+      "line": "a one-armed bandit whose four reels are the clock",
+      "bytes": 18332,
+      "preview": "preview/las_vegas.png"
+    },
+    {
       "stem": "laser_clock",
       "name": "LASER_CLOCK",
       "file": "laser_clock.lua",

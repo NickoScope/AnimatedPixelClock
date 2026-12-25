@@ -491,6 +491,16 @@ The same tank as OCEANARIUM with its day run in five minutes, to watch the light
 
 ---
 
+## LAS VEGAS
+
+![Las Vegas](preview/las_vegas.png)
+
+A one-armed bandit under a neon LAS VEGAS sign, and its four reels are the clock. Just before each new minute the lever comes down by itself, the reels spin through cherries, bells, sevens and BAR, and stop one after another on the new time; then coins pour out. On the hour, and when the hours equal the minutes (07:07), it is a JACKPOT. Below are the day and date and a lamp for every five seconds.
+
+One press of the knob or the remote's OK plays a bonus spin, and the time comes back after about eight seconds. The reels follow the clock, not the frames, so every panel pulls the lever at the same moment. It needs firmware 2.7.3 or later.
+
+---
+
 ## Adding one
 
 The loop, and only the last step needs a panel:
