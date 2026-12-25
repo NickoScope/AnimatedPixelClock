@@ -134,6 +134,7 @@
 #include "../agent/agent.h"
 #include "../debug/sd_journal.h"
 #include "../sdfiles/sd_files.h"
+#include "../link/link.h"
 #include "../fonts/pxfb_text.h"   // the Cyrillic advances the portal measures names with
 
 extern bool httpForceClock;
@@ -1724,6 +1725,13 @@ void panelWebBegin() {
   agentWebBegin();                     // /agent, /api/agent
   sdJournalWebBegin();                 // /api/journal
   sdFilesWebBegin();                   // /sd, /api/sd
+#if defined(AGENT_TEST_HOST) && defined(XIAO_LINK_ENABLED)
+  server.on("/api/link/test", HTTP_GET, []() {          // the test build only: ?hex=a75c...
+    const String h = server.arg("hex");
+    for (size_t i = 0; i + 1 < h.length(); i += 2) { const uint8_t b = (uint8_t)strtoul(h.substring(i, i + 2).c_str(), nullptr, 16); linkTestFeed(&b, 1); }
+    server.send(200, "text/plain", "ok");
+  });
+#endif
 #endif
 #if defined(MEDIAPLAYER_ENABLED)
   route("/api/media", handleMedia);

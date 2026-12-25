@@ -186,6 +186,7 @@ int getOptimalRefreshRate();
 #include "media/media.h"
 #include "agent/agent.h"
 #include "debug/sd_journal.h"
+#include "link/link.h"
 #include "util/psram_json.h"
 #include "network/tls_psram.h"
 
@@ -543,6 +544,9 @@ void setup() {
   panelBegin();
   MEMTRACE("panel");
   controlBegin();
+#if defined(XIAO_LINK_ENABLED)
+  linkBegin();                 // after controlBegin(): it leaves the knob its pins
+#endif
   MEMTRACE("control");
 #endif
 #if defined(NSLUA_ENABLED)
@@ -1149,6 +1153,9 @@ void loop() {
   // web route writes these two - they are set here and nowhere else. Two
   // consequences worth knowing: with the encoder compiled out both pages are
   // unreachable, and /api/status does not report them.
+#if defined(XIAO_LINK_ENABLED)
+  linkLoop();
+#endif
   controlLoop();
   if (ctrlEntered && millis() - ctrlLastEventMs > ctrlEnterTimeoutMs(ctrlPage)) ctrlEntered = false;
   for (CtrlEvent e = controlTake(); e != CTRL_NONE; e = controlTake()) {

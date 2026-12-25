@@ -52,6 +52,11 @@ CtrlEvent controlTake();          // pop one event, CTRL_NONE when the queue is 
 enum CtrlSource : uint8_t { CTRL_SRC_KNOB = 0, CTRL_SRC_IR, CTRL_SRC_SIM };
 uint8_t   controlTakenSource();
 
+// A knob on the other end of a wire (src/link). Clicks to add: steps > 0 clockwise.
+void      controlRemoteKnob(int steps, uint8_t presses, uint8_t holds);
+// false: the header's A and B are not a knob now, they are not sampled.
+void      controlHeaderKnob(bool there);
+
 // True while the knob is held. Pages use it to show a hint before the long
 // press completes, so the gesture is discoverable rather than folklore.
 bool      controlHeld();

@@ -178,6 +178,13 @@ static inline int pinA() { return CTRL_AB_ACTIVE_HIGH ? !digitalRead(CTRL_PIN_A)
 static inline int pinB() { return CTRL_AB_ACTIVE_HIGH ? !digitalRead(CTRL_PIN_B) : digitalRead(CTRL_PIN_B); }
 static inline int encAB() { return (pinB() << 1) | pinA(); }   // B bit 1, A bit 0
 
+// From loop() to the sampling task, which is the one that pushes. Totals: each side writes its own.
+static volatile bool     s_headerKnob = true;
+static volatile int32_t  s_farSteps = 0;
+static volatile uint32_t s_farPress = 0, s_farHold = 0;
+static int32_t           s_farStepsDone = 0;              // sampling task only, these three
+static uint32_t          s_farPressDone = 0, s_farHoldDone = 0;
+
 static void push(CtrlEvent e, uint8_t src) {
   switch (e) {
   case CTRL_CW:    s_nCw = s_nCw + 1; break;
@@ -207,7 +214,7 @@ static void sampleTick(void *) {
   const uint16_t debounceMs = s_cfgDebounceMs;
 
   // ---- rotation
-  const int rawAB = encAB();
+  const int rawAB = s_headerKnob ? encAB() : 0b11;
 #if defined(CTRL_DEBUG)
   if (rawAB != s_rawPrev) {
     s_rawPrev = rawAB;
@@ -238,6 +245,14 @@ static void sampleTick(void *) {
   // of its own would make two producers of a queue built for one. The knob's
   // reverse setting is not applied: it exists to fix how one knob is wired, and
   // the remote's left is left. src/ir/ir.h.
+  // ---- the knob on the XIAO, src/link
+  while (s_farStepsDone != s_farSteps) {
+    const bool cw = s_farSteps - s_farStepsDone > 0;
+    s_farStepsDone += cw ? 1 : -1;
+    push(cw != s_cfgReverse ? CTRL_CW : CTRL_CCW, CTRL_SRC_KNOB);
+  }
+  while (s_farPressDone != s_farPress) { s_farPressDone++; push(CTRL_PRESS, CTRL_SRC_KNOB); }
+  while (s_farHoldDone != s_farHold)   { s_farHoldDone++;  push(CTRL_LONG, CTRL_SRC_KNOB); }
   for (int8_t irRot = irTakeRotate(); irRot != 0; irRot += (irRot > 0 ? -1 : 1))
     push(irRot > 0 ? CTRL_CW : CTRL_CCW, irSimulatedNow(now) ? CTRL_SRC_SIM : CTRL_SRC_IR);
 #endif
@@ -333,6 +348,13 @@ void controlLoop() {
   }
 #endif
 }
+
+void controlRemoteKnob(int steps, uint8_t presses, uint8_t holds) {
+  s_farSteps = s_farSteps + steps;
+  s_farPress = s_farPress + presses;
+  s_farHold = s_farHold + holds;
+}
+void controlHeaderKnob(bool there) { s_headerKnob = there; }
 
 CtrlEvent controlTake() {
   if (s_qTail == s_qHead) return CTRL_NONE;

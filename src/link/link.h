@@ -1,0 +1,25 @@
+#pragma once
+// ============================================================
+// link.h - the XIAO ESP32S3 Sense on the header, by wire
+// ============================================================
+// UART1 on the header U8: IO45 receives, IO46 sends (docs/45). Those two pins
+// carried the knob; with the XIAO the knob hangs on it and its clicks come here.
+//
+// The same firmware serves both. It listens on IO45 always, and **IO46 stays an
+// input until two good HELLOs have come**: with a knob still wired there, its
+// contact joins IO46 to 3V3, and driving the pin low would short it. Then the
+// knob's pins stop being sampled. Five seconds without a HELLO: IO46 is let go,
+// and a knob on the header works again.
+//
+// For loop() only. Internal RAM: the driver and a 1 KB ring.
+#include <ArduinoJson.h>
+
+#if defined(XIAO_LINK_ENABLED)
+void linkBegin();
+void linkLoop();
+bool linkUp();
+void linkInfoJson(JsonObject o);        // "link" of /api/info
+#if defined(AGENT_TEST_HOST)
+void linkTestFeed(const uint8_t *p, size_t n);   // a twin has no second UART: bytes as if they came by it
+#endif
+#endif

@@ -55,6 +55,7 @@ static void handlePanelJs();
 #include <nvs.h>
 #if defined(AGENT_ENABLED)
 #include "../agent/agent.h"
+#include "../link/link.h"
 #endif
 #include <esp_partition.h>
 #include "../clocks/cycle_config.h"
@@ -590,6 +591,9 @@ void handleDeviceInfo() {
  // The brightness as NVS holds it (-1 cannot open, -2 no key) and the last
  // single-key save's outcome (-1 none yet, 0 failed, else the value + 1).
  doc["brightnessNvs"] = savedBrightnessNvs();
+#if defined(XIAO_LINK_ENABLED)
+ linkInfoJson(doc["link"].to<JsonObject>());         // the XIAO on the header: src/link
+#endif
  {
    // How full the settings partition is, in 32-byte entries. Full, it refuses
    // new keys in silence: that is how a PIN could not be stored (2026-12-25).
