@@ -1478,6 +1478,9 @@ void loop() {
       // Fell behind (stall or refresh-rate change) - resync to now.
       nextDisplayUpdate = millis() + frameInterval;
     }
+#if defined(AGENT_ENABLED)
+    luaEffectsDrawing(true);
+#endif
 #if defined(NSLUA_BENCH)
     nsluaBenchFrameBegin();
 #endif
@@ -1652,6 +1655,9 @@ void loop() {
 #endif
 
     display.display();
+#if defined(AGENT_ENABLED)
+    luaEffectsDrawing(false);
+#endif
 #if defined(NSLUA_BENCH)
     nsluaBenchFrameEnd();
 #endif

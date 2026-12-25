@@ -77,6 +77,11 @@ def special(req):
         if results:
             return 200, say("Запомнил: " + results[0]["content"])
         return 200, message([tool(1, "remember", fact="Хозяин собирает осциллографы")], "tool_use")
+    if "photo" in q:                      # the real library, over the real TLS
+        words = q.split("photo", 1)[1].strip() or "penalty kick"
+        if results:
+            return 200, say(results[-1]["content"][:900])
+        return 200, message([tool(1, "show_photo", query=words)], "tool_use")
     if "folder" in q:
         if results:
             return 200, say(results[0]["content"])

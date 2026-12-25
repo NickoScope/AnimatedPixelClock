@@ -3,6 +3,7 @@
 #include "orc_tools.h"
 #include "panel_sdk.h"
 #include "panel_card.h"
+#include "panel_photo.h"
 #include <math.h>
 #include <stdio.h>
 
@@ -118,6 +119,18 @@ static bool t_card(ToolCtx &c, Span in, Buf &o) {
     return g_card->make(name.c_str(), o, c.budget_ms);
 }
 
+Photos *g_photos = nullptr;
+static bool t_photo(ToolCtx &c, Span in, Buf &o) {
+    if (!g_photos) { o.put("это устройство фотографий не показывает: нарисуй через draw_scene"); return false; }
+    Buf q(c.pool);
+    json_str(json_get(in, "query"), q);
+    if (q.bad()) { o.mark_bad(); return false; }
+    if (!q.size() || q.size() > 120) { o.put("поле query: 2-5 слов по-английски"); return false; }
+    if (!g_photos->show(q.c_str(), json_int(json_get(in, "pick"), 1), o, c.budget_ms)) return false;
+    c.drawn = true;
+    return true;
+}
+
 // Панель: Claude пишет сцену целиком, прибор добавляет одну строку с настройками.
 // Она стоит в той же строке, что и начало скрипта, чтобы номера строк в ошибках
 // совпадали с тем, что видел Claude. Проверка и пробный прогон: World::draw.
@@ -178,6 +191,14 @@ const ToolDef TOOLS[] = {
       "его в ответе. Можно вложить одну папку в другую: photos/2026. Удалять и переименовывать нельзя.",
       "{\"type\":\"object\",\"properties\":{\"folder\":{\"type\":\"string\",\"description\":\"Латиница, цифры, - и _; до 24 знаков\"}},"
       "\"additionalProperties\":false}", 5, true, t_card, false },
+    { "show_photo", "Показать на панели настоящую фотографию из открытой библиотеки Wikimedia Commons, 128 на 64 точки. Вызывай вместо draw_scene, "
+      "когда хозяин просит фото, реальный снимок, видео или «покажи по-настоящему», либо спрашивает, как выглядит конкретное место, здание, "
+      "человек, животное, картина. Видео панель из сети не показывает: дай фото того же и скажи об этом коротко. "
+      "Запрос по-английски, 2-5 слов, самое главное: имя, место, событие. Лучше крупный план: экран маленький. "
+      "Вернётся, что показано, и другие находки с номерами. Если показано не то, вызови ещё раз с тем же query и нужным pick. "
+      "Не нашлось: попробуй проще, а потом нарисуй через draw_scene.",
+      "{\"type\":\"object\",\"properties\":{\"query\":{\"type\":\"string\"},\"pick\":{\"type\":\"integer\",\"description\":\"Номер находки, обычно 1\"}},"
+      "\"required\":[\"query\"],\"additionalProperties\":false}", 4, true, t_photo, true },
     { "draw_scene", DRAW_HELP,
       "{\"type\":\"object\",\"properties\":{\"lua\":{\"type\":\"string\"},\"period_s\":{\"type\":\"integer\",\"description\":\"Длина цикла, 2-30 секунд\"}},"
       "\"required\":[\"lua\",\"period_s\"],\"additionalProperties\":false}"

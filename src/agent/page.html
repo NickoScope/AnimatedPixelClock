@@ -80,7 +80,7 @@ r.append(s,x);d.append(c,p,r);$('alb').append(d);if(f.pic)todo.push([c,f.id])}
 for(const[c,i]of todo){if(run!=albRun)return;while(busy)await wait(1500);try{pic(c,(await api({pic:i})).rgb)}catch(e){}}}catch(e){$('albS').textContent=e.message}}
 $('albM').onclick=()=>album(false);
 $('save').onclick=async()=>{const b=$('save');b.disabled=true;try{await api({save:true});info.canSave=false;$('st').textContent='Сохранено в альбом';show('save',false);await album(true)}catch(e){$('st').textContent=e.message}b.disabled=false};
-const ST={accepted:'Принято',thinking:'Думаю…',search:'Ищу в интернете…',answer:'Готово'},TL={get_aircraft:'Смотрю самолёты…',get_ships:'Смотрю яхты…',get_air_quality:'Смотрю воздух…',draw_scene:'Рисую…',sd_card:'Смотрю SD-карту…',remember:'Запоминаю…',forget:'Забываю…'};
+const ST={accepted:'Принято',thinking:'Думаю…',search:'Ищу в интернете…',answer:'Готово'},TL={get_aircraft:'Смотрю самолёты…',get_ships:'Смотрю яхты…',get_air_quality:'Смотрю воздух…',draw_scene:'Рисую…',show_photo:'Ищу фото…',sd_card:'Смотрю SD-карту…',remember:'Запоминаю…',forget:'Забываю…'};
 $('q').onkeydown=e=>{if(e.key=='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('fAsk').requestSubmit()}};
 $('fAsk').onsubmit=async e=>{e.preventDefault();const q=$('q').value.trim();if(!q||busy)return;busy=-1;try{busy=(await api({ask:q,screen:$('scr').checked,session:sess})).id}catch(x){busy=0;$('st').textContent=x.message;return}
 document.body.classList.add('busy');show('save',false);$('go').disabled=true;show('stop',true);$('st').textContent='Принято';let miss=0;

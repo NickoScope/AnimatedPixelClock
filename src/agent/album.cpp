@@ -12,7 +12,7 @@ namespace {
 const char  *kDir       = "/scenes";
 const int    kMostFlash = 40;              // LittleFS is shared with the effects; a card has no limit of ours
 const int    kMostRead  = 1000;            // files a listing looks at: loop() waits for it
-const size_t kMostBytes = 32 * 1024;
+const size_t kMostBytes = 200 * 1024;      // a photograph is a script of up to 130 KB
 
 fs::FS &store() {
 #if defined(CLIPS_SD_ENABLED)

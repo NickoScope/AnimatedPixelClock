@@ -31,6 +31,8 @@
 #include "orc_queue.h"
 #include "panel_config.h"
 #include "panel_card.h"
+#include "panel_photo.h"
+#include "photo.h"
 #include "panel/qr.h"
 #include "../clips/clip_sd.h"
 #include "panel_lua.h"
@@ -44,6 +46,7 @@ namespace {
 const size_t   kPoolLimit   = 1200 * 1024;     // PSRAM; the core's own figure, peak measured 32 KB without a search
 const size_t   kBodyLimit   = 96 * 1024;       // an answer of OpenSky or Open-Meteo
 const uint32_t kSceneMs     = 16000;           // the scene plays at least this long, always in whole turns
+const size_t   kPhotoLimit  = 200 * 1024;      // ten finds with their descriptions, or one thumbnail
 const uint16_t kSlowMs      = 60;              // a frame; 20 a second need 50, and past this motion is seen to stutter
 const uint8_t  kSlowTries   = 2;               // times Claude is asked for a lighter scene; then the slow one is shown
 const uint32_t kViewMs      = 30000;           // the page reports every 9 s while it is open
@@ -194,7 +197,9 @@ struct Around {
 // A scene on its way to loop(), which owns the effects.
 enum : uint8_t { TRY_IDLE, TRY_ASKED, TRY_RUNNING, TRY_DONE };
 
-struct PanelWorld : World, Card {
+struct Found { String title, about, artist, license, url; };
+
+struct PanelWorld : World, Card, Photos {
   std::atomic<uint8_t> cardState{TRY_IDLE}; const char *cardPath = nullptr; Buf *cardOut = nullptr; bool cardOk = false;
   Tls &net; MemPool &pool; Lock &lock; Around around;
   std::atomic<uint8_t> tryState{TRY_IDLE};
@@ -207,13 +212,13 @@ struct PanelWorld : World, Card {
   void snapshot(Snapshot &s) override { Guard g(lock); s = around.snap; }
 
   // A small GET with the core's own HTTP reader. The body, or false.
-  bool get(const char *host, const char *path, Buf &out, uint32_t ms) {
+  bool get(const char *host, const char *path, Buf &out, uint32_t ms, bool json = true) {
     struct S : HttpReader::Sink { Buf &b; explicit S(Buf &x) : b(x) {} bool on_body(const char *p, size_t n) override { return b.put(p, n); } } sink(out);
     const uint32_t t0 = millis();
     if (ms > 12000) ms = 12000;
     auto put = [this](const char *t) { return net.write(t, strlen(t)); };
     bool ok = net.online() && net.open(host, 443, ms) && put("GET ") && put(path) && put(" HTTP/1.1\r\nHost: ") && put(host) &&
-              put("\r\nConnection: close\r\nAccept: application/json\r\n\r\n");
+              put("\r\nConnection: close\r\nUser-Agent: led-matrix-panel/1.0\r\nAccept: ") && put(json ? "application/json" : "image/jpeg") && put("\r\n\r\n");
     HttpReader http;
     char *rx = ok ? (char *)pool.allocate(1024) : nullptr;
     ok = rx != nullptr;
@@ -226,7 +231,7 @@ struct PanelWorld : World, Card {
     pool.deallocate(rx);
     net.close();
     ok = ok && http.have_headers() && http.status() == 200 && (http.finished() || http.until_close()) && !out.bad() &&
-         json_valid(out.c_str(), out.size());
+         (!json || json_valid(out.c_str(), out.size()));
     if (!ok) dbgLogf("[agent] %s: HTTP %d, %u B in %u ms\n", host, http.have_headers() ? http.status() : 0,
                      (unsigned)out.size(), (unsigned)(millis() - t0));
     return ok;
@@ -288,13 +293,140 @@ struct PanelWorld : World, Card {
     }
     return lit;
   }
-  // loop(): the other half of draw().
+  // loop(): the other half of draw(). A turn asks, later turns look: the screen goes on meanwhile.
   void tryScene() {
     uint8_t asked = TRY_ASKED;
-    if (!tryState.compare_exchange_strong(asked, TRY_RUNNING)) return;
-    luaOk = luaEffectsTry(lua, luaLen, luaErr, sizeof luaErr, &lit, &luaMs);
+    if (tryState.compare_exchange_strong(asked, TRY_RUNNING)) {
+      if (!luaEffectsTryStart(lua, luaLen, luaErr, sizeof luaErr)) tryState.store(TRY_DONE, std::memory_order_release);
+      return;
+    }
+    if (tryState.load() != TRY_RUNNING) return;
+    const int r = luaEffectsTryEnd(luaErr, sizeof luaErr, &lit, &luaMs);
+    if (!r) return;
+    luaOk = r > 0;
     tryState.store(TRY_DONE, std::memory_order_release);
   }
+  // ---- photographs of open libraries: no key, a licence with each, small copies made by them.
+  Found    found[6]; int nfound = 0; String foundFor;
+
+  static String plain(const char *html, size_t most) {       // their fields are pieces of HTML
+    String o;
+    bool tag = false;
+    for (const char *c = html ? html : ""; *c; c++) {
+      if (*c == '<') tag = true;
+      else if (*c == '>') tag = false;
+      else if (!tag) { const char k = (uint8_t)*c < 0x20 ? ' ' : *c; if (k != ' ' || (o.length() && !o.endsWith(" "))) o += k; }
+      if (o.length() > most) break;
+    }
+    o.replace("&amp;", "&"); o.replace("&quot;", "'"); o.replace("&#039;", "'"); o.replace("&nbsp;", " ");
+    o.remove(utf8_cut(o.c_str(), o.length(), most));
+    o.trim();
+    return o;
+  }
+  static void escape(String &p, const char *q) {
+    char h[4];
+    for (; *q; q++) {
+      if (isalnum((uint8_t)*q)) p += *q;
+      else { snprintf(h, sizeof h, "%%%02X", (uint8_t)*q); p += h; }
+    }
+  }
+  // Openverse: the open library of Creative Commons, over Wikimedia and Flickr; nothing for adults only.
+  bool searchOpenverse(const char *query, uint32_t ms) {
+    String p = "/v1/images/?page_size=12&extension=jpg&mature=false&source=wikimedia,flickr&license=by,by-sa,cc0,pdm,by-nc,by-nc-sa&q=";
+    escape(p, query);
+    Buf b(pool, kPhotoLimit);
+    if (!get("api.openverse.org", p.c_str(), b, ms)) return false;
+    JsonDocument d(webJsonAllocator());
+    if (deserializeJson(d, b.c_str(), b.size()) || !d["results"].is<JsonArray>()) return false;
+    for (JsonObjectConst r : d["results"].as<JsonArrayConst>()) {
+      if (nfound >= 6) break;
+      String u = r["url"] | "";
+      const int slash = u.lastIndexOf('/');
+      if (u.startsWith("https://upload.wikimedia.org/wikipedia/commons/")) {      // their own thumbnail, 330 wide
+        const String name = u.substring(slash + 1);
+        u.replace("/commons/", "/commons/thumb/");
+        u += "/330px-" + name;
+      } else if (u.startsWith("https://live.staticflickr.com/") && u.endsWith(".jpg")) {   // _n is 320 along the longer side
+        u.remove(u.length() - 4);
+        if (u.length() > 2 && u[u.length() - 2] == '_') u.remove(u.length() - 2);
+        u += "_n.jpg";
+      } else continue;
+      Found &f = found[nfound++];
+      f.title = plain(r["title"] | "", 90);
+      f.about = "";
+      for (JsonObjectConst t : r["tags"].as<JsonArrayConst>()) if (f.about.length() < 100 && strcmp(t["name"] | "", "")) f.about += String(f.about.length() ? ", " : "") + (t["name"] | "");
+      f.artist = plain(r["creator"] | "", 40);
+      String l = r["license"] | "";
+      l.toUpperCase();
+      f.license = l == "CC0" || l == "PDM" ? (l == "PDM" ? String("public domain") : l) : "CC " + l + " " + (r["license_version"] | "");
+      f.url = u;
+    }
+    return true;
+  }
+  bool searchCommons(const char *query, uint32_t ms) {
+    String p = "/w/api.php?action=query&format=json&formatversion=2&generator=search&gsrnamespace=6&gsrlimit=10&prop=imageinfo"
+               "&iiprop=url%7Cmime%7Cextmetadata&iiurlwidth=330&iiextmetadatalanguage=en"
+               "&iiextmetadatafilter=LicenseShortName%7CArtist%7CImageDescription&gsrsearch=filetype%3Abitmap%20";
+    escape(p, query);
+    Buf b(pool, kPhotoLimit);
+    if (!get("commons.wikimedia.org", p.c_str(), b, ms)) return false;
+    JsonDocument d(webJsonAllocator());
+    if (deserializeJson(d, b.c_str(), b.size())) return false;
+    if (d["error"].is<JsonObject>()) return false;            // "search is too busy", every other time
+    for (int want = 1; want <= 10 && nfound < 6; want++)        // their order is in "index", not in the list
+      for (JsonObjectConst pg : d["query"]["pages"].as<JsonArrayConst>()) {
+        if ((pg["index"] | 0) != want) continue;
+        JsonObjectConst i = pg["imageinfo"][0], m = i["extmetadata"];
+        if (strcmp(i["mime"] | "", "image/jpeg") || !i["thumburl"].is<const char *>()) continue;
+        Found &f = found[nfound++];
+        f.title = plain(pg["title"] | "", 90); f.title.replace("File:", ""); f.title.replace(".jpg", ""); f.title.replace(".JPG", "");
+        f.about = plain(m["ImageDescription"]["value"] | "", 140);
+        f.artist = plain(m["Artist"]["value"] | "", 40);
+        f.license = plain(m["LicenseShortName"]["value"] | "", 24);
+        f.url = i["thumburl"].as<const char *>();
+      }
+    return true;
+  }
+  bool search(const char *query, uint32_t ms) {
+    const uint32_t t0 = millis();
+    nfound = 0; foundFor = "";
+    bool ok = searchOpenverse(query, ms);
+    for (int k = 0; k < 3 && !nfound && millis() - t0 < ms; k++) {
+      if (k) vTaskDelay(pdMS_TO_TICKS(700));
+      if (searchCommons(query, ms - (millis() - t0))) { ok = true; break; }
+    }
+    if (ok) foundFor = query;
+    return ok;
+  }
+  bool show(const char *query, int pick, Buf &out, uint32_t ms) override {
+    const uint32_t t0 = millis();
+    if (foundFor != query && !search(query, ms)) { out.put("библиотека фотографий не ответила: нарисуй через draw_scene"); return false; }
+    if (!nfound) { out.put("ничего не нашлось: попробуй другие слова"); return false; }
+    if (pick < 1 || pick > nfound) pick = 1;
+    const char *why = "";
+    for (int k = 0; k < 3 && k < nfound && millis() - t0 < ms; k++) {
+      const int at = (pick - 1 + k) % nfound;
+      const Found &f = found[at];
+      const char *host = f.url.c_str() + 8, *path = strchr(host, '/');              // after https://
+      if (!f.url.startsWith("https://") || !path) continue;
+      Buf jpeg(pool, kPhotoLimit);
+      if (!get(String(host).substring(0, path - host).c_str(), path, jpeg, ms - (millis() - t0), false)) { why = "снимок не загрузился"; continue; }
+      size_t n = 0;
+      const String credit = String("Фото: ") + (f.artist.length() ? f.artist : String("автор не указан")) + ", " + f.license;
+      char *s = photoScript((const uint8_t *)jpeg.c_str(), jpeg.size(), credit.c_str(), n, why);
+      dbgLogf("[agent] photo %u B, %s %s, %u ms\n", (unsigned)jpeg.size(), s ? "shown" : "refused:", why, (unsigned)(millis() - t0));
+      if (!s) continue;
+      { Guard g(lock); psFree(scene); scene = s; sceneLen = n; }
+      out.put("фото на экране, номер "); out.put_i32(at + 1); out.put(": "); out.put(f.title.c_str());
+      if (f.about.length()) { out.put(". Описание: "); out.put(f.about.c_str()); }
+      out.put(". Другие находки:");
+      for (int j = 0; j < nfound; j++) if (j != at) { out.put("\n"); out.put_i32(j + 1); out.put(". "); out.put(found[j].title.c_str()); }
+      return true;
+    }
+    out.put("не получилось показать: "); out.put(why);
+    return false;
+  }
+
   // The card, by the same road: loop() is where the portal works on it too.
   bool list(Buf &out, uint32_t ms) override { return card(nullptr, out, ms); }
   bool make(const char *path, Buf &out, uint32_t ms) override { return card(path, out, ms); }
@@ -473,7 +605,7 @@ String   s_askedAs = "127.0.0.1:8080";         // the Host of the last request f
 char     s_view[1100] = "";                    // what the agent's page shows: its state letter and the text
 uint32_t s_viewMs = 0;                         // when it was last heard of
 
-void stage(Stage s, uint32_t ms) { if (s != OFF) s_home = false; s_stage = s; s_stageMs = millis(); s_stageFor = ms; }
+void stage(Stage s, uint32_t ms) { if (s != THINKING) luaEffectsFilm(false); if (s != OFF) s_home = false; s_stage = s; s_stageMs = millis(); s_stageFor = ms; }
 
 // card.lua with the answer in it, as a Lua string.
 bool buildCard(const char *text) {
@@ -500,6 +632,11 @@ bool buildCard(const char *text) {
 // whole turns, the text with every page twice, and round again. A picture alone, or a text alone, just stays.
 char    *s_scene = nullptr; size_t s_sceneLen = 0;
 uint32_t s_sceneMs = 0;
+
+// The film of the ball if it is ready (see agentLoop), or the ball drawn live.
+bool showBall() { return luaEffectsFilm(true) || luaEffectsSetRam(kThinkingLua, sizeof(kThinkingLua) - 1); }
+// Every other script for the screen goes through here: the film ends.
+bool toScreen(const char *lua, size_t n) { luaEffectsFilm(false); return luaEffectsSetRam(lua, n); }
 
 // The last scene Claude drew, kept until the next question so that it can be saved.
 struct Last {
@@ -534,12 +671,12 @@ void dropAnswer() {
   psFree(s_card); s_card = nullptr;
 }
 bool showScene() {
-  if (!s_scene || !luaEffectsSetRam(s_scene, s_sceneLen)) return false;
+  if (!s_scene || !toScreen(s_scene, s_sceneLen)) return false;
   stage(SCENE, s_card ? s_sceneMs : 0);
   return true;
 }
 bool showCard() {
-  if (!s_card || !luaEffectsSetRam(s_card, s_cardLen)) return false;
+  if (!s_card || !toScreen(s_card, s_cardLen)) return false;
   stage(CARD, s_cardMs);
   return true;
 }
@@ -585,7 +722,7 @@ void listen(const char *view, bool fresh) {
   s_view[utf8_cut(s_view, strlen(s_view), sizeof s_view - 1)] = 0;
   if (!luaEffectsSetInput(s_view) || s_stage == LISTEN) return;
   dropAnswer();
-  if (luaEffectsSetRam(kListenLua, sizeof(kListenLua) - 1)) stage(LISTEN, 0);
+  if (toScreen(kListenLua, sizeof(kListenLua) - 1)) stage(LISTEN, 0);
 }
 
 void screenLoop() {
@@ -593,10 +730,10 @@ void screenLoop() {
   const uint16_t done = S->sink.finished.exchange(0);
   if (done) showAnswer(done);
   const uint16_t now = S->sink.working.load();
-  if (now && s_stage != THINKING && now != s_dismissed && luaEffectsSetRam(kThinkingLua, sizeof(kThinkingLua) - 1)) stage(THINKING, 0);
+  if (now && s_stage != THINKING && now != s_dismissed && showBall()) stage(THINKING, 0);
   if (!now && !done && s_stage == THINKING && !S->sink.finished.load()) stage(OFF, 0);   // cancelled
   if (s_stage == THINKING && millis() - s_stageMs > 1000 && luaEffectRamFailed()) {  // the handshake can starve its load
-    if (luaEffectsSetRam(kThinkingLua, sizeof(kThinkingLua) - 1)) stage(THINKING, 0);
+    if (showBall()) stage(THINKING, 0);
   }
   if (s_stage == SCENE && s_last.lua && !s_last.pictured && !s_fromAlbum && millis() - s_stageMs > 4000) picture();
   if (s_stage == SCENE && millis() - s_stageMs > 1000 && luaEffectRamFailed()) {   // it passed the trial and broke later
@@ -627,8 +764,13 @@ bool pinWellFormed(const char *p) {
   for (size_t i = 0; i < n; i++) if (p[i] < '0' || p[i] > '9') return false;
   return true;
 }
+char s_pin[16] = "";                           // read once: a file on every request cost 120 ms of the screen
+bool s_pinRead = false;
 bool pinStored(char *d, size_t cap) {
-  return secretGet("pin", d, cap);
+  if (!s_pinRead) { secretGet("pin", s_pin, sizeof s_pin); s_pinRead = true; }
+  strncpy(d, s_pin, cap - 1);
+  d[cap - 1] = 0;
+  return d[0] != 0;
 }
 // 0 right, else the HTTP code of the refusal, already sent.
 int pinCheck(const char *given) {
@@ -682,6 +824,7 @@ void handlePost() {
     if (!pinWellFormed(fresh)) return refuse(400, "a PIN is 4 to 12 digits");
     char old[16];
     if (pinStored(old, sizeof old) && pinCheck(pin)) return;
+    s_pinRead = false;
     if (!secretSet("pin", fresh)) return refuse(500, "the settings store refused the write");
     JsonDocument d(webJsonAllocator()); d["success"] = true; return reply(200, d);
   }
@@ -788,6 +931,7 @@ void agentBegin() {
   S = new (p) Service();
   panel_config(S->cfg);
   g_card = &S->world;
+  g_photos = &S->world;
   dbgLogf("[agent] ready, %u B in PSRAM\n", (unsigned)sizeof(Service));
 }
 
@@ -798,6 +942,7 @@ void agentLoop() {
     S->memory.load(S->pool);
     S->quota.load();
     s_loaded.store(true);
+    luaEffectsFilmMake(kThinkingLua, sizeof(kThinkingLua) - 1, 160, 20);   // its PERIOD is 8 s: 3.9 MB of 15 free
   }
   if (s_again.exchange(false)) s_wantRun = true;
   if (s_wantRun && nbRunLong(conversation, nullptr)) s_wantRun = false;
@@ -813,6 +958,7 @@ bool agentPinOk(const char *given) { return S && !pinCheck(given); }
 bool agentKeySave(const char *v) { return secretSet("key", v); }
 bool agentKeyStored() { return LittleFS.exists("/agent/key"); }
 void agentForget() {
+  s_pinRead = false;
   secretSet("pin", nullptr); secretSet("key", nullptr);
   for (const char *n : {"oracle_facts.json", "oracle_answers.json", "oracle_quota.json"}) LittleFS.remove(String("/agent/") + n);
 }
@@ -838,7 +984,7 @@ void agentHome(bool on) {
   if (!lua.reserve(sizeof(kHomeLua) + 1200)) return;
   lua = kHomeLua;
   lua.replace("@QR1@", big); lua.replace("@QR2@", safe); lua.replace("@HOST@", host);
-  if (luaEffectsSetRam(lua.c_str(), lua.length())) { s_home = true; s_homeHost = host; }
+  if (toScreen(lua.c_str(), lua.length())) { s_home = true; s_homeHost = host; }
 }
 
 bool agentOnScreen() { return s_stage != OFF; }

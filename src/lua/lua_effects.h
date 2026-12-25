@@ -57,12 +57,21 @@ const char *luaEffectsTrialReport();   // the last upload's trial run, "" before
 
 // A script that is shown from memory: never stored, no page, no slot. The agent
 // draws its answers this way (src/agent). loop() only.
-//   luaEffectsTry    the checks and the trial run an upload gets; `lit` is the
-//                    most pixels lit in a frame, `ms` its slowest frame but one, of
-//                    eight along the PERIOD. Blocks loop() while it runs.
+//   luaEffectsTryStart, luaEffectsTryEnd
+//                    the checks and the trial run an upload gets, without making loop()
+//                    wait: ask End every turn, 0 is not yet, 1 passed, -1 refused (err).
+//                    `lit` is the most pixels lit in a frame, `ms` its slowest frame but
+//                    one, of eight along the PERIOD.
+//   luaEffectsFilmMake, luaEffectsFilm
+//                    one script (in flash) recorded ahead, one PERIOD of it; with the film
+//                    on LUA_FX_RAM shows it. false: not recorded yet, draw it live.
 //   luaEffectsSetRam what luaEffectsSelect(LUA_FX_RAM) shows; replaces it while on screen
 #define LUA_FX_RAM 253
-bool        luaEffectsTry(const char *src, size_t len, char *err, size_t errlen, uint16_t *lit, uint16_t *ms);
+bool        luaEffectsTryStart(const char *src, size_t len, char *err, size_t errlen);
+int         luaEffectsTryEnd(char *err, size_t errlen, uint16_t *lit, uint16_t *ms);
+void        luaEffectsFilmMake(const char *src, size_t len, uint16_t frames, uint8_t fps);
+bool        luaEffectsFilm(bool on);
+void        luaEffectsDrawing(bool on);             // loop() around each frame, up to its flip
 bool        luaEffectsSetRam(const char *src, size_t len);
 bool        luaEffectsSetInput(const char *text);   // its global INPUT, while it runs
 bool        luaEffectsThumb(uint8_t *out);          // 64 x 32 x RGB565 of what is on screen

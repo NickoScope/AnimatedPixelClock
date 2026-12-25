@@ -299,6 +299,92 @@ void runTrial() {
   s_trialState = t.abandoned ? 0 : 3;
 }
 
+// ── a film: a script's whole PERIOD drawn ahead, for a screen that must not stutter ──
+// The agent's crystal ball turns while the same core verifies certificates and
+// tries scenes: drawn live it stopped, or did not open at all within its 3 s.
+// Recorded, a frame is a copy the render makes on the other core. The frames are
+// drawn in this task's spare time after the start, 24 KB of PSRAM each.
+struct Film {
+  const char *src = nullptr; size_t len = 0;   // flash
+  uint8_t   **frame = nullptr;
+  uint16_t    n = 0;
+  uint8_t     fps = 0;
+  int         at = 0;                           // the next frame; it starts below 0, for what has to settle first
+  bool        given_up = false;
+};
+Film              s_film;
+LuaFx             s_filmFx;                     // effect task only
+LuaPxCanvas       s_filmCanvas;
+volatile bool     s_filmAsked = false, s_filmDone = false, s_filmOn = false;
+uint32_t          s_filmFromMs = 0;             // loop() only, these too:
+uint32_t          s_filmShown = 0, s_filmLastMs = 0, s_filmGapMs = 0, s_filmSaved = 0;
+TaskHandle_t      s_filmTask = nullptr;
+
+std::atomic<bool> s_drawing{false};              // loop() is between its first pixel and its flip
+
+void filmDraw() {
+  const uint32_t now = millis();
+  if (s_filmShown && now - s_filmLastMs > s_filmGapMs) s_filmGapMs = now - s_filmLastMs;
+  s_filmShown++;
+  s_filmLastMs = now;
+  luaPxBlit(s_film.frame[(now - s_filmFromMs) * s_film.fps / 1000 % s_film.n], display);
+}
+
+// loop() draws the film, with the toasts and corners over it. But a request it answers while
+// the TLS handshake is on can hold it for a second, and the ball would stop: then this draws. It
+// is above loop() on the same core, so loop() stands still while it does, and it never cuts into
+// a frame of loop()'s: s_drawing. The next frame of loop()'s is whole again.
+void filmStandIn(void *) {
+  for (;;) {
+    if (!s_filmOn) { ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(1000)); continue; }
+    if (s_selected == LUA_FX_RAM && s_filmShown && !s_drawing.load() && millis() - s_filmLastMs >= 70 && !isDisplayForcedOff()) {
+      filmDraw();
+      display.display();
+      s_filmSaved++;
+    }
+    vTaskDelay(pdMS_TO_TICKS(10));
+  }
+}
+
+// One frame, if it is time. true while there is more to draw.
+bool filmStep(uint32_t gapMs) {
+  static uint32_t last = 0;
+  Film &f = s_film;
+  if (!s_filmAsked || s_filmDone || f.given_up) return false;
+  if (millis() - last < gapMs) return true;
+  if (!s_filmFx.isOpen()) {
+    if (!s_filmCanvas.rgb) s_filmCanvas.rgb = (uint8_t *)heap_caps_malloc(LUA_PX_BYTES, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!f.frame) f.frame = (uint8_t **)heap_caps_calloc(f.n, sizeof(uint8_t *), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!s_filmCanvas.rgb || !f.frame) { f.given_up = true; return false; }
+    memset(s_filmCanvas.rgb, 0, LUA_PX_BYTES);
+    fillClock(s_filmCanvas.clock, 60.0);
+    if (!s_filmFx.open("film", f.src, f.len, &s_filmCanvas, kLuaFxPanelLimits)) {
+      dbgLogf("[luafx] film: %s\n", s_filmFx.error());
+      static uint8_t tries = 0;
+      if (++tries >= 5) f.given_up = true;
+      last = millis() + 5000;                    // the core was busy: later
+      return true;
+    }
+    f.at = -(int)f.n / 4;
+  }
+  s_filmCanvas.clock.phase = (double)((f.at + f.n) % f.n) / f.n;
+  if (!s_filmFx.draw()) { last = millis(); return true; }   // over its time: the same frame again
+  if (f.at >= 0) {
+    if (!f.frame[f.at]) f.frame[f.at] = (uint8_t *)heap_caps_malloc(LUA_PX_BYTES, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!f.frame[f.at]) { s_filmFx.close(); f.given_up = true; return false; }
+    memcpy(f.frame[f.at], s_filmCanvas.rgb, LUA_PX_BYTES);
+  }
+  last = millis();
+  if (++f.at < f.n) return true;
+  s_filmFx.close();
+  heap_caps_free(s_filmCanvas.rgb);
+  s_filmCanvas.rgb = nullptr;
+  s_filmDone = true;
+  dbgLogf("[luafx] film: %u frames ready %u s after the start, psram free %u\n", (unsigned)f.n, (unsigned)(millis() / 1000),
+          (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+  return false;
+}
+
 void effectTask(void *) {
   s_canvas.rgb = s_work;
   char       id[LUA_EFFECT_NAME_CAP] = "?";
@@ -317,10 +403,13 @@ void effectTask(void *) {
     if (s_trialState == 1) {
       runTrial();
       runningWord = 0;          // whatever was on screen opens again, from its start
+      running = -1;
       lastWake = xTaskGetTickCount();
       continue;
     }
-    const uint32_t want = s_wantWord;
+    const bool filming = filmStep(running >= 0 && !failed ? 400 : 0);
+    const uint32_t asked = s_wantWord;
+    const uint32_t want = s_filmOn && selIndex(asked) == LUA_FX_RAM ? 0 : asked;   // a film needs nobody to draw it
     if (want != runningWord) {
       if (s_fx.isOpen()) {
         s_fx.close();
@@ -417,7 +506,7 @@ void effectTask(void *) {
     }
 
     if (running < 0 || failed || (millis() - s_demandMs) > kIdleMs) {
-      ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(100));   // luaEffectsSelect() wakes us early
+      ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(filming ? 10 : 100));   // luaEffectsSelect() wakes us early
       lastWake = xTaskGetTickCount();
       continue;
     }
@@ -633,8 +722,8 @@ uint32_t luaEffectsStackFreeMin() {
 }
 
 // ---------------------------------------------------------------- the trial
-static bool runTrialOf(const char *src, size_t len, char *err, size_t errlen, bool sweep) {
-  if (!s_task) return true;                 // no effect task: nothing to try it on
+static uint32_t s_trialFromMs = 0;
+static bool trialStart(const char *src, size_t len, char *err, size_t errlen, bool sweep) {
   if (s_trialState != 0) { snprintf(err, errlen, "another upload is being tried: send it again"); return false; }
   char *copy = (char *)heap_caps_malloc(len + 1, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   if (!copy) { snprintf(err, errlen, "no PSRAM to try it"); return false; }
@@ -645,44 +734,84 @@ static bool runTrialOf(const char *src, size_t len, char *err, size_t errlen, bo
   s_trial.len = len;
   s_trial.sweep = sweep;
   s_trialState = 1;
+  s_trialFromMs = millis();
   xTaskNotifyGive(s_task);
-  const uint32_t t0 = millis();
-  while (s_trialState != 3) {
-    if (millis() - t0 > kTrialWaitMs) {
-      s_trial.abandoned = true;             // the task frees its copy and goes idle
-      snprintf(err, errlen, "the trial run did not finish in %u s", (unsigned)(kTrialWaitMs / 1000));
-      return false;
-    }
-    esp_task_wdt_reset();                   // loop() waits here: a few seconds at most
-    vTaskDelay(pdMS_TO_TICKS(20));
+  return true;
+}
+// 0 still running, 1 passed, -1 failed with the reason in err.
+static int trialEnd(char *err, size_t errlen) {
+  if (s_trialState != 3) {
+    if (millis() - s_trialFromMs <= kTrialWaitMs) return 0;
+    s_trial.abandoned = true;               // the task frees its copy and goes idle
+    snprintf(err, errlen, "the trial run did not finish in %u s", (unsigned)(kTrialWaitMs / 1000));
+    return -1;
   }
   s_trialState = 0;
   snprintf(s_trialReport, sizeof(s_trialReport), "loaded in %u ms, 4 frames %u %u %u %u ms (the budget is %u)",
            (unsigned)s_trial.openMs, s_trial.ms[0], s_trial.ms[1], s_trial.ms[2], s_trial.ms[3],
            (unsigned)kLuaFxPanelLimits.drawMs);
-  if (s_trial.ok) return true;
+  if (s_trial.ok) return 1;
   snprintf(err, errlen, "%s", s_trial.err);
-  return false;
+  return -1;
+}
+static bool runTrialOf(const char *src, size_t len, char *err, size_t errlen, bool sweep) {
+  if (!s_task) return true;                 // no effect task: nothing to try it on
+  if (!trialStart(src, len, err, errlen, sweep)) return false;
+  for (;;) {
+    const int r = trialEnd(err, errlen);
+    if (r) return r > 0;
+    esp_task_wdt_reset();                   // loop() waits here: a few seconds at most
+    vTaskDelay(pdMS_TO_TICKS(20));
+  }
 }
 
 static bool luaEffectsTrial(const char *src, size_t len, char *err, size_t errlen) { return runTrialOf(src, len, err, errlen, false); }
 
 const char *luaEffectsTrialReport() { return s_trialReport; }
 
-bool luaEffectsTry(const char *src, size_t len, char *err, size_t errlen, uint16_t *lit, uint16_t *ms) {
-  *lit = 0; *ms = 0;
+bool luaEffectsTryStart(const char *src, size_t len, char *err, size_t errlen) {
 #if defined(LUA_STORE_ENABLED)
   if (!luaStoreValidate(src, len, err, errlen)) return false;
 #endif
   if (!s_task) { snprintf(err, errlen, "the effects are not running"); return false; }
-  const bool ok = runTrialOf(src, len, err, errlen, true);
-  *lit = s_trial.lit;
+  return trialStart(src, len, err, errlen, true);
+}
+int luaEffectsTryEnd(char *err, size_t errlen, uint16_t *lit, uint16_t *ms) {
+  const int r = trialEnd(err, errlen);
+  if (!r) return 0;
+  *lit = s_trial.lit; *ms = 0;
   uint16_t top = 0;                         // the slowest but one: Wi-Fi may take a frame's time once
   for (uint8_t k = 0; k < s_trial.n; k++) {
     if (s_trial.ms[k] > top) { *ms = top; top = s_trial.ms[k]; }
     else if (s_trial.ms[k] > *ms) *ms = s_trial.ms[k];
   }
-  return ok;
+  return r;
+}
+
+void luaEffectsFilmMake(const char *src, size_t len, uint16_t frames, uint8_t fps) {
+  if (s_filmAsked || !s_task) return;
+  s_film.src = src; s_film.len = len; s_film.n = frames; s_film.fps = fps;
+  s_filmAsked = true;
+  if (xTaskCreatePinnedToCore(filmStandIn, "film", 2560, nullptr, 2, &s_filmTask, 1) != pdPASS) s_filmTask = nullptr;   // loop()'s core
+}
+void luaEffectsDrawing(bool on) { s_drawing.store(on); }
+bool luaEffectsFilm(bool on) {
+  if (on) {
+    if (!s_filmDone) return false;
+    if (!s_filmOn) { s_filmFromMs = millis(); s_filmShown = s_filmGapMs = s_filmSaved = 0; }
+    s_filmOn = true;
+    if (s_filmTask) xTaskNotifyGive(s_filmTask);
+    return true;
+  }
+  if (!s_filmOn) return true;
+  if (s_front) {                              // its last frame holds the screen until the next script's first
+    memcpy(s_front, s_film.frame[(millis() - s_filmFromMs) * s_film.fps / 1000 % s_film.n], LUA_PX_BYTES);
+    s_frontWord = s_wantWord;
+  }
+  s_filmOn = false;
+  dbgLogf("[luafx] film: %u frames in %u ms, the longest pause %u ms, %u drawn by the stand-in\n", (unsigned)s_filmShown,
+          (unsigned)(millis() - s_filmFromMs), (unsigned)s_filmGapMs, (unsigned)s_filmSaved);
+  return true;
 }
 
 #if defined(LUA_STORE_ENABLED)
@@ -851,6 +980,10 @@ void luaEffectsRender() {
     drawMessage("LUA EFFECTS UNAVAILABLE", nm, "NO PSRAM OR NO TASK - SEE SERIAL");
     return;
   }
+  if (s_filmOn && sel == LUA_FX_RAM) {
+    filmDraw();
+    return;
+  }
   const uint32_t want = selWord(s_seq, sel);
   char err[sizeof(s_error)];
   bool failed = false;
@@ -880,6 +1013,7 @@ void luaEffectsRender() {
 }
 
 int luaEffectsRefreshHz() {
+  if (s_filmOn && s_selected == LUA_FX_RAM) return s_film.fps;
   int hz = s_fps ? s_fps : LUA_FX_DEFAULT_FPS;
   const uint16_t gap = s_frameGapMs;
   if (gap) {
