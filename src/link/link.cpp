@@ -68,7 +68,7 @@ char     s_fwNote[64] = "";
 void fwOver(bool ok, const char *note) {
   snprintf(s_fwNote, sizeof s_fwNote, "%s", note);
   dbgLogf("[link] XIAO firmware, %u B: %s after %u s\n", (unsigned)s_fwSize, note, (unsigned)((millis() - s_fwFromMs) / 1000));
-  s_fwOverMs = millis() | 1;
+  s_fwOverMs = lnk::moment(millis());
   heap_caps_free(s_piece);
   s_fw = s_piece = nullptr;
   s_fwSend = s_fwOffered = false;
@@ -145,7 +145,7 @@ void takeModule(const lnk::Frame &f) {
     dbgLogf("[link] part %s: %s%s%s\n", m.name, m.state < 3 ? kState[m.state] : "?", m.note[0] ? ", " : "", m.note);
   }
   p.m = m;
-  p.ms = millis() | 1;
+  p.ms = lnk::moment(millis());
 }
 
 void takeValues(const lnk::Frame &f) {

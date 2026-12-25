@@ -2,6 +2,7 @@
 //   live    pictures for the panel's screen, 128 x 64, made here: the panel only unpacks them
 //   watch   two pictures a second, none sent: how much of the view moves, how light it is
 //   photo   one big JPEG
+//   film    so many seconds as a QuickTime file, H.264 with sound, and in small for the panel's screen (film.h)
 // The work is a task on core 0; loop() carries the results.
 #include <Arduino.h>
 #include <esp_camera.h>
@@ -10,6 +11,7 @@
 #include <img_converters.h>
 #include "blob.h"
 #include "board.h"
+#include "film.h"
 #include "module.h"
 
 static bool begin();
@@ -24,6 +26,11 @@ volatile uint8_t  s_mode = OFF, s_photo = 0;                // s_photo: the id o
 volatile uint32_t s_orderMs = 0;
 volatile bool     s_turn = false;                           // upside down: the order's arg, bit 0
 bool     s_turned = false, s_upV = false, s_upH = false;    // as it is now; the two flips of the board the right way up
+volatile uint8_t  s_film = 0, s_filmS = 0;
+volatile bool     s_filming = false;
+uint8_t  s_filmDone = 0;
+char     s_filmNote[80] = "";
+volatile bool     s_filmSaid = true;
 uint8_t  s_photoDone = 0;                                   // the last id taken: orders are repeated
 volatile bool     s_on = false, s_measured = false;
 volatile float    s_motion = 0, s_light = 0, s_fps = 0;
@@ -34,9 +41,11 @@ uint8_t  s_now[MW * MH], s_was[MW * MH];
 bool     s_haveWas = false;
 float    s_lo = 0, s_hi = 255;
 
-bool power(bool on) {
-  if (on == s_on) return true;
-  if (!on) { esp_camera_deinit(); s_on = false; s_haveWas = false; return true; }
+bool power(bool on, bool raw = false) {
+  static bool isRaw = false;
+  if (on == s_on && (!on || raw == isRaw)) return true;
+  if (s_on) { esp_camera_deinit(); s_on = false; s_haveWas = false; }
+  if (!on) return true;
   camera_config_t c = {};
   c.pin_pwdn = c.pin_reset = -1;
   c.pin_xclk = pin::CAM_XCLK; c.pin_sccb_sda = pin::CAM_SDA; c.pin_sccb_scl = pin::CAM_SCL;
@@ -44,8 +53,8 @@ bool power(bool on) {
   c.pin_vsync = 38; c.pin_href = 47; c.pin_pclk = 13;
   c.xclk_freq_hz = 20000000;
   c.ledc_timer = LEDC_TIMER_0; c.ledc_channel = LEDC_CHANNEL_0;
-  c.pixel_format = PIXFORMAT_JPEG;
-  c.frame_size = FRAMESIZE_UXGA;                            // the buffers are made for the biggest: a photo
+  c.pixel_format = raw ? PIXFORMAT_YUV422 : PIXFORMAT_JPEG;
+  c.frame_size = raw ? FRAMESIZE_QVGA : FRAMESIZE_UXGA;     // the buffers are made for the biggest: a photo
   c.jpeg_quality = 10;
   c.fb_count = 2;
   c.fb_location = CAMERA_FB_IN_PSRAM;
@@ -55,7 +64,8 @@ bool power(bool on) {
   if (s->id.PID == OV3660_PID) { s->set_vflip(s, 1); s->set_brightness(s, 1); s->set_saturation(s, 0); }
   s_upV = s->status.vflip; s_upH = s->status.hmirror;
   s_turned = false;
-  s->set_framesize(s, FRAMESIZE_QVGA);
+  if (!raw) s->set_framesize(s, FRAMESIZE_QVGA);
+  isRaw = raw;
   s_on = true;
   s_trouble = nullptr;
   return true;
@@ -117,20 +127,8 @@ void measure() {
   s_measured = true;
 }
 
-// The middle of the view, 2 : 1, every pixel of it counted, stretched from its darkest to its brightest and sharpened.
-void screen() {
-  const int top = (SH - SW / 2) / 2;
-  for (int y = 0; y < H; y++) {
-    const int y0 = top + y * 5 / 2, y1 = top + (y * 5 + 6) / 2;
-    for (int x = 0; x < W; x++) {
-      const int x0 = x * 5 / 2, x1 = (x * 5 + 6) / 2;
-      uint32_t c[3] = {0, 0, 0};
-      for (int v = y0; v < y1; v++) for (int u = x0; u < x1; u++) { const uint8_t *p = s_rgb + (v * SW + u) * 3; c[0] += p[0]; c[1] += p[1]; c[2] += p[2]; }
-      const uint32_t n = (uint32_t)((y1 - y0) * (x1 - x0));
-      uint8_t *d = s_small + (y * W + x) * 3;
-      for (int k = 0; k < 3; k++) d[k] = (uint8_t)(c[k] / n);
-    }
-  }
+// s_small, stretched from its darkest to its brightest and sharpened, for the encoder.
+void finish() {
   uint16_t hist[256] = {0};
   for (int i = 0; i < W * H; i++) hist[(s_small[i * 3] * 3 + s_small[i * 3 + 1] * 6 + s_small[i * 3 + 2]) / 10]++;
   int lo = 0, hi = 255;
@@ -149,6 +147,23 @@ void screen() {
     s_small[(y * W + x) * 3 + q] = (uint8_t)constrain(c[0] + (c[0] - near) / 3, 0, 255);
   }
   for (int i = 0; i < W * H; i++) { const uint8_t t = s_small[i * 3]; s_small[i * 3] = s_small[i * 3 + 2]; s_small[i * 3 + 2] = t; }   // the encoder takes blue first
+}
+
+// The middle of the view, 2 : 1, every pixel of it counted.
+void screen() {
+  const int top = (SH - SW / 2) / 2;
+  for (int y = 0; y < H; y++) {
+    const int y0 = top + y * 5 / 2, y1 = top + (y * 5 + 6) / 2;
+    for (int x = 0; x < W; x++) {
+      const int x0 = x * 5 / 2, x1 = (x * 5 + 6) / 2;
+      uint32_t c[3] = {0, 0, 0};
+      for (int v = y0; v < y1; v++) for (int u = x0; u < x1; u++) { const uint8_t *p = s_rgb + (v * SW + u) * 3; c[0] += p[0]; c[1] += p[1]; c[2] += p[2]; }
+      const uint32_t n = (uint32_t)((y1 - y0) * (x1 - x0));
+      uint8_t *d = s_small + (y * W + x) * 3;
+      for (int k = 0; k < 3; k++) d[k] = (uint8_t)(c[k] / n);
+    }
+  }
+  finish();
 }
 
 void photo(uint8_t id) {
@@ -178,10 +193,56 @@ void photo(uint8_t id) {
   s->set_framesize(s, FRAMESIZE_QVGA);
 }
 
+bool waitBlob(uint32_t ms) { for (const uint32_t t = millis(); s_blob.busy(); delay(10)) if (millis() - t > ms) return false; return true; }
+
+void film(uint8_t id, int seconds) {
+  Film f;
+  const char *why = power(true, true) ? nullptr : "the camera does not start";
+  s_filming = true;
+  if (!why) { turn(); why = filmTake(seconds, f); }
+  power(false);
+  s_filming = false;
+  snprintf(s_filmNote, sizeof s_filmNote, why ? "film: %s" : "film: %s%u pictures in %u ms, encoder %u ms each, %u B", why ? why : "", (unsigned)f.pics,
+           (unsigned)f.ms, f.pics ? (unsigned)(f.encUs / f.pics / 1000) : 0, (unsigned)f.movN);
+  s_filmSaid = false;
+  if (!why && (!waitBlob(3000) || !s_blob.offer(lnk::VIDEO, id, f.mov, f.movN, kFilmW, kFilmH, 20000))) { heap_caps_free(f.mov); why = "busy"; }
+  if (!why && f.small && f.smalls > 1) {
+    // Pictures for the panel while the file travels.
+    const size_t cap = 8 + (size_t)f.smalls * (8 + 6000);
+    uint8_t *c = (uint8_t *)heap_caps_malloc(cap, MALLOC_CAP_SPIRAM);
+    size_t at = 8 + (size_t)f.smalls * 8;
+    int n = 0;
+    for (; c && n < f.smalls; n++) {
+      const uint16_t *p = (const uint16_t *)(f.small + (size_t)n * W * H * 2);
+      for (int i = 0; i < W * H; i++) { s_small[i * 3] = (uint8_t)(p[i] >> 8 & 0xF8); s_small[i * 3 + 1] = (uint8_t)(p[i] >> 3 & 0xFC); s_small[i * 3 + 2] = (uint8_t)(p[i] << 3); }
+      finish();
+      uint8_t *out = nullptr;
+      size_t len = 0;
+      if (!fmt2jpg(s_small, W * H * 3, W, H, PIXFORMAT_RGB888, 90, &out, &len)) break;
+      if (at + len > cap) { free(out); break; }
+      const uint32_t h[2] = {(uint32_t)len, f.smallMs[n]};
+      memcpy(c + 8 + n * 8, h, 8);
+      memcpy(c + at, out, len);
+      at += len;
+      free(out);
+    }
+    if (c && n == f.smalls) {
+      const uint16_t h[2] = {(uint16_t)n, 0};
+      memcpy(c, "SCL1", 4);
+      memcpy(c + 4, h, 4);
+      waitBlob(300000);
+      if (s_blob.offer(lnk::CLIP, id, c, at, W, H, 20000)) c = nullptr;
+    }
+    heap_caps_free(c);
+  }
+  heap_caps_free(f.small); heap_caps_free(f.smallMs);
+}
+
 void work(void *) {
   uint32_t idle = millis(), frames = 0, fpsAt = millis();
   uint8_t liveId = 0;
   for (;;) {
+    if (s_film) { film(s_film, s_filmS); s_film = 0; idle = millis(); continue; }
     if (s_photo) { const uint8_t id = s_photo; photo(id); s_photo = 0; idle = millis(); continue; }
     const uint8_t mode = millis() - s_orderMs > lnk::kOrderLostMs ? (uint8_t)OFF : (uint8_t)s_mode;
     if (mode == OFF) {
@@ -232,7 +293,7 @@ static bool begin() {
     s_copy = (uint8_t *)heap_caps_malloc(W * H * 3, MALLOC_CAP_SPIRAM);
   }
   if (!s_rgb || !s_small || !s_copy) { self.fault("no memory"); return false; }
-  return xTaskCreatePinnedToCore(work, "camera", 8192, nullptr, 2, nullptr, 0) == pdPASS;
+  return xTaskCreatePinnedToCore(work, "camera", 24 * 1024, nullptr, 2, nullptr, 0) == pdPASS;
 }
 
 static void take(const lnk::Frame &f) {
@@ -240,6 +301,10 @@ static void take(const lnk::Frame &f) {
   lnk::Order o;
   if (!orderFor("camera", f, o)) return;
   s_turn = o.arg & 1;
+  if (!strcmp(o.what, "film")) {                            // arg: the seconds above bit 0
+    if (o.id && o.id != s_filmDone && !s_film) { s_filmDone = o.id; s_filmS = (uint8_t)constrain(o.arg >> 1, 1, 30); s_film = o.id; }
+    return;
+  }
   if (!strcmp(o.what, "photo")) {
     if (o.id && o.id != s_photoDone && !s_photo) { s_photoDone = o.id; s_photo = o.id; }
     return;
@@ -249,7 +314,7 @@ static void take(const lnk::Frame &f) {
 }
 
 static void tick(uint32_t now) {
-  if (!wireUp()) s_orderMs = now - lnk::kOrderLostMs - 1;                // no panel, no camera
+  if (!wireUp()) { s_orderMs = now - lnk::kOrderLostMs - 1; s_photoDone = s_filmDone = 0; }   // no panel, no camera
   s_blob.tick(now);
   static uint32_t at = 0;
   if (s_measured && now - at >= 1000) {
@@ -258,6 +323,7 @@ static void tick(uint32_t now) {
     const lnk::Value v[] = {value("motion", s_motion, "%"), value("light", s_light, ""), value("fps", s_fps, "")};
     self.values(v, 3);
   }
+  if (!s_filmSaid) { s_filmSaid = true; wireTell(s_filmNote); }
   static const char *was = nullptr;
   const char *t = s_trouble;
   if (t != was) { was = t; if (t) wireTell(t); }

@@ -31,6 +31,7 @@ int main() {
     // a big frame cut short, then quiet: the ones after it are not held up
     Reader q; V x(v.begin(), v.begin() + 500); CHECK(read(q, x).empty()); CHECK(read(q, frame(KNOB, 22, &k, sizeof k)) == std::vector<int>{22}); }
   { V v = frame(KNOB, 30, &k, sizeof k); v[4] = 100; for (int i = 31; i < 40; i++) add(v, frame(KNOB, (uint8_t)i, &k, sizeof k)); Reader r; CHECK(read(r, v).size() == 9); }   // a broken length swallows nothing
+  { for (uint32_t t : {0u, 7u, 8u, 0xFFFFFFFFu}) CHECK(moment(t) && (t == 0 || t - moment(t) == 0)); }       // never ahead of the clock
   { uint16_t seen = 65534; CHECK(more(1, seen) == 3 && more(1, seen) == 0); }
   { uint8_t d[1 + 6 * sizeof(Value)] = {1}; CHECK(sizeof(Module) <= kMaxSmall && sizeof d <= kMaxSmall && sizeof(Module) == 54 && sizeof(Value) == 18); Reader r; CHECK(read(r, frame(VALUES, 40, d, sizeof d)) == std::vector<int>{40}); }   // the fullest frame of a part passes
   { uint8_t s[8]; CHECK(!pack(s, sizeof s, 1, 1, s, 1) && !pack(s, sizeof s, 1, 1, s, kMaxData + 1)); }

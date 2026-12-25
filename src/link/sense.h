@@ -9,6 +9,7 @@
 //                    only when switched on in /sense, and the carousel passes it
 //           watch    "movement and light", switched on in /sense: numbers, no pictures
 //           photo    one at a time, by the button in /sense
+//           film     so many seconds, H.264 with sound; then the same in small, which the page CAMERA plays
 //   sound   listen   while the visualizer shows a microphone, instead of the panel's own
 //           rec      by the button in /sense
 //

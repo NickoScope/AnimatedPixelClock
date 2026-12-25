@@ -23,7 +23,7 @@ public:
     if (!busy()) return;
     if (!wireUp() || now - since_ > hold_) { drop(); return; }          // nobody came for it
     if (!told_ || (now - told_ > 300 && now - since_ > 300)) {   // or the last thank-you was lost
-      told_ = now | 1; wireSend(lnk::SHOT, &s_, sizeof s_); }
+      told_ = lnk::moment(now); wireSend(lnk::SHOT, &s_, sizeof s_); }
   }
   void take(const lnk::Frame &f) {
     lnk::Ask a;

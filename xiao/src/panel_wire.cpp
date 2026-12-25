@@ -3,6 +3,7 @@
 #include <Arduino.h>
 #include <driver/uart.h>
 #include <esp_ota_ops.h>
+#include <hal/usb_serial_jtag_ll.h>
 #include <mbedtls/sha256.h>
 #include "board.h"
 #include "link_proto.h"
@@ -21,11 +22,25 @@ static uint8_t  s_helloSeq = 0;
 static uint16_t s_rtt = 0;
 static bool     s_up = false;
 
+// Straight into the port's 64 bytes: the core's Serial.write() lost one piece in five on the way. The next 64 go in
+// when the computer has taken these: "there is room" is still true for a moment after they were handed over.
+static void usbWrite(const uint8_t *p, size_t n) {
+  usb_serial_jtag_ll_disable_intr_mask(USB_SERIAL_JTAG_INTR_SERIAL_IN_EMPTY);          // the core's own sender rests
+  for (const uint32_t t = millis(); !usb_serial_jtag_ll_txfifo_writable();) if (millis() - t > 80) return;   // nobody reads there
+  while (n) {
+    usb_serial_jtag_ll_clr_intsts_mask(USB_SERIAL_JTAG_INTR_SERIAL_IN_EMPTY);
+    const uint32_t k = usb_serial_jtag_ll_write_txfifo(p, n < 64 ? n : 64);
+    usb_serial_jtag_ll_txfifo_flush();
+    for (const uint32_t t = millis(); !USB_SERIAL_JTAG.int_raw.serial_in_empty_int_raw;) if (millis() - t > 80) return;
+    p += k;
+    n -= k;
+  }
+}
 void wireSend(uint8_t type, const void *data, size_t n) {
   uint8_t f[lnk::kMaxData + 8];
   const size_t len = lnk::pack(f, sizeof f, type, s_seq++, data, n);
   if (!len) return;
-  if (usb()) Serial.write(f, len);
+  if (usb()) usbWrite(f, len);
   else uart_write_bytes(PORT, f, len);
 }
 static void say(const char *text) { if (!usb()) Serial.println(text); }
@@ -162,9 +177,9 @@ void wireLoop() {
   lnk::Frame f;
   while ((n = uart_read_bytes(PORT, b, sizeof b, 0)) > 0)
     for (int i = 0; i < n; i++) { if (reader.feed(b[i], f)) take(f); byteMs = millis(); }
-  while (Serial.available() > 0) { usbByteMs = millis(); if (usbReader.feed((uint8_t)Serial.read(), f)) { s_usbMs = millis() | 1; take(f); } }
+  while (Serial.available() > 0) { usbByteMs = millis(); if (usbReader.feed((uint8_t)Serial.read(), f)) { s_usbMs = lnk::moment(millis()); take(f); } }
   if (millis() - byteMs > lnk::kQuietMs) while (reader.idle(f)) take(f);
-  if (millis() - usbByteMs > lnk::kQuietMs) while (usbReader.idle(f)) { s_usbMs = millis() | 1; take(f); }
+  if (millis() - usbByteMs > lnk::kQuietMs) while (usbReader.idle(f)) { s_usbMs = lnk::moment(millis()); take(f); }
   if (s_up && millis() - s_welcomeMs > (fw.on ? 20000 : lnk::kLostMs)) { s_up = false; say("the panel is silent"); }
   fwLoop(s_up);
   static uint32_t helloAt = 0;

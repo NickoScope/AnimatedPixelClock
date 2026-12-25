@@ -65,7 +65,9 @@ struct Welcome { uint8_t proto; uint8_t helloSeq; uint32_t upS; };
 enum State : uint8_t { ABSENT = 0, WORKING = 1, FAULT = 2 };
 struct Module  { uint8_t id, state; char name[12]; char note[40]; };
 struct Value   { char key[8]; float v; char unit[6]; };
-enum What : uint8_t { LIVE = 1, PHOTO = 2, RECORDING = 3 };
+enum What : uint8_t { LIVE = 1, PHOTO = 2, RECORDING = 3, VIDEO = 4, CLIP = 5 };
+// A CLIP is the film for the panel's own screen: "SCL1", u16 pictures, u16 0, then of each its size and its time in ms
+// (u32 both), then the pictures, JPEG 128 x 64. A VIDEO is a QuickTime file.
 struct Order   { char part[12]; char what[12]; uint16_t arg; uint8_t id; };     // id: of a photo or a recording, its Shot carries it
 struct Shot    { uint8_t kind, id; uint32_t size; uint16_t w, h; };
 struct Ask     { uint8_t kind, id; uint32_t at; };
@@ -140,6 +142,10 @@ private:
   uint8_t buf_[kMaxData + 8];
   size_t  at_ = 0, used_ = 0;
 };
+
+// A moment to be kept where 0 means "never". Not `ms | 1`: that is a millisecond ahead half of the time, and the time
+// since then a very big number. The Sense answered into the wrong wire every second time because of it.
+inline uint32_t moment(uint32_t ms) { return ms ? ms : 1; }
 
 // How many clicks more than last time, over the counter's wrap; a restarted XIAO begins again from 0.
 inline uint16_t more(uint16_t now, uint16_t &seen) { const uint16_t d = (uint16_t)(now - seen); seen = now; return d; }

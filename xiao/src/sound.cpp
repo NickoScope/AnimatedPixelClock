@@ -10,6 +10,7 @@
 #include "blob.h"
 #include "board.h"
 #include "module.h"
+#include "sound.h"
 
 static bool begin();
 static void tick(uint32_t now);
@@ -33,6 +34,8 @@ Blob s_blob;
 audiodsp::Dsp   *s_dsp = nullptr;
 audiodsp::Frame *s_frame = nullptr;
 int16_t *s_hop = nullptr;                                   // stereo, as the analysis takes it
+int16_t *volatile s_tape = nullptr;                         // the film's sound goes here
+volatile size_t s_tapeN = 0, s_tapeMost = 0;
 void *ps(size_t n) { return heap_caps_malloc(n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT); }
 
 bool open() {
@@ -79,7 +82,7 @@ void work(void *) {
   int tailAt = 0, third = 0;
   for (;;) {
     const bool listen = s_listen && millis() - s_orderMs < lnk::kOrderLostMs;
-    if (!listen && !s_rec) {
+    if (!listen && !s_rec && !s_tape) {
       if (on) { i2s_driver_uninstall(PORT); on = false; }
       delay(50);
       continue;
@@ -95,9 +98,15 @@ void work(void *) {
       dc += (mono[i] - dc) * 0.001f;
       const float v = constrain((mono[i] - dc) * 4.0f, -32767.0f, 32767.0f);   // a quiet part: 12 dB up
       s_hop[i * 2] = s_hop[i * 2 + 1] = (int16_t)v;
-      if (s_rec) { tail[tailAt] = v; tailAt = (tailAt + 1) % 24; }
-      if (s_rec && ++third == 3) {
-        third = 0;
+      if (!s_rec && !s_tape) continue;
+      tail[tailAt] = v; tailAt = (tailAt + 1) % 24;
+      if (++third < 3) continue;
+      third = 0;
+      float o = 0;
+      for (int k = 0; k < 24; k++) o += fir[k] * tail[(tailAt + k) % 24];
+      const int16_t s = (int16_t)constrain(o, -32767.0f, 32767.0f);
+      if (s_tape && s_tapeN < s_tapeMost) { s_tape[s_tapeN] = s; s_tapeN = s_tapeN + 1; }
+      if (s_rec) {
         if (!wav) {
           wavOf = 44 + (size_t)s_recS * 16000 * 2;
           wavAt = 44; id = s_rec;
@@ -105,18 +114,9 @@ void work(void *) {
           if (!wav) { s_trouble = "no memory for the recording"; s_rec = 0; break; }
           wavHead(wav, wavOf - 44, 16000);
         }
-        float o = 0;
-        for (int k = 0; k < 24; k++) o += fir[k] * tail[(tailAt + k) % 24];
-        const int16_t s = (int16_t)constrain(o, -32767.0f, 32767.0f);
         memcpy(wav + wavAt, &s, 2);
         if ((wavAt += 2) >= wavOf) {
-          // As loud as it can be without clipping, up to 8 times: a voice from across the room is quiet.
-          int16_t *a = (int16_t *)(wav + 44);
-          const size_t many = (wavOf - 44) / 2;
-          int peak = 1;
-          for (size_t j = 0; j < many; j++) peak = max(peak, abs((int)a[j]));
-          const float up = constrain(26000.0f / peak, 1.0f, 8.0f);
-          for (size_t j = 0; j < many; j++) a[j] = (int16_t)(a[j] * up);
+          soundLoud((int16_t *)(wav + 44), (wavOf - 44) / 2);
           if (!s_blob.offer(lnk::RECORDING, id, wav, wavOf, 0, 0, 15000)) heap_caps_free(wav);
           wav = nullptr;
           s_rec = 0;
@@ -135,6 +135,19 @@ void work(void *) {
   }
 }
 }  // namespace
+
+void soundTape(int16_t *to, size_t samples) { s_tapeN = 0; s_tapeMost = samples; s_tape = to; }
+size_t soundTapeStop() {
+  s_tape = nullptr;
+  delay(30);                                 // a turn of the task that still saw it is over
+  return s_tapeN;
+}
+void soundLoud(int16_t *a, size_t n) {       // a voice from across the room is quiet
+  int peak = 1;
+  for (size_t j = 0; j < n; j++) peak = max(peak, abs((int)a[j]));
+  const float up = constrain(26000.0f / peak, 1.0f, 8.0f);
+  for (size_t j = 0; j < n; j++) a[j] = (int16_t)(a[j] * up);
+}
 
 static bool begin() {
   static const uint8_t PINS[] = {pin::MIC_CLK, pin::MIC_DATA};
@@ -161,7 +174,7 @@ static void take(const lnk::Frame &f) {
 }
 
 static void tick(uint32_t now) {
-  if (!wireUp()) s_listen = false;
+  if (!wireUp()) { s_listen = false; s_recDone = 0; }
   s_blob.tick(now);
   const bool on = s_listen && now - s_orderMs < lnk::kOrderLostMs;
   self.say(s_rec ? "recording" : on ? "listening" : "off");

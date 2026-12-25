@@ -6,6 +6,7 @@
 #include <LittleFS.h>
 #include <WebServer.h>
 #include <esp_heap_caps.h>
+#include <esp_task_wdt.h>
 #include <time.h>
 #include "../agent/agent.h"
 #include "../agent/photo.h"
@@ -13,6 +14,7 @@
 #include "../debug/dbg_log.h"
 #include "../display/display.h"
 #include "../network/network.h"
+#include "../panel/panel.h"
 #include "../sdfiles/sd_files.h"
 #include "../util/psram_json.h"
 #include "../web/web.h"
@@ -23,7 +25,7 @@ extern WebServer server;
 
 namespace {
 const int    W = 128, H = 64;
-const size_t kMostLive = 32 * 1024, kMostShot = 1536 * 1024;
+const size_t kMostLive = 32 * 1024, kMostShot = 4608 * 1024;
 const char  *kConfig = "/agent/sense";            // one digit: 1 the page CAMERA, 2 movement and light, 4 the camera is upside down
 void *ps(size_t n) { return heap_caps_malloc(n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT); }
 
@@ -39,10 +41,52 @@ uint32_t s_picMs = 0, s_pics = 0, s_lost = 0;
 // ---- a photo or a recording: asked for by a person, kept until the next one
 enum Step : uint8_t { NONE, ASKED, COMING, READY, FAILED };
 struct Taken { const char *what; uint8_t kind, step = NONE, id = 0; uint16_t arg = 0; bool flash = false; uint8_t *p = nullptr; uint32_t n = 0, askMs = 0, sinceMs = 0; char name[40] = ""; };
-Taken s_photo, s_rec;
+Taken s_photo, s_rec, s_film, s_clip;           // the clip comes after the film, with its id: the same in small
 uint8_t  s_id = 0;
 uint32_t s_flashMs = 0;
-Taken *takenOf(uint8_t kind) { return kind == lnk::PHOTO ? &s_photo : kind == lnk::RECORDING ? &s_rec : nullptr; }
+Taken *takenOf(uint8_t kind) {
+  switch (kind) {
+  case lnk::PHOTO: return &s_photo;
+  case lnk::RECORDING: return &s_rec;
+  case lnk::VIDEO: return &s_film;
+  case lnk::CLIP: return &s_clip;
+  default: return nullptr;
+  }
+}
+uint32_t s_playMs = 0;                          // the clip is on the page CAMERA since then, 0: it is not
+int      s_playAt = -1;                         // the picture of it that s_pic holds
+
+// The clip's own table, checked once: every picture lies inside it.
+int clipCount() {
+  static uint8_t id = 0; static int n = 0;
+  if (s_clip.step != READY) return 0;
+  if (id == s_clip.id) return n;
+  id = s_clip.id; n = 0;
+  const uint8_t *p = s_clip.p;
+  uint16_t c;
+  if (s_clip.n < 16 || memcmp(p, "SCL1", 4)) return 0;
+  memcpy(&c, p + 4, 2);
+  uint32_t at = 8 + c * 8u;
+  if (at > s_clip.n) return 0;
+  for (int i = 0; i < c; i++) { uint32_t len; memcpy(&len, p + 8 + i * 8, 4); if (len > s_clip.n - at) return 0; at += len; }
+  return n = c;
+}
+bool unpack(const uint8_t *jpeg, size_t n);
+void clipDraw() {
+  const int n = clipCount();
+  uint32_t last, h[2], at = 8 + n * 8u;
+  memcpy(&last, s_clip.p + 8 + (n - 1) * 8 + 4, 4);
+  const uint32_t t = (millis() - s_playMs) % (last + 400);
+  int i = -1;
+  uint32_t where = at, len = 0;
+  for (int k = 0; k < n; k++) {
+    memcpy(h, s_clip.p + 8 + k * 8, 8);
+    if (k && h[1] > t) break;
+    i = k; where = at; len = h[0];
+    at += h[0];
+  }
+  if (i != s_playAt && unpack(s_clip.p + where, len)) s_playAt = i;
+}
 
 int cfg() {
   if (s_cfg < 0) {
@@ -75,7 +119,7 @@ void keep(Said &s, const char *part, const char *what, uint16_t arg = 0) {
   if (s.ms && millis() - s.ms < lnk::kOrderMs) return;
   if (off && s.offs >= 3) return;
   if (off) s.offs++;
-  s.ms = millis() | 1;
+  s.ms = lnk::moment(millis());
   order(part, what, arg);
 }
 
@@ -119,12 +163,17 @@ void begin(const lnk::Shot &s) {
   ask();
 }
 
+bool unpack(const uint8_t *jpeg, size_t n) {
+  if (!s_rgb) { s_rgb = (uint8_t *)ps(W * H * 3); s_pic = (uint16_t *)ps(W * H * 2); }
+  if (!s_rgb || !s_pic || !photoUnpack(jpeg, n, s_rgb, W, H)) return false;
+  for (int i = 0; i < W * H; i++) s_pic[i] = (uint16_t)((s_rgb[i * 3] & 0xF8) << 8 | (s_rgb[i * 3 + 1] & 0xFC) << 3 | s_rgb[i * 3 + 2] >> 3);
+  return true;
+}
+
 void whole() {
   if (rx.s.kind == lnk::LIVE) {
-    if (!s_rgb) { s_rgb = (uint8_t *)ps(W * H * 3); s_pic = (uint16_t *)ps(W * H * 2); }
-    if (s_rgb && s_pic && photoUnpack(s_live, rx.s.size, s_rgb, W, H)) {
-      for (int i = 0; i < W * H; i++) s_pic[i] = (uint16_t)((s_rgb[i * 3] & 0xF8) << 8 | (s_rgb[i * 3 + 1] & 0xFC) << 3 | s_rgb[i * 3 + 2] >> 3);
-      s_picMs = millis() | 1;
+    if (unpack(s_live, rx.s.size)) {
+      s_picMs = lnk::moment(millis());
       s_pics++;
     }
   } else {
@@ -136,7 +185,7 @@ void whole() {
     char when[24];
     if (getLocalTime(&now, 0)) strftime(when, sizeof when, "%Y-%m-%d_%H%M%S", &now);
     else snprintf(when, sizeof when, "%lu", (unsigned long)millis());
-    snprintf(t.name, sizeof t.name, "%s.%s", when, t.kind == lnk::PHOTO ? "jpg" : "wav");
+    snprintf(t.name, sizeof t.name, "%s.%s", when, t.kind == lnk::PHOTO ? "jpg" : t.kind == lnk::VIDEO ? "mov" : t.kind == lnk::CLIP ? "scl" : "wav");
     dbgLogf("[sense] %s: %u B in %u ms\n", t.what, (unsigned)t.n, (unsigned)(millis() - rx.startMs));
   }
   rx.on = false;
@@ -145,7 +194,9 @@ void whole() {
 
 void want(Taken &t, const char *what, uint8_t kind, uint16_t arg, bool flash) {
   t.what = what; t.kind = kind; t.arg = arg; t.flash = flash;
-  if (!++s_id) s_id = 1;
+  static bool first = true;                       // the Sense may remember the numbers from before this start
+  if (first) { first = false; s_id = (uint8_t)(esp_random() % 250); }
+  if (!++s_id || s_id == 255) s_id = 1;
   t.id = s_id;
   t.step = ASKED;
   t.sinceMs = millis();
@@ -153,7 +204,8 @@ void want(Taken &t, const char *what, uint8_t kind, uint16_t arg, bool flash) {
   t.name[0] = 0;
   heap_caps_free(t.p);
   t.p = nullptr;
-  if (flash) s_flashMs = millis() | 1;
+  if (kind == lnk::CLIP) { t.id = --s_id; s_playMs = 0; }        // its film's
+  if (flash) s_flashMs = lnk::moment(millis());
 }
 
 void see(Taken &t, const char *part, uint32_t patience) {
@@ -161,9 +213,10 @@ void see(Taken &t, const char *part, uint32_t patience) {
   if (t.step == ASKED) {
     if (!linkPart(part)) return fail(t, "the Sense is not there");
     if (now - t.sinceMs > patience) return fail(t, "nothing came");
+    if (t.kind == lnk::CLIP) { if (s_film.step == FAILED) fail(t, "no film"); return; }
     if (t.flash && now - t.sinceMs < 150) return;                   // the screen is white first
-    if (!t.askMs || now - t.askMs > 1500) { t.askMs = now | 1; order(part, t.what, t.arg, t.id); }
-  } else if (t.step == COMING && (!rx.on || rx.s.kind != t.kind || now - rx.askMs > 6000 || now - t.sinceMs > 60000)) fail(t, "it broke off");
+    if (!t.askMs || now - t.askMs > 1500) { t.askMs = lnk::moment(now); order(part, t.what, t.arg, t.id); }
+  } else if (t.step == COMING && (!rx.on || rx.s.kind != t.kind || now - rx.askMs > 6000 || now - t.sinceMs > 180000)) fail(t, "it broke off");
 }
 
 // ---- the browser
@@ -193,6 +246,8 @@ void handleGet() {
   o["lost"] = s_lost;
   tell(o["photo"].to<JsonObject>(), s_photo);
   tell(o["rec"].to<JsonObject>(), s_rec);
+  tell(o["film"].to<JsonObject>(), s_film);
+  tell(o["clip"].to<JsonObject>(), s_clip);
   say(200, d);
 }
 void handlePost() {
@@ -219,10 +274,28 @@ void handlePost() {
     if (s_rec.step == ASKED || s_rec.step == COMING) return refuse(409, "запись уже идёт");
     want(s_rec, "rec", lnk::RECORDING, (uint16_t)constrain(in["rec"].as<int>(), 1, 20), false);
   }
+  if (in["film"].is<int>()) {
+    if (!linkPart("camera")) return refuse(503, "камера не на связи");
+    if (s_film.step == ASKED || s_film.step == COMING || s_clip.step == ASKED || s_clip.step == COMING) return refuse(409, "видео уже пишется");
+    const int sec = constrain(in["film"].as<int>(), 1, 30);
+    want(s_film, "film", lnk::VIDEO, (uint16_t)(sec << 1 | ((cfg() & 4) ? 1 : 0)), false);
+    want(s_clip, "clip", lnk::CLIP, 0, false);
+  }
+  if (in["play"].is<bool>()) {
+    if (!in["play"].as<bool>()) s_playMs = 0;
+    else {
+      if (clipCount() < 1) return refuse(409, "показывать нечего");
+      int page = -1;
+      for (int i = 0; i < panelPageCount(); i++) if (!strcmp(panelPageName((uint8_t)i), "CAMERA")) page = i;
+      s_playMs = lnk::moment(millis());                    // first: the page is there for it
+      s_playAt = -1;
+      if (page < 0 || !panelShowPage((uint8_t)page)) { s_playMs = 0; return refuse(409, "экран не переключился"); }
+    }
+  }
   if (in["keep"].is<const char *>()) {
-    Taken &t = in["keep"] == "rec" ? s_rec : s_photo;
+    Taken &t = in["keep"] == "rec" ? s_rec : in["keep"] == "film" ? s_film : s_photo;
     if (t.step != READY) return refuse(409, "сохранять нечего");
-    const char *e = sdFileWrite((String(t.kind == lnk::PHOTO ? "/photos/" : "/sounds/") + t.name).c_str(), t.p, t.n);
+    const char *e = sdFileWrite((String(t.kind == lnk::PHOTO ? "/photos/" : t.kind == lnk::VIDEO ? "/video/" : "/sounds/") + t.name).c_str(), t.p, t.n);
     if (e) return refuse(503, e);
   }
   JsonDocument d(psramJson());
@@ -233,10 +306,16 @@ void handleShot() {
   netMarkHttp();
   if (webHostForeign()) return refuse(403, "wrong host");
   if (!agentPinOk(server.header("X-Agent-Pin").c_str())) return;
-  const Taken &t = server.arg("what") == "rec" ? s_rec : s_photo;
+  const String what = server.arg("what");
+  const Taken &t = what == "rec" ? s_rec : what == "film" ? s_film : s_photo;
   if (t.step != READY) return refuse(404, "ещё не готово");
   server.sendHeader("Cache-Control", "no-store");
-  server.send_P(200, t.kind == lnk::PHOTO ? "image/jpeg" : "audio/wav", (PGM_P)t.p, t.n);
+  server.setContentLength(t.n);
+  server.send(200, t.kind == lnk::PHOTO ? "image/jpeg" : t.kind == lnk::VIDEO ? "video/quicktime" : "audio/wav", "");
+  for (uint32_t at = 0; at < t.n && server.client().connected(); at += 16384) {      // a film is a megabyte: loop() waits, the watchdog must not
+    server.sendContent_P((PGM_P)t.p + at, min<uint32_t>(16384, t.n - at));
+    esp_task_wdt_reset();
+  }
 }
 }  // namespace
 
@@ -262,7 +341,7 @@ void senseTake(const lnk::Frame &f) {
 void senseLoop() {
   const uint32_t now = millis();
   const bool cam = linkPart("camera"), mic = linkPart("sound");
-  if (cam) keep(s_cam, "camera", s_page ? "live" : (cfg() & 2) ? "watch" : "off", (cfg() & 4) ? 1 : 0);
+  if (cam) keep(s_cam, "camera", s_page && !s_playMs ? "live" : (cfg() & 2) ? "watch" : "off", (cfg() & 4) ? 1 : 0);
   else s_cam = Said();
   const bool forMic = audioRemote(mic);
   if (mic) keep(s_mic, "sound", s_viz && forMic ? "listen" : "off");
@@ -273,18 +352,25 @@ void senseLoop() {
   }
   see(s_photo, "camera", 15000);
   see(s_rec, "sound", s_rec.arg * 1000u + 10000);
+  see(s_film, "camera", (s_film.arg >> 1) * 1000u + 15000);
+  see(s_clip, "camera", 300000);
   if (s_flashMs && now - s_flashMs > 5000) s_flashMs = 0;
 }
 
 void senseWants(bool cameraPage, bool visualizer) {
   if (cameraPage && !s_page) s_picMs = 0;         // not the picture of last time
+  static bool seen = false;                       // the clip has been on the screen: leaving the page ends it
+  if (!s_playMs) seen = false;
+  else if (cameraPage) seen = true;
+  else if (seen) s_playMs = 0;
   s_page = cameraPage;
   s_viz = visualizer;
 }
-bool senseScreenOn() { return (cfg() & 1) && linkPart("camera"); }
+bool senseScreenOn() { return s_playMs || ((cfg() & 1) && linkPart("camera")); }   // or a clip is being shown
 bool senseFlash() { return s_flashMs != 0; }
 
 void senseRender() {
+  if (s_playMs && clipCount() > 0) { clipDraw(); if (s_playAt >= 0) display.drawRGBBitmap(0, 0, s_pic, W, H); return; }
   if (s_picMs && millis() - s_picMs < 4000) { display.drawRGBBitmap(0, 0, s_pic, W, H); return; }
   display.setTextSize(1);
   display.setTextColor(DISPLAY_WHITE);
@@ -296,6 +382,8 @@ void senseRender() {
 void senseWebBegin() {
   s_photo.what = "photo"; s_photo.kind = lnk::PHOTO;
   s_rec.what = "rec"; s_rec.kind = lnk::RECORDING;
+  s_film.what = "film"; s_film.kind = lnk::VIDEO;
+  s_clip.what = "clip"; s_clip.kind = lnk::CLIP;
   server.on("/sense", HTTP_GET, []() { server.send_P(200, "text/html; charset=utf-8", kSensePage); });
   server.on("/api/sense", HTTP_GET, handleGet);
   server.on("/api/sense", HTTP_POST, handlePost);
