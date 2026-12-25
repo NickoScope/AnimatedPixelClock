@@ -4,16 +4,20 @@
 -- @name.ru Лас-Вегас
 -- @about.en A one-armed bandit under a neon LAS VEGAS sign. The four reels show the time. Just before
 -- @about.en each new minute the lever comes down by itself, the reels spin and stop one after another
--- @about.en on the new time, and coins pour out.
+-- @about.en on the new time, and coins pour out. Twice a minute the lever turns up the date, then the
+-- @about.en year, for a few seconds.
 -- @about.ru Однорукий бандит под неоновой вывеской LAS VEGAS. Четыре барабана показывают время. Перед
 -- @about.ru каждой новой минутой рычаг опускается сам, барабаны крутятся и по очереди встают на новое
--- @about.ru время, а сверху сыплются монеты.
+-- @about.ru время, а сверху сыплются монеты. Дважды в минуту рычаг на несколько секунд выкручивает
+-- @about.ru дату, а потом год.
 -- @control.en knob press: A bonus spin: cherries, sevens, bells and BAR; then the time comes back.
 -- @control.ru knob press: Бонусная игра: вишни, семёрки, колокольчики и BAR, потом возвращается время.
 -- @function.en Time on the reels, 24-hour
+-- @function.en At :14 the date on the reels (day.month), at :34 the year
 -- @function.en Day of the week and date below, a lamp for every 5 seconds
 -- @function.en On the hour and when hours equal minutes: JACKPOT
 -- @function.ru Время на барабанах, 24 часа
+-- @function.ru В :14 на барабанах дата (день.месяц), в :34 год
 -- @function.ru Внизу день недели и дата, лампочка на каждые 5 секунд
 -- @function.ru Ровно в час и когда часы равны минутам: JACKPOT
 --
@@ -196,7 +200,7 @@ local function clamp01(v) return v < 0 and 0 or (v > 1 and 1 or v) end
 
 local DAYS = {"SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"}
 local MONTHS = {"JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"}
-local function date_text(n)
+local function date_of(n)                             -- day of the week 0..6, day, month
   local y, d = n.year, n.yday
   local z = y - 1
   local wd = (z * 365 + z // 4 - z // 100 + z // 400 + d + 1) % 7      -- 1 Jan of year 1: Monday
@@ -204,13 +208,25 @@ local function date_text(n)
   local len = {31, leap and 29 or 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31}
   local m = 1
   while m < 12 and d >= len[m] do d = d - len[m]; m = m + 1 end
-  return DAYS[wd + 1] .. " " .. (d + 1) .. " " .. MONTHS[m]
+  return wd, d + 1, m
 end
 
 local function digits(m)
   m = m % 1440
   local h, mi = m // 60, m % 60
   return {h // 10, h % 10, mi // 10, mi % 10}
+end
+
+-- What the lever turns up inside the minute: the date, then the year.
+local SHOW = {{at = 14, sign = "DATE"}, {at = 34, sign = "YEAR"}}
+local SSTOP, SBACK, SEND, SLEN = {1.9, 2.2, 2.5, 2.9}, 7.0, {8.1, 8.3, 8.5, 8.8}, 9
+local function show_digits(k, n)
+  if k == 1 then
+    local _, d, m = date_of(n)
+    return {d // 10, d % 10, m // 10, m % 10}
+  end
+  local y = n.year % 10000
+  return {y // 1000, y // 100 % 10, y // 10 % 10, y % 10}
 end
 
 -- How far a reel has turned, in symbols, u from 0 to 1: away fast, slowing,
@@ -314,6 +330,7 @@ local TURNS = {12, 14, 16, 19}
 local BSTOP = {2.3, 2.8, 3.3, 4.0}                  -- a bonus spin, from the press
 local BACK, BEND = 6.6, {7.6, 7.8, 8.0, 8.2}
 local presses, waiting, bonus, bseed, last = px.button(), false, nil, 0, nil
+local skip = nil                                    -- a showing a bonus spin ran into: left out whole
 
 local function bonus_symbols(seed)
   local h = hash(seed, 5)
@@ -334,15 +351,23 @@ function draw()
   local c = s >= 30 and s - 60 or s                  -- -30..30, 0 on the minute
   local now = n.hour * 60 + n.min
 
+  local show = nil
+  for k = 1, #SHOW do
+    if s >= SHOW[k].at and s < SHOW[k].at + SLEN then show = k end
+  end
+  if show ~= skip then skip = nil end
+
   -- the button
   local p = px.button()
   if p ~= presses then presses = p; waiting = true end
   if bonus then
     bonus = bonus + dt
     if bonus > 8.6 then bonus = nil end
-  elseif waiting and c > 6 or waiting and c < -13 then
+  elseif waiting and (not show or skip) and (c > 6 or c < -13) then
     waiting, bonus, bseed = false, 0, now * 31 + p
   end
+  if bonus and show then skip = show end
+  if skip then show = nil end
 
   px.restore(1)
 
@@ -362,6 +387,21 @@ function draw()
       spinning = spinning or r
     end
     if four and bonus > BSTOP[4] then win, big = bonus - BSTOP[4], true end
+  elseif show then
+    local w = s - SHOW[show].at
+    local t, d = digits(now), show_digits(show, n)
+    arm = pull(w < SBACK and w or w - SBACK + 0.4)
+    for i = 1, 4 do
+      local r
+      if w < SBACK then
+        r = reel(i, t[i], d[i], (w - 0.4) / (SSTOP[i] - 0.4), 6 + 2 * i, now * 7 + show)
+      else
+        r = reel(i, d[i], t[i], (w - SBACK) / (SEND[i] - SBACK), 4 + i, now * 7 + show + 3)
+      end
+      spinning = spinning or r
+    end
+    -- the sign and the dot change with the reels, not before them
+    if w < 1.4 or w > 8.1 then show = nil end
   elseif c > START - 0.6 and c < 8 then
     -- the minute this turn lands on, whichever side of it the clock reads
     local to = n.sec >= 30 and now + 1 or now
@@ -391,7 +431,9 @@ function draw()
 
   -- the colon: two lamps between the reels, once a second
   local on = s % 1 < 0.5
-  for _, y in ipairs({CY - 7, CY + 5}) do
+  -- (a date has one dot, low and steady; a year has none)
+  for _, y in ipairs(show == 1 and {CY + 8} or show and {} or {CY - 7, CY + 5}) do
+    if show then on = true end
     px.rect(54, y - 1, 4, 4, 110, 60, 0, true)
     px.rect(54, y, 4, 2, on and 255 or 140, on and 210 or 70, on and 60 or 0, true)
     px.rect(55, y - 1, 2, 4, on and 255 or 140, on and 210 or 70, on and 60 or 0, true)
@@ -418,20 +460,22 @@ function draw()
       px.text(56 - px.width(txt, "5x7") // 2, 3, txt, 255, 225, 40, "5x7")
     end
   else
-    local txt = "LAS VEGAS"
+    local txt = show and SHOW[show].sign or "LAS VEGAS"
     local x = 56 - px.width(txt, "5x7") // 2
     local sweep = (s * 9) % 40
     for i = 1, #txt do
       local k = clamp01(1 - abs(i * 2 - sweep) / 4)
       local r, g, b = 255, floor(30 + 200 * k), floor(130 + 110 * k)
-      if i > 3 then r, g, b = floor(20 + 220 * k), floor(200 + 55 * k), 255 end
+      if show then r, g, b = 255, floor(170 + 80 * k), floor(30 + 150 * k)
+      elseif i > 3 then r, g, b = floor(20 + 220 * k), floor(200 + 55 * k), 255 end
       px.text(x, 3, txt:sub(i, i), r, g, b, "5x7")
       x = x + 6
     end
   end
 
   -- the display: the date, and a lamp for every five seconds
-  px.text(7, 53, date_text(n), 255, 70, 30)
+  local wd, day, mon = date_of(n)
+  px.text(7, 53, DAYS[wd + 1] .. " " .. day .. " " .. MONTHS[mon], 255, 70, 30)
   for i = 0, 11 do
     local x = 57 + i * 4
     if s >= i * 5 then px.rect(x, 56, 3, 3, 40 + i * 19, 230 - i * 12, 40, true)
