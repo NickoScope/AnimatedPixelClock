@@ -41,6 +41,8 @@ enum Type : uint8_t {
   TEXT  = 3,      // a line for the panel's log
   FW_ASK = 4,     // FwAsk: the next piece, please
   FW_END = 5,     // FwEnd: written and checked, or why not
+  MODULE = 6,     // Module: one of its parts, when it changes and every 10 s
+  VALUES = 7,     // the module's number, then up to 6 Value: they carry their own names and units
   // panel -> XIAO
   WELCOME = 16,   // Welcome: the answer to each HELLO
   FW_OFFER = 17,  // FwOffer: there is firmware for you
@@ -52,6 +54,10 @@ enum Can : uint16_t { CAN_KNOB = 1, CAN_CAMERA = 2, CAN_MIC = 4, CAN_RADAR = 8, 
 struct Hello   { uint8_t proto; uint16_t can; uint32_t upS; uint16_t rttUs; uint16_t bad; char fw[16]; uint8_t build[8]; };   // build: the first bytes of its ELF's SHA-256
 struct Knob    { uint16_t cw, ccw, press, hold; };
 struct Welcome { uint8_t proto; uint8_t helloSeq; uint32_t upS; };
+// A part describes itself, so the panel needs no change for a new one.
+enum State : uint8_t { ABSENT = 0, WORKING = 1, FAULT = 2 };
+struct Module  { uint8_t id, state; char name[12]; char note[40]; };
+struct Value   { char key[8]; float v; char unit[6]; };
 struct FwOffer { uint32_t size; uint8_t sha256[32]; };
 struct FwAsk   { uint32_t at; };
 struct FwEnd   { uint8_t ok; char why[40]; };

@@ -124,6 +124,47 @@ void fwLoop() {
   put(s_piece, len);       // waits for the hardware's queue: 10 ms
 }
 
+// ---- the parts of the Sense: each says what it is, the panel knows none of them by name
+const uint8_t kParts = 16, kKeys = 12;
+struct Part { lnk::Module m; uint32_t ms; uint8_t n; lnk::Value v[kKeys]; uint32_t vMs[kKeys]; };
+Part *s_parts = nullptr;                       // PSRAM, by number
+void plain(char *s, size_t n) { s[n - 1] = 0; for (; *s; s++) if (*s < 0x20 || *s > 0x7E) *s = '?'; }
+
+void takeModule(const lnk::Frame &f) {
+  lnk::Module m;
+  if (!s_up || !s_parts || f.n < sizeof m) return;
+  memcpy(&m, f.data, sizeof m);
+  if (!m.id || m.id > kParts) return;
+  plain(m.name, sizeof m.name);
+  plain(m.note, sizeof m.note);
+  Part &p = s_parts[m.id - 1];
+  if (strcmp(p.m.name, m.name)) memset(&p, 0, sizeof p);       // another firmware counts them otherwise
+  if (!p.ms || p.m.state != m.state) {
+    static const char *const kState[] = {"not here", "working", "FAULT"};
+    dbgLogf("[link] part %s: %s%s%s\n", m.name, m.state < 3 ? kState[m.state] : "?", m.note[0] ? ", " : "", m.note);
+  }
+  p.m = m;
+  p.ms = millis() | 1;
+}
+
+void takeValues(const lnk::Frame &f) {
+  if (!s_up || !s_parts || f.n < 1 || !f.data[0] || f.data[0] > kParts) return;
+  Part &p = s_parts[f.data[0] - 1];
+  if (!p.ms) return;                                           // it has not said what it is yet
+  for (size_t at = 1; at + sizeof(lnk::Value) <= f.n; at += sizeof(lnk::Value)) {
+    lnk::Value v;
+    memcpy(&v, f.data + at, sizeof v);
+    plain(v.key, sizeof v.key);
+    plain(v.unit, sizeof v.unit);
+    uint8_t i = 0;
+    while (i < p.n && strcmp(p.v[i].key, v.key)) i++;
+    if (i == kKeys) continue;
+    if (i == p.n) p.n++;
+    p.v[i] = v;
+    p.vMs[i] = millis();
+  }
+}
+
 void take(const lnk::Frame &f) {
   switch (f.type) {
   case lnk::HELLO: {
@@ -183,6 +224,8 @@ void take(const lnk::Frame &f) {
     fwOver(e.ok, e.ok ? "installed, restarting" : e.why);
     break;
   }
+  case lnk::MODULE: takeModule(f); break;
+  case lnk::VALUES: takeValues(f); break;
   case lnk::TEXT: {
     char line[121];
     const size_t n = f.n < sizeof line - 1 ? f.n : sizeof line - 1;
@@ -205,6 +248,7 @@ void linkBegin() {
   void *p = heap_caps_malloc(sizeof(lnk::Reader), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   if (!p) return;
   s_reader = new (p) lnk::Reader();
+  s_parts = static_cast<Part *>(heap_caps_calloc(kParts, sizeof(Part), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
   uart_config_t c = {};
   c.baud_rate = (int)lnk::kBaud;
   c.data_bits = UART_DATA_8_BITS;
@@ -237,6 +281,7 @@ void linkLoop() {
     s_hellos = 0;
     if (s_up) {
       s_up = false;
+      if (s_parts) memset(s_parts, 0, kParts * sizeof(Part));
       s_downs++;
       drive(false);
       controlHeaderKnob(true);
@@ -256,6 +301,24 @@ void linkInfoJson(JsonObject o) {
   if (!s_up) return;
   o["fw"] = (const char *)s_hello.fw; o["can"] = s_hello.can; o["xiaoUpS"] = s_hello.upS; o["rttUs"] = s_hello.rttUs;
   o["badThere"] = s_hello.bad; o["upS"] = (millis() - s_upMs) / 1000; o["clicks"] = s_clicks;
+}
+
+void linkSenseJson(JsonObject o) {
+  o["up"] = s_up;
+  JsonArray a = o["parts"].to<JsonArray>();
+  for (uint8_t i = 0; s_up && s_parts && i < kParts; i++) {
+    const Part &p = s_parts[i];
+    if (!p.ms) continue;
+    JsonObject m = a.add<JsonObject>();
+    m["name"] = p.m.name; m["state"] = p.m.state; m["note"] = p.m.note;
+    JsonArray vs = m["values"].to<JsonArray>();
+    for (uint8_t k = 0; k < p.n; k++) {
+      if (millis() - p.vMs[k] > 60000) continue;               // its sensor was unplugged
+      JsonObject v = vs.add<JsonObject>();
+      v["key"] = p.v[k].key; v["unit"] = p.v[k].unit;
+      if (p.v[k].v == p.v[k].v) v["v"] = p.v[k].v;             // not a NaN
+    }
+  }
 }
 
 #if defined(AGENT_TEST_HOST)

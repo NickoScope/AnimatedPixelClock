@@ -1725,6 +1725,15 @@ void panelWebBegin() {
   agentWebBegin();                     // /agent, /api/agent
   sdJournalWebBegin();                 // /api/journal
   sdFilesWebBegin();                   // /sd, /api/sd
+#if defined(XIAO_LINK_ENABLED)
+  server.on("/api/sense", HTTP_GET, []() {
+    JsonDocument d(&s_alloc);
+    linkSenseJson(d.to<JsonObject>());
+    String o;
+    serializeJson(d, o);
+    server.send(200, "application/json", o);
+  });
+#endif
 #if defined(AGENT_TEST_HOST) && defined(XIAO_LINK_ENABLED)
   server.on("/api/link/test", HTTP_ANY, []() {          // the test build only: hex=a75c... in, what the panel says out
     const String h = server.arg("hex");

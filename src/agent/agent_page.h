@@ -45,7 +45,7 @@ li{margin:6px 0}li button{min-height:36px;padding:5px 12px;margin-left:6px}ul{pa
 <section id="sSet" hidden><h2>Настройки</h2><div class="row" style="margin-top:0"><button id="newPin">Сменить PIN</button><button id="newKey">Заменить ключ</button><button id="delKey">Удалить ключ</button><button id="lim">Сбросить лимит</button></div>
 <form id="fLim" hidden style="margin-top:14px"><p class="dim" id="limT"></p><label for="limP">Введите PIN ещё раз</label><input id="limP" type="password" inputmode="numeric" autocomplete="off" maxlength="12">
 <div class="row"><button class="go">Обнулить счётчик</button><button type="button" id="limX">Отмена</button><span class="err" id="limE" role="status"></span></div></form><p class="dim" id="limOk" role="status" style="margin:10px 0 0"></p></section>
-<section id="sXiao" hidden><h2>Модуль XIAO</h2><p class="dim" id="xT"></p></section>
+<section id="sXiao" hidden><h2>Модуль XIAO</h2><p class="dim" id="xT"></p><div id="xP"></div></section>
 </main><script>
 const $=i=>document.getElementById(i),show=(i,v)=>$(i).hidden=!v,wait=t=>new Promise(r=>setTimeout(r,t));
 let pin=sessionStorage.pin||'',info={},busy=0,sess=1+Math.floor(Math.random()*2e9),mode='enter';
@@ -100,7 +100,8 @@ $('newPin').onclick=()=>{mode='pin';draw();$('pin').focus();mirror()};$('newKey'
 // The module on the wire: what it is, and its firmware through the panel.
 let xT=0;
 async function xiao(){clearTimeout(xT);let l;try{l=(await(await fetch('/api/info')).json()).link}catch(e){}if(!l)return;show('sXiao',$('sSet').hidden==false&&(l.up||l.downs>0||!!l.updateOf));
-$('xT').textContent=l.updateOf?`Обновляю прошивку модуля: ${Math.round(l.updateAt/l.updateOf*100)}%`:l.up?`На связи, прошивка ${l.fw}, ответ за ${(l.rttUs/1000).toFixed(1)} мс, испорченных пакетов ${l.bad+l.badThere}.${l.update&&l.update!='installed, restarting'?' Обновить модуль не вышло: '+l.update+'.':''}`:'Модуль не отвечает.';xT=setTimeout(xiao,l.updateOf?1500:15000)}
+$('xT').textContent=l.updateOf?`Обновляю прошивку модуля: ${Math.round(l.updateAt/l.updateOf*100)}%`:l.up?`На связи, прошивка ${l.fw}, ответ за ${(l.rttUs/1000).toFixed(1)} мс, испорченных пакетов ${l.bad+l.badThere}.${l.update&&l.update!='installed, restarting'?' Обновить модуль не вышло: '+l.update+'.':''}`:'Модуль не отвечает.';let ps=[];if(l.up&&!l.updateOf)try{ps=(await(await fetch('/api/sense')).json()).parts}catch(e){}
+$('xP').replaceChildren(...ps.map(p=>{const d=document.createElement('p');d.textContent=`${['○','●','▲'][p.state]||'?'} ${p.name}${p.note?': '+p.note:''}${p.values.length?' · '+p.values.map(v=>`${v.key} ${v.v==null?'?':+v.v.toFixed(1)} ${v.unit}`).join(', '):''}`;return d}));clearTimeout(xT);xT=setTimeout(xiao,l.updateOf?1500:15000)}
 const limit=v=>{show('fLim',v);$('limP').value='';$('limE').textContent='';if(v){$('limOk').textContent='';$('limT').textContent=`Сегодня задано вопросов: ${info.asks} из ${info.asksMax}, поисков: ${info.searches} из ${info.searchesMax}. После сброса можно задать ещё ${info.asksMax}, это до доллара.`;$('limP').focus()}};
 $('lim').onclick=()=>limit($('fLim').hidden);$('limX').onclick=()=>limit(false);
 $('fLim').onsubmit=async e=>{e.preventDefault();const v=$('limP').value;if(!/^\d{4,12}$/.test(v)){$('limE').textContent='Нужно от 4 до 12 цифр';return}try{await api({resetLimit:true,confirm:v});limit(false);$('limOk').textContent='Счётчик обнулён.';load()}catch(x){$('limE').textContent=x.message;$('limP').value=''}};

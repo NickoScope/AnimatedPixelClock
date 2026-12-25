@@ -21,6 +21,7 @@ void linkBegin();
 void linkLoop();
 bool linkUp();
 void linkInfoJson(JsonObject o);        // "link" of /api/info
+void linkSenseJson(JsonObject o);       // GET /api/sense: its parts and what they measure
 #if defined(AGENT_TEST_HOST)
 size_t linkTestTake(const uint8_t **p);
 void linkTestFeed(const uint8_t *p, size_t n);   // a twin has no second UART: bytes as if they came by it
