@@ -23,6 +23,7 @@
 #include "../worldclock/worldclock.h"
 #include "../yachtradar/yachtradar.h"
 #include "agent_page.h"
+#include "album.h"
 #include "agent_roots.h"
 #include "live_data.h"
 #include "orc_agent.h"
@@ -430,6 +431,10 @@ void lookAround(Around &a) {
   a.atMs = millis();
 }
 
+// The questions on their way, for the album: the board keeps only answers.
+struct Asked { uint16_t id = 0; String text; } s_asked[4];   // the queue's length
+uint8_t s_askedAt = 0;
+
 uint16_t ask(const char *text, bool screen, uint32_t session) {
   AskRequest *r = (AskRequest *)heap_caps_calloc(1, sizeof(AskRequest), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   Around *a = (Around *)psAlloc(sizeof(Around));
@@ -442,7 +447,11 @@ uint16_t ask(const char *text, bool screen, uint32_t session) {
     const size_t n = utf8_cut(text, strlen(text), sizeof r->text - 1);
     memcpy(r->text, text, n);
     id = S->queue.submit(*r);
-    if (id) { S->board.waiting(id); s_wantRun = true; }
+    if (id) {
+      S->board.waiting(id); s_wantRun = true;
+      Asked &q = s_asked[s_askedAt++ % 4];
+      q.id = id; q.text = r->text;
+    }
   }
   psFree(a); psFree(r);
   return id;
@@ -490,7 +499,35 @@ bool buildCard(const char *text) {
 char    *s_scene = nullptr; size_t s_sceneLen = 0;
 uint32_t s_sceneMs = 0;
 
+// The last scene Claude drew, kept until the next question so that it can be saved.
+struct Last {
+  char *lua = nullptr; size_t len = 0;
+  String question, answer;
+  uint8_t *thumb = nullptr;                    // PSRAM, ALBUM_THUMB
+  bool pictured = false, saved = false;
+} s_last;
+
+void keepLast(uint16_t id, const char *scene, size_t n, const char *answer) {
+  psFree(s_last.lua);
+  s_last.lua = nullptr;
+  if (!scene || !(s_last.lua = (char *)psAlloc(n + 1))) return;
+  memcpy(s_last.lua, scene, n);
+  s_last.lua[n] = 0;
+  s_last.len = n;
+  s_last.answer = answer;
+  s_last.question = "";
+  for (const Asked &a : s_asked) if (a.id == id) s_last.question = a.text;
+  s_last.pictured = s_last.saved = false;
+}
+void picture() {
+  if (!s_last.thumb) s_last.thumb = (uint8_t *)psAlloc(ALBUM_THUMB);
+  if (s_last.thumb && luaEffectsThumb(s_last.thumb)) s_last.pictured = true;
+}
+
+bool s_fromAlbum = false;                      // what is on the screen came out of the album
+
 void dropAnswer() {
+  s_fromAlbum = false;
   psFree(s_scene); s_scene = nullptr;
   psFree(s_card); s_card = nullptr;
 }
@@ -505,28 +542,33 @@ bool showCard() {
   return true;
 }
 
-void showAnswer(uint16_t id) {
+// Takes scene over (or nullptr). text "." or "" is no text.
+void present(char *scene, size_t n, const char *text, bool ok) {
   dropAnswer();
+  if (scene) {
+    int period = 8;
+    sscanf(scene, "PERIOD=%d", &period);       // t_draw puts it first
+    if (period < 1) period = 8;
+    const uint32_t turn = (uint32_t)period * 1000;
+    s_sceneMs = (kSceneMs + turn - 1) / turn * turn;
+    s_scene = scene; s_sceneLen = n;
+  }
+  if (text[0] && strcmp(text, ".") && buildCard(text)) {   // ".": the picture is the whole answer (panel_sdk.h)
+    const uint32_t pages = (utf8_chars(text, strlen(text)) + 107) / 108;     // about 18 letters a line, 6 lines
+    s_cardMs = !s_scene ? (ok ? 0 : kErrorMs) : pages < 2 ? 12000 : pages * 12000;   // 6 s a page, twice
+  }
+  if (!showScene() && !showCard()) { dropAnswer(); stage(OFF, 0); }
+}
+
+void showAnswer(uint16_t id) {
   size_t n = 0;
   char *scene = S->world.takeScene(n);
   Board::Row *row = (Board::Row *)psAlloc(sizeof(Board::Row));
-  if (id != s_dismissed && row && S->board.get(id, *row) && row->n) {
-    if (scene) {
-      int period = 8;
-      sscanf(scene, "PERIOD=%d", &period);     // t_draw puts it first
-      if (period < 1) period = 8;
-      const uint32_t turn = (uint32_t)period * 1000;
-      s_sceneMs = (kSceneMs + turn - 1) / turn * turn;
-      s_scene = scene; s_sceneLen = n; scene = nullptr;
-    }
-    const bool alone = !strcmp(row->text, ".");   // the picture is the whole answer (panel_sdk.h)
-    if (!alone && buildCard(row->text)) {
-      const uint32_t pages = (utf8_chars(row->text, row->n) + 107) / 108;     // about 18 letters a line, 6 lines
-      s_cardMs = !s_scene ? (row->code == Code::Ok ? 0 : kErrorMs) : pages < 2 ? 12000 : pages * 12000;   // 6 s a page, twice
-    }
-  }
-  psFree(row); psFree(scene);
-  if (!showScene() && !showCard()) { dropAnswer(); stage(OFF, 0); }
+  const bool have = row && S->board.get(id, *row) && row->n;
+  keepLast(id, scene, n, have ? row->text : "");
+  if (have && id != s_dismissed) present(scene, n, row->text, row->code == Code::Ok);
+  else { psFree(scene); dropAnswer(); stage(OFF, 0); }
+  psFree(row);
 }
 
 // The page is open in a browser, or its text has changed: the panel shows the same.
@@ -550,6 +592,7 @@ void screenLoop() {
   if (s_stage == THINKING && millis() - s_stageMs > 1000 && luaEffectRamFailed()) {  // the handshake can starve its load
     if (luaEffectsSetRam(kThinkingLua, sizeof(kThinkingLua) - 1)) stage(THINKING, 0);
   }
+  if (s_stage == SCENE && s_last.lua && !s_last.pictured && !s_fromAlbum && millis() - s_stageMs > 4000) picture();
   if (s_stage == SCENE && millis() - s_stageMs > 1000 && luaEffectRamFailed()) {   // it passed the trial and broke later
     psFree(s_scene); s_scene = nullptr;
     s_cardMs = 0;                                // the text stays alone
@@ -615,6 +658,7 @@ void handleGet() {                             // nothing personal: no PIN is as
   d["asks"] = q.asks; d["asksMax"] = l.asks; d["searches"] = q.searches; d["searchesMax"] = l.searches;
   d["tokensIn"] = q.in_tokens; d["tokensOut"] = q.out_tokens;
   d["poolPeak"] = S->pool.peak(); d["onScreen"] = agentOnScreen();
+  d["canSave"] = s_last.lua && !s_last.saved;
   reply(200, d);
 }
 
@@ -673,6 +717,43 @@ void handlePost() {
     psFree(row);
   } else if (in["cancel"].is<int>()) {
     d["cancelled"] = S->queue.cancel((uint16_t)in["cancel"].as<int>());
+  } else if (in["save"] | false) {
+    if (!s_last.lua) return refuse(409, "сохранять нечего: рисунка ещё не было");
+    if (!s_last.saved) {
+      if (!s_last.pictured && s_stage == SCENE && !s_fromAlbum) picture();
+      String why;
+      const String id = albumSave(s_last.question.c_str(), s_last.answer.c_str(), s_last.pictured ? s_last.thumb : nullptr, s_last.lua, s_last.len, why);
+      if (!id.length()) return refuse(500, why.c_str());
+      s_last.saved = true;
+    }
+    d["card"] = albumOnCard();
+  } else if (in["album"].is<int>()) {            // eight from this one on, newest first, without their pictures
+    String ids[8];
+    int total = 0;
+    const int from = constrain(in["album"].as<int>(), 0, 1000);
+    const int n = albumList(ids, from, 8, total);
+    JsonArray list = d["items"].to<JsonArray>();
+    for (int k = 0; k < n; k++) {
+      AlbumItem it;
+      if (!albumRead(ids[k].c_str(), it)) continue;
+      JsonObject o = list.add<JsonObject>();
+      o["id"] = it.id; o["q"] = it.question; o["pic"] = it.thumb.length() > 0;
+    }
+    d["total"] = total; d["card"] = albumOnCard();
+  } else if (in["pic"].is<const char *>()) {
+    AlbumItem it;
+    if (!albumRead(in["pic"], it)) return refuse(404, "такого рисунка нет");
+    d["rgb"] = it.thumb;
+  } else if (in["show"].is<const char *>()) {
+    AlbumItem it;
+    size_t n = 0;
+    if (S->sink.working.load()) return refuse(503, "агент сейчас думает, подождите ответа");
+    char *lua = albumRead(in["show"], it) ? albumScript(in["show"], n) : nullptr;
+    if (!lua) return refuse(404, "такого рисунка нет");
+    present(lua, n, it.answer.c_str(), true);
+    s_fromAlbum = true;
+  } else if (in["remove"].is<const char *>()) {
+    if (!albumDelete(in["remove"])) return refuse(404, "такого рисунка нет");
   } else if (in["dismiss"] | false) {
     agentDismiss();
   } else if (in["memory"] | false) {
@@ -687,7 +768,7 @@ void handlePost() {
   } else if (in["forget"].is<int>()) {
     MemPool pool(RawHeap{psAlloc, psResize, psFree}, 32 * 1024);
     d["forgot"] = s_loaded.load() && S->memory.forget(pool, (uint16_t)in["forget"].as<int>());
-  } else return refuse(400, "one of ask, state, cancel, here, dismiss, memory, forget, setPin");
+  } else return refuse(400, "one of ask, state, cancel, here, save, album, pic, show, remove, dismiss, memory, forget, setPin");
   reply(200, d);
 }
 

@@ -42,6 +42,11 @@ to `lua_px.cpp` and not told. The SDK is cached by Anthropic for five minutes.
 A scene is tried on eight frames along its loop; past 60 ms a frame it goes back
 to Claude, twice at most, and the slow one is shown if nothing lighter comes.
 
+**The album** (`album.cpp`). "Сохранить" on the page keeps the last scene, nothing is
+kept by itself: a file in `/scenes` on the card (LittleFS, 40 at most, while there is no
+card) with the question, the answer, a 64 x 32 picture and the script. `save`, `album`
+(eight from N), `pic`, `show`, `remove`, all behind the PIN. Showing one costs nothing.
+
 **The SD card.** The tool `sd_card` lists the card and makes folders when the owner
 asks (`photos`, `photos/2026`; Latin names, two deep). It cannot delete, and it
 changes nothing after a web search. The work is done by `loop()`, as the portal's
@@ -55,7 +60,7 @@ read back, kept out of memory between conversations. The PIN and the key are fil
 `/agent` on LittleFS: the owner's NVS was full (`nvs` in `/api/info`), and refused both. Without a PIN yet, anyone
 on the network can set the first one.
 
-**`/api/agent`.** GET: is there a key and a PIN, today's counts. POST JSON with
+**`/api/agent`.** (Also `save`, `album`, `pic`, `show`, `remove`, `here`, `bye`, `dismiss`.) GET: is there a key and a PIN, today's counts. POST JSON with
 `pin` and one of `ask` (`screen`, `session`), `state`, `cancel`, `memory`,
 `forget`, or `setPin`.
 

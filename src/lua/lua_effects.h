@@ -65,5 +65,6 @@ const char *luaEffectsTrialReport();   // the last upload's trial run, "" before
 bool        luaEffectsTry(const char *src, size_t len, char *err, size_t errlen, uint16_t *lit, uint16_t *ms);
 bool        luaEffectsSetRam(const char *src, size_t len);
 bool        luaEffectsSetInput(const char *text);   // its global INPUT, while it runs
+bool        luaEffectsThumb(uint8_t *out);          // 64 x 32 x RGB565 of what is on screen
 bool        luaEffectRamFailed();         // the one from memory has stopped with an error
 bool        luaEffectOnScreen();          // a page's effect or the one from memory

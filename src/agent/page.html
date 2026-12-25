@@ -19,6 +19,8 @@ button.go{background:linear-gradient(#ffd48a,#e9993a);border-color:#ffd48a;color
 :focus-visible{outline:2px solid var(--gold);outline-offset:2px}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px}
 .chk{display:flex;gap:8px;align-items:center;margin:0}.chk input{accent-color:var(--gold);width:18px;height:18px}.err{color:#ff9db0;font-size:14px}
 #log>div{border-top:1px solid var(--line);padding:12px 0}#log>div:first-child{border:0;padding-top:0}.q{color:var(--dim);font-size:14px;overflow-wrap:anywhere}.a{overflow-wrap:anywhere}
+button.keep{border-color:var(--gold);color:var(--gold)}#alb{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}#alb canvas{width:100%;aspect-ratio:2;border-radius:10px;border:1px solid var(--line);background:#05020c;image-rendering:pixelated;display:block}
+#alb p{font-size:14px;margin:6px 0;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}#alb .row{margin:0;gap:6px;flex-wrap:nowrap}#alb button{padding:6px 10px;font-size:14px;flex:1}
 li{margin:6px 0}li button{min-height:36px;padding:5px 12px;margin-left:6px}ul{padding-left:20px;margin:0}[hidden]{display:none!important}
 </style></head><body><main>
 <header><div class="ball"><i></i><i></i></div><div class="stand"></div><h1>Агент</h1><p class="dim" id="use" role="status">Загрузка…</p></header>
@@ -29,9 +31,10 @@ li{margin:6px 0}li button{min-height:36px;padding:5px 12px;margin-left:6px}ul{pa
 <form id="fKey"><label for="key">Ключ, начинается с sk-ant-</label><input id="key" type="password" autocomplete="off" maxlength="159">
 <div class="row"><button class="go">Сохранить ключ</button><span class="err" id="keyE" role="status"></span></div></form></section>
 <section id="sAsk" hidden><form id="fAsk"><label for="q">Вопрос</label><textarea id="q" maxlength="500" placeholder="Что летит надо мной? Нарисуй маяк в шторм."></textarea>
-<div class="row"><button class="go" id="go">Спросить</button><button type="button" id="stop" hidden>Отменить</button><button type="button" id="off" hidden>Убрать с экрана</button>
+<div class="row"><button class="go" id="go">Спросить</button><button type="button" id="stop" hidden>Отменить</button><button type="button" class="keep" id="save" hidden>Сохранить</button><button type="button" id="off" hidden>Убрать с экрана</button>
 <label class="chk"><input type="checkbox" id="scr" checked>Показывать на панели</label><span class="dim" id="st" role="status"></span></div></form></section>
 <section id="sLog" hidden><h2>Ответы</h2><div id="log" aria-live="polite"></div></section>
+<section id="sAlb" hidden><h2>Альбом <span class="dim" id="albN"></span></h2><div id="alb"></div><p class="dim" id="albE">Пусто. Нажмите «Сохранить» после ответа с рисунком, и он останется здесь.</p><div class="row"><button type="button" id="albM" hidden>Показать ещё</button><span class="err" id="albS" role="status"></span></div></section>
 <section id="sMem" hidden><h2>Что агент помнит</h2><ul id="mem"></ul><p class="dim" id="memE">Пока ничего. Скажите: «Запомни, что…»</p></section>
 <section id="sSet" hidden><h2>Настройки</h2><div class="row" style="margin-top:0"><button id="newPin">Сменить PIN</button><button id="newKey">Заменить ключ</button><button id="delKey">Удалить ключ</button></div></section>
 </main><script>
@@ -50,21 +53,35 @@ for(const i of['pin','key','q'])$(i).addEventListener('input',()=>mirror());setI
 document.addEventListener('visibilitychange',()=>{if(document.hidden)bye();else{sent=null;mirror()}});
 function bye(){navigator.sendBeacon('/api/agent',new Blob(['{"bye":true}'],{type:'application/json'}))}addEventListener('pagehide',bye);
 $('scr').onchange=()=>{if($('scr').checked){sent=null;mirror()}else bye()};
-function draw(){show('off',!!info.onScreen);show('sKey',!info.key||mode=='key');const need=!info.pin||!pin||mode=='pin';show('sPin',need);
+function draw(){show('off',!!info.onScreen);show('save',!!info.canSave&&!busy);show('sKey',!info.key||mode=='key');const need=!info.pin||!pin||mode=='pin';show('sPin',need);
 $('pinT').textContent=info.pin?(mode=='pin'?'Новый PIN-код':'Введите PIN-код'):'Придумайте PIN-код';
 $('pinH').textContent=info.pin?(mode=='pin'?'Старый PIN перестанет действовать.':'Вопросы платные, поэтому они закрыты PIN-кодом.'):'Вопросы платные. PIN не даст задавать их всем в домашней сети.';
-$('pinB').textContent=info.pin&&mode!='pin'?'Войти':'Сохранить';if(need)show('sKey',false);const ok=!need&&info.key;for(const s of['sAsk','sMem','sSet'])show(s,ok);
+$('pinB').textContent=info.pin&&mode!='pin'?'Войти':'Сохранить';if(need)show('sKey',false);const ok=!need&&info.key;for(const s of['sAsk','sAlb','sMem','sSet'])show(s,ok);
 $('use').textContent=`Сегодня вопросов: ${info.asks} из ${info.asksMax}, поисков: ${info.searches} из ${info.searchesMax}`}
-async function load(){for(let i=0;;i++){try{info=await api();draw();if(pin&&info.pin)await mem();return}catch(e){if(i>3){$('use').textContent='Панель не отвечает. Обновите страницу.';return}await wait(900)}}}
+async function load(){for(let i=0;;i++){try{info=await api();draw();if(pin&&info.pin){await mem();if(!albShown)await album(true)}return}catch(e){if(i>3){$('use').textContent='Панель не отвечает. Обновите страницу.';return}await wait(900)}}}
 async function mem(){try{const m=await api({memory:true}),u=$('mem');u.textContent='';for(const f of m.facts){const l=document.createElement('li'),b=document.createElement('button');l.textContent=f.text+' ';b.textContent='Забыть';b.onclick=async()=>{await api({forget:f.id});mem()};l.append(b);u.append(l)}$('memE').hidden=m.facts.length>0}catch(e){if(e.code==403){pin='';delete sessionStorage.pin;draw();$('pinE').textContent=e.message}}}
 $('fPin').onsubmit=async e=>{e.preventDefault();const v=$('pin').value;if(!/^\d{4,12}$/.test(v)){$('pinE').textContent='Нужно от 4 до 12 цифр';return}
 try{if(!info.pin||mode=='pin')await api({setPin:v});const old=pin;pin=v;try{await api({memory:true})}catch(x){pin=old;throw x}sessionStorage.pin=v;mode='enter';$('pin').value='';$('pinE').textContent='';await load();mirror()}catch(x){$('pinE').textContent=x.message}};
 $('fKey').onsubmit=async e=>{e.preventDefault();const v=$('key').value.trim();if(!v.startsWith('sk-ant-')){$('keyE').textContent='Это не похоже на ключ Anthropic';return}
 try{await post('/api/keys',{id:'claude',value:v});$('key').value='';mode='enter';$('keyE').textContent='';await load();mirror()}catch(x){$('keyE').textContent=x.message}};
+// The album: eight at a time, the pictures one after another so that the panel is never asked for two.
+let albShown=0,albRun=0;
+function pic(c,b){const s=atob(b),x=c.getContext('2d'),m=x.createImageData(64,32);for(let i=0;i<2048;i++){const v=s.charCodeAt(i*2)|s.charCodeAt(i*2+1)<<8;m.data.set([(v>>11)*8.2,(v>>5&63)*4.05,(v&31)*8.2,255],i*4)}x.putImageData(m,0,0)}
+const day=i=>i.slice(6,8)+'.'+i.slice(4,6)+'.'+i.slice(0,4);
+async function album(fresh){const run=fresh?++albRun:albRun;try{const a=await api({album:fresh?0:albShown});if(run!=albRun)return;if(fresh){$('alb').textContent='';albShown=0}
+albShown+=a.items.length;$('albN').textContent=a.total?`${a.total}, ${a.card?'на SD-карте':'в памяти устройства'}`:'';$('albE').hidden=a.total>0;show('albM',albShown<a.total);const todo=[];
+for(const f of a.items){const d=document.createElement('div'),c=document.createElement('canvas'),p=document.createElement('p'),r=document.createElement('div'),s=document.createElement('button'),x=document.createElement('button');
+c.width=64;c.height=32;c.setAttribute('role','img');c.setAttribute('aria-label',f.q);p.textContent=f.q||'Без вопроса';p.title=day(f.id)+' '+f.q;r.className='row';s.textContent='Показать';x.textContent='Удалить';
+s.onclick=async()=>{$('albS').textContent='';try{await api({show:f.id});info.onScreen=true;draw()}catch(e){$('albS').textContent=e.message}};
+x.onclick=async()=>{if(!x.dataset.s){x.dataset.s=1;x.textContent='Точно?';setTimeout(()=>{delete x.dataset.s;x.textContent='Удалить'},4000);return}try{await api({remove:f.id});album(true)}catch(e){$('albS').textContent=e.message}};
+r.append(s,x);d.append(c,p,r);$('alb').append(d);if(f.pic)todo.push([c,f.id])}
+for(const[c,i]of todo){if(run!=albRun)return;while(busy)await wait(1500);try{pic(c,(await api({pic:i})).rgb)}catch(e){}}}catch(e){$('albS').textContent=e.message}}
+$('albM').onclick=()=>album(false);
+$('save').onclick=async()=>{const b=$('save');b.disabled=true;try{await api({save:true});info.canSave=false;$('st').textContent='Сохранено в альбом';show('save',false);await album(true)}catch(e){$('st').textContent=e.message}b.disabled=false};
 const ST={accepted:'Принято',thinking:'Думаю…',search:'Ищу в интернете…',answer:'Готово'},TL={get_aircraft:'Смотрю самолёты…',get_ships:'Смотрю яхты…',get_air_quality:'Смотрю воздух…',draw_scene:'Рисую…',sd_card:'Смотрю SD-карту…',remember:'Запоминаю…',forget:'Забываю…'};
 $('q').onkeydown=e=>{if(e.key=='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('fAsk').requestSubmit()}};
 $('fAsk').onsubmit=async e=>{e.preventDefault();const q=$('q').value.trim();if(!q||busy)return;busy=-1;try{busy=(await api({ask:q,screen:$('scr').checked,session:sess})).id}catch(x){busy=0;$('st').textContent=x.message;return}
-document.body.classList.add('busy');$('go').disabled=true;show('stop',true);$('st').textContent='Принято';let miss=0;
+document.body.classList.add('busy');show('save',false);$('go').disabled=true;show('stop',true);$('st').textContent='Принято';let miss=0;
 while(busy){await wait(1000);let s;try{s=await api({state:busy});miss=0}catch(x){if(++miss>8){$('st').textContent='Связь потеряна';break}continue}
 $('st').textContent=s.state=='tool'?TL[s.tool]||'Работаю…':ST[s.state]||'';if(s.done){if(s.code!=8){const d=document.createElement('div'),a=document.createElement('div'),b=document.createElement('div');a.className='q';b.className='a';a.textContent=q;b.textContent=s.text=='.'?'Ответ нарисован на экране.':s.text;d.append(a,b);$('log').prepend(d);show('sLog',true);$('q').value=''}$('st').textContent='';break}}
 sent=JSON.stringify(view());busy=0;document.body.classList.remove('busy');$('go').disabled=false;show('stop',false);load()};

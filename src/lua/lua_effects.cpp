@@ -701,6 +701,22 @@ bool luaEffectsSetRam(const char *src, size_t len) {
   if (s_selected == LUA_FX_RAM) luaEffectsReload();
   return true;
 }
+// The picture on screen, every second LED averaged with its neighbours, RGB565. loop() only, as the render is.
+bool luaEffectsThumb(uint8_t *out) {
+  if (s_selected < 0 || s_frontWord != s_wantWord || !s_front) return false;
+  for (int y = 0; y < LUA_PX_H; y += 2)
+    for (int x = 0; x < LUA_PX_W; x += 2) {
+      int c[3];
+      for (int k = 0; k < 3; k++) {
+        const uint8_t *p = s_front + (y * LUA_PX_W + x) * 3 + k, *q = p + LUA_PX_W * 3;
+        c[k] = (p[0] + p[3] + q[0] + q[3]) / 4;
+      }
+      const uint16_t v = (uint16_t)((c[0] >> 3) << 11 | (c[1] >> 2) << 5 | c[2] >> 3);
+      *out++ = (uint8_t)v; *out++ = (uint8_t)(v >> 8);
+    }
+  return true;
+}
+
 // INPUT, a global of the script in memory, changed without opening it again: what somebody is typing.
 bool luaEffectsSetInput(const char *text) {
   if (!s_ramMx) s_ramMx = xSemaphoreCreateMutex();
