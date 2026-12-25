@@ -106,6 +106,7 @@ int16_t  s_selected    = -1;
 uint32_t s_seq         = 0;
 int16_t  s_showRequest = -1;
 uint32_t s_frontWord   = 0;
+bool     s_keepFront   = false;   // one script in memory follows another: the last frame stays till the next comes
 
 // One reading of the clock for px.t() and px.now() together, so a clock script
 // never sees the minute turn in one a frame before the phase wraps in the other.
@@ -198,6 +199,9 @@ char *s_userSrc = nullptr;
 char             *s_ramSrc = nullptr;
 size_t            s_ramLen = 0;
 SemaphoreHandle_t s_ramMx  = nullptr;
+
+char             *s_input = nullptr;       // INPUT of the script in memory; under s_ramMx
+std::atomic<uint32_t> s_inputSeq{0};
 
 char *ramCopy(size_t *len) {
   if (!s_ramMx) return nullptr;
@@ -299,6 +303,7 @@ void effectTask(void *) {
   s_canvas.rgb = s_work;
   char       id[LUA_EFFECT_NAME_CAP] = "?";
   uint32_t   runningWord = 0;
+  uint32_t   inputSeen = 0;             // the s_inputSeq this script has been given
   uint32_t   openedMs = 0;              // LUA_FX_RAM only: its px.t() starts at 0 when it opens
   int16_t    running = -1;
   bool       failed = false;
@@ -395,6 +400,7 @@ void effectTask(void *) {
         } else {
           s_fps = s_fx.fps();
           openedMs = millis();
+          inputSeen = 0;
 #if defined(LUA_STORE_ENABLED)
           // The chunk is compiled and the state owns it; the text is finished
           // with. Up to 24 KB of PSRAM back for as long as the effect runs.
@@ -423,6 +429,12 @@ void effectTask(void *) {
     }
     s_canvas.clicks = s_clicks.load(std::memory_order_relaxed);
     fillWorld(s_canvas);
+    if (running == LUA_FX_RAM && inputSeen != s_inputSeq.load(std::memory_order_acquire)) {
+      inputSeen = s_inputSeq.load(std::memory_order_acquire);
+      xSemaphoreTake(s_ramMx, portMAX_DELAY);
+      if (s_input) s_fx.setGlobal("INPUT", s_input);
+      xSemaphoreGive(s_ramMx);
+    }
     const int64_t t0 = esp_timer_get_time();
     if (!s_fx.draw()) {
       // One frame past its time budget is dropped, not fatal: WiFi shares this
@@ -593,6 +605,7 @@ void luaEffectStop() { luaEffectsSelect(-1); }
 // so the index on screen can silently come to mean a different file.
 void luaEffectsReload() {
   if (s_selected < 0) return;
+  s_keepFront = s_selected == LUA_FX_RAM && (s_keepFront || s_frontWord == s_wantWord);
   s_clicksBase.store(s_clicks.load(std::memory_order_relaxed), std::memory_order_release);
   s_run.fetch_add(1, std::memory_order_relaxed);
   s_seq = (s_seq + 1) & 0x00FFFFFF;
@@ -688,6 +701,21 @@ bool luaEffectsSetRam(const char *src, size_t len) {
   if (s_selected == LUA_FX_RAM) luaEffectsReload();
   return true;
 }
+// INPUT, a global of the script in memory, changed without opening it again: what somebody is typing.
+bool luaEffectsSetInput(const char *text) {
+  if (!s_ramMx) s_ramMx = xSemaphoreCreateMutex();
+  const size_t n = strlen(text) + 1;
+  char *c = s_ramMx ? (char *)heap_caps_malloc(n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) : nullptr;
+  if (!c) return false;
+  memcpy(c, text, n);
+  xSemaphoreTake(s_ramMx, portMAX_DELAY);
+  char *old = s_input;
+  s_input = c;
+  xSemaphoreGive(s_ramMx);
+  heap_caps_free(old);
+  s_inputSeq.fetch_add(1, std::memory_order_release);
+  return true;
+}
 #endif
 
 // ---------------------------------------------------------------- page hooks
@@ -729,6 +757,7 @@ int16_t luaEffectsTakeShowRequest() {
 void luaEffectsSelect(int16_t index) {
   if (index != LUA_FX_RAM && index >= (int16_t)luaEffectCount()) index = -1;
   if (index == s_selected) return;
+  s_keepFront = false;
   s_selected = index;
   if (index >= 0) {
     s_clicksBase.store(s_clicks.load(std::memory_order_relaxed), std::memory_order_release);
@@ -827,7 +856,7 @@ void luaEffectsRender() {
     char nm[LUA_EFFECT_NAME_CAP];
     luaEffectName((uint8_t)sel, nm, sizeof(nm));   // same out-of-bounds read as above
     drawMessage("LUA ERROR", nm, err);
-  } else if (s_frontWord == want) {
+  } else if (s_frontWord == want || (s_keepFront && sel == LUA_FX_RAM)) {
     luaPxBlit(s_front, display);
   } else {
     display.fillScreen(0);                  // still loading: the banner names it meanwhile

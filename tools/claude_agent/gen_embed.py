@@ -6,7 +6,8 @@
 import pathlib, sys
 A = pathlib.Path(__file__).resolve().parents[2] / "src/agent"
 OUT = {
-    A / "panel/panel_lua.h": [("kCardLua", A / "panel/card.lua"), ("kThinkingLua", A / "panel/thinking.lua")],
+    A / "panel/panel_lua.h": [("kCardLua", A / "panel/card.lua"), ("kThinkingLua", A / "panel/thinking.lua"),
+                              ("kHomeLua", A / "panel/home.lua"), ("kListenLua", A / "panel/listen.lua")],
     A / "agent_page.h": [("kAgentPage", A / "page.html")],
 }
 bad = 0

@@ -28,5 +28,14 @@ void agentLoop();
 bool agentOnScreen();
 void agentDismiss();                   // the knob or the remote was touched
 
+// The page AGENT: a QR code to /agent. Before luaEffectsSelect(LUA_FX_RAM), with
+// whether that page is the one chosen.
+void agentHome(bool on);
+
+// The Anthropic key, for /api/keys. A file, not NVS (agent.cpp, secretGet).
+bool agentKeySave(const char *v);      // nullptr removes it
+bool agentKeyStored();
+void agentForget();                    // the factory reset: PIN, key, facts
+
 void agentWebBegin();                  // /agent and /api/agent
 #endif

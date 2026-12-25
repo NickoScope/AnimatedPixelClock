@@ -164,6 +164,26 @@ int drawProtected(lua_State *L) {
 }
 }  // namespace
 
+namespace {
+int setGlobalProtected(lua_State *L) {
+  const char *const *kv = static_cast<const char *const *>(lua_touserdata(L, 1));
+  lua_pushstring(L, kv[1]);
+  lua_setglobal(L, kv[0]);
+  return 0;
+}
+}  // namespace
+
+bool LuaFx::setGlobal(const char *name, const char *value) {
+  if (!L_) return false;
+  const char *kv[2] = {name, value};
+  arm(limits_.drawInstructions, limits_.drawMs);
+  lua_pushcfunction(L_, setGlobalProtected);
+  lua_pushlightuserdata(L_, kv);
+  const bool ok = lua_pcall(L_, 1, 0, 0) == LUA_OK;
+  if (!ok) lua_pop(L_, 1);
+  return ok;
+}
+
 bool LuaFx::open(const char *name, const char *src, size_t len, LuaPxCanvas *canvas,
                  const LuaFxLimits &limits) {
   close();

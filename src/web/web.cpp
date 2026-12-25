@@ -52,6 +52,10 @@ static void handlePanelJs();
 #include <esp_system.h>
 #include <esp_heap_caps.h>
 #include <esp_ota_ops.h>     // the running partition and its app descriptor: GET /api/firmware/image
+#include <nvs.h>
+#if defined(AGENT_ENABLED)
+#include "../agent/agent.h"
+#endif
 #include <esp_partition.h>
 #include "../clocks/cycle_config.h"
 #if defined(SYNC_EVENTS_ENABLED)
@@ -586,6 +590,15 @@ void handleDeviceInfo() {
  // The brightness as NVS holds it (-1 cannot open, -2 no key) and the last
  // single-key save's outcome (-1 none yet, 0 failed, else the value + 1).
  doc["brightnessNvs"] = savedBrightnessNvs();
+ {
+   // How full the settings partition is, in 32-byte entries. Full, it refuses
+   // new keys in silence: that is how a PIN could not be stored (2026-12-25).
+   nvs_stats_t st;
+   if (nvs_get_stats(nullptr, &st) == ESP_OK) {
+     JsonObject n = doc["nvs"].to<JsonObject>();
+     n["used"] = st.used_entries; n["free"] = st.free_entries; n["total"] = st.total_entries; n["spaces"] = st.namespace_count;
+   }
+ }
  doc["brightnessLastSave"] = lastBrightnessSave();
  doc["linkBlindS"] = netBlindSeconds();   // >0: it cannot even tell whether the link works
  doc["lastLinkRecovery"] = netLastRecoveryReason();
@@ -2593,6 +2606,10 @@ void handleReset() {
  preferences.begin("pcmonitor", false);
  preferences.clear();
  preferences.end();
+
+#if defined(AGENT_ENABLED)
+ agentForget();
+#endif
 
  // Erase WiFi credentials
  wifiManager.resetSettings();

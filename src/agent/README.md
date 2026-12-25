@@ -20,6 +20,12 @@ on the owner's panel since 2026-12-25, a conversation there not yet measured.
 big pages answer 503. A scene is tried by `loop()`, as an upload is, and shown
 from memory (`LUA_FX_RAM`): no slot and no flash write.
 
+**The AGENT page** (`panel/home.lua`) shows a QR code to `/agent` (`panel/qr.h`: version
+2-Q, checked with macOS Vision). While `/agent` is open in a browser the panel shows
+the same (`panel/listen.lua`): the question letter by letter, of a PIN or a key only
+as many dots. The page posts `here` on every change and every 9 s; 30 s of silence
+or `bye` ends it. The question itself needs the PIN to appear.
+
 **On the screen:** a crystal while Claude thinks, then the scene in whole turns
 (16 s or more), then the text, and round again until somebody turns to another
 screen: the knob, the remote, a page chosen in the portal, or "Убрать с экрана"
@@ -44,7 +50,8 @@ nothing reads them yet. The folders were made on a real 32 GB card (2026-12-25);
 **Money and access.** About $0.03-0.045 a question with its scene, $0.085 with a web search. Questions cost, so they need a PIN of 4-12 digits, set on
 the page; five wrong ones lock it for a minute. 20 questions and 5 searches a
 day (`panel/panel_config.h`). The key is `claude` in `/api/keys`: written, never
-read back, kept out of memory between conversations. Without a PIN yet, anyone
+read back, kept out of memory between conversations. The PIN and the key are files in
+`/agent` on LittleFS: the owner's NVS was full (`nvs` in `/api/info`), and refused both. Without a PIN yet, anyone
 on the network can set the first one.
 
 **`/api/agent`.** GET: is there a key and a PIN, today's counts. POST JSON with

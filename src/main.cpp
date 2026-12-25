@@ -132,6 +132,9 @@ enum CtrlPage : uint8_t {
 #if defined(MEDIAPLAYER_ENABLED)
   PAGE_MEDIA,                    // now playing on a Home Assistant player: src/media
 #endif
+#if defined(AGENT_ENABLED)
+  PAGE_AGENT,                    // a QR code to /agent: src/agent
+#endif
   PAGE_COUNT
 };
 static uint8_t ctrlPage = PAGE_CLOCK;
@@ -756,6 +759,9 @@ static const char *ctrlPageName(uint8_t page) {
 #if defined(MEDIAPLAYER_ENABLED)
   if (page == PAGE_MEDIA) return "MEDIA";
 #endif
+#if defined(AGENT_ENABLED)
+  if (page == PAGE_AGENT) return "AGENT";
+#endif
 #if defined(MARKET_ENABLED)
   if (ctrlMarketSub(page) >= 0) return marketPageName((uint8_t)ctrlMarketSub(page));
 #endif
@@ -1233,7 +1239,8 @@ void loop() {
     if ((ctrlPage != agentPage || settings.clockStyle != agentStyle) && agentPage != 0xff && agentOnScreen()) agentDismiss();
     agentPage = ctrlPage; agentStyle = settings.clockStyle;
   }
-  luaEffectsSelect(agentOnScreen() ? LUA_FX_RAM : ctrlLuaEffect(ctrlPage));
+  agentHome(ctrlPage == PAGE_AGENT);
+  luaEffectsSelect(agentOnScreen() || ctrlPage == PAGE_AGENT ? LUA_FX_RAM : ctrlLuaEffect(ctrlPage));
 #else
   luaEffectsSelect(ctrlLuaEffect(ctrlPage));
 #endif
@@ -1472,7 +1479,7 @@ void loop() {
     } else
 #endif
 #if defined(AGENT_ENABLED)
-    if (agentOnScreen() && luaEffectOnScreen()) {
+    if ((agentOnScreen() || ctrlPage == PAGE_AGENT) && luaEffectOnScreen()) {
       luaEffectsRender();          // over whatever page is up
     } else
 #endif

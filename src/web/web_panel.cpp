@@ -1078,6 +1078,9 @@ static bool keyValid(const char *v, size_t maxLen) {
 }
 
 static bool keyStored(const KeySpec &k) {
+#if defined(AGENT_ENABLED)
+  if (!strcmp(k.id, "claude")) return agentKeyStored();
+#endif
   Preferences p;
   bool have = false;
   // Read-write although nothing is written: a read-only open of a namespace
@@ -1117,9 +1120,16 @@ static void handleKeys() {
       REJECT(400, "kind must be auto, refresh or access");
     if (!clear && !keyValid(value, k->maxLen))
       REJECT(400, "a key is printable ASCII without spaces, quotes or backslashes, and not too long");
+    bool ok = true;
+#if defined(AGENT_ENABLED)
+    if (!strcmp(k->id, "claude")) {
+      ok = agentKeySave(clear ? nullptr : value);
+      if (value) memset(const_cast<char *>(value), 0, strlen(value));
+    } else
+#endif
+    {
     Preferences p;
     if (!p.begin(k->ns, false)) REJECT(500, "the settings store would not open");
-    bool ok = true;
     if (clear) {
       if (p.isKey(k->key)) ok = p.remove(k->key);   // remove() logs an error for a key that is not there
       if (!strcmp(k->id, "rtt") && p.isKey("kind")) ok &= p.remove("kind");
@@ -1134,6 +1144,7 @@ static void handleKeys() {
       memset(const_cast<char *>(value), 0, strlen(value));
     }
     p.end();
+    }
     keyTell(*k);                        // even after a failure: what is stored now is what counts
     if (!ok) REJECT(500, "the settings store refused the write");
   }

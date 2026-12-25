@@ -58,6 +58,8 @@ public:
             const LuaFxLimits &limits);
   bool draw();
   void close();
+  // A string global of the running script, between two draws. false: no memory for it.
+  bool setGlobal(const char *name, const char *value);
 
   bool        isOpen() const { return L_ != nullptr; }
   const char *error() const  { return err_; }

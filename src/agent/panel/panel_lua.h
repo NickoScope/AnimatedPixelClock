@@ -229,3 +229,206 @@ function draw()
   end
 end
 )LIT";
+
+// home.lua
+static const char kHomeLua[] = R"LIT(-- The AGENT page: a QR code that opens the agent on a phone, and the ball asleep beside it.
+-- The words between the at signs are filled in by the firmware (agent.cpp).
+PERIOD, FPS = 12, 20
+local QR = "@QR@"
+local S, C, F, pi, max, sqrt = math.sin, math.cos, math.floor, math.pi, math.max, math.sqrt
+local TAU = 2 * pi
+local CX, CY, R = 96, 28, 14
+
+-- the ball: the fog and its two maps as on the thinking screen, smaller
+local fog = px.layer()
+for x = 0, 127, 4 do
+  local c, d = C(TAU * x / 128), S(TAU * x / 128)
+  for y = 0, 63, 4 do
+    local n = px.noise(c * 1.3, d * 1.3, y * .07) + .4 * px.noise(c * 2.4 + 7, d * 2.4, y * .12)
+    local v = F(max(0, math.min(255, 130 + 270 * n)))
+    px.rect(x, y, 4, 4, v, v, v, true)
+  end
+end
+px.blur(.7) px.blur(.7) px.capture(fog)
+local shell, pool = px.uvmap("blank"), px.uvmap("blank")
+local K = 1 / (R + .5)
+for y = -R - 1, R + 1 do
+  for x = -R - 1, R + 1 do
+    local d2, i, j = (x * x + y * y) * K * K, CX + x, CY + y
+    if d2 < 1 then
+      local z, d, lat = sqrt(1 - d2), sqrt(d2), y * K
+      local l = F(255 * (.4 + .6 * z) * (1 - .012 * max(0, x + y)))
+      shell:set(i, j, F(math.atan(x * K, z) * 40.7 + 30 * lat) % 256, F(128 + 96 * lat) % 256, l)
+      pool:set(i, j, F(math.atan(y, x) * 81.5 + 130 * (1 - d) ^ 1.3) % 256, F(20 + 190 * d) % 256, l)
+    else
+      shell:set(i, j, 0, 0, 0) pool:set(i, j, 0, 0, 0)
+    end
+  end
+end
+
+-- what never moves: the code on its white card, the words
+px.clear(0, 0, 0)
+for y = 0, 63 do
+  local k = y / 63
+  px.line(64, y, 127, y, F(7 + 9 * k), F(3 + 3 * k), F(20 + 22 * k))
+end
+px.rect(0, 0, 64, 64, 205, 200, 215, true)
+for i = 1, #QR do
+  if QR:byte(i) == 49 then px.rect(7 + (i - 1) % 25 * 2, 7 + (i - 1) // 25 * 2, 2, 2, 0, 0, 0, true) end
+end
+local function word(s, y, r, g, b) px.text(CX - px.width(s, "5x7") // 2, y, s, r, g, b, "5x7") end
+for i, h in ipairs{ 8, 6, 9 } do
+  local l = i == 2 and .6 or 1
+  px.rect(CX - h, 41 + i, 2 * h, 1, F(225 * l), F(150 * l), F(50 * l), true)
+end
+word("наведи", 47, 190, 170, 235)
+word("камеру", 55, 190, 170, 235)
+px.save(1)
+
+function draw()
+  local t = px.t()
+  local w = .5 + .5 * S(TAU * t)
+  local r, g, b = 120 + 100 * w, 60 + 20 * (1 - w), 255 - 60 * w
+  local pal = px.palette{ { 0, 6, 2, 22 }, { 90, F(r * .2), F(g * .2), F(b * .32) }, { 150, F(r * .8), F(g * .8), F(b * .9) },
+                          { 205, F(r), F(g), F(b) }, { 255, 225, 205, 255 } }
+  px.remap(pool, fog, F(t * 512) % 256, 0, pal)
+  px.save(2)
+  px.remap(shell, fog, F(-t * 512) % 256, 0, pal)
+  px.mix(2, .46, CX - R - 1, CY - R - 1, 2 * R + 3, 2 * R + 3)
+  local ball, bx, by = px.grab(CX - R - 1, CY - R - 1, 2 * R + 3, 2 * R + 3)
+  px.restore(1)
+  for i, ch in ipairs{ "А", "Г", "Е", "Н", "Т" } do
+    local k = .5 + .5 * S(TAU * (2 * t - i * .1))
+    px.text(75 + 6 * i, 2, ch, 255, F(180 + 50 * k), F(90 + 130 * k), "5x7")
+  end
+  if ball then px.blit(ball, CX - R - 1 + bx, CY - R - 1 + by) end
+  px.mode("add")
+  px.glow(CX, CY, 9, 255, 170, 240, .18 + .16 * w)
+  for i = 0, 47 do
+    local a = TAU * i / 48
+    local l = .18 + .6 * max(0, C(a - 3.93)) ^ 3 + .45 * max(0, C(a - .85)) ^ 6
+    px.dot(CX + (R - .2) * C(a), CY + (R - .2) * S(a), F(170 * l), F(200 * l), F(255 * l))
+  end
+  for i = 0, 2 do
+    local a = TAU * (i / 3 + t)
+    local x, y, l = CX + 24 * C(a), CY + 7 * S(a) + 9 * C(a) * (i - 1) * .5, .5 + .3 * S(a)
+    if S(a) > 0 or math.abs(C(a)) > .62 then px.glow(x, y, 3, 255, 200, 180, l) end
+  end
+  px.mode("set")
+  px.tri(CX - 9, CY - 6, CX - 5, CY - 10, CX - 3.5, CY - 8.5, 236, 242, 255)
+  px.tri(CX - 9, CY - 6, CX - 3.5, CY - 8.5, CX - 6.5, CY - 5, 214, 226, 255)
+end
+)LIT";
+
+// listen.lua
+static const char kListenLua[] = R"LIT(-- The agent's page is open somewhere: what is typed there appears here, letter by letter.
+-- The firmware keeps the global INPUT up to date: its first letter is the page's state (p a PIN is wanted,
+-- k a key is wanted, q a question), the rest is the question, or one star for each hidden character.
+PERIOD, FPS = 12, 20
+INPUT = INPUT or "q"
+local S, C, F, pi, max, min = math.sin, math.cos, math.floor, math.pi, math.max, math.min
+local TAU = 2 * pi
+local HINTS = { "Что летит надо мной?", "Нарисуй маяк в шторм", "Какой сегодня воздух?", "Почему небо синее?" }
+local COLS, ROWS, LH = 21, 5, 9
+
+local L = px.layer()
+px.field(L, { { "sin", TAU * 2 / 128, TAU / 64, 0, .28 }, { "sin", -TAU * 3 / 128, TAU * 2 / 64, 1, .24 }, { "sin", TAU * 5 / 128, -TAU / 64, 2, .16 } })
+local night = px.palette{ { 0, 2, 1, 8 }, { 128, 7, 3, 24 }, { 200, 20, 8, 52 }, { 255, 34, 16, 78 } }
+
+local function letters(s)
+  local t = {}
+  for ch in s:gmatch("[%z\1-\127\194-\244][\128-\191]*") do t[#t + 1] = ch end
+  return t
+end
+-- by words where they fit, by letters where they do not; every letter keeps its place in the text
+local seen, rows, count, born = nil, {}, 0, {}
+local function wrap(s)
+  local t = letters(s)
+  rows, count = { {} }, #t
+  local i = 1
+  while i <= #t do
+    local j = i
+    while j <= #t and t[j] ~= " " do j = j + 1 end
+    if #rows[#rows] > 0 and #rows[#rows] + j - i > COLS then rows[#rows + 1] = {} end
+    for k = i, min(j, #t) do
+      if #rows[#rows] >= COLS then rows[#rows + 1] = {} end
+      if t[k] ~= " " or #rows[#rows] > 0 then rows[#rows][#rows[#rows] + 1] = { t[k], k } end
+    end
+    i = j + 1
+  end
+end
+local frame = 0
+local function title(s, t)
+  for i, ch in ipairs(letters(s)) do
+    local k = .5 + .5 * S(TAU * (2 * t - i * .07))
+    px.text(8 + 6 * i, 2, ch, 255, F(176 + 60 * k), F(90 + 150 * k), "5x7")
+  end
+end
+local function hidden(n, what, t)
+  px.text(64 - px.width(what, "5x7") // 2, 18, what, 205, 190, 245, "5x7")
+  local m = min(n, 14)
+  px.rect(14, 32, 100, 17, 60, 40, 110, false)
+  px.rect(15, 33, 98, 15, 14, 7, 34, true)
+  px.mode("add")
+  for i = 1, m do
+    local x = 64 + (i - (m + 1) / 2) * 6.8
+    px.glow(x, 40, 4.5, 255, 190, 90, .35 + .55 * (.5 + .5 * S(TAU * (3 * t - i * .08))))
+    px.rect(F(x) - 1, 39, 3, 3, 255, 226, 160, true)
+  end
+  px.mode("set")
+  if n == 0 and frame % 20 < 11 then px.rect(63, 36, 2, 9, 255, 200, 110, true) end
+end
+
+function draw()
+  local t = px.t()
+  frame = frame + 1
+  px.show(L, night, F(30 * S(TAU * t)))
+  px.fade(.35, 4, 2, 14, 0, 12, 128, 52)
+  -- a little ball in the corner, awake
+  px.mode("add")
+  px.glow(6, 6, 8, 140, 80, 255, .55 + .3 * S(TAU * 3 * t))
+  for i = 0, 2 do local a = TAU * (4 * t + i / 3) px.dot(6 + 3 * C(a), 6 + 3 * S(a), 255, 200, 255, .8) end
+  px.mode("set")
+  px.circle(6, 6, 5, 150, 130, 230, false)
+  px.pixel(4, 3, 255, 255, 255)
+  px.line(0, 12, 127, 12, 70, 44, 130)
+  local g = F(127 * ((t * 3) % 1))
+  px.mode("add") px.line(max(0, g - 12), 12, min(127, g + 12), 12, 120, 90, 60) px.mode("set")
+
+  local state, text = INPUT:sub(1, 1), INPUT:sub(2)
+  if state == "p" then title("Доступ", t) return hidden(#text, "Введите PIN", t) end
+  if state == "k" then title("Ключ", t) return hidden(#text, "Вставьте ключ", t) end
+  title(text == "" and "Спроси меня" or "Слушаю", t)
+  if text ~= seen then
+    local before = count
+    wrap(text)
+    if seen == nil then before = count end
+    for i = before + 1, count do born[i] = frame end
+    seen = text
+  end
+  if text == "" then                         -- somebody is there but silent: whisper a question
+    local at = (t * #HINTS) % 1
+    local h = letters(HINTS[F(t * #HINTS) % #HINTS + 1])
+    local n = min(#h, F(at * 60))
+    local l = at > .86 and (1 - at) / .14 or 1
+    local s = table.concat(h, "", 1, n)
+    px.text(64 - #h * 3, 34, s, F(130 * l), F(104 * l), F(190 * l), "5x7")
+    if frame % 20 < 11 then px.rect(64 - #h * 3 + n * 6, 33, 1, 9, 255, 200, 110, true) end
+    return
+  end
+  local top = max(0, #rows - ROWS)
+  for r = 1, min(ROWS, #rows) do
+    local row, y = rows[top + r], 16 + (r - 1) * LH
+    for c = 1, #row do
+      local age = frame - (born[row[c][2]] or -99)
+      local k = age < 14 and 1 - age / 14 or 0
+      px.text(1 + (c - 1) * 6, y, row[c][1], F(232 + 23 * k), F(222 - 20 * k), F(250 - 130 * k), "5x7")
+    end
+  end
+  local last = min(ROWS, #rows)
+  local x, y = 1 + #rows[#rows] * 6, 16 + (last - 1) * LH
+  if x > 125 then x = 125 end
+  px.mode("add") px.glow(x + 1, y + 4, 8, 255, 180, 80, .35) px.mode("set")
+  if frame % 20 < 11 then px.rect(x, y - 1, 1, 9, 255, 210, 120, true) end
+end
+)LIT";

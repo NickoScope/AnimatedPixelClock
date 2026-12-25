@@ -29,6 +29,7 @@
 #include "orc_queue.h"
 #include "panel_config.h"
 #include "panel_card.h"
+#include "panel/qr.h"
 #include "../clips/clip_sd.h"
 #include "panel_lua.h"
 
@@ -43,6 +44,7 @@ const size_t   kBodyLimit   = 96 * 1024;       // an answer of OpenSky or Open-M
 const uint32_t kSceneMs     = 16000;           // the scene plays at least this long, always in whole turns
 const uint16_t kSlowMs      = 60;              // a frame; 20 a second need 50, and past this motion is seen to stutter
 const uint8_t  kSlowTries   = 2;               // times Claude is asked for a lighter scene; then the slow one is shown
+const uint32_t kViewMs      = 30000;           // the page reports every 9 s while it is open
 const uint32_t kErrorMs     = 20000;           // "the network is down" need not wait for anybody
 const uint32_t kTryWaitMs   = 25000;           // loop() may be in a web request when a scene arrives
 const uint8_t  kPinTries    = 5;
@@ -96,6 +98,41 @@ struct FlashStore : Store {
     return ok && LittleFS.rename(t, f);        // LittleFS replaces the target in one step
   }
 };
+
+// The PIN and the key are files in /agent, beside the facts. They began in NVS, but its 20 KB hold every
+// setting of the firmware, and on the owner's panel (2026-12-25) not one namespace more fitted in.
+// No route serves this folder, and neither ever leaves the panel but to Anthropic.
+bool secretGet(const char *name, char *d, size_t cap) {
+  FlashStore f;
+  const int n = LittleFS.exists(String("/agent/") + name) ? f.load(name, d, cap - 1) : -1;
+  d[n > 0 ? n : 0] = 0;
+  return n > 0;
+}
+bool secretSet(const char *name, const char *v) {      // nullptr removes it
+  FlashStore f;
+  if (v) return f.save(name, v, strlen(v));
+  Preferences p;                                       // or the copy an older build left comes back
+  if (p.begin("agent", true)) {
+    const bool old = p.isKey(name);
+    p.end();
+    if (old && p.begin("agent", false)) { p.remove(name); p.end(); }
+  }
+  const String path = String("/agent/") + name;
+  return !LittleFS.exists(path) || LittleFS.remove(path);
+}
+void secretsFromNvs() {                                // once a boot: what an older build stored
+  char v[160];
+  for (const char *name : {"pin", "key"}) {
+    if (secretGet(name, v, sizeof v)) continue;
+    Preferences p;
+    if (!p.begin("agent", true)) break;
+    v[0] = 0;
+    if (p.isKey(name)) p.getString(name, v, sizeof v);
+    p.end();
+    if (v[0]) secretSet(name, v);
+  }
+  memset(v, 0, sizeof v);
+}
 
 // One connection at a time, on the broker's task.
 struct Tls : Transport {
@@ -324,12 +361,7 @@ void readConfig() {                            // on the broker's task, before a
 #if defined(AGENT_TEST_HOST)
   strcpy(S->cfg.api_key, "sk-ant-test-000000000000000000");
 #else
-  S->cfg.api_key[0] = 0;
-  Preferences p;
-  if (p.begin("agent", false)) {
-    if (p.isKey("key")) p.getString("key", S->cfg.api_key, sizeof S->cfg.api_key);
-    p.end();
-  }
+  secretGet("key", S->cfg.api_key, sizeof S->cfg.api_key);
 #endif
   S->agent.set_config(S->cfg);
 }
@@ -417,14 +449,19 @@ uint16_t ask(const char *text, bool screen, uint32_t session) {
 }
 
 // ------------------------------------------------------------ the screen
-enum Stage : uint8_t { OFF, THINKING, SCENE, CARD };
+enum Stage : uint8_t { OFF, LISTEN, THINKING, SCENE, CARD };
 Stage    s_stage = OFF;
 uint32_t s_stageMs = 0, s_stageFor = 0;        // since when, for how long; 0 until the answer
 uint16_t s_dismissed = 0;                      // the question whose answer nobody wants on the screen
 char    *s_card = nullptr; size_t s_cardLen = 0;
 uint32_t s_cardMs = 0;
 
-void stage(Stage s, uint32_t ms) { s_stage = s; s_stageMs = millis(); s_stageFor = ms; }
+bool     s_home = false;                       // the script in memory is the AGENT page
+uint32_t s_homeIp = 0;
+char     s_view[1100] = "";                    // what the agent's page shows: its state letter and the text
+uint32_t s_viewMs = 0;                         // when it was last heard of
+
+void stage(Stage s, uint32_t ms) { if (s != OFF) s_home = false; s_stage = s; s_stageMs = millis(); s_stageFor = ms; }
 
 // card.lua with the answer in it, as a Lua string.
 bool buildCard(const char *text) {
@@ -491,7 +528,19 @@ void showAnswer(uint16_t id) {
   if (!showScene() && !showCard()) { dropAnswer(); stage(OFF, 0); }
 }
 
+// The page is open in a browser, or its text has changed: the panel shows the same.
+void listen(const char *view, bool fresh) {
+  s_viewMs = millis();
+  if (!fresh || S->sink.working.load() || s_stage == THINKING) return;
+  strncpy(s_view, view, sizeof s_view - 1);
+  s_view[utf8_cut(s_view, strlen(s_view), sizeof s_view - 1)] = 0;
+  if (!luaEffectsSetInput(s_view) || s_stage == LISTEN) return;
+  dropAnswer();
+  if (luaEffectsSetRam(kListenLua, sizeof(kListenLua) - 1)) stage(LISTEN, 0);
+}
+
 void screenLoop() {
+  if (s_stage == LISTEN && millis() - s_viewMs > kViewMs) stage(OFF, 0);   // the browser is gone
   const uint16_t done = S->sink.finished.exchange(0);
   if (done) showAnswer(done);
   const uint16_t now = S->sink.working.load();
@@ -529,10 +578,7 @@ bool pinWellFormed(const char *p) {
   return true;
 }
 bool pinStored(char *d, size_t cap) {
-  d[0] = 0;
-  Preferences p;
-  if (p.begin("agent", false)) { if (p.isKey("pin")) p.getString("pin", d, cap); p.end(); }
-  return d[0] != 0;
+  return secretGet("pin", d, cap);
 }
 // 0 right, else the HTTP code of the refusal, already sent.
 int pinCheck(const char *given) {
@@ -554,9 +600,7 @@ bool keyStored() {
 #if defined(AGENT_TEST_HOST)
   return true;
 #else
-  Preferences p; bool have = false;
-  if (p.begin("agent", false)) { have = p.isKey("key"); p.end(); }
-  return have;
+  return LittleFS.exists("/agent/key");
 #endif
 }
 
@@ -587,17 +631,31 @@ void handlePost() {
     if (!pinWellFormed(fresh)) return refuse(400, "a PIN is 4 to 12 digits");
     char old[16];
     if (pinStored(old, sizeof old) && pinCheck(pin)) return;
-    Preferences p;
-    const bool ok = p.begin("agent", false) && p.putString("pin", fresh) == strlen(fresh);
-    p.end();
-    if (!ok) return refuse(500, "the settings store refused the write");
+    if (!secretSet("pin", fresh)) return refuse(500, "the settings store refused the write");
+    JsonDocument d(webJsonAllocator()); d["success"] = true; return reply(200, d);
+  }
+  if (in["bye"] | false) {                     // the page was closed; nothing personal, no PIN
+    if (s_stage == LISTEN) stage(OFF, 0);
+    JsonDocument d(webJsonAllocator()); d["success"] = true; return reply(200, d);
+  }
+  const char *view = in["view"] | "";
+  if ((in["here"] | false) && (view[0] == 'p' || view[0] == 'k')) {   // a PIN or a key is being typed: only how long it is
+    char v[24] = "";
+    const int n = in["dots"] | 0;
+    v[0] = view[0];
+    for (int i = 1; i <= n && i <= 20; i++) { v[i] = '*'; v[i + 1] = 0; }
+    listen(v, in["fresh"] | false);
     JsonDocument d(webJsonAllocator()); d["success"] = true; return reply(200, d);
   }
   if (pinCheck(pin)) return;
 
   JsonDocument d(webJsonAllocator());
   d["success"] = true;
-  if (in["ask"].is<const char *>()) {
+  if (in["here"] | false) {
+    String v = "q";
+    for (const char *c = in["text"] | ""; *c; c++) v += (uint8_t)*c < 0x20 ? ' ' : *c;
+    listen(v.c_str(), in["fresh"] | false);
+  } else if (in["ask"].is<const char *>()) {
     const char *q = in["ask"];
     if (strlen(q) > sizeof(AskRequest::text) - 1) return refuse(400, "the question is too long");
     const uint16_t id = ask(q, in["screen"] | true, in["session"] | 1u);
@@ -628,7 +686,7 @@ void handlePost() {
   } else if (in["forget"].is<int>()) {
     MemPool pool(RawHeap{psAlloc, psResize, psFree}, 32 * 1024);
     d["forgot"] = s_loaded.load() && S->memory.forget(pool, (uint16_t)in["forget"].as<int>());
-  } else return refuse(400, "one of ask, state, cancel, dismiss, memory, forget, setPin");
+  } else return refuse(400, "one of ask, state, cancel, here, dismiss, memory, forget, setPin");
   reply(200, d);
 }
 
@@ -648,6 +706,7 @@ void agentBegin() {
 void agentLoop() {
   if (!S) return;
   if (!s_loaded.load()) {                      // the first pass: no conversation can be running yet
+    secretsFromNvs();
     S->memory.load(S->pool);
     S->quota.load();
     s_loaded.store(true);
@@ -662,6 +721,35 @@ void agentLoop() {
 }
 
 
+bool agentKeySave(const char *v) { return secretSet("key", v); }
+bool agentKeyStored() { return LittleFS.exists("/agent/key"); }
+void agentForget() {
+  secretSet("pin", nullptr); secretSet("key", nullptr);
+  for (const char *n : {"oracle_facts.json", "oracle_answers.json", "oracle_quota.json"}) LittleFS.remove(String("/agent/") + n);
+}
+
+// The AGENT page: home.lua with this panel's address in it.
+void agentHome(bool on) {
+  if (!on || !S || s_stage != OFF) return;
+  const uint32_t ip = (uint32_t)WiFi.localIP();
+  if (s_home && ip == s_homeIp) return;
+  char url[40];
+  uint8_t m[QR_N][QR_N];
+  snprintf(url, sizeof url, "HTTP://%s/AGENT", WiFi.localIP().toString().c_str());   // capitals: a smaller code
+  if (!qr_make(url, m)) return;
+  const size_t n = sizeof(kHomeLua) - 1, at = (size_t)(strstr(kHomeLua, "@QR@") - kHomeLua);
+  char *d = (char *)psAlloc(n + QR_N * QR_N + 1);
+  if (!d) return;
+  memcpy(d, kHomeLua, at);
+  size_t o = at;
+  for (int y = 0; y < QR_N; y++) for (int x = 0; x < QR_N; x++) d[o++] = m[y][x] ? '1' : '0';
+  memcpy(d + o, kHomeLua + at + 4, n - at - 4);
+  o += n - at - 4;
+  d[o] = 0;
+  if (luaEffectsSetRam(d, o)) { s_home = true; s_homeIp = ip; }
+  psFree(d);
+}
+
 bool agentOnScreen() { return s_stage != OFF; }
 void agentDismiss() {
   if (S) s_dismissed = S->sink.working.load();
@@ -675,7 +763,9 @@ void agentWebBegin() {
   // and the page asks how it goes. The answers here are a few hundred bytes.
   server.on("/api/agent", HTTP_GET, handleGet);
   server.on("/api/agent", HTTP_POST, handlePost);
-  server.on("/agent", HTTP_GET, []() { server.send_P(200, "text/html; charset=utf-8", kAgentPage); });
+  auto page = []() { server.send_P(200, "text/html; charset=utf-8", kAgentPage); };
+  server.on("/agent", HTTP_GET, page);
+  server.on("/AGENT", HTTP_GET, page);         // as the QR code spells it
 }
 
 #endif  // AGENT_ENABLED
