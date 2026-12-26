@@ -45,6 +45,15 @@ void work(void *) {
   int shown = 0;                                             // LEDs lit last time: a shorter strip leaves none burning
   uint32_t t0 = millis();
   uint8_t was = 0;
+  // Three seconds of red, green and blue at every start, before the panel has said a word: whether the wire and the
+  // power are right shows without a page and a PIN, and the order of the colours with it.
+  for (int i = 0; i < 60; i++) {
+    memset(rgb, 0, sizeof rgb);
+    for (int k = 0; k < 15; k++) rgb[k * 3 + i / 20] = 60;
+    show(rgb, 15, false);
+    vTaskDelay(pdMS_TO_TICKS(50));
+  }
+  shown = 15;
   for (TickType_t at = xTaskGetTickCount();;) {
     vTaskDelayUntil(&at, pdMS_TO_TICKS(20));
     portENTER_CRITICAL(&s_mux);
@@ -68,6 +77,7 @@ static bool begin() {
   if (!pin::take("leds", PINS, 1)) return false;
   spi_bus_config_t b = {};
   b.mosi_io_num = pin::LEDS; b.miso_io_num = b.sclk_io_num = b.quadwp_io_num = b.quadhd_io_num = -1;
+  b.data4_io_num = b.data5_io_num = b.data6_io_num = b.data7_io_num = -1;
   b.max_transfer_sz = kLead + lights::kMost * 12 + kReset;
   spi_device_interface_config_t c = {};
   c.clock_speed_hz = 3200000; c.spics_io_num = -1; c.queue_size = 1;
