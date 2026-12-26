@@ -6,7 +6,7 @@ Runs the whole release pipeline for the browser flasher at docs/:
     1. Reads FIRMWARE_VERSION from src/config/config.h  ->  v<ver>
     2. Locates the PlatformIO CLI (PATH, then the standard penv install)
     3. Builds every board variant in a single PlatformIO invocation
-       (matrix-waveshare-rgb = Waveshare RGB-Matrix 32MB,
+       (matrix-waveshare-rgb-agent = Waveshare RGB-Matrix 32MB,
         matrix-s3-wroom = WROOM 16MB, matrix-s3 = S3-Zero / Super Mini 4MB)
     4. Merges bootloader + partitions + OTA initialization + app into a "Full" image per
        variant (flashed at 0x0, what ESP Web Tools writes)
@@ -46,7 +46,9 @@ from pathlib import Path
 # environments still build (platformio.ini keeps them for anyone porting), but
 # nothing untested is published - a flasher is not the place to offer it.
 VARIANTS = [
-    ("matrix-waveshare-rgb", "waveshare", "Waveshare ESP32-S3-RGB-Matrix (32MB)"),
+    # With the agent and the Sense module since 2.12.0: without a key and a module
+    # both stay asleep, and an update must not take them from a panel that has them.
+    ("matrix-waveshare-rgb-agent", "waveshare", "Waveshare ESP32-S3-RGB-Matrix (32MB)"),
 ]
 FLASH_BYTES = {
     # The WROOM-2-N32R16V module: octal flash AND octal PSRAM. The bootloader
@@ -54,6 +56,7 @@ FLASH_BYTES = {
     # prepare_full_bin checks - an image whose bootloader says 16MB would boot
     # once and then die in do_core_init, and that check is what catches it.
     "matrix-waveshare-rgb": 32 * 1024 * 1024,
+    "matrix-waveshare-rgb-agent": 32 * 1024 * 1024,
     "matrix-s3-wroom": 16 * 1024 * 1024,
     "matrix-s3": 4 * 1024 * 1024,
 }

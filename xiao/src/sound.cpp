@@ -196,3 +196,11 @@ static void tick(uint32_t now) {
   const char *t = s_trouble;
   if (t != was) { was = t; if (t) wireTell(t); }
 }
+
+bool soundBands(float *to) {
+  if (!s_listen) return false;
+  portENTER_CRITICAL(&s_mux);
+  for (int i = 0; i < audiodsp::kBands; i++) to[i] = s_packet[4 + i] / 255.0f;
+  portEXIT_CRITICAL(&s_mux);
+  return true;
+}

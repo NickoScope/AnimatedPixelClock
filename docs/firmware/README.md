@@ -7,7 +7,7 @@ commit, push, or publish a GitHub Release.
 
 | File ID | PlatformIO environment | Hardware |
 | --- | --- | --- |
-| `waveshare` | `matrix-waveshare-rgb` | Waveshare ESP32-S3-RGB-Matrix (WROOM-2 N32R16V), 32 MB octal flash + 16 MB octal PSRAM, native USB |
+| `waveshare` | `matrix-waveshare-rgb-agent` (since 2.12.0; before it `matrix-waveshare-rgb`) | Waveshare ESP32-S3-RGB-Matrix (WROOM-2 N32R16V), 32 MB octal flash + 16 MB octal PSRAM, native USB |
 | `supermini` | `matrix-s3` | ESP32-S3-Zero / Super Mini, 4 MB, native USB |
 | `wroom` | `matrix-s3-wroom` | ESP32-S3-WROOM-1 N16R8, 16 MB, USB-UART |
 

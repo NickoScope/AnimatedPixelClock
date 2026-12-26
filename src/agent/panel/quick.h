@@ -15,4 +15,8 @@ struct QuickNow {
 // notes: lines of {"id":..,"d":..,"t":..,"x":..} (panel_notes.h), or nullptr.
 // The answer's length, 0: not a question for here.
 size_t quick_answer(const char *question, const QuickNow &now, const char *notes, size_t notesLen, char *out, size_t cap);
+
+// "Включи ленту", "сделай ленту синей", "лента ярче", "огонь на ленте". false: not such a request, or a word it does not know.
+struct QuickLight { const char *effect = nullptr; int rgb = -1, bright = -1, step = 0; bool on = false; };   // effect: a name of lights.h
+bool quick_light(const char *request, QuickLight &out);
 }  // namespace orc

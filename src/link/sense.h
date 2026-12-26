@@ -45,5 +45,10 @@ bool senseLearn(const char *name, const char *&why);   // three photos in a row,
 int  senseLearnStep(String &how);                 // 0 at work, 1 learnt, -1 not
 int  senseForgetFace(const char *name);           // how many prints of that person went; -1: the card refused
 void senseFaceNames(String &out);                 // "Анна (3), Николай (6)"
+// The LED strip (lights.h). What it shows is kept here, in /sense_light on LittleFS, and said again after a restart.
+struct LightWish { int effect = -1, rgb = -1, rgb2 = -1, bright = -1, speed = -1, count = -1, order = -1; };      // -1: as it is
+bool senseLight(const LightWish &w, String &said);     // false: said is why not. Any colour or brightness lights it
+int  senseLightBright();                               // 0..100
+int  senseColor(const char *hex);                      // "#FF8800"; -1: not a colour
 void senseWebBegin();                             // /sense, /api/sense
 #endif

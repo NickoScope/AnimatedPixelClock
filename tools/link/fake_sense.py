@@ -44,13 +44,14 @@ def faces():
         g = random.Random(who); base = [g.randint(-127, 127) for _ in range(512)]
         out += struct.pack("<4hBB", 100 + 300 * k, 200, 350 + 300 * k, 600, 97, 0) + struct.pack("<512b", *(max(-127, min(127, v + random.randint(-40, 40))) for v in base))
     return out
+light = b""
 t0, said, told, shot, orders = time.time(), 0, 0, None, []
 while time.time() - t0 < secs:
     out, now = b"", time.time()
     if now - said > 1: said = now; out += pack(1, struct.pack("<BHIHH", 1, 0x17, int(now - t0) + 5, 1000, 0) + b"fake".ljust(16, b"\0") + build)
     if now - told > 2:
         told = now
-        out += part(1, "camera", "OV3660") + part(2, "i2c", "77 bme688") + part(3, "knob") + part(4, "sense", "slowest: knob, 0 ms") + part(5, "sound", "listening")
+        out += part(1, "camera", "OV3660") + part(2, "i2c", "77 bme688") + part(3, "knob") + part(4, "sense", "slowest: knob, 0 ms") + part(5, "sound", "listening") + part(6, "leds", "off")
         out += values(2, ("temp", 23.4, "C"), ("hum", 41, "%"), ("press", 1025, "hPa"), ("gas", 50, "kOhm"), ("air", 88, "%")) + values(5, ("level", -52.5, "dB"), ("bpm", 0, "")) + values(4, ("chip", 44, "C"))
     if not shot and queue and now > queue[0][0]: _, k, i, b = queue.pop(0); shot = [i, 0, k, b]
     if shot and now - shot[1] > .3: shot[1] = now; out += pack(8, struct.pack("<BBIHH", shot[2], shot[0], len(shot[3]), 1024, 768))
@@ -78,6 +79,7 @@ while time.time() - t0 < secs:
                     ok = hashlib.sha256(fw["b"]).digest() == fw["sha"]; print(f"{time.time() - t0:6.1f} the update is whole: {len(fw['b'])} B, SHA-256 {'right' if ok else 'WRONG'}", flush=True)
                     more += pack(5, struct.pack("<B40s", ok, b"")); build, old, fw = (pathlib.Path(__file__).resolve().parents[2] / "xiao/dist/xiao.img").read_bytes()[48:56], None, None
                 else: more += pack(4, struct.pack("<I", len(fw["b"]) if random.random() > .02 or len(fw["b"]) < 1024 else len(fw["b"]) - 1024))
+            elif t == 21: light != d and print(f"{now - t0:6.1f} the strip: {struct.unpack('<11B', d)}", flush=True); light = d
             elif t == 20 and shot:
                 k, i, at = struct.unpack("<BBI", d)
                 if i == shot[0] and k == shot[2]:

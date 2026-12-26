@@ -82,7 +82,79 @@ See [Libraries](README.md#libraries) in the README.
 
 Several screens are homages to games and stories; see [Trademarks and attribution](README.md#trademarks-and-attribution).
 
+## The agent and the Sense module
+
+- The core of the agent, `src/agent/core`, comes from the author's NickoScope32 project.
+- [Claude](https://www.anthropic.com/claude) by Anthropic writes the answers and the drawings, with the panel owner's own key. This project is not affiliated with Anthropic.
+- Photographs are found through [Openverse](https://openverse.org/) and [Wikimedia Commons](https://commons.wikimedia.org/); the author's name goes on the screen.
+- Faces: [ESP-DL](https://github.com/espressif/esp-dl) and its models, Espressif, MIT.
+- Films: [esp_h264](https://components.espressif.com/components/espressif/esp_h264), Espressif, Apache-2.0 (`xiao/lib/esp_h264/LICENSE`), with [OpenH264](https://github.com/cisco/openh264), Cisco, BSD-2-Clause.
+- The air sensor: [BME68x SensorAPI](https://github.com/boschsensortec/BME68x_SensorAPI), Bosch Sensortec, BSD-3-Clause.
+
 ## License notices
+
+### BME68x SensorAPI (BSD-3-Clause) - in the Sense module's firmware, `xiao/lib/bme68x`
+
+Copyright (c) 2023 Bosch Sensortec GmbH. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS
+FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT,
+INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT,
+STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING
+IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
+
+### OpenH264 (BSD-2-Clause) - in the Sense module's firmware, `xiao/lib/esp_h264`
+
+Copyright (c) 2013, Cisco Systems. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS
+FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT,
+INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT,
+STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING
+IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
+
+### ESP-DL (MIT) - in the Sense module's firmware
+
+Copyright (c) 2021 Espressif Systems (Shanghai) Co., Ltd. The terms are those of the MIT license below.
+
 
 ### FastLED (MIT) - for `px.blur` in `src/lua/px_raster.h`
 

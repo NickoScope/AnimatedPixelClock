@@ -199,4 +199,42 @@ size_t quick_answer(const char *question, const QuickNow &now, const char *notes
     if (!k) out[0] = 0;
     return k;
 }
+
+bool quick_light(const char *q, QuickLight &o) {
+    static const struct { const char *words; int rgb; } COLOURS[] = {
+        {"красн*", 0xFF0000}, {"оранжев*", 0xFF6A00}, {"желт*", 0xFFC800}, {"зелен*", 0x00FF20}, {"голуб*", 0x20B0FF}, {"бирюзов*", 0x00FFC0},
+        {"син*", 0x0020FF}, {"фиолетов*", 0x8000FF}, {"сиренев*", 0xB060FF}, {"розов*", 0xFF3080}, {"бел*", 0xFFFFFF}, {"тепл*", 0xFFAA5A}, {"холодн*", 0xC8DCFF}};
+    static const struct { const char *words, *effect; } EFFECTS[] = {
+        {"радуг* радужн*", "rainbow"}, {"огонь огня огнем пламя камин*", "fire"}, {"комет*", "comet"}, {"мерцан* мерцай* звезд*", "twinkle"},
+        {"дыши дыхан*", "breathe"}, {"волн*", "wave"}, {"музык* цветомузык*", "music"}};
+    Word x;
+    bool strip = false, off = false, percent = false, verb = false;
+    int n = 0, number = -1, colours = 0, effects = 0;
+    for (const char *p = q, *end = p + strlen(p); next(p, end, x); n++) {
+        if (n == WORDS) return false;
+        bool known = in(x, POLITE) || in(x, "на в под как цвет цветом цвета свет светом эффект режим яркость яркостью ровный ровно");
+        if (in(x, "лент* подсветк*")) known = strip = true;
+        if (in(x, "включи включить зажги")) known = verb = o.on = true;
+        if (in(x, "сделай поставь установи")) known = verb = true;
+        if (in(x, "выключи выключить погаси потуши")) known = off = true;
+        if (in(x, "ярче поярче")) { known = true; o.step += 20; }
+        if (in(x, "тише темнее потемнее тусклее")) { known = true; o.step -= 20; }
+        if (in(x, "процентов процента процент")) known = percent = true;
+        if (x.digit) {
+            if (number >= 0) return false;
+            number = 0;
+            for (int i = 0; i < x.n; i++) { if (x.c[i] < '0' || x.c[i] > '9' || number > 100) return false; number = number * 10 + x.c[i] - '0'; }
+            known = true;
+        }
+        for (auto &c : COLOURS) if (in(x, c.words)) { known = true; o.rgb = c.rgb; colours++; }
+        for (auto &e : EFFECTS) if (in(x, e.words)) { known = true; o.effect = e.effect; effects++; }
+        if (!known) return false;
+    }
+    if (!strip || colours > 1 || effects > 1 || (off && (verb || colours || effects || o.step || number >= 0))) return false;
+    if (off) { o.effect = "off"; return true; }
+    if (number > 100 || number == 0 || (number > 0 && o.step)) return false;
+    (void)percent;
+    if (number > 0) o.bright = number;
+    return o.on || colours || effects || o.step || number > 0;
+}
 }  // namespace orc

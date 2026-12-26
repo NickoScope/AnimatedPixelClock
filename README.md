@@ -1,15 +1,29 @@
 # AnimatedPixelClock (NickoScope fork)
 
-A 128x64 RGB LED wall panel on the Waveshare ESP32-S3-RGB-Matrix board. It
-started as [Keralots/AnimatedPixelClock](https://github.com/Keralots/AnimatedPixelClock),
+**English** · [По-русски](README.ru.md)
+
+A 128x64 RGB LED wall panel on the Waveshare ESP32-S3-RGB-Matrix board that you
+can talk to. Ask Claude a question from your phone, and the answer comes with a
+picture drawn for it, on the wall. Add a small camera module, and the panel can
+look around, film, listen to the music in the room, tell you how clean the air
+is and recognise the people you introduced to it.
+
+It started as [Keralots/AnimatedPixelClock](https://github.com/Keralots/AnimatedPixelClock),
 a retro-arcade clock, and all of that is still here. This fork adds live screens
 fed from the network, Lua effects uploaded over WiFi, a knob, an infrared remote
 and a carousel, Home Assistant over MQTT, text in Latin and Cyrillic on every
 screen, and an SDK that lets an AI agent drive the panel.
 
+![Four drawings by Claude on the panel: a lighthouse in a storm, Saturn and its rings, the climate in the room, Tokyo at night in the rain](img/agent.png)
+
+*Drawn by Claude for four questions put to the agent: "Draw a lighthouse in a
+storm at night", "Why does Saturn have rings?", "What is the weather in the
+room? Make it pretty", "Draw Tokyo at night in the rain". Each is a small
+program that the panel animates; these are single frames.*
+
 ![Nine of the panel's screens: aquarium, world clock, flight board, rail board, markets, media player, football clock, room radar, Tetris clock](img/screens.png)
 
-*Host renders of the panel's own frames, 128x64 scaled 3x. Top row: the Lua
+*The pages. Host renders of the panel's own frames, 128x64 scaled 3x. Top row: the Lua
 aquarium, the world clock, the flight board. Middle: the rail board, the market
 dashboard, the media player. Bottom: the football clock, the room radar and the
 Tetris clock.*
@@ -19,6 +33,34 @@ Tetris clock.*
 - **OCEANARIUM, the tank on the panel and how it works:** [in English](https://nickoscope.github.io/AnimatedPixelClock/oceanarium/en.html) · [по-русски](https://nickoscope.github.io/AnimatedPixelClock/oceanarium/)
 - **Report a bug:** [issues](https://github.com/NickoScope/AnimatedPixelClock/issues)
 
+## New in 2.12
+
+Everything since 2.7.14, in one release:
+
+- **Claude on the panel.** Questions from a web page, answers with an animated
+  drawing, web search, a long memory on the SD card. See [Ask Claude](#ask-claude).
+- **Instant answers.** The time, the date, the room's readings and plain notes
+  are answered by the panel itself, with no request to Claude.
+- **Any drawing can stay.** Save it to the album, or make it one of the panel's screens.
+- **A camera module**, the XIAO ESP32S3 Sense: photos, films with sound, a live
+  picture, a microphone for the visualizer, face recognition that runs on the
+  module, sensors on I2C. See [The Sense module](#the-sense-module-optional).
+- **The room's climate** from a BME688 sensor, on the weather screen as well, with
+  a little face for the air.
+- **A start-up screen** that lists what was found and what works.
+- **The SD card in the browser**: folders, upload, download, a private journal.
+- **One firmware for everything.** The panel carries the module's firmware and
+  updates it over the wire by itself.
+
+![The start-up log, the crystal ball while Claude thinks, the weather screen with the room's air, the agent's page with its QR code](img/new.png)
+
+*From the virtual twin: the start-up log, the crystal ball while Claude thinks,
+the weather screen with the room's climate, and the page with the QR code that
+opens the agent on a phone.*
+
+**None of this needs to be used.** Without an Anthropic key the agent sleeps, and
+without the module the panel works as it did before.
+
 ## Hardware
 
 | Part | Notes |
@@ -27,6 +69,9 @@ Tetris clock.*
 | 2x 64x64 HUB75E panels | Chained OUT to IN with the ribbon into one 128x64 canvas, 1/32 scan. The panels here are `RGB-Matrix-P2-64x64-B` with FM6124HJ column drivers; the firmware initialises them in FM6126A mode |
 | 5V power | Each panel has its own power harness. The board has a USB-C socket marked POWER and 5V/GND posts |
 | EC11 rotary knob (optional) | One knob with a push switch. Without it the carousel runs the panel by itself |
+| microSD card (optional) | In the board's slot, FAT32. Holds the agent's memory, the album, faces and the video clips |
+| Seeed XIAO ESP32S3 Sense (optional) | The camera module, on the four-pin header where the knob would be; the knob then moves to the module |
+| M5Stack Unit ENV Pro, BME688 (optional) | Temperature, humidity, pressure and air of the room, on the module's I2C |
 
 This is the only board this fork is tested and released for. The firmware still
 builds for the boards upstream supports (ESP32-S3-WROOM-1 devkit, ESP32-S3-Zero,
@@ -136,6 +181,100 @@ read what the panel is doing, and write and upload new Lua screens.
 [`AGENTS.md`](AGENTS.md) is where an agent starts. It deliberately has no
 flashing tool: building and flashing is a person's call.
 
+## Ask Claude
+
+Open `http://<panel>/agent` on a phone or a computer, or scan the QR code on the
+panel's AGENT page. You need a key of your own from the
+[Claude Console](https://platform.claude.com/); questions are billed to it.
+
+![The agent's page in the browser](img/web-agent.png)
+
+**What it does**
+
+- Answers and draws. Claude writes a small Lua program for each answer; the panel
+  tries it off screen first, and shows it only if it runs and is fast enough.
+- Knows what is around: the aircraft overhead, the yachts, the air outside, the
+  room's climate, what is plugged into the panel. It can search the web.
+- Finds photographs in open libraries and shows them with the author's name. On
+  a photograph, press the knob and turn it to zoom.
+- Remembers. Notes about people, tastes and your remarks go to the SD card; you
+  can read and delete them on the page.
+- Uses the panel's devices when you ask: the camera, a film, the microphone, the
+  sensors, any of the screens.
+- Turns a drawing into a permanent screen: "make it a screen", or the button on the page.
+
+**Instant answers.** "What time is it?", "How warm is it in the room?" or "Where
+are the spare keys?", if there is a note about them, are answered by the panel at
+once. When it is not sure, the question goes to Claude. Ask the same thing again
+within three minutes, and Claude answers.
+
+**Good to know**
+
+- **The page and the answers are in Russian for now.** The instant answers
+  understand Russian questions only.
+- **A question costs money.** The four drawings above took 23-27 thousand input
+  and 1.2-4.7 thousand output tokens each. The panel stops at 20 questions and 5
+  web searches a day; set a hard limit on the key in the Console too.
+- **Questions need a PIN** of 4 to 12 digits, set on the page. Set it right away:
+  until there is one, anybody on your network can.
+- **What leaves the house:** the question, the readings and notes that go with
+  it, and a photo when the question needs the camera, all to Anthropic. Web
+  searches go through Anthropic as well.
+- **The key and the PIN are stored in the panel's flash unencrypted.** The page
+  never shows them again, but somebody with the board in their hands could read them.
+
+How it is built, measured and tested: [src/agent](src/agent/README.md). The same
+agent runs on a computer, without a panel: [tools/claude_agent](tools/claude_agent/README.md).
+
+## The Sense module (optional)
+
+A [Seeed XIAO ESP32S3 Sense](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/)
+on three wires, ground and two for data, and 5 V. The panel finds it by itself, lists its
+parts, and gives it its firmware. It uses no WiFi of its own.
+
+![The module's page in the browser](img/web-sense.png)
+
+The page is `http://<panel>/sense`; the camera and the microphone are behind the
+agent's PIN.
+
+- **Camera** (tried with the OV3660): photos up to 1600x1200, a live picture on
+  the panel, films of up to 30 seconds with sound in H.264, which then play on the panel.
+- **Microphone**: feeds the panel's audio visualizer, records sound, measures
+  how loud the room is. It does not recognise words.
+- **Faces.** Say "remember, this is Anna" to the agent, or use the page. The
+  module finds the face and makes a print of it, the panel compares it with its
+  own list, and the agent gets the name. Prints stay on the SD card, unencrypted;
+  the name goes to Claude together with the photo. Add only people who agree.
+  So far it has been tried on photographs of one person, so expect mistakes.
+- **An LED strip**, WS2812B, up to 144 LEDs: plain light, breathing, rainbow, wave,
+  comet, fire, twinkle, or to the music. "Make the strip blue" is done at once, and
+  Claude picks colours for "make it cosy". The whole strip is held to about 0.5 A.
+- **Sensors on I2C.** The module recognises a BME688 and starts its driver. An
+  unknown sensor is listed by its address.
+
+| XIAO | Goes to |
+|------|---------|
+| D6 | the panel's IO45 |
+| D7 | the panel's IO46 |
+| GND | the panel's GND |
+| 5V | the 5 V supply **through a Schottky diode**, 1 A or more |
+| D0, D1, D3 | the knob: A, B, button; its common goes to **GND** here |
+| D4, D5 | I2C: SDA, SCL |
+| D10 | the LED strip's data, through a 3.3 to 5 V level shifter and 330 Ohm; its 5 V straight from the supply |
+
+**Take the knob off IO45, IO46 and 3V3 before you connect the module.** Wires up
+to 20 cm. The first firmware goes in over the module's own USB
+(`pio run -d xiao -t upload`); after that the panel keeps it up to date. Pins, power and the order of work are in
+[xiao/README.md](xiao/README.md) (in Russian). An infrared transmitter and a
+presence sensor have pins there and no code yet.
+
+## The SD card
+
+`http://<panel>/sd`, behind the agent's PIN: folders, upload, download, rename,
+delete. The panel keeps the agent's notes, faces and album there, and a journal
+of questions and answers. All of it is plain files: take the card out, and
+anybody can read them.
+
 ## Clock styles
 
 | ID | Style | Description |
@@ -208,7 +347,10 @@ Once on WiFi, open the device's IP address or `http://pixelclock.local` in a bro
 
 ### Time servers (NTP)
 
-The clock gets the time over NTP and applies the timezone rules locally. By default it
+The clock gets the time over NTP and applies the timezone rules locally. The
+board has a clock chip of its own, a PCF85063 with a socket for a battery; this
+firmware does not use it yet, so after a power cut the time is right only once
+the panel is back on the network. By default it
 asks `pool.ntp.org`, then `time.nist.gov`.
 
 The **Network** page has a *Time servers (NTP)* card with a primary and a secondary
@@ -461,8 +603,12 @@ boards it supports.
 Built with [PlatformIO](https://platformio.org/).
 
 ```bash
-pio run -e matrix-waveshare-rgb -t upload
+pio run -e matrix-waveshare-rgb-agent -t upload
 ```
+
+That is the released firmware, with the agent and the Sense module's image inside
+(built by itself when the module's sources change). `matrix-waveshare-rgb` is the
+same panel without either.
 
 The board needs `opi_opi` memory, not the `qio_opi` of WROOM-1 builds: with quad
 flash set, the image uploads and then every boot dies in `do_core_init` right
@@ -490,7 +636,7 @@ After the first flash, update over WiFi from the portal's Firmware Update
 section, or from the command line:
 
 ```bash
-curl -F "firmware=@.pio/build/matrix-waveshare-rgb/firmware.bin" http://<device-ip>/update
+curl -F "firmware=@.pio/build/matrix-waveshare-rgb-agent/firmware.bin" http://<device-ip>/update
 ```
 
 From a [release](https://github.com/NickoScope/AnimatedPixelClock/releases/latest),
@@ -520,8 +666,8 @@ effect before it goes to the panel.
 Simple GET endpoints for home automation (Home Assistant, Node-RED, cron + curl).
 These controls do not save settings themselves. Mode/display overrides reset on
 reboot; brightness and style changes update the in-memory settings and can be
-persisted by a later settings save. No authentication, so keep
-the device on a trusted LAN.
+persisted by a later settings save. No authentication (only the agent, the
+camera and the SD card have a PIN), so keep the device on a trusted LAN.
 
 Since 2.7.9 every request that writes - settings, import, rename, uploads,
 firmware, deletes, the keys, factory reset, notifications - is refused (403) when
@@ -670,6 +816,8 @@ authors are listed in [tools/twin/README.md](tools/twin/README.md#authors-and-th
 - [Improv WiFi Library](https://github.com/jnthas/Improv-WiFi-Library) (jnthas), [QRCode](https://github.com/ricmoo/QRCode) (Richard Moore)
 - [PubSubClient](https://github.com/knolleary/pubsubclient) (Nicholas O'Leary), [arduinoWebSockets](https://github.com/Links2004/arduinoWebSockets) (Markus Sattler)
 - [IRremoteESP8266](https://github.com/crankyoldgit/IRremoteESP8266) (David Conran, Mark Szabo, Sébastien Warin, Ken Shirriff and others)
+- [ESP-DL](https://github.com/espressif/esp-dl) (Espressif, MIT) finds and compares faces, [esp_h264](https://components.espressif.com/components/espressif/esp_h264) (Espressif, Apache-2.0) with [OpenH264](https://github.com/cisco/openh264) (Cisco, BSD-2-Clause) encodes the films, and
+  [BME68x](https://github.com/boschsensortec/BME68x_SensorAPI) (Bosch Sensortec, BSD-3-Clause) reads the air sensor, all in the Sense module
 - [Lua 5.4](https://www.lua.org/) (PUC-Rio) for the effects
 - [ESP Web Tools](https://github.com/esphome/esp-web-tools) (ESPHome) and [esptool-js](https://github.com/espressif/esptool-js) (Espressif) for the web flasher
 

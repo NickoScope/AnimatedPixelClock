@@ -17,7 +17,7 @@ const char *known(const char *name) {
 const char *word(const char *key) {
   static const char *const N[][2] = {{"temp", "температура"}, {"hum", "влажность"}, {"press", "давление"}, {"gas", "сопротивление газового слоя"},
                                      {"air", "чистота воздуха (100 = как самый чистый за последние дни, это не CO2)"}, {"level", "громкость"}, {"bpm", "темп"},
-                                     {"motion", "движение в кадре"}, {"light", "освещённость, условная"}, {"chip", "температура чипа"}};
+                                     {"current", "ток, по расчёту"}, {"motion", "движение в кадре"}, {"light", "освещённость, условная"}, {"chip", "температура чипа"}};
   for (auto &n : N) if (!strcmp(n[0], key)) return n[1];
   return key;
 }

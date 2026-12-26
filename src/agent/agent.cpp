@@ -27,6 +27,7 @@
 #include "agent_page.h"
 #include "album.h"
 #include "quick.h"
+#include "../link/lights.h"
 #include "../debug/sd_journal.h"
 #include "agent_roots.h"
 #include "live_data.h"
@@ -537,6 +538,21 @@ struct PanelWorld : World, Card, Photos, Device {
       out.put(why);
       return ok;
     }
+    if (!strcmp(a, "light")) {
+      Buf effect(pool), c1(pool), c2(pool);
+      json_str(json_get(in, "effect"), effect); json_str(json_get(in, "color"), c1); json_str(json_get(in, "color2"), c2);
+      LightWish w;
+      if (effect.size()) w.effect = lights::byName(effect.c_str());
+      if (effect.size() && w.effect < 0) { out.put("такого эффекта нет"); return false; }
+      if (c1.size()) w.rgb = senseColor(c1.c_str());
+      if (c2.size()) w.rgb2 = senseColor(c2.c_str());
+      if ((c1.size() && w.rgb < 0) || (c2.size() && w.rgb2 < 0)) { out.put("цвет нужен как #RRGGBB"); return false; }
+      w.bright = json_int(json_get(in, "brightness"), -1); w.speed = json_int(json_get(in, "speed"), -1);
+      String said = why;
+      job([&] { ok = senseLight(w, said); });
+      out.put(said.c_str());
+      return ok;
+    }
     if (!strcmp(a, "live")) {
       job([&] { ok = senseLive(why); });
       if (ok) { out.put("живая картинка камеры уже на экране"); yields.store(onScreen = true); }
@@ -847,6 +863,22 @@ uint8_t s_askedAt = 0;
 size_t quickText(const char *text, const Around &a, char *out, size_t cap) {
   static String last;
   static uint32_t lastMs = 0;
+#if defined(XIAO_LINK_ENABLED)
+  if (linkPart("leds")) {                        // "make the strip red": done here and now
+    QuickLight l;
+    if (quick_light(text, l)) {
+      LightWish w;
+      w.effect = l.effect ? lights::byName(l.effect) : -1; w.rgb = l.rgb; w.bright = l.bright;
+      String said;
+      if (l.step) w.bright = constrain(senseLightBright() + l.step, 5, 100);
+      if (l.on) w.bright = w.bright < 0 ? senseLightBright() : w.bright;
+      senseLight(w, said);
+      said = "Готово, " + said + ".";
+      strncpy(out, said.c_str(), cap - 1); out[cap - 1] = 0;
+      return strlen(out);
+    }
+  }
+#endif
   if (last == text && millis() - lastMs < 180000) { last = ""; return 0; }
   QuickNow n;
   const Snapshot &s = a.snap;
@@ -980,7 +1012,11 @@ void keepLast(uint16_t id, const char *scene, size_t n, const char *answer) {
 }
 void picture() {
   if (!s_last.thumb) s_last.thumb = (uint8_t *)psAlloc(ALBUM_THUMB);
-  if (s_last.thumb && luaEffectsThumb(s_last.thumb)) s_last.pictured = true;
+  static uint32_t tried = 0;
+  if (millis() - tried < 1000 || !s_last.thumb) return;
+  tried = millis();
+  if (!luaEffectsThumb(s_last.thumb)) return;
+  for (size_t i = 0; i < ALBUM_THUMB && !s_last.pictured; i++) s_last.pictured = s_last.thumb[i] != 0;     // all black: not drawn yet
 }
 
 bool s_photoAnswer = false;                    // a click on it opens the photograph for the knob
@@ -1041,6 +1077,7 @@ bool drawnScreen(const char *stem, const char *title, const char *about, bool ga
     head = String("-- @upload-only\n-- ") + up + " - " + t + "\n" + kBy + (gallery ? kWish : "") + "-- @name.ru " + t + "\n";
     if (w.length()) head += "-- @about.ru " + w + "\n";
   }
+  if (at < 0 && luaStoreCount() >= LUA_USER_MAX) { said = String("все места для экранов заняты (") + LUA_USER_MAX + "): удалите лишний на портале, Effects & clips"; return false; }
   char err[160] = "";
   bool ok = luaStoreBegin(stem, err, sizeof err);
   if (ok) {

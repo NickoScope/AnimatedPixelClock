@@ -24,8 +24,8 @@ button.go{background:linear-gradient(#ffd48a,#e9993a);border-color:#ffd48a;color
 :focus-visible{outline:2px solid var(--gold);outline-offset:2px}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px}
 .chk{display:flex;gap:8px;align-items:center;margin:0}.chk input{accent-color:var(--gold);width:18px;height:18px}.err{color:#ff9db0;font-size:14px}
 #log>div{border-top:1px solid var(--line);padding:12px 0}#log>div:first-child{border:0;padding-top:0}.q{color:var(--dim);font-size:14px;overflow-wrap:anywhere}.a{overflow-wrap:anywhere}
-button.keep{border-color:var(--gold);color:var(--gold)}#alb{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}#alb canvas{width:100%;aspect-ratio:2;border-radius:10px;border:1px solid var(--line);background:#05020c;image-rendering:pixelated;display:block}
-#alb p{font-size:14px;margin:6px 0;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}#alb .row{margin:0;gap:6px;flex-wrap:nowrap}#alb button{padding:6px 10px;font-size:14px;flex:1}
+button.keep{border-color:var(--gold);color:var(--gold)}#alb{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:14px}#alb canvas{width:100%;aspect-ratio:2;border-radius:10px;border:1px solid var(--line);background:#05020c;image-rendering:pixelated;display:block}
+#alb p{font-size:14px;margin:6px 0;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}#alb .row{margin:0;gap:6px}#alb button{padding:6px 10px;font-size:14px;flex:1}
 li{margin:6px 0}li button{min-height:36px;padding:5px 12px;margin-left:6px}ul{padding-left:20px;margin:0}[hidden]{display:none!important}
 </style></head><body><main>
 <nav aria-label="Разделы"><a href="/agent" aria-current="page">Агент</a><a href="/sense">Sense</a><a href="/sd">SD card</a><a href="/">Портал</a></nav>
@@ -84,7 +84,7 @@ c.width=64;c.height=32;c.setAttribute('role','img');c.setAttribute('aria-label',
 s.onclick=async()=>{$('albS').textContent='';try{await api({show:f.id});info.onScreen=true;draw()}catch(e){$('albS').textContent=e.message}};
 x.onclick=async()=>{if(!x.dataset.s){x.dataset.s=1;x.textContent='Точно?';setTimeout(()=>{delete x.dataset.s;x.textContent='Удалить'},4000);return}try{await api({remove:f.id});album(true)}catch(e){$('albS').textContent=e.message}};
 const m=document.createElement('button');m.textContent='Экран';m.setAttribute('aria-label','Сделать экраном панели');m.onclick=()=>mkScreen(f.id,'albS');r.append(s,m,x);d.append(c,p,r);$('alb').append(d);if(f.pic)todo.push([c,f.id])}
-for(const[c,i]of todo){if(run!=albRun)return;while(busy)await wait(1500);try{pic(c,(await api({pic:i})).rgb)}catch(e){}}}catch(e){$('albS').textContent=e.message}}
+for(const[c,i]of todo){if(run!=albRun)return;for(let n=0;n<5&&run==albRun;n++){while(busy)await wait(1500);try{pic(c,(await api({pic:i})).rgb);break}catch(e){await wait(1500)}}}}catch(e){$('albS').textContent=e.message}}
 // A drawing becomes a screen of the panel; for the gallery on GitHub it is only put aside.
 const LAT=t=>[...t.toLowerCase()].map(c=>({а:'a',б:'b',в:'v',г:'g',д:'d',е:'e',ё:'e',ж:'zh',з:'z',и:'i',й:'y',к:'k',л:'l',м:'m',н:'n',о:'o',п:'p',р:'r',с:'s',т:'t',у:'u',ф:'f',х:'h',ц:'ts',ч:'ch',ш:'sh',щ:'sch',ы:'y',э:'e',ю:'yu',я:'ya',ь:'',ъ:''}[c]??(/[a-z0-9]/.test(c)?c:'_'))).join('').replace(/_+/g,'_').replace(/^_|_$/g,'').slice(0,24);
 async function mkScreen(from,at){const title=(prompt('Название экрана')||'').trim(),screen=LAT(title);if(!title)return;if(screen.length<2){$(at).textContent='Название слишком короткое';return}

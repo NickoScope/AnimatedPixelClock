@@ -3,9 +3,9 @@
 Ask Claude from the page at `http://<panel>/agent`. It looks at the aircraft
 overhead, the yachts, the air and the web, remembers facts, and can draw a
 scene. The answer is on the page and on the panel.
-Built on `oracle_core` v0.4 of NickoScope32. **Off by default**: only
-`env:matrix-waveshare-rgb-agent` has `AGENT_ENABLED`. Tried on virtual twins;
-on the owner's panel since 2026-12-25: 12 questions there after the TlsClient fix, no restart, no new failed allocation.
+Built on `oracle_core` v0.4 of NickoScope32. In `env:matrix-waveshare-rgb-agent`,
+which is the released firmware since 2.12.0; without a key it does nothing.
+Tried on virtual twins, and on the owner's panel since 2026-12-25.
 
 | Part | |
 |---|---|

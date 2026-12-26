@@ -45,6 +45,15 @@ int main() {
     QuickNow none;
     for (const char *q : {"Который час?", "Какая температура в комнате?", "Качество воздуха в комнате"}) is(q, "", none);
     n.room_air = NAN; is("Какая погода в комнате?", "В комнате 23,4 °C, влажность 41%, давление 769 мм рт. ст.", n); is("Какой воздух в комнате", "", n);
+    struct { const char *q, *effect; int rgb, bright, step; bool on, yes; } L[] = {
+        {"Включи ленту", nullptr, -1, -1, 0, true, true}, {"выключи ленту пожалуйста", "off", -1, -1, 0, false, true}, {"Сделай ленту синей", nullptr, 0x0020FF, -1, 0, false, true},
+        {"лента ярче", nullptr, -1, -1, 20, false, true}, {"Включи радугу на ленте", "rainbow", -1, -1, 0, true, true}, {"поставь ленту на 40 процентов", nullptr, -1, 40, 0, false, true},
+        {"Лента под музыку", "music", -1, -1, 0, false, true}, {"Включи тёплый свет на ленте", nullptr, 0xFFAA5A, -1, 0, true, true},
+        {"Включи свет", nullptr, 0, 0, 0, false, false}, {"Сделай ленту как закат", nullptr, 0, 0, 0, false, false}, {"лента новостей", nullptr, 0, 0, 0, false, false},
+        {"Почему лента красная?", nullptr, 0, 0, 0, false, false}, {"Сделай ленту красной и синей", nullptr, 0, 0, 0, false, false}, {"лента", nullptr, 0, 0, 0, false, false},
+        {"не включай ленту", nullptr, 0, 0, 0, false, false}, {"поставь ленту на 400", nullptr, 0, 0, 0, false, false}, {"выключи ленту в 10", nullptr, 0, 0, 0, false, false}};
+    for (auto &l : L) { QuickLight o; const bool y = quick_light(l.q, o); all++;
+        if (y != l.yes || (y && ((l.effect ? !o.effect || strcmp(o.effect, l.effect) : o.effect != nullptr) || o.rgb != l.rgb || o.bright != l.bright || o.step != l.step || o.on != l.on))) { bad++; printf("FAIL %s: %d %s %d %d %d %d\n", l.q, y, o.effect ? o.effect : "-", o.rgb, o.bright, o.step, o.on); } }
     char tiny[64]; if (quick_answer("Где запасные ключи?", n, NOTES, sizeof NOTES - 1, tiny, sizeof tiny)) { bad++; puts("FAIL a small buffer"); }
     printf("quick: %d questions, %d wrong\n", all, bad);
     return bad ? 1 : 0;

@@ -249,6 +249,10 @@ const ToolDef TOOLS[] = {
       "забыть лицо name.\n"
       "live: живая картинка камеры на экране, пока её не переключат.\n"
       "film: снять видео со звуком, seconds от 3 до 30. Ролик сам появится на экране, примерно через втрое большее время.\n"
+      "light: светодиодная лента, если в «подключено» есть «светодиодная лента». effect: off выключить, solid ровный свет, breathe дыхание, "
+      "rainbow радуга, wave волна из color и color2, comet комета, fire огонь, twinkle мерцание, music под музыку. color и color2 как #RRGGBB, "
+      "brightness и speed от 1 до 100. Передавай только то, что меняется. Настроение («уют», «вечеринка», «закат») переведи в эффект и насыщенные "
+      "цвета сам. Включай, когда хозяин просит о свете или ленте.\n"
       "hear: насколько громко в комнате сейчас, в децибелах, и темп музыки. Слов микрофон не разбирает.\n"
       "sensors: свежие показания всех датчиков и устройств.\n"
       "visualizer: музыкальный визуализатор на экране.\n"
@@ -261,8 +265,10 @@ const ToolDef TOOLS[] = {
       "Имя латиницей: переведи или запиши латинскими буквами (рецепты: recipes) и назови его в ответе. Можно вложить одну папку в другую: "
       "photos/2026. Удалять и переименовывать нельзя.\n"
       "После look, live, film, visualizer и show рисовать сцену не надо: экран уже занят.",
-      "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"look\",\"live\",\"film\",\"hear\",\"sensors\",\"visualizer\",\"screens\",\"show\",\"sd\",\"learn_face\",\"faces\",\"forget_face\",\"keep_screen\"]},"
+      "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"look\",\"live\",\"film\",\"hear\",\"sensors\",\"visualizer\",\"screens\",\"show\",\"sd\",\"learn_face\",\"faces\",\"forget_face\",\"keep_screen\",\"light\"]},"
       "\"flash\":{\"type\":\"boolean\"},\"seconds\":{\"type\":\"integer\"},\"name\":{\"type\":\"string\"},\"title\":{\"type\":\"string\"},\"about\":{\"type\":\"string\"},\"gallery\":{\"type\":\"boolean\"},"
+      "\"effect\":{\"type\":\"string\",\"enum\":[\"off\",\"solid\",\"breathe\",\"rainbow\",\"wave\",\"comet\",\"fire\",\"twinkle\",\"music\"]},"
+      "\"color\":{\"type\":\"string\"},\"color2\":{\"type\":\"string\"},\"brightness\":{\"type\":\"integer\"},\"speed\":{\"type\":\"integer\"},"
       "\"folder\":{\"type\":\"string\",\"description\":\"Латиница, цифры, - и _; до 24 знаков\"}},"
       "\"required\":[\"action\"],\"additionalProperties\":false}", 6, true, t_panel, false },
     { "show_photo", "Показать на панели настоящую фотографию из открытой библиотеки Wikimedia Commons, 128 на 64 точки. Вызывай вместо draw_scene, "

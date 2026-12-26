@@ -357,7 +357,7 @@ visualiser (microphone), MQTT to Home Assistant, OTA updates, and a
 configuration portal served from the device itself.
 
 Which of these are compiled in depends on build flags - see `platformio.ini`,
-environment `matrix-waveshare-rgb`. `GET /api/info` tells you what a running
+environment `matrix-waveshare-rgb-agent`, the released one since 2.12.0. `GET /api/info` tells you what a running
 panel actually has.
 
 ### The page numbers are not fixed. Read them.

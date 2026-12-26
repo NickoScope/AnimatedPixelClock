@@ -3,6 +3,7 @@
 #include "link_proto.h"
 #include "../../xiao/src/air_quality.h"
 #include "faces_db.h"
+#include "lights.h"
 #include <stdio.h>
 #include <cmath>
 #include <stdlib.h>
@@ -53,6 +54,14 @@ int main() {
     std::vector<FaceRecord> mem2(kFaceMost); FacesDb e; e.begin(mem2.data()); CHECK(e.load(file.data(), file.size()) == d.count() && e.load(broken.data(), broken.size()) == d.count() - 2);
     CHECK(d.forget("P1") == kFaceOfOne && !d.forget("P1") && !d.add("", 1, who[0].data()) && !d.add(std::string(44, 'a').c_str(), 1, who[0].data())); d.forget("P0");
     CHECK(!d.who(near(1).data()).name || d.who(near(1).data()).like < kFaceLike); }
+  { lnk::Light L = {lights::SOLID, 255, 255, 255, 0, 0, 255, 100, 50, 15, 0}; uint8_t o[lights::kMost * 3]; float m[32]; for (float &b : m) b = 1;          // the strip
+    CHECK(lights::frame(L, 0, nullptr, o) <= lights::kMostMa && o[0] == o[44] && o[0] > 100 && o[0] < 255);                                        // full white is held to the limit
+    L.count = 144; CHECK(lights::frame(L, 0, nullptr, o) <= lights::kMostMa); L.count = 0; lights::frame(L, 0, nullptr, o); L.count = 200; lights::frame(L, 0, nullptr, o); L.count = 1; CHECK(lights::frame(L, 9, nullptr, o) > 0);
+    L.count = 15; L.bright = 40; for (int e = 0; e < lights::EFFECTS + 1; e++) { L.effect = (uint8_t)e; long lit = 0; bool moves = false; uint8_t was[45] = {};
+      for (uint32_t t = 0; t < 60000; t += 20) { CHECK(lights::frame(L, t, e == lights::MUSIC ? m : nullptr, o) <= lights::kMostMa); for (int i = 0; i < 45; i++) lit += o[i]; moves |= t && memcmp(was, o, 45); memcpy(was, o, 45); }
+      lights::frame(L, 4294967000u, nullptr, o);
+      CHECK((lit > 0) == (e > 0 && e < lights::EFFECTS) && moves == (e > lights::SOLID && e < lights::MUSIC)); if (e < lights::EFFECTS) CHECK(lights::byName(lights::name((uint8_t)e)) == e); }
+    CHECK(lights::byName("disco") < 0); }
   { uint16_t seen = 65534; CHECK(more(1, seen) == 3 && more(1, seen) == 0); }
   { uint8_t d[1 + 6 * sizeof(Value)] = {1}; CHECK(sizeof(Module) <= kMaxSmall && sizeof d <= kMaxSmall && sizeof(Module) == 54 && sizeof(Value) == 18); Reader r; CHECK(read(r, frame(VALUES, 40, d, sizeof d)) == std::vector<int>{40}); }   // the fullest frame of a part passes
   { uint8_t s[8]; CHECK(!pack(s, sizeof s, 1, 1, s, 1) && !pack(s, sizeof s, 1, 1, s, kMaxData + 1)); }

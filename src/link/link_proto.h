@@ -52,10 +52,11 @@ enum Type : uint8_t {
   FW_DATA  = 18,  // where it goes (4 bytes), then up to kPiece bytes
   ORDER    = 19,  // Order: what a part is to do. A state, not an event: said again every kOrderMs, or the part stops
   ASK      = 20,  // Ask: a piece of a Shot; at == its size: got it all, thank you
+  LIGHT    = 21,  // Light: what the LED strip shows, when it changes and every few seconds; kept until the next one
 };
 const uint32_t kOrderMs = 2000, kOrderLostMs = 7000;
 inline size_t maxOf(uint8_t type) { return type == FW_DATA || type == PIECE ? kMaxData : kMaxSmall; }
-enum Can : uint16_t { CAN_KNOB = 1, CAN_CAMERA = 2, CAN_MIC = 4, CAN_RADAR = 8, CAN_UPDATE = 16 };
+enum Can : uint16_t { CAN_KNOB = 1, CAN_CAMERA = 2, CAN_MIC = 4, CAN_RADAR = 8, CAN_UPDATE = 16, CAN_LEDS = 32 };
 
 #pragma pack(push, 1)
 struct Hello   { uint8_t proto; uint16_t can; uint32_t upS; uint16_t rttUs; uint16_t bad; char fw[16]; uint8_t build[8]; };   // build: the first bytes of its ELF's SHA-256
@@ -74,6 +75,8 @@ struct Ask     { uint8_t kind, id; uint32_t at; };
 struct FwOffer { uint32_t size; uint8_t sha256[32]; };
 struct FwAsk   { uint32_t at; };
 struct FwEnd   { uint8_t ok; char why[40]; };
+// effect: lights.h; bright, speed 0..100; count: LEDs on the strip; order: 0 green first (WS2812B), 1 red first.
+struct Light   { uint8_t effect, r, g, b, r2, g2, b2, bright, speed, count, order; };
 // FACES follows a PHOTO with its id, a moment later: the faces in it, the surest first, none as well.
 const int kFacesMost = 4, kFaceDim = 512;
 struct FacesHead { char magic[4]; uint8_t n, zero; uint16_t dim; };                       // "FAC1"

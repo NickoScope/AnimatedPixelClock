@@ -22,6 +22,7 @@
 #include "link.h"
 #include "sense_page.h"
 #include "faces_db.h"
+#include "lights.h"
 
 extern WebServer server;
 
@@ -337,6 +338,39 @@ void learnLoop() {
   }
 }
 
+// ---- the LED strip
+const char *kLightFile = "/sense_light";
+lnk::Light s_light = {};
+bool     s_lightIn = false;
+uint32_t s_lightMs = 0, s_lightSave = 0;        // said last; to be written then, for a slider moves many times
+
+void lightRead() {
+  if (s_lightIn) return;
+  s_lightIn = true;
+  File f = LittleFS.exists(kLightFile) ? LittleFS.open(kLightFile, "r") : File();
+  if (f && f.read((uint8_t *)&s_light, sizeof s_light) == sizeof s_light && s_light.effect < lights::EFFECTS && s_light.count >= 1 && s_light.count <= lights::kMost) return;
+  s_light = {lights::OFF, 255, 170, 90, 60, 80, 255, 35, 50, 15, 0};       // warm, and blue beside it
+}
+void lightLoop() {
+  lightRead();
+  const uint32_t now = millis();
+  if (!linkPart("leds")) s_lightMs = 0;
+  else if (!s_lightMs || now - s_lightMs > 5000) { s_lightMs = lnk::moment(now); linkSay(lnk::LIGHT, &s_light, sizeof s_light); }
+  if (s_lightSave && (int32_t)(now - s_lightSave) > 0) {
+    s_lightSave = 0;
+    File f = LittleFS.open(kLightFile, "w");
+    if (!f || f.write((const uint8_t *)&s_light, sizeof s_light) != sizeof s_light) dbgLogf("[sense] the strip's settings were not written\n");
+  }
+}
+void lightJson(JsonObject o) {
+  lightRead();
+  char c[8];
+  o["effect"] = lights::name(s_light.effect);
+  snprintf(c, sizeof c, "#%02X%02X%02X", s_light.r, s_light.g, s_light.b); o["color"] = String(c);
+  snprintf(c, sizeof c, "#%02X%02X%02X", s_light.r2, s_light.g2, s_light.b2); o["color2"] = String(c);
+  o["bright"] = s_light.bright; o["speed"] = s_light.speed; o["count"] = s_light.count; o["order"] = s_light.order ? "RGB" : "GRB";
+}
+
 // ---- the browser
 void say(int code, JsonDocument &d) {
   String out;
@@ -362,6 +396,7 @@ void handleGet() {
   o["turn"] = (cfg() & 4) != 0;
   o["pictures"] = s_pics;
   o["lost"] = s_lost;
+  lightJson(o["light"].to<JsonObject>());
   tell(o["photo"].to<JsonObject>(), s_photo);
   tell(o["rec"].to<JsonObject>(), s_rec);
   tell(o["film"].to<JsonObject>(), s_film);
@@ -381,6 +416,17 @@ void handlePost() {
     if (in["watch"].is<bool>()) v = in["watch"].as<bool>() ? v | 2 : v & ~2;
     if (in["turn"].is<bool>()) v = in["turn"].as<bool>() ? v | 4 : v & ~4;
     if (v != cfg() && !cfgSet(v)) return refuse(500, "настройка не записалась");
+  }
+  if (in["light"].is<JsonObject>()) {
+    JsonObjectConst l = in["light"];
+    LightWish w;
+    if (l["effect"].is<const char *>() && (w.effect = lights::byName(l["effect"])) < 0) return refuse(400, "такого эффекта нет");
+    if (l["color"].is<const char *>()) w.rgb = senseColor(l["color"]);
+    if (l["color2"].is<const char *>()) w.rgb2 = senseColor(l["color2"]);
+    w.bright = l["bright"] | -1; w.speed = l["speed"] | -1; w.count = l["count"] | -1;
+    if (l["order"].is<const char *>()) w.order = l["order"] == "RGB";
+    String said;
+    if (!senseLight(w, said)) return refuse(409, said.c_str());
   }
   if (in["photo"] | false) {
     if (!linkPart("camera")) return refuse(503, "камера не на связи");
@@ -478,7 +524,7 @@ void senseLoop() {
   if (cam) keep(s_cam, "camera", s_page && !s_playMs ? "live" : (cfg() & 2) ? "watch" : "off", (cfg() & 4) ? 1 : 0);
   else s_cam = Said();
   const bool forMic = audioRemote(mic);
-  if (mic) keep(s_mic, "sound", (s_viz && forMic) || (s_hearFor && now - s_hearMs < s_hearFor) ? "listen" : "off");
+  if (mic) keep(s_mic, "sound", (s_viz && forMic) || (s_light.effect == lights::MUSIC && linkPart("leds")) || (s_hearFor && now - s_hearMs < s_hearFor) ? "listen" : "off");
   else s_mic = Said();
   if (rx.on) {
     if (rx.s.kind == lnk::LIVE && (!cam || now - rx.startMs > 3000)) { stopRx(); s_lost++; }
@@ -491,6 +537,7 @@ void senseLoop() {
   see(s_faces, "camera", 25000);
   facesLoop();
   learnLoop();
+  lightLoop();
   if (s_flashMs && now - s_flashMs > 5000) s_flashMs = 0;
   if (s_showBy && s_clip.step == READY && !agentAnswering()) { s_showBy = 0; agentDismiss(); playClip(); }      // the agent's film, when its answer is off the screen
   else if (s_showBy && (int32_t)(now - s_showBy) > 0) s_showBy = 0;
@@ -546,6 +593,38 @@ bool senseLive(const char *&why) {
   s_liveAsked = false;
   why = "экран не переключился";
   return false;
+}
+int senseLightBright() { lightRead(); return s_light.bright; }
+int senseColor(const char *h) {
+  if (!h) return -1;
+  if (*h == '#') h++;
+  if (strlen(h) != 6 || strspn(h, "0123456789abcdefABCDEF") != 6) return -1;
+  return (int)strtol(h, nullptr, 16);
+}
+bool senseLight(const LightWish &w, String &said) {
+  if (!linkPart("leds")) { said = "модуль Sense с лентой не на связи"; return false; }
+  lightRead();
+  lnk::Light l = s_light;
+  if (w.rgb >= 0) { l.r = w.rgb >> 16; l.g = w.rgb >> 8; l.b = w.rgb; }
+  if (w.rgb2 >= 0) { l.r2 = w.rgb2 >> 16; l.g2 = w.rgb2 >> 8; l.b2 = w.rgb2; }
+  if (w.bright >= 0) l.bright = constrain(w.bright, 1, 100);
+  if (w.speed >= 0) l.speed = constrain(w.speed, 1, 100);
+  if (w.count > 0) l.count = constrain(w.count, 1, lights::kMost);
+  if (w.order >= 0) l.order = w.order ? 1 : 0;
+  // The rainbow and the fire have colours of their own: asked for another, the strip goes to that one.
+  if (w.effect >= 0) l.effect = w.effect;
+  else if (w.rgb >= 0 && (l.effect == lights::OFF || l.effect == lights::RAINBOW || l.effect == lights::FIRE)) l.effect = lights::SOLID;
+  else if (w.bright >= 0 && l.effect == lights::OFF) l.effect = lights::SOLID;
+  if (memcmp(&l, &s_light, sizeof l)) { s_light = l; s_lightMs = 0; s_lightSave = lnk::moment(millis() + 3000); }
+  char c[8];
+  snprintf(c, sizeof c, "#%02X%02X%02X", l.r, l.g, l.b);
+  static const char *const kRu[] = {"выключена", "ровный свет", "дыхание", "радуга", "волна из двух цветов", "комета", "огонь", "мерцание", "под музыку"};
+  said = String("лента: ") + kRu[l.effect];
+  if (l.effect != lights::OFF) {
+    if (l.effect != lights::RAINBOW && l.effect != lights::FIRE) said += String(", цвет ") + c;
+    said += String(", яркость ") + l.bright + "%";
+  }
+  return true;
 }
 int senseFacesStep() { const uint8_t s = s_faces.step; return s == READY ? 1 : s == ASKED || s == COMING ? 0 : -1; }
 void senseFacesWords(String &out) {
