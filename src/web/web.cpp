@@ -521,6 +521,12 @@ void handleDeviceInfo() {
  doc["firmwareBytes"] = runningFirmwareBytes;
  doc["otaFreeBytes"] = ESP.getFreeSketchSpace();
  doc["minFreeHeap"] = ESP.getMinFreeHeap();
+ doc["screenHz"] = display.refreshRateHz();
+#if defined(SPIRAM_DMA_BUFFER)
+ doc["screenIn"] = "psram";
+#else
+ doc["screenIn"] = "internal";
+#endif
  // Internal only: with PSRAM on, MALLOC_CAP_8BIT would report the 2MB block and
  // hide internal-SRAM pressure, which is what actually breaks WiFi and lwip.
  doc["largestHeapBlock"] = (uint32_t)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);

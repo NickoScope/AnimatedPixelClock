@@ -26,6 +26,7 @@
 #include "../yachtradar/yachtradar.h"
 #include "agent_page.h"
 #include "album.h"
+#include "quick.h"
 #include "../debug/sd_journal.h"
 #include "agent_roots.h"
 #include "live_data.h"
@@ -719,6 +720,7 @@ struct PanelWorld : World, Card, Photos, Device {
 struct PanelSink : Sink {
   Board &board;
   std::atomic<uint16_t> working{0}, finished{0};    // ids of questions meant for the screen
+  std::atomic<bool> busy{false};                    // the broker has a conversation, for the screen or not
   explicit PanelSink(Board &b) : board(b) {}
   bool screen = false;
   void on_begin(const AskRequest &r) override { screen = r.sinks & SINK_SCREEN; board.on_begin(r); if (screen) working.store(r.id); }
@@ -761,6 +763,7 @@ void readConfig() {                            // on the broker's task, before a
 std::atomic<bool> s_again{false};               // there may be another question in the queue
 
 void conversation(void *) {                    // on the broker's task
+  struct Busy { ~Busy() { S->sink.busy.store(false); } } busy;
   readConfig();
   AskRequest *r = (AskRequest *)psAlloc(sizeof(AskRequest));
   // One question a job: the trains and the weather get their turn between two.
@@ -839,6 +842,28 @@ void lookAround(Around &a) {
 struct Asked { uint16_t id = 0; String text; } s_asked[4];   // the queue's length
 uint8_t s_askedAt = 0;
 
+// The panel's own answer, at once and with no Claude (quick.h). Asked the same again within three minutes, the
+// owner wants more than that, and the question goes the usual way. loop().
+size_t quickText(const char *text, const Around &a, char *out, size_t cap) {
+  static String last;
+  static uint32_t lastMs = 0;
+  if (last == text && millis() - lastMs < 180000) { last = ""; return 0; }
+  QuickNow n;
+  const Snapshot &s = a.snap;
+  n.year = s.year; n.month = s.month; n.day = s.day; n.hour = s.hour; n.minute = s.minute; n.weekday = s.weekday;
+  n.out_c = s.temp_c;
+#if defined(XIAO_LINK_ENABLED)
+  // Only the sensor in the room: the one on the board is in the panel's own warmth, and Claude says so.
+  if (linkRoom(n.room_c, n.room_rh)) {
+    if (!linkValue("i2c", "press", n.room_hpa, 60000)) n.room_hpa = NAN;
+    if (!linkValue("i2c", "air", n.room_air, 60000)) n.room_air = NAN;
+  } else n.room_c = n.room_rh = NAN;
+#endif
+  Guard g(S->worldL);
+  const size_t k = quick_answer(text, n, S->world.notesIn ? S->world.notes.data() : nullptr, S->world.notes.size(), out, cap);
+  if (k) { last = text; lastMs = millis(); }
+  return k;
+}
 uint16_t ask(const char *text, bool screen, uint32_t session) {
   AskRequest *r = (AskRequest *)heap_caps_calloc(1, sizeof(AskRequest), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   Around *a = (Around *)psAlloc(sizeof(Around));
@@ -856,12 +881,29 @@ uint16_t ask(const char *text, bool screen, uint32_t session) {
     r->sinks = SINK_WEB | (screen ? SINK_SCREEN : 0);
     const size_t n = utf8_cut(text, strlen(text), sizeof r->text - 1);
     memcpy(r->text, text, n);
+    const bool waiting = s_wantRun || s_again.load();
     id = S->queue.submit(*r);
     if (id) {
       S->board.waiting(id); s_wantRun = true;
       Asked &q = s_asked[s_askedAt++ % 4];
       q.id = id; q.text = r->text;
       sdJournalPrivate((String("Q ") + id + ": " + r->text).c_str());
+      // Nobody else in the queue and Claude is not at work: the panel may know it itself.
+      char *own = !S->sink.busy.load() && !waiting ? (char *)psAlloc(1024) : nullptr;
+      const size_t k = own ? quickText(r->text, *a, own, 1024) : 0;
+      if (k && S->queue.next(*r)) {
+        if (screen) { size_t none; psFree(S->world.takeScene(none)); S->world.pictured.store(false); S->world.yields.store(false); }
+        S->sink.on_begin(*r);
+        S->sink.on_text(id, own, k);
+        S->memory.talk_add(session, millis(), r->text, own);        // so that the next question can lean on it
+        Outcome o;
+        memset(&o, 0, sizeof o);
+        o.code = Code::Ok;
+        S->sink.on_end(id, o, k);
+        S->queue.finish();
+        s_wantRun = false;
+      }
+      psFree(own);
     }
   }
   psFree(a); psFree(r);
@@ -1346,7 +1388,10 @@ void agentLoop() {
 #if defined(CLIMATE_ENABLED)
   climateNoteShown();                          // the board's sensor is read while somebody may ask: every ten seconds
 #endif
-  if (s_wantRun && nbRunLong(conversation, nullptr)) s_wantRun = false;
+  if (s_wantRun && !S->sink.busy.load()) {
+    S->sink.busy.store(true);                    // from here, not from its first line: it may wait for the broker
+    if (nbRunLong(conversation, nullptr)) s_wantRun = false; else S->sink.busy.store(false);
+  }
   S->world.tryScene();
   S->world.tryCard();
   S->world.tryJob();

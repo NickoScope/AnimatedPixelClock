@@ -39,9 +39,22 @@ uint8_t *facesOf(const uint8_t *jpeg, size_t n, int width, int height, size_t &l
   uint8_t *out = nullptr;
   found = 0;
   if (pic.p && esp_jpg_decode(n, by == 4 ? JPG_SCALE_4X : JPG_SCALE_2X, feed, store, &pic) == ESP_OK) {
-    HumanFaceDetectMSR01 rough(0.1F, 0.5F, 10, 0.2F);
+    // A dark room: the picture is lit up first, or no face is found in it.
+    uint32_t sum = 0;
+    const size_t bytes = (size_t)pic.w * pic.h * 3;
+    for (size_t i = 0; i < bytes; i += 16) sum += pic.p[i];
+    const uint32_t mean = max<uint32_t>(sum / (bytes / 16), 1);
+    if (mean < 80) {
+      const uint32_t up = min<uint32_t>(110 * 256 / mean, 1024);
+      for (size_t i = 0; i < bytes; i++) pic.p[i] = (uint8_t)min<uint32_t>(pic.p[i] * up >> 8, 255);
+    }
+    // The rough look is at the picture made smaller, twice: at 0.3 it sees the near faces, at 0.5 the far ones. At 0.2,
+    // as Espressif's example has it for a face in front of the lens, it found none of this camera's wide view.
+    HumanFaceDetectMSR01 near(0.1F, 0.5F, 10, 0.3F), far(0.1F, 0.5F, 10, 0.5F);
     HumanFaceDetectMNP01 fine(0.5F, 0.3F, lnk::kFacesMost);
-    std::list<dl::detect::result_t> &maybe = rough.infer(pic.p, {pic.h, pic.w, 3});
+    std::list<dl::detect::result_t> maybe = near.infer(pic.p, {pic.h, pic.w, 3});
+    std::list<dl::detect::result_t> &more = far.infer(pic.p, {pic.h, pic.w, 3});
+    maybe.insert(maybe.end(), more.begin(), more.end());
     std::list<dl::detect::result_t> &faces = fine.infer(pic.p, {pic.h, pic.w, 3}, maybe);
     out = (uint8_t *)heap_caps_calloc(1, sizeof(lnk::FacesHead) + lnk::kFacesMost * sizeof(lnk::Face), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (out) {

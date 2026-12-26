@@ -95,8 +95,8 @@ $('save').onclick=async()=>{const b=$('save');b.disabled=true;try{await api({sav
 const ST={accepted:'Принято',thinking:'Думаю…',search:'Ищу в интернете…',answer:'Готово'},TL={get_aircraft:'Смотрю самолёты…',get_ships:'Смотрю яхты…',get_air_quality:'Смотрю воздух…',draw_scene:'Рисую…',show_photo:'Ищу фото…',sd_card:'Смотрю SD-карту…',remember:'Запоминаю…',forget:'Забываю…'};
 $('q').onkeydown=e=>{if(e.key=='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('fAsk').requestSubmit()}};
 $('fAsk').onsubmit=async e=>{e.preventDefault();const q=$('q').value.trim();if(!q||busy)return;busy=-1;try{busy=(await api({ask:q,screen:$('scr').checked,session:sess})).id}catch(x){busy=0;$('st').textContent=x.message;return}
-document.body.classList.add('busy');show('save',false);$('go').disabled=true;show('stop',true);$('st').textContent='Принято';let miss=0;
-while(busy){await wait(1000);let s;try{s=await api({state:busy});miss=0}catch(x){if(++miss>8){$('st').textContent='Связь потеряна';break}continue}
+document.body.classList.add('busy');show('save',false);$('go').disabled=true;show('stop',true);$('st').textContent='Принято';let miss=0,first=1;
+while(busy){await wait(first?120:1000);first=0;let s;try{s=await api({state:busy});miss=0}catch(x){if(++miss>8){$('st').textContent='Связь потеряна';break}continue}
 $('st').textContent=s.state=='tool'?TL[s.tool]||'Работаю…':ST[s.state]||'';if(s.done){if(s.code!=8){const d=document.createElement('div'),a=document.createElement('div'),b=document.createElement('div');a.className='q';b.className='a';a.textContent=q;b.textContent=s.text=='.'?'Ответ нарисован на экране.':s.text;d.append(a,b);$('log').prepend(d);show('sLog',true);$('q').value=''}$('st').textContent='';break}}
 sent=JSON.stringify(view());busy=0;document.body.classList.remove('busy');$('go').disabled=false;show('stop',false);load()};
 $('stop').onclick=()=>busy&&api({cancel:busy});

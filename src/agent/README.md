@@ -70,6 +70,10 @@ it paused for 2.6 s on a twin; on the panel the film's longest was 90 ms.
 **The journal and the card.** `src/debug/sd_journal.h`: the whole log on the card, a file
 a day, read at `/api/journal` or on `/sd`. `src/sdfiles`: that page, the card's files.
 
+**Instant answers** (`panel/quick.h`). The time, the date, the room's readings and what one of the notes plainly says are
+answered by the panel at once, with no request to Claude. Any word it does not know, or two notes that fit, and the
+question is Claude's; asked the same again within three minutes, too. `test/quick_test.cpp` holds what must not be answered.
+
 **A drawing as a screen** (`drawnScreen` in `agent.cpp`). The tool `panel`, action `keep_screen`, or "Сделать экраном" on the
 page: the scene goes through the same checks and trial run as an upload and stays in `/lua` as `NAME.lua` with `-- @by agent`.
 Only what `draw_scene` made, never a photograph; only the agent's own screens can be replaced. With `gallery` it is also marked
