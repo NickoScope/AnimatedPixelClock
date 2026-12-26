@@ -22,6 +22,7 @@ MODULE(camera, lnk::CAN_CAMERA, begin, tick, take);
 namespace {
 const int SW = 320, SH = 240, W = 128, H = 64, MW = 40, MH = 30;
 enum Mode : uint8_t { OFF, WATCH, LIVE };
+volatile uint8_t  s_photoSize = 0;                         // 0: 1600 x 1200, 1: 1024 x 768, for the agent
 volatile uint8_t  s_mode = OFF, s_photo = 0;                // s_photo: the id of the photo asked for, 0 none
 volatile uint32_t s_orderMs = 0;
 volatile bool     s_turn = false;                           // upside down: the order's arg, bit 0
@@ -170,13 +171,14 @@ void photo(uint8_t id) {
   if (!power(true)) return;
   turn();
   sensor_t *s = esp_camera_sensor_get();
-  s->set_framesize(s, FRAMESIZE_UXGA);
+  const bool small = s_photoSize == 1;
+  s->set_framesize(s, small ? FRAMESIZE_XGA : FRAMESIZE_UXGA);
   const uint32_t t0 = millis();
   camera_fb_t *fb = nullptr;
   // The exposure settles, on the panel's flash too, and the frames of the old size run out.
   for (;;) {
     fb = esp_camera_fb_get();
-    if (fb && fb->width == 1600 && millis() - t0 > 900) break;
+    if (fb && fb->width == (small ? 1024u : 1600u) && millis() - t0 > 900) break;
     if (fb) esp_camera_fb_return(fb);
     if (millis() - t0 > 4000) { fb = nullptr; break; }
   }
@@ -306,7 +308,7 @@ static void take(const lnk::Frame &f) {
     return;
   }
   if (!strcmp(o.what, "photo")) {
-    if (o.id && o.id != s_photoDone && !s_photo) { s_photoDone = o.id; s_photo = o.id; }
+    if (o.id && o.id != s_photoDone && !s_photo) { s_photoDone = o.id; s_photoSize = (uint8_t)(o.arg >> 1 & 3); s_photo = o.id; }
     return;
   }
   s_mode = !strcmp(o.what, "live") ? LIVE : !strcmp(o.what, "watch") ? WATCH : OFF;

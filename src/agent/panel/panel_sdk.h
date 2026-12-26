@@ -4,7 +4,7 @@
 #pragma once
 
 static const char DRAW_HELP[] =
-R"SDK(Draw an animated scene for the answer on the LED panel. ALWAYS call it, for every question without exception (only a photograph put up by show_photo takes its place), before the final text, even though nobody asked for a picture: the owner wants every answer drawn. That includes a yes or no, the time, a sum, small talk, a fact to remember, a question you cannot answer: find an image for its theme. Get live data or search first when the answer needs them, then draw what you learned.
+R"SDK(Draw an animated scene for the answer on the LED panel. ALWAYS call it, for every question without exception (only a photograph put up by show_photo, or what the tool panel put on the screen, takes its place), before the final text, even though nobody asked for a picture: the owner wants every answer drawn. That includes a yes or no, the time, a sum, small talk, a fact to remember, a question you cannot answer: find an image for its theme. Get live data or search first when the answer needs them, then draw what you learned.
 The panel plays the scene first and the text after it. Write the text only if it adds what the picture cannot tell: facts, numbers, names, an explanation, anything the owner asked to know. When the picture is the whole answer (a request just to draw or show something), the final text is a single full stop and nothing else.
 One accepted scene per answer. If an error comes back, fix it and call again.
 

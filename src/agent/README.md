@@ -42,6 +42,13 @@ to `lua_px.cpp` and not told. The SDK is cached by Anthropic for five minutes.
 A scene is tried on eight frames along its loop; past 60 ms a frame it goes back
 to Claude, twice at most, and the slow one is shown if nothing lighter comes.
 
+**The panel's own devices** (`panel/panel_device.h`, `devices.cpp`). Every question carries a live list of what is
+plugged in: the Sense's parts as they name themselves, the card, the climate sensor. The tool `panel` uses them: look
+(the camera), live, film, hear, sensors, visualizer, screens, show, sd. A photo goes to Anthropic as an image: the core
+writes text only, so `panel/image_send.h` puts it into the request as it leaves. The camera is used only for a question
+that asks for it, twice at most, and never after a web search. `sd_card` became `panel`'s `sd`: the core holds 8 tools.
+Tried on a twin with `tools/link/fake_sense.py` and `test/fake_claude.py`.
+
 **Photographs** (`show_photo`, `photo.cpp`). Openverse finds a Creative Commons
 picture, Wikimedia Commons stands behind it; a 330-wide copy is decoded by the ROM
 (baseline JPEG), scaled, sharpened and written into a Lua script, so the album keeps

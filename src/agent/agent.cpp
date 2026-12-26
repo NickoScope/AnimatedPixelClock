@@ -9,6 +9,7 @@
 #include "../net/tls_client.h"
 #include <atomic>
 #include <esp_heap_caps.h>
+#include <functional>
 #include <new>
 #include <time.h>
 
@@ -33,11 +34,19 @@
 #include "panel_card.h"
 #include "panel_photo.h"
 #include "photo.h"
+#include "devices.h"
+#include "image_send.h"
+#include "../climate/climate.h"
+#include "../link/link.h"
+#include "../link/sense.h"
+#include "../panel/panel.h"
+#include "../viz/visualizer.h"
 #include "panel/qr.h"
 #include "../clips/clip_sd.h"
 #include "panel_lua.h"
 
 extern WebServer server;
+extern bool httpForceViz, httpForceClock, httpForceAmbient;
 
 using namespace orc;
 
@@ -142,9 +151,15 @@ void secretsFromNvs() {                                // once a boot: what an o
 // One connection at a time, on the broker's task.
 struct Tls : Transport {
   WiFiClient *c = nullptr;
+  // The camera's pictures of this question. They go to Anthropic only, in the request that names them.
+  Image pics[PANEL_IMAGES]; int npics = 0;
+  ImageSend with{[](void *me, const char *p, size_t n) { return static_cast<Tls *>(me)->raw(p, n); }, this};
+  bool fresh = false;                          // nothing has been written on this connection yet
+  void forget() { while (npics) heap_caps_free(const_cast<uint8_t *>(pics[--npics].p)); }
   bool online() override { return WiFi.status() == WL_CONNECTED; }
   bool open(const char *host, uint16_t port, uint32_t ms) override {
     close();
+    fresh = true;
 #if defined(AGENT_TEST_HOST)
     if (!strcmp(host, "api.anthropic.com")) {
       c = new (std::nothrow) WiFiClient;
@@ -163,6 +178,10 @@ struct Tls : Transport {
     return false;
   }
   bool write(const char *p, size_t n) override {
+    if (fresh) { fresh = false; with.begin(pics, n > 18 && !memcmp(p, "POST /v1/messages ", 18) ? npics : 0); }
+    return with.write(p, n);
+  }
+  bool raw(const char *p, size_t n) {
     while (n) {
       const size_t k = c ? c->write((const uint8_t *)p, n) : 0;
       if (!k) return false;
@@ -191,6 +210,7 @@ struct Around {
   Ship     ships[8];
   int      nships;                             // -1: the radar has nothing
   uint32_t shipAge;                            // s, when copied
+  char     devices[1400];                      // what is plugged in, JSON
   uint32_t atMs;
 };
 
@@ -199,7 +219,7 @@ enum : uint8_t { TRY_IDLE, TRY_ASKED, TRY_RUNNING, TRY_DONE };
 
 struct Found { String title, about, artist, license, url; };
 
-struct PanelWorld : World, Card, Photos {
+struct PanelWorld : World, Card, Photos, Device {
   std::atomic<uint8_t> cardState{TRY_IDLE}; const char *cardPath = nullptr; Buf *cardOut = nullptr; bool cardOk = false;
   Tls &net; MemPool &pool; Lock &lock; Around around;
   std::atomic<uint8_t> tryState{TRY_IDLE};
@@ -427,6 +447,102 @@ struct PanelWorld : World, Card, Photos {
     return false;
   }
 
+  // ---- the panel's own devices. Whatever touches them runs in loop(): job() waits for its turn.
+  std::atomic<uint8_t> jobState{TRY_IDLE}; std::function<void()> work;
+  std::atomic<bool> yields{false};             // the screen shows the outcome itself, the answer steps aside
+  bool job(std::function<void()> f) {
+    work = std::move(f);
+    jobState.store(TRY_ASKED, std::memory_order_release);
+    const uint32_t t0 = millis();
+    while (jobState.load(std::memory_order_acquire) != TRY_DONE) {
+      uint8_t asked = TRY_ASKED;
+      if (millis() - t0 > kTryWaitMs && jobState.compare_exchange_strong(asked, TRY_IDLE)) return false;
+      vTaskDelay(pdMS_TO_TICKS(10));
+    }
+    jobState.store(TRY_IDLE, std::memory_order_relaxed);
+    return true;
+  }
+  void tryJob() {
+    uint8_t asked = TRY_ASKED;
+    if (!jobState.compare_exchange_strong(asked, TRY_RUNNING)) return;
+    work();
+    jobState.store(TRY_DONE, std::memory_order_release);
+  }
+  void brief(Buf &out) override { Guard g(lock); out.put(around.devices[0] ? around.devices : "{}"); }
+  bool act(const char *a, Span in, Buf &out, uint32_t ms, int &image, bool &onScreen) override {
+    const char *why = "панель занята";
+    bool ok = false;
+#if defined(XIAO_LINK_ENABLED)
+    if (!strcmp(a, "look")) {
+      if (net.npics >= PANEL_IMAGES) { out.put("на один вопрос хватит двух снимков"); return false; }
+      const Span f = json_get(in, "flash");
+      const bool flash = f.ok() && f.n == 4 && !memcmp(f.p, "true", 4);
+      job([&] { ok = sensePhoto(flash, why); });
+      const uint32_t t0 = millis(), most = ms < 20000 ? ms : 20000;
+      while (ok && !sensePhotoStep() && millis() - t0 < most) vTaskDelay(pdMS_TO_TICKS(50));
+      uint8_t *p = nullptr; uint32_t n = 0;
+      if (ok) { ok = false; why = "снимок не получился"; if (sensePhotoStep() > 0) job([&] { ok = sensePhotoCopy(p, n); }); }
+      if (!ok) { out.put(why); return false; }
+      dbgLogf("[agent] looked: %u B in %u ms\n", (unsigned)n, (unsigned)(millis() - t0));
+      size_t len = 0;
+      char *s = photoScript(p, n, "", len, why);
+      if (s) { Guard g(lock); psFree(scene); scene = s; sceneLen = len; onScreen = true; }
+      image = net.npics;
+      net.pics[net.npics++] = {p, n};
+      return true;
+    }
+    if (!strcmp(a, "live")) {
+      job([&] { ok = senseLive(why); });
+      if (ok) { out.put("живая картинка камеры уже на экране"); yields.store(onScreen = true); }
+    } else if (!strcmp(a, "film")) {
+      const int sec = constrain(json_int(json_get(in, "seconds"), 10), 3, 30);
+      job([&] { ok = senseFilm(sec, why); });
+      if (ok) { out.put("съёмка началась, секунд: "); out.put_i32(sec); out.put(". Ролик появится на экране сам, примерно через "); out.put_i32(sec * 3); out.put(" с"); yields.store(onScreen = true); }
+    } else if (!strcmp(a, "hear")) {
+      float db = 0, bpm = 0;
+      job([&] { ok = linkPart("sound"); if (ok) senseHear(6000); else why = "микрофон не на связи"; });
+      if (ok) {
+        vTaskDelay(pdMS_TO_TICKS(5000));
+        ok = false; why = "микрофон не ответил";
+        job([&] { ok = linkValue("sound", "level", db, 3000); linkValue("sound", "bpm", bpm, 3000); });
+      }
+      if (ok) {
+        char t[200];
+        snprintf(t, sizeof t, "громкость %.0f дБ от предела микрофона: около -60 тихая комната, -45 разговор, -30 громко (шкала примерная)%s", db, "");
+        out.put(t);
+        if (bpm > 0) { snprintf(t, sizeof t, ". Темп %.0f ударов в минуту", bpm); out.put(t); }
+      }
+    } else
+#endif
+    if (!strcmp(a, "sensors")) {
+      String s;
+      ok = job([&] { JsonDocument d(webJsonAllocator()); devicesJson(d.to<JsonObject>(), true); serializeJson(d, s); });
+      if (ok) out.put(s.c_str());
+    } else if (!strcmp(a, "visualizer")) {
+      ok = job([&] { panelShowPage(0); httpForceViz = true; httpForceClock = httpForceAmbient = false; vizNoteForced(); });
+      if (ok) { out.put("визуализатор уже на экране"); yields.store(onScreen = true); }
+    } else if (!strcmp(a, "screens") || !strcmp(a, "show")) {
+      Buf name(pool);
+      json_str(json_get(in, "name"), name);
+      String all;
+      const bool show = a[1] == 'h';
+      ok = job([&] {
+        for (int i = 0; i < panelPageCount(); i++) {
+          const char *n = panelPageName((uint8_t)i);
+          if (!n || !n[0]) continue;
+          if (show && !strcasecmp(n, name.c_str())) { ok = true; if (panelShowPage((uint8_t)i)) all = "@"; return; }
+          if (all.length()) all += ", ";
+          all += n;
+        }
+      });
+      if (ok && show && all != "@") { out.put("такого экрана нет, есть: "); out.put(all.c_str()); return false; }
+      if (ok && show) { out.put("экран переключён"); yields.store(onScreen = true); }
+      else if (ok) out.put(all.c_str());
+    } else why = "такого действия у этой панели нет";
+    if (!ok) out.put(why);
+    return ok;
+  }
+
   // The card, by the same road: loop() is where the portal works on it too.
   bool list(Buf &out, uint32_t ms) override { return card(nullptr, out, ms); }
   bool make(const char *path, Buf &out, uint32_t ms) override { return card(path, out, ms); }
@@ -506,7 +622,7 @@ void conversation(void *) {                    // on the broker's task
   readConfig();
   AskRequest *r = (AskRequest *)psAlloc(sizeof(AskRequest));
   // One question a job: the trains and the weather get their turn between two.
-  if (r && S->queue.next(*r)) { S->agent.run(*r); S->queue.finish(); s_again.store(true); }
+  if (r && S->queue.next(*r)) { S->world.yields.store(false); S->agent.run(*r); S->net.forget(); S->queue.finish(); s_again.store(true); }
   psFree(r);
   memset(S->cfg.api_key, 0, sizeof S->cfg.api_key);
   S->agent.set_config(S->cfg);                 // the key does not stay in memory
@@ -529,6 +645,15 @@ void lookAround(Around &a) {
     localtime_r(&t, &l);
     s.year = l.tm_year + 1900; s.month = l.tm_mon + 1; s.day = l.tm_mday;
     s.hour = l.tm_hour; s.minute = l.tm_min; s.weekday = l.tm_wday;
+  }
+#if defined(CLIMATE_ENABLED)
+  const ClimateReading in = climateGet();
+  if (in.state == ClimateState::Ok) { s.room_c = in.tempC; s.room_rh = in.humidity; }
+#endif
+  {
+    JsonDocument d(webJsonAllocator());
+    devicesJson(d.to<JsonObject>(), false);
+    if (measureJson(d) < sizeof a.devices) serializeJson(d, a.devices, sizeof a.devices);
   }
   if (weatherConfigured()) { a.lat = settings.weatherLat; a.lon = settings.weatherLon; }
   weatherNoteShown();                          // keeps the forecast coming while questions are asked
@@ -682,7 +807,7 @@ bool showCard() {
 }
 
 // Takes scene over (or nullptr). text "." or "" is no text.
-void present(char *scene, size_t n, const char *text, bool ok) {
+void present(char *scene, size_t n, const char *text, bool ok, bool yields = false) {
   dropAnswer();
   if (scene) {
     int period = 8;
@@ -695,6 +820,7 @@ void present(char *scene, size_t n, const char *text, bool ok) {
   if (text[0] && strcmp(text, ".") && buildCard(text)) {   // ".": the picture is the whole answer (panel_sdk.h)
     const uint32_t pages = (utf8_chars(text, strlen(text)) + 107) / 108;     // about 18 letters a line, 6 lines
     s_cardMs = !s_scene ? (ok ? 0 : kErrorMs) : pages < 2 ? 12000 : pages * 12000;   // 6 s a page, twice
+    if (yields && !s_scene) s_cardMs = 4000 + pages * 4000;            // then what was asked for
   }
   if (!showScene() && !showCard()) { dropAnswer(); stage(OFF, 0); }
 }
@@ -709,7 +835,7 @@ void showAnswer(uint16_t id) {
     sdJournalPrivate(line.c_str());
   }
   keepLast(id, scene, n, have ? row->text : "");
-  if (have && id != s_dismissed) present(scene, n, row->text, row->code == Code::Ok);
+  if (have && id != s_dismissed) present(scene, n, row->text, row->code == Code::Ok, S->world.yields.load());
   else { psFree(scene); dropAnswer(); stage(OFF, 0); }
   psFree(row);
 }
@@ -942,6 +1068,7 @@ void agentBegin() {
   panel_config(S->cfg);
   g_card = &S->world;
   g_photos = &S->world;
+  g_device = &S->world;
   dbgLogf("[agent] ready, %u B in PSRAM\n", (unsigned)sizeof(Service));
 }
 
@@ -958,6 +1085,7 @@ void agentLoop() {
   if (s_wantRun && nbRunLong(conversation, nullptr)) s_wantRun = false;
   S->world.tryScene();
   S->world.tryCard();
+  S->world.tryJob();
   uint16_t id; uint8_t sinks;
   while (S->queue.pop_dropped(id, sinks)) { Outcome o; memset(&o, 0, sizeof o); o.code = Code::Cancelled; S->board.on_end(id, o, 0); }
   screenLoop();

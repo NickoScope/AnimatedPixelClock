@@ -2,6 +2,7 @@
 #include "link.h"
 #if defined(XIAO_LINK_ENABLED)
 #include <Arduino.h>
+#include <Preferences.h>
 #include <driver/gpio.h>
 #include <driver/uart.h>
 #include <esp_heap_caps.h>
@@ -36,6 +37,19 @@ void put(const uint8_t *p, size_t n) {
 #else
 void put(const uint8_t *p, size_t n) { uart_write_bytes(kPort, p, n); }
 #endif
+
+// Whether the header's pins are the Sense's or a knob's. Kept over a restart: the Sense starts with the panel and
+// what it prints on IO45 was read as turns of a knob until its second HELLO (three of them, seen 2026-12-26).
+const uint32_t kKnobBackMs = 15000;             // this long without a byte, and a knob may be there again
+bool     s_knobOff = false;
+uint32_t s_knobMs = 0;
+void senseKept(bool there) {
+  Preferences p;
+  if (!p.begin("link", false)) return;
+  if (p.getBool("sense", false) != there) p.putBool("sense", there);
+  p.end();
+}
+void knobOff(bool off) { s_knobOff = off; s_knobMs = millis(); controlHeaderKnob(!off); }
 
 void drive(bool on) {
   if (on) uart_set_pin(kPort, kTx, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE);
@@ -186,7 +200,8 @@ void take(const lnk::Frame &f) {
       s_up = true;
       s_upMs = millis();
       s_counted = false;
-      controlHeaderKnob(false);
+      knobOff(true);
+      senseKept(true);
       drive(true);
       dbgLogf("[link] XIAO on the wire: firmware %s, can %04x, up %u s\n", h.fw, h.can, (unsigned)h.upS);
     }
@@ -247,6 +262,10 @@ void feed(const uint8_t *p, size_t n) {
 }  // namespace
 
 void linkBegin() {
+  {
+    Preferences p;
+    if (p.begin("link", true)) { if (p.getBool("sense", false)) { knobOff(true); dbgLogf("[link] a XIAO was here last time: no knob on the header\n"); } p.end(); }
+  }
   void *p = heap_caps_malloc(sizeof(lnk::Reader), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   if (!p) return;
   s_reader = new (p) lnk::Reader();
@@ -287,13 +306,19 @@ void linkLoop() {
       if (s_parts) memset(s_parts, 0, kParts * sizeof(Part));
       s_downs++;
       drive(false);
-      controlHeaderKnob(true);
-      dbgLogf("[link] the XIAO is silent: IO%d let go, the header's knob is read again\n", kTx);
+      s_knobMs = millis();
+      dbgLogf("[link] the XIAO is silent: IO%d let go\n", kTx);
     }
+  }
+  if (s_knobOff && !s_up && millis() - s_byteMs > kKnobBackMs && millis() - s_knobMs > kKnobBackMs) {
+    knobOff(false);
+    senseKept(false);
+    dbgLogf("[link] no XIAO: the header's knob is read\n");
   }
 }
 
 bool linkUp() { return s_up; }
+bool linkExpected() { return s_knobOff; }
 void linkSay(uint8_t type, const void *data, size_t n) { if (s_up && !s_fw) say(type, data, n); }
 bool linkPart(const char *name) {
   for (uint8_t i = 0; s_up && !s_fw && s_parts && i < kParts; i++)
@@ -310,6 +335,15 @@ void linkInfoJson(JsonObject o) {
   if (!s_up) return;
   o["fw"] = (const char *)s_hello.fw; o["can"] = s_hello.can; o["xiaoUpS"] = s_hello.upS; o["rttUs"] = s_hello.rttUs;
   o["badThere"] = s_hello.bad; o["upS"] = (millis() - s_upMs) / 1000; o["clicks"] = s_clicks;
+}
+
+bool linkValue(const char *part, const char *key, float &v, uint32_t mostAgeMs) {
+  for (uint8_t i = 0; s_up && s_parts && i < kParts; i++) {
+    const Part &p = s_parts[i];
+    if (!p.ms || strcmp(p.m.name, part)) continue;
+    for (uint8_t k = 0; k < p.n; k++) if (!strcmp(p.v[k].key, key) && millis() - p.vMs[k] <= mostAgeMs) { v = p.v[k].v; return true; }
+  }
+  return false;
 }
 
 void linkSenseJson(JsonObject o) {

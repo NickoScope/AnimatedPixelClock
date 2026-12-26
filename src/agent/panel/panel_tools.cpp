@@ -4,6 +4,7 @@
 #include "panel_sdk.h"
 #include "panel_card.h"
 #include "panel_photo.h"
+#include "panel_device.h"
 #include <math.h>
 #include <stdio.h>
 
@@ -25,6 +26,8 @@ static const char *side(float deg) {
     return N[((i % 8) + 8) % 8];
 }
 
+Device *g_device = nullptr;
+
 void put_snapshot(const Snapshot &s, Buf &o) {
     static const char *const WD[7] = { "воскресенье", "понедельник", "вторник", "среда", "четверг", "пятница", "суббота" };
     o.put("{\"время\":\"");
@@ -40,6 +43,7 @@ void put_snapshot(const Snapshot &s, Buf &o) {
     num(o, "в_комнате_C", s.room_c, 1); num(o, "влажность_комнаты_%", s.room_rh, 0);
     if (s.room_iaq >= 0) { o.put(",\"индекс_воздуха_комнаты_0_500\":"); o.put_i32(s.room_iaq); }
     if (s.playing) { str(o, "играет", s.track); str(o, "исполнитель", s.artist); }
+    if (g_device) { o.put(",\"подключено\":"); g_device->brief(o); }
     o.putc('}');
 }
 
@@ -119,6 +123,21 @@ static bool t_card(ToolCtx &c, Span in, Buf &o) {
     return g_card->make(name.c_str(), o, c.budget_ms);
 }
 
+static bool t_panel(ToolCtx &c, Span in, Buf &o) {
+    Buf a(c.pool);
+    json_str(json_get(in, "action"), a);
+    if (a.bad()) { o.mark_bad(); return false; }
+    if (!strcmp(a.c_str(), "sd")) return t_card(c, in, o);
+    if (!g_device) { o.put("в этом устройстве такого нет"); return false; }
+    // Чужая страница не должна включать камеру.
+    if (c.web_used && strcmp(a.c_str(), "sensors") && strcmp(a.c_str(), "screens")) { o.put("после веб-поиска устройства не включаются: попроси хозяина повторить отдельно"); return false; }
+    int image = -1; bool screen = false;
+    if (!g_device->act(a.c_str(), in, o, c.budget_ms, image, screen)) return false;
+    if (screen) c.drawn = true;
+    if (image >= 0) { o.clear(); o.put(PANEL_IMAGE_HEAD); o.put_i32(image); o.put(PANEL_IMAGE_TAIL); }
+    return true;
+}
+
 Photos *g_photos = nullptr;
 static bool t_photo(ToolCtx &c, Span in, Buf &o) {
     if (!g_photos) { o.put("это устройство фотографий не показывает: нарисуй через draw_scene"); return false; }
@@ -186,11 +205,24 @@ const ToolDef TOOLS[] = {
       "\"required\":[\"fact\"],\"additionalProperties\":false}", 3, true, t_remember, false },
     { "forget", "Удалить факт из памяти, когда хозяин просит забыть. Номер бери из блока с памятью.",
       "{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"integer\"}},\"required\":[\"id\"],\"additionalProperties\":false}", 3, true, t_forget, false },
-    { "sd_card", "SD-карта панели. Без поля folder: какие там папки, сколько в них файлов и сколько свободно. С полем folder: создать "
-      "папку, только когда хозяин просит об этом. Имя латиницей: переведи или запиши латинскими буквами (рецепты: recipes) и назови "
-      "его в ответе. Можно вложить одну папку в другую: photos/2026. Удалять и переименовывать нельзя.",
-      "{\"type\":\"object\",\"properties\":{\"folder\":{\"type\":\"string\",\"description\":\"Латиница, цифры, - и _; до 24 знаков\"}},"
-      "\"additionalProperties\":false}", 5, true, t_card, false },
+    { "panel", "Устройства самой панели: камера, микрофон, датчики, экраны, SD-карта. Что подключено прямо сейчас, написано в обстановке в поле "
+      "«подключено»: это твои глаза, уши и руки, пользуйся ими, когда вопрос этого требует. Поле action:\n"
+      "look: посмотреть камерой. Придёт снимок, он же появится на экране. Когда хозяин спрашивает, что ты видишь, что вокруг, как он выглядит, "
+      "что у него в руках, или просит снять фото. Сам, без такого вопроса, не снимай. В темноте добавь flash: экран вспыхнет белым.\n"
+      "live: живая картинка камеры на экране, пока её не переключат.\n"
+      "film: снять видео со звуком, seconds от 3 до 30. Ролик сам появится на экране, примерно через втрое большее время.\n"
+      "hear: насколько громко в комнате сейчас, в децибелах, и темп музыки. Слов микрофон не разбирает.\n"
+      "sensors: свежие показания всех датчиков и устройств.\n"
+      "visualizer: музыкальный визуализатор на экране.\n"
+      "screens: какие экраны есть у панели. show: показать экран, name точно как в списке.\n"
+      "sd: SD-карта. Без folder: какие там папки, сколько в них файлов и сколько свободно. С folder: создать папку, только когда хозяин просит. "
+      "Имя латиницей: переведи или запиши латинскими буквами (рецепты: recipes) и назови его в ответе. Можно вложить одну папку в другую: "
+      "photos/2026. Удалять и переименовывать нельзя.\n"
+      "После look, live, film, visualizer и show рисовать сцену не надо: экран уже занят.",
+      "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"look\",\"live\",\"film\",\"hear\",\"sensors\",\"visualizer\",\"screens\",\"show\",\"sd\"]},"
+      "\"flash\":{\"type\":\"boolean\"},\"seconds\":{\"type\":\"integer\"},\"name\":{\"type\":\"string\"},"
+      "\"folder\":{\"type\":\"string\",\"description\":\"Латиница, цифры, - и _; до 24 знаков\"}},"
+      "\"required\":[\"action\"],\"additionalProperties\":false}", 6, true, t_panel, false },
     { "show_photo", "Показать на панели настоящую фотографию из открытой библиотеки Wikimedia Commons, 128 на 64 точки. Вызывай вместо draw_scene, "
       "когда хозяин просит фото, реальный снимок, видео или «покажи по-настоящему», либо спрашивает, как выглядит конкретное место, здание, "
       "человек, животное, картина. Видео панель из сети не показывает: дай фото того же и скажи об этом коротко. "

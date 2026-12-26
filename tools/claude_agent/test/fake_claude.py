@@ -13,7 +13,7 @@ A word in the question picks the scene played:
     silent   no bytes for 40 s             refuse  a refusal     remember   stores a fact
     badkey   401                           plain   one short answer
 anything else is the aircraft, a scene refused, corrected, and the answer."""
-import http.server, json, os, pathlib, re, sys, time
+import base64, http.server, json, os, pathlib, re, sys, time
 
 SCENE = (pathlib.Path(__file__).parent / "demo_plane.lua").read_text(encoding="utf-8")
 LOG = []
@@ -82,10 +82,29 @@ def special(req):
         if results:
             return 200, say(results[-1]["content"][:900])
         return 200, message([tool(1, "show_photo", query=words)], "tool_use")
+    if "look" in q or "вид" in q:         # the panel's camera: the picture must come as one
+        if results:
+            c = results[-1]["content"]
+            if isinstance(c, str):
+                return 200, say("Не вижу: " + c[:200])
+            raw = base64.b64decode(c[0]["source"]["data"], validate=True)
+            assert c[0]["type"] == "image" and raw[:3] == b"\xff\xd8\xff" and raw[-2:] == b"\xff\xd9" and c[1]["type"] == "text", c[1]
+            pathlib.Path(os.environ.get("FAKE_SEEN", os.devnull)).write_bytes(raw)
+            return 200, say(f"Вижу снимок, {len(raw)} байт.")
+        return 200, message([tool(1, "panel", action="look")], "tool_use")
+    m = re.match(r"device (\w+) ?(.*)", q)
+    if m:                                 # device live, device film 5, device show las vegas
+        if results:
+            return 200, say(str(results[-1]["content"])[:900])
+        extra = {"seconds": int(m[2])} if m[2].isdigit() else {"name": m[2]} if m[2] else {}
+        return 200, message([dict(tool(1, "panel"), input=dict(extra, action=m[1]))], "tool_use")
+    if "around" in q:                     # what the question itself tells of the devices
+        last = [m for m in req["messages"] if m["role"] == "user" and isinstance(m["content"], str)][-1]["content"]
+        return 200, say(last.split("подключено")[-1].split("</обстановка>")[0][:900])
     if "folder" in q:
         if results:
             return 200, say(results[0]["content"])
-        return 200, message([tool(1, "sd_card", folder="photos/2026")], "tool_use")
+        return 200, message([tool(1, "panel", action="sd", folder="photos/2026")], "tool_use")
     if "breaks" in q:                     # passes the trial (eight frames), fails in the 40th
         if results:
             return 200, say("Текст остаётся.")
@@ -122,7 +141,7 @@ def special(req):
 
 def reply(req):
     results = [b for m in req["messages"] if m["role"] == "user" and isinstance(m["content"], list) for b in m["content"]]
-    drew = [b for b in results if "сцен" in b["content"]]
+    drew = [b for b in results if "сцен" in str(b["content"])]
     if not results:
         return message([tool(1, "get_aircraft"), tool(2, "get_air_quality"), tool(3, "get_ships")], "tool_use")
     if not drew:
@@ -149,7 +168,7 @@ class H(http.server.BaseHTTPRequestHandler):
         for m in req["messages"]:
             if m["role"] == "user" and isinstance(m["content"], list) and m is req["messages"][-1]:
                 for b in m["content"]:
-                    print("   ", "ERR" if b.get("is_error") else "ok ", b["content"][:230], file=sys.stderr, flush=True)
+                    print("   ", "ERR" if b.get("is_error") else "ok ", str(b["content"])[:230], file=sys.stderr, flush=True)
         got = special(req)
         status, text, how = (got + ("",))[:3] if got else (200, reply(req), "")
         body = text.encode()

@@ -145,7 +145,7 @@ size_t soundTapeStop() {
 void soundLoud(int16_t *a, size_t n) {       // a voice from across the room is quiet
   int peak = 1;
   for (size_t j = 0; j < n; j++) peak = max(peak, abs((int)a[j]));
-  const float up = constrain(26000.0f / peak, 1.0f, 8.0f);
+  const float up = constrain(26000.0f / peak, 1.0f, 24.0f);
   for (size_t j = 0; j < n; j++) a[j] = (int16_t)(a[j] * up);
 }
 

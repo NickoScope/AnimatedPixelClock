@@ -31,6 +31,8 @@ void *ps(size_t n) { return heap_caps_malloc(n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8
 
 int      s_cfg = -1;
 bool     s_page = false, s_viz = false;
+bool     s_liveAsked = false;                  // by the agent: the page is there though it is not in the walk
+uint32_t s_hearMs = 0, s_hearFor = 0, s_showBy = 0;
 
 // ---- what is being fetched. One piece asked for at a time: the wire's buffer here holds one.
 struct { bool on = false; lnk::Shot s; uint8_t *p = nullptr; uint32_t at = 0, askMs = 0, startMs = 0; } rx;
@@ -137,6 +139,7 @@ void fail(Taken &t, const char *why) {
   dbgLogf("[sense] %s: %s\n", t.what, why);
   t.step = FAILED;
   s_flashMs = 0;
+  if (t.kind == lnk::CLIP) s_showBy = 0;
   if (rx.on && rx.s.kind == t.kind) stopRx();
 }
 
@@ -219,6 +222,25 @@ void see(Taken &t, const char *part, uint32_t patience) {
   } else if (t.step == COMING && (!rx.on || rx.s.kind != t.kind || now - rx.askMs > 6000 || now - t.sinceMs > 180000)) fail(t, "it broke off");
 }
 
+bool showCamera() {
+  for (int i = 0; i < panelPageCount(); i++) if (!strcmp(panelPageName((uint8_t)i), "CAMERA")) return panelShowPage((uint8_t)i);
+  return false;
+}
+bool playClip() {
+  if (clipCount() < 1) return false;
+  s_playMs = lnk::moment(millis());               // first: the page is there for it
+  s_playAt = -1;
+  if (showCamera()) return true;
+  s_playMs = 0;
+  return false;
+}
+bool filmBusy() { return s_film.step == ASKED || s_film.step == COMING || s_clip.step == ASKED || s_clip.step == COMING; }
+void filmStart(int sec) {
+  want(s_film, "film", lnk::VIDEO, (uint16_t)(sec << 1 | ((cfg() & 4) ? 1 : 0)), false);
+  want(s_clip, "clip", lnk::CLIP, 0, false);
+  s_showBy = 0;
+}
+
 // ---- the browser
 void say(int code, JsonDocument &d) {
   String out;
@@ -276,20 +298,14 @@ void handlePost() {
   }
   if (in["film"].is<int>()) {
     if (!linkPart("camera")) return refuse(503, "камера не на связи");
-    if (s_film.step == ASKED || s_film.step == COMING || s_clip.step == ASKED || s_clip.step == COMING) return refuse(409, "видео уже пишется");
-    const int sec = constrain(in["film"].as<int>(), 1, 30);
-    want(s_film, "film", lnk::VIDEO, (uint16_t)(sec << 1 | ((cfg() & 4) ? 1 : 0)), false);
-    want(s_clip, "clip", lnk::CLIP, 0, false);
+    if (filmBusy()) return refuse(409, "видео уже пишется");
+    filmStart(constrain(in["film"].as<int>(), 1, 30));
   }
   if (in["play"].is<bool>()) {
     if (!in["play"].as<bool>()) s_playMs = 0;
     else {
       if (clipCount() < 1) return refuse(409, "показывать нечего");
-      int page = -1;
-      for (int i = 0; i < panelPageCount(); i++) if (!strcmp(panelPageName((uint8_t)i), "CAMERA")) page = i;
-      s_playMs = lnk::moment(millis());                    // first: the page is there for it
-      s_playAt = -1;
-      if (page < 0 || !panelShowPage((uint8_t)page)) { s_playMs = 0; return refuse(409, "экран не переключился"); }
+      if (!playClip()) return refuse(409, "экран не переключился");
     }
   }
   if (in["keep"].is<const char *>()) {
@@ -344,7 +360,7 @@ void senseLoop() {
   if (cam) keep(s_cam, "camera", s_page && !s_playMs ? "live" : (cfg() & 2) ? "watch" : "off", (cfg() & 4) ? 1 : 0);
   else s_cam = Said();
   const bool forMic = audioRemote(mic);
-  if (mic) keep(s_mic, "sound", s_viz && forMic ? "listen" : "off");
+  if (mic) keep(s_mic, "sound", (s_viz && forMic) || (s_hearFor && now - s_hearMs < s_hearFor) ? "listen" : "off");
   else s_mic = Said();
   if (rx.on) {
     if (rx.s.kind == lnk::LIVE && (!cam || now - rx.startMs > 3000)) { stopRx(); s_lost++; }
@@ -355,18 +371,20 @@ void senseLoop() {
   see(s_film, "camera", (s_film.arg >> 1) * 1000u + 15000);
   see(s_clip, "camera", 300000);
   if (s_flashMs && now - s_flashMs > 5000) s_flashMs = 0;
+  if (s_showBy && s_clip.step == READY && !agentOnScreen()) { s_showBy = 0; playClip(); }      // the agent's film, when its answer is off the screen
+  else if (s_showBy && (int32_t)(now - s_showBy) > 0) s_showBy = 0;
 }
 
 void senseWants(bool cameraPage, bool visualizer) {
   if (cameraPage && !s_page) s_picMs = 0;         // not the picture of last time
-  static bool seen = false;                       // the clip has been on the screen: leaving the page ends it
-  if (!s_playMs) seen = false;
+  static bool seen = false;                       // the page has been on the screen: leaving it ends what was asked for
+  if (!s_playMs && !s_liveAsked) seen = false;
   else if (cameraPage) seen = true;
-  else if (seen) s_playMs = 0;
+  else if (seen && !agentOnScreen()) { s_playMs = 0; s_liveAsked = false; }
   s_page = cameraPage;
   s_viz = visualizer;
 }
-bool senseScreenOn() { return s_playMs || ((cfg() & 1) && linkPart("camera")); }   // or a clip is being shown
+bool senseScreenOn() { return s_playMs || s_liveAsked || ((cfg() & 1) && linkPart("camera")); }   // or a clip is being shown
 bool senseFlash() { return s_flashMs != 0; }
 
 void senseRender() {
@@ -378,6 +396,37 @@ void senseRender() {
   display.setCursor((W - (int)strlen(t) * 6) / 2, 28);
   display.print(t);
 }
+
+bool sensePhoto(bool flash, const char *&why) {
+  if (!linkPart("camera")) { why = "камера не на связи"; return false; }
+  if (s_photo.step == ASKED || s_photo.step == COMING) { why = "снимок уже делается"; return false; }
+  if (filmBusy()) { why = "камера сейчас пишет видео"; return false; }
+  want(s_photo, "photo", lnk::PHOTO, (uint16_t)(((cfg() & 4) ? 1 : 0) | 1 << 1), flash);
+  return true;
+}
+int  sensePhotoStep() { const uint8_t s = s_photo.step; return s == READY ? 1 : s == ASKED || s == COMING ? 0 : -1; }
+bool sensePhotoCopy(uint8_t *&p, uint32_t &n) {
+  if (s_photo.step != READY || !(p = (uint8_t *)ps(s_photo.n))) return false;
+  memcpy(p, s_photo.p, n = s_photo.n);
+  return true;
+}
+bool senseFilm(int seconds, const char *&why) {
+  if (!linkPart("camera")) { why = "камера не на связи"; return false; }
+  if (filmBusy()) { why = "видео уже пишется"; return false; }
+  filmStart(constrain(seconds, 3, 30));
+  s_showBy = lnk::moment(millis() + 240000);
+  return true;
+}
+bool senseLive(const char *&why) {
+  if (!linkPart("camera")) { why = "камера не на связи"; return false; }
+  s_playMs = 0;
+  s_liveAsked = true;
+  if (showCamera()) return true;
+  s_liveAsked = false;
+  why = "экран не переключился";
+  return false;
+}
+void senseHear(uint32_t ms) { s_hearMs = millis(); s_hearFor = ms; }
 
 void senseWebBegin() {
   s_photo.what = "photo"; s_photo.kind = lnk::PHOTO;

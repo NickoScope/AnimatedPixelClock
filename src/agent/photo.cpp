@@ -7,7 +7,7 @@
 #include <mbedtls/base64.h>
 
 namespace {
-const int kMostW = 640, kMostH = 640;        // of the JPEG: 1.2 MB of PSRAM at the most
+const int kMostW = 1024, kMostH = 1024;      // of the JPEG: 2.3 MB of PSRAM for the camera's 1024 x 768
 const int kW = 128, kH = 64;
 const int kLong = 160;                       // the longer side past the screen's, for the slow pan
 

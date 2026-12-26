@@ -8,8 +8,9 @@
 // The same firmware serves both. It listens on IO45 always, and **IO46 stays an
 // input until two good HELLOs have come**: with a knob still wired there, its
 // contact joins IO46 to 3V3, and driving the pin low would short it. Then the
-// knob's pins stop being sampled. Five seconds without a HELLO: IO46 is let go,
-// and a knob on the header works again.
+// knob's pins stop being sampled, and are not sampled from the start next time.
+// Five seconds without a HELLO: IO46 is let go; fifteen without a byte, and a
+// knob on the header works again.
 //
 // The XIAO's firmware is inside the panel's: a module with another build is given this one over the wire.
 //
@@ -22,7 +23,9 @@
 void linkBegin();
 void linkLoop();
 bool linkUp();
+bool linkExpected();                    // it was there last time
 bool linkPart(const char *name);        // that part of the Sense is there and works
+bool linkValue(const char *part, const char *key, float &v, uint32_t mostAgeMs);
 void linkSay(uint8_t type, const void *data, size_t n);
 void linkInfoJson(JsonObject o);        // "link" of /api/info
 void linkSenseJson(JsonObject o);       // GET /api/sense: its parts and what they measure

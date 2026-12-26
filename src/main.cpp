@@ -190,6 +190,7 @@ int getOptimalRefreshRate();
 #include "agent/agent.h"
 #include "debug/sd_journal.h"
 #include "link/link.h"
+#include "boot/boot_screen.h"
 #include "link/sense.h"
 #include "util/psram_json.h"
 #include "network/tls_psram.h"
@@ -291,6 +292,9 @@ bool getTimeWithTimeout(struct tm *timeinfo, unsigned long timeout_ms) {
 
 // Returns optimal refresh rate in Hz based on current display mode
 int getOptimalRefreshRate() {
+#if defined(BOOT_SCREEN_ENABLED)
+  if (bootActive()) return 30;
+#endif
 #if defined(YACHTRADAR_ENABLED)
   // Vessels crawl, but the page is a map and a stutter reads as a fault.
   if (httpForceYachtRadar) return 10;
@@ -496,6 +500,10 @@ void setup() {
   if (!displayAvailable) {
     Serial.println("WARNING: Display not available, continuing without display");
   } else {
+#if defined(BOOT_SCREEN_ENABLED)
+    bootBegin();
+    bootStep("CONNECTING TO WIFI");
+#else
     display.clearDisplay();
     display.setTextColor(DISPLAY_WHITE);
     display.setTextSize(1);
@@ -504,6 +512,7 @@ void setup() {
     display.setCursor(10, 35);
     display.println("INSERT COIN");
     display.display();
+#endif
   }
 
   // Check if hardcoded WiFi credentials are provided
@@ -528,6 +537,9 @@ void setup() {
   // is irrelevant next to the LED matrix.
   WiFi.setSleep(false);
 
+#if defined(BOOT_SCREEN_ENABLED)
+  bootStep("SETTING THE TIME");
+#endif
   // Initialize NTP
   initNTP();
   MEMTRACE("ntp");
@@ -659,10 +671,14 @@ void setup() {
 #endif
 
   // Show IP address for 5 seconds (configurable via web interface)
+#if defined(BOOT_SCREEN_ENABLED)
+  bootLogStart();             // the address is one of its lines
+#else
   if (displayAvailable && settings.showIPAtBoot) {
     displayConnected();
     delay(5000);
   }
+#endif
 }
 
 #if defined(CONTROL_ENCODER_ENABLED)
@@ -1176,6 +1192,9 @@ void loop() {
     carouselNote();            // somebody is here; stop advancing on our own
 #endif
     ctrlLastEventMs = millis();
+#if defined(BOOT_SCREEN_ENABLED)
+    if (bootActive()) { bootSkip(); continue; }
+#endif
 #if defined(FX3D_ENABLED)
     if (fx3dOwnsScreen()) { fx3dStop(); continue; }   // the first touch gives the panel back
 #endif
@@ -1272,6 +1291,9 @@ void loop() {
   journalState();
   agentLoop();               // before the carousel: an answer on the screen holds it
 #if defined(CAROUSEL_ENABLED)
+#if defined(BOOT_SCREEN_ENABLED)
+  if (bootActive()) carouselNote();
+#endif
   if (agentOnScreen()) carouselNote();
 #endif
   loopMark("agent");
@@ -1561,6 +1583,14 @@ void loop() {
 #if defined(XIAO_LINK_ENABLED)
     if (senseFlash()) {
       display.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, DISPLAY_WHITE);   // the camera's flash, over everything
+    } else
+#endif
+#if defined(BOOT_SCREEN_ENABLED)
+#if defined(AGENT_ENABLED)
+    if (agentOnScreen()) bootSkip();
+#endif
+    if (bootActive()) {
+      bootRender();
     } else
 #endif
 #if defined(FX3D_ENABLED)

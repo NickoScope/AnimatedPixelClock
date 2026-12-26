@@ -12,6 +12,7 @@
 #include "../viz/visualizer.h"
 #if defined(AUDIO_MIC_ENABLED)
 #include "../audio/audio_mic.h"
+#include "../boot/boot_screen.h"
 #endif
 #include "improv_setup.h"
 #include <Preferences.h>
@@ -305,6 +306,7 @@ void initNTP() {
   applyTimezone();
   ntpSynced = false;
 
+#if !defined(BOOT_SCREEN_ENABLED)          // which says so itself
   if (displayAvailable) {
     display.clearDisplay();
     display.setTextSize(1);
@@ -312,6 +314,7 @@ void initNTP() {
     display.println("Syncing time...");
     display.display();
   }
+#endif
 
   struct tm timeinfo;
   for (int i = 0; i < 30; i++) {
@@ -910,6 +913,10 @@ void displayQRCodeSetup() {
 #endif
 
 void displayConnecting() {
+#if defined(BOOT_SCREEN_ENABLED)
+  bootStep("CONNECTING TO WIFI");
+  return;
+#endif
   display.clearDisplay();
   display.setTextSize(1);
   display.setCursor(20, 25);

@@ -1,0 +1,25 @@
+// The panel's own devices, as the agent sees them: what is plugged in now, and what can be done with it.
+#pragma once
+#include "orc_json.h"
+#include "orc_mem.h"
+
+namespace orc {
+struct Device {
+    // One JSON object: a device's name, what it is and how it is. It goes with every question, so a device
+    // plugged in a minute ago is known, and one that is gone is not promised.
+    virtual void brief(Buf &out) = 0;
+    // false: it did not work, out says why. image >= 0: the answer is this picture (0 or 1, see PANEL_IMAGE).
+    // onScreen: the panel shows the outcome itself, no scene and no lasting text over it.
+    virtual bool act(const char *action, Span in, Buf &out, uint32_t ms, int &image, bool &onScreen) = 0;
+protected:
+    ~Device() {}
+};
+extern Device *g_device;                 // null: this build has none
+
+// The core writes a tool's answer as one JSON string. This one stands there for a picture, and the firmware's
+// connection puts the picture in its place as it sends the request (image_send.h). In a question's own words the
+// quotation marks would be escaped, so nobody can write it.
+#define PANEL_IMAGE_HEAD "@@PANEL-IMAGE-"
+#define PANEL_IMAGE_TAIL "@@"
+enum { PANEL_IMAGES = 2, PANEL_IMAGE_LEN = 1 + 14 + 1 + 2 + 1 };     // with both quotation marks
+}  // namespace orc
