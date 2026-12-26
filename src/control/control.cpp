@@ -180,6 +180,7 @@ static inline int encAB() { return (pinB() << 1) | pinA(); }   // B bit 1, A bit
 
 // From loop() to the sampling task, which is the one that pushes. Totals: each side writes its own.
 static volatile bool     s_headerKnob = true;
+static volatile bool     s_headerMoved = false;  // who has the pins changed: where they stand now is no turn
 static volatile int32_t  s_farSteps = 0;
 static volatile uint32_t s_farPress = 0, s_farHold = 0;
 static int32_t           s_farStepsDone = 0;              // sampling task only, these three
@@ -222,6 +223,15 @@ static void sampleTick(void *) {
     if (n != s_rawTail) { s_rawMs[s_rawHead] = now; s_rawAb[s_rawHead] = (uint8_t)rawAB; s_rawHead = n; }
   }
 #endif
+  if (s_headerMoved) {
+    s_headerMoved = false;
+    s_abShown = s_abCand = (uint8_t)rawAB;
+    s_abRun = 0;
+    s_prevAB = rawAB;
+    s_abSinceMs = now;
+    s_lastEnc = rawAB * 5;
+    s_encDir = 0;
+  }
   const int ab = filteredAB(rawAB);
   if (ab != s_prevAB) {
     s_prevAB = ab;
@@ -354,7 +364,7 @@ void controlRemoteKnob(int steps, uint8_t presses, uint8_t holds) {
   s_farPress = s_farPress + presses;
   s_farHold = s_farHold + holds;
 }
-void controlHeaderKnob(bool there) { s_headerKnob = there; }
+void controlHeaderKnob(bool there) { if (there != s_headerKnob) { s_headerKnob = there; s_headerMoved = true; } }
 
 CtrlEvent controlTake() {
   if (s_qTail == s_qHead) return CTRL_NONE;
