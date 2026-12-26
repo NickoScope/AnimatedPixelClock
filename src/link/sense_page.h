@@ -67,7 +67,7 @@ $('snap').onclick=()=>post({photo:true});$('flash').onclick=()=>post({photo:true
 for(const i of['screen','watch','turn'])$(i).onchange=e=>post({[i]:e.target.checked});
 const keep=(b,k)=>$(b).onclick=async()=>{if(await post({keep:k})){$(b).textContent='Сохранено';setTimeout(()=>$(b).textContent='Сохранить на SD-карту',3000)}};keep('keepP','photo');keep('keepR','rec');keep('keepF','film');
 // The strip: what is under a finger is not drawn over.
-const LFX={off:'Выключить',solid:'Ровный',breathe:'Дыхание',rainbow:'Радуга',wave:'Волна',comet:'Комета',fire:'Огонь',twinkle:'Мерцание',music:'Музыка'};let LT=0,lh=0;
+const LFX={off:'Выключить',solid:'Ровный',breathe:'Дыхание',rainbow:'Радуга',wave:'Волна',comet:'Комета',fire:'Огонь',twinkle:'Мерцание',fireplace:'Камин',tv:'Телевизор',matrix:'Матрица',fireworks:'Фейерверк',music:'Музыка',vu:'Громкость',center:'От центра',beats:'Удары',flow:'Цветомузыка'};let LT=0,lh=0;
 for(const k in LFX){const b=el('button',LFX[k]);b.dataset.k=k;b.onclick=()=>lset({effect:k});$('lfx').append(b)}
 async function lset(l){lh=Date.now();try{await call('/api/sense',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin,light:l})});for(const b of $('lfx').children)if(l.effect)b.className=b.dataset.k==l.effect?'go':''}catch(e){fail(e)}}
 const lsoon=l=>{lh=Date.now();clearTimeout(LT);LT=setTimeout(()=>lset(l),150)};

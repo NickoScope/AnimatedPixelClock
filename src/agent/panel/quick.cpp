@@ -205,8 +205,9 @@ bool quick_light(const char *q, QuickLight &o) {
         {"красн*", 0xFF0000}, {"оранжев*", 0xFF6A00}, {"желт*", 0xFFC800}, {"зелен*", 0x00FF20}, {"голуб*", 0x20B0FF}, {"бирюзов*", 0x00FFC0},
         {"син*", 0x0020FF}, {"фиолетов*", 0x8000FF}, {"сиренев*", 0xB060FF}, {"розов*", 0xFF3080}, {"бел*", 0xFFFFFF}, {"тепл*", 0xFFAA5A}, {"холодн*", 0xC8DCFF}};
     static const struct { const char *words, *effect; } EFFECTS[] = {
-        {"радуг* радужн*", "rainbow"}, {"огонь огня огнем пламя камин*", "fire"}, {"комет*", "comet"}, {"мерцан* мерцай* звезд*", "twinkle"},
-        {"дыши дыхан*", "breathe"}, {"волн*", "wave"}, {"музык* цветомузык*", "music"}};
+        {"радуг* радужн*", "rainbow"}, {"огонь огня огнем пламя", "fire"}, {"камин*", "fireplace"}, {"телевизор*", "tv"}, {"матриц*", "matrix"}, {"фейерверк* салют*", "fireworks"},
+        {"громкост*", "vu"}, {"центр*", "center"}, {"удар*", "beats"}, {"цветомузык*", "flow"}, {"комет*", "comet"}, {"мерцан* мерцай* звезд*", "twinkle"},
+        {"дыши дыхан*", "breathe"}, {"волн*", "wave"}, {"музык*", "music"}};
     Word x;
     bool strip = false, off = false, percent = false, verb = false;
     int n = 0, number = -1, colours = 0, effects = 0;

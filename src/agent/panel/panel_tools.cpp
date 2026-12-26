@@ -250,7 +250,8 @@ const ToolDef TOOLS[] = {
       "live: живая картинка камеры на экране, пока её не переключат.\n"
       "film: снять видео со звуком, seconds от 3 до 30. Ролик сам появится на экране, примерно через втрое большее время.\n"
       "light: светодиодная лента, если в «подключено» есть «светодиодная лента». effect: off выключить, solid ровный свет, breathe дыхание, "
-      "rainbow радуга, wave волна из color и color2, comet комета, fire огонь, twinkle мерцание, music под музыку. color и color2 как #RRGGBB, "
+      "rainbow радуга, wave волна из color и color2, comet комета, fire огонь, twinkle мерцание, fireplace камин, tv как будто включён телевизор, matrix зелёный дождь, fireworks фейерверк; под музыку: music, vu столбик "
+      "громкости, center столбик от центра, beats вспышки на удары, flow цветомузыка. У rainbow, fire и всех после twinkle, кроме music, цвета свои. color и color2 как #RRGGBB, "
       "brightness и speed от 1 до 100. Передавай только то, что меняется. Настроение («уют», «вечеринка», «закат») переведи в эффект и насыщенные "
       "цвета сам. Включай, когда хозяин просит о свете или ленте.\n"
       "hear: насколько громко в комнате сейчас, в децибелах, и темп музыки. Слов микрофон не разбирает.\n"
@@ -267,7 +268,7 @@ const ToolDef TOOLS[] = {
       "После look, live, film, visualizer и show рисовать сцену не надо: экран уже занят.",
       "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"look\",\"live\",\"film\",\"hear\",\"sensors\",\"visualizer\",\"screens\",\"show\",\"sd\",\"learn_face\",\"faces\",\"forget_face\",\"keep_screen\",\"light\"]},"
       "\"flash\":{\"type\":\"boolean\"},\"seconds\":{\"type\":\"integer\"},\"name\":{\"type\":\"string\"},\"title\":{\"type\":\"string\"},\"about\":{\"type\":\"string\"},\"gallery\":{\"type\":\"boolean\"},"
-      "\"effect\":{\"type\":\"string\",\"enum\":[\"off\",\"solid\",\"breathe\",\"rainbow\",\"wave\",\"comet\",\"fire\",\"twinkle\",\"music\"]},"
+      "\"effect\":{\"type\":\"string\",\"enum\":[\"off\",\"solid\",\"breathe\",\"rainbow\",\"wave\",\"comet\",\"fire\",\"twinkle\",\"music\",\"vu\",\"center\",\"beats\",\"flow\",\"tv\",\"fireplace\",\"matrix\",\"fireworks\"]},"
       "\"color\":{\"type\":\"string\"},\"color2\":{\"type\":\"string\"},\"brightness\":{\"type\":\"integer\"},\"speed\":{\"type\":\"integer\"},"
       "\"folder\":{\"type\":\"string\",\"description\":\"Латиница, цифры, - и _; до 24 знаков\"}},"
       "\"required\":[\"action\"],\"additionalProperties\":false}", 6, true, t_panel, false },

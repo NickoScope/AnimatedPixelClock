@@ -42,6 +42,7 @@ void show(const uint8_t *rgb, int n, bool asRgb) {
 }
 void work(void *) {
   static uint8_t rgb[lights::kMost * 3];
+  static lights::Memory memory;
   int shown = 0;                                             // LEDs lit last time: a shorter strip leaves none burning
   uint32_t t0 = millis();
   uint8_t was = 0;
@@ -62,9 +63,9 @@ void work(void *) {
     if (L.effect != was) { was = L.effect; t0 = millis(); }
     if (L.effect == lights::OFF && !shown) { s_ma = 0; continue; }
     float bands[32];
-    const bool music = L.effect == lights::MUSIC && soundBands(bands);
+    const bool music = lights::hears(L.effect) && soundBands(bands);
     memset(rgb, 0, sizeof rgb);
-    s_ma = lights::frame(L, millis() - t0, music ? bands : nullptr, rgb);
+    s_ma = lights::frame(memory, L, millis() - t0, music ? bands : nullptr, rgb);
     const int n = constrain((int)L.count, 1, lights::kMost);
     show(rgb, max(n, shown), L.order == 1);
     shown = L.effect == lights::OFF ? 0 : n;

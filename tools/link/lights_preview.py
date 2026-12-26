@@ -8,10 +8,10 @@ CPP = r'''
 #include "lights.h"
 #include <stdio.h>
 #include <stdlib.h>
-int main(int c, char **v) { lnk::Light L = {0, 255, 60, 20, 30, 80, 255, 80, 50, (uint8_t)atoi(v[1]), 0}; uint8_t o[lights::kMost * 3];
+int main(int, char **v) { lights::Memory M; lnk::Light L = {0, 255, 60, 20, 30, 80, 255, 80, 50, (uint8_t)atoi(v[1]), 0}; uint8_t o[lights::kMost * 3];
   for (int e = 1; e < lights::EFFECTS; e++) for (int t = 0; t < 8000; t += 40) { L.effect = e; float m[32];
     for (int i = 0; i < 32; i++) m[i] = (i < 6 ? powf(1 - fmodf(t / 480.0f, 1), 2) : 0.3f + 0.3f * sinf(t / 300.0f + i));
-    lights::frame(L, t, m, o); fwrite(o, 3, L.count, stdout); } }
+    lights::frame(M, L, t, m, o); fwrite(o, 3, L.count, stdout); } }
 '''
 n = int(sys.argv[2]) if len(sys.argv) > 2 else 15
 with tempfile.TemporaryDirectory() as d:

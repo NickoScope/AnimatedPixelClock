@@ -49,7 +49,8 @@ int main() {
         {"Включи ленту", nullptr, -1, -1, 0, true, true}, {"выключи ленту пожалуйста", "off", -1, -1, 0, false, true}, {"Сделай ленту синей", nullptr, 0x0020FF, -1, 0, false, true},
         {"лента ярче", nullptr, -1, -1, 20, false, true}, {"Включи радугу на ленте", "rainbow", -1, -1, 0, true, true}, {"поставь ленту на 40 процентов", nullptr, -1, 40, 0, false, true},
         {"Лента под музыку", "music", -1, -1, 0, false, true}, {"Включи тёплый свет на ленте", nullptr, 0xFFAA5A, -1, 0, true, true},
-        {"Включи свет", nullptr, 0, 0, 0, false, false}, {"Сделай ленту как закат", nullptr, 0, 0, 0, false, false}, {"лента новостей", nullptr, 0, 0, 0, false, false},
+        {"Включи камин на ленте", "fireplace", -1, -1, 0, true, true}, {"поставь на ленту телевизор", "tv", -1, -1, 0, false, true}, {"цветомузыка на ленте", "flow", -1, -1, 0, false, true},
+        {"выключи телевизор", nullptr, 0, 0, 0, false, false}, {"Включи свет", nullptr, 0, 0, 0, false, false}, {"Сделай ленту как закат", nullptr, 0, 0, 0, false, false}, {"лента новостей", nullptr, 0, 0, 0, false, false},
         {"Почему лента красная?", nullptr, 0, 0, 0, false, false}, {"Сделай ленту красной и синей", nullptr, 0, 0, 0, false, false}, {"лента", nullptr, 0, 0, 0, false, false},
         {"не включай ленту", nullptr, 0, 0, 0, false, false}, {"поставь ленту на 400", nullptr, 0, 0, 0, false, false}, {"выключи ленту в 10", nullptr, 0, 0, 0, false, false}};
     for (auto &l : L) { QuickLight o; const bool y = quick_light(l.q, o); all++;

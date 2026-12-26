@@ -524,7 +524,7 @@ void senseLoop() {
   if (cam) keep(s_cam, "camera", s_page && !s_playMs ? "live" : (cfg() & 2) ? "watch" : "off", (cfg() & 4) ? 1 : 0);
   else s_cam = Said();
   const bool forMic = audioRemote(mic);
-  if (mic) keep(s_mic, "sound", (s_viz && forMic) || (s_light.effect == lights::MUSIC && linkPart("leds")) || (s_hearFor && now - s_hearMs < s_hearFor) ? "listen" : "off");
+  if (mic) keep(s_mic, "sound", (s_viz && forMic) || (lights::hears(s_light.effect) && linkPart("leds")) || (s_hearFor && now - s_hearMs < s_hearFor) ? "listen" : "off");
   else s_mic = Said();
   if (rx.on) {
     if (rx.s.kind == lnk::LIVE && (!cam || now - rx.startMs > 3000)) { stopRx(); s_lost++; }
@@ -613,15 +613,16 @@ bool senseLight(const LightWish &w, String &said) {
   if (w.order >= 0) l.order = w.order ? 1 : 0;
   // The rainbow and the fire have colours of their own: asked for another, the strip goes to that one.
   if (w.effect >= 0) l.effect = w.effect;
-  else if (w.rgb >= 0 && (l.effect == lights::OFF || l.effect == lights::RAINBOW || l.effect == lights::FIRE)) l.effect = lights::SOLID;
+  else if (w.rgb >= 0 && (l.effect == lights::OFF || l.effect == lights::RAINBOW || l.effect == lights::FIRE || l.effect > lights::MUSIC)) l.effect = lights::SOLID;
   else if (w.bright >= 0 && l.effect == lights::OFF) l.effect = lights::SOLID;
   if (memcmp(&l, &s_light, sizeof l)) { s_light = l; s_lightMs = 0; s_lightSave = lnk::moment(millis() + 3000); }
   char c[8];
   snprintf(c, sizeof c, "#%02X%02X%02X", l.r, l.g, l.b);
-  static const char *const kRu[] = {"выключена", "ровный свет", "дыхание", "радуга", "волна из двух цветов", "комета", "огонь", "мерцание", "под музыку"};
+  static const char *const kRu[] = {"выключена", "ровный свет", "дыхание", "радуга", "волна из двух цветов", "комета", "огонь", "мерцание", "под музыку",
+                                    "столбик громкости", "столбик от центра", "вспышки на удары", "цветомузыка", "телевизор", "камин", "матрица", "фейерверк"};
   said = String("лента: ") + kRu[l.effect];
   if (l.effect != lights::OFF) {
-    if (l.effect != lights::RAINBOW && l.effect != lights::FIRE) said += String(", цвет ") + c;
+    if (l.effect != lights::RAINBOW && l.effect != lights::FIRE && l.effect <= lights::MUSIC) said += String(", цвет ") + c;
     said += String(", яркость ") + l.bright + "%";
   }
   return true;
