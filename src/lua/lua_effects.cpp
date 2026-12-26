@@ -52,6 +52,7 @@
 #include "../fonts/picopixel_fb.h"
 #include "lua_fx.h"
 #include "lua_px.h"
+#include "px_dither.h"
 #include "../debug/dbg_log.h"
 #include "../config/config.h"             // settings.weather*
 #include "../weather/weather.h"           // px.weather
@@ -551,7 +552,8 @@ void effectTask(void *) {
     }
     overruns = 0;
     const uint32_t us = (uint32_t)(esp_timer_get_time() - t0);
-    memcpy(s_spare, s_work, LUA_PX_BYTES);
+    if (s_fx.dither()) pxdi_copy(s_spare, s_work, LUA_PX_W, LUA_PX_H);
+    else memcpy(s_spare, s_work, LUA_PX_BYTES);
     portENTER_CRITICAL(&s_mux);
     uint8_t *swap = s_ready;
     s_ready = s_spare;

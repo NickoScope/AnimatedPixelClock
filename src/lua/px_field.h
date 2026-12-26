@@ -15,7 +15,12 @@
 //       {"ring",  cx, cy, f, phase, amp}       amp * sin(f * distance + phase)
 //       {"ray",   cx, cy, n, phase, amp}       amp * sin(n * angle + phase)
 //       {"noise", scale, z, amp [, octaves]}   amp * fbm of noise(x*scale,
-//                                              y*scale, z), octaves 1..6
+//                                              y*scale, z), octaves 1..6; and by name:
+//         x=0, y=0       moves the noise, in its own units: it repeats every 256,
+//                        so x = 256 * px.t() drifts and closes the loop
+//         sx=1, sy=1     its scale across and down: long clouds, curtains
+//         kind="fbm"     or "ridge" (bright creases: lightning, crests, aurora)
+//                        or "turb" (dark creases: smoke, marble)
 //     Frequencies in radians a pixel, phases in radians, centres in pixels.
 //     At most 8 terms.
 //
@@ -123,6 +128,8 @@ typedef struct {
   int32_t a, b, c, d;       // per kind, see px_field_lua
   int32_t amp;              // Q8, amp 1 = 256
   int oct;
+  int32_t sy, ox, oy;       // noise: scale down (a is across), its shift, Q16
+  int shape;                // noise: 0 fbm, 1 ridge, 2 turb
 } PxfTerm;
 
 static int pxf_term_no;   // the term being read, for the error message
@@ -134,6 +141,16 @@ static lua_Number pxf_tnum(lua_State *L, int t, int i, lua_Number def) {
   lua_pop(L, 1);
   return v;
 }
+static lua_Number pxf_tkey(lua_State *L, int t, const char *k, lua_Number def) {
+  lua_pushstring(L, k);
+  lua_rawget(L, t);
+  lua_Number v = def;
+  if (lua_type(L, -1) == LUA_TNUMBER) { v = lua_tonumber(L, -1); if (!(v == v)) v = def; }
+  else if (!lua_isnil(L, -1)) return luaL_error(L, "px.field: term %d's %s wants a number", pxf_term_no, k);
+  lua_pop(L, 1);
+  return v;
+}
+static int32_t pxf_scale(lua_Number s) { s = s < 0 ? -s : s; return (int32_t)((s > 16 ? 16 : s) * 65536); }
 static int32_t pxf_amp(lua_Number a) {
   if (!(a == a)) return 0;
   if (a > 64) a = 64;
@@ -159,9 +176,10 @@ static int32_t *pxn_scratch(lua_State *L, size_t bytes) {
 // (bilinear, Q8): a whole-screen octave at scale 0.035 is 153 samples, not
 // 8,192. Measured on the panel before this (2026-09-29): 27 ms an octave
 // sampled at every pixel.
-static int pxn_step(int32_t sc) {
-  const int32_t g = sc > 0 ? 21845 / sc : 8;
-  return g < 1 ? 1 : g > 8 ? 8 : g;
+// A crease (ridge, turb) is sharp: every 3 pixels at the most.
+static int pxn_step(int32_t sc, int shape) {
+  const int32_t g = sc > 0 ? 21845 / sc : 8, most = shape ? 3 : 8;
+  return g < 1 ? 1 : g > most ? most : g;
 }
 
 // What a call costs, in Lua instructions, by the panel's measurements
@@ -174,6 +192,7 @@ typedef void (*PxfCharge)(lua_State *L, unsigned long instructions);
 
 // px.field(L, terms [, base]). *work: the instructions charged.
 static const char *const pxf_kinds[] = {"sin", "ring", "ray", "noise", NULL};
+static const char *const pxf_shapes[] = {"fbm", "ridge", "turb", NULL};
 static int px_field_lua(lua_State *L, int w, int h, unsigned long *work, PxfCharge charge) {
   PxLayer *l = pxl_check(L, 1);
   luaL_checktype(L, 2, LUA_TTABLE);
@@ -220,7 +239,18 @@ static int px_field_lua(lua_State *L, int w, int h, unsigned long *work, PxfChar
       lua_Number sc = pxf_tnum(L, t, 2, 0.05);
       sc = sc < 0 ? -sc : sc;
       sc = sc > 16 ? 16 : sc;
-      q->a = (int32_t)(sc * 65536); q->b = pxn_q16(pxf_tnum(L, t, 3, 0));
+      q->a = pxf_scale(sc * pxf_tkey(L, t, "sx", 1)); q->sy = pxf_scale(sc * pxf_tkey(L, t, "sy", 1));
+      q->ox = pxn_q16(pxf_tkey(L, t, "x", 0)); q->oy = pxn_q16(pxf_tkey(L, t, "y", 0));
+      q->shape = 0;
+      lua_pushliteral(L, "kind");
+      lua_rawget(L, t);
+      if (!lua_isnil(L, -1)) {
+        const char *sh = lua_tostring(L, -1);
+        while (sh && pxf_shapes[q->shape] && strcmp(pxf_shapes[q->shape], sh) != 0) q->shape++;
+        if (!sh || !pxf_shapes[q->shape]) return luaL_error(L, "px.field: term %d's kind is \"fbm\", \"ridge\" or \"turb\"", i + 1);
+      }
+      lua_pop(L, 1);
+      q->b = pxn_q16(pxf_tnum(L, t, 3, 0));
       q->amp = pxf_amp(pxf_tnum(L, t, 4, 1));
       lua_Number o = pxf_tnum(L, t, 5, 1);
       q->oct = o < 1 ? 1 : o > 6 ? 6 : (int)o;
@@ -236,10 +266,10 @@ static int px_field_lua(lua_State *L, int w, int h, unsigned long *work, PxfChar
     else if (T[i].kind <= 2) cost += (unsigned long)w * h * 33 / 10;
     else {
       noiseTerms++;
-      int32_t sc = T[i].a;
-      for (int o = 0; o < T[i].oct; o++, sc <<= 1) {
-        const int g = pxn_step(sc);
-        cost += (unsigned long)((w - 1) / g + 2) * (unsigned long)((h - 1) / g + 2) * 8;
+      int32_t sc = T[i].a, sy = T[i].sy;
+      for (int o = 0; o < T[i].oct; o++, sc <<= 1, sy <<= 1) {
+        const int g = pxn_step(sc, T[i].shape), gv = pxn_step(sy, T[i].shape);
+        cost += (unsigned long)((w - 1) / g + 2) * (unsigned long)((h - 1) / gv + 2) * 8;
         cost += (unsigned long)w * h * 9 / 10;           // its interpolation over every pixel
       }
     }
@@ -261,34 +291,39 @@ static int px_field_lua(lua_State *L, int w, int h, unsigned long *work, PxfChar
     for (int i = 0; i < n; i++) {
       const PxfTerm *q = &T[i];
       if (q->kind != 3) continue;
-      int32_t amp = 32768, sc = q->a;
-      uint32_t z = (uint32_t)q->b;
+      int32_t amp = 32768, sc = q->a, sy = q->sy;
+      uint32_t z = (uint32_t)q->b, ox = (uint32_t)q->ox, oy = (uint32_t)q->oy;
       for (int o = 0; o < q->oct; o++) {
-        const int g = pxn_step(sc);
-        const int gw = (w - 1) / g + 2, gh = (h - 1) / g + 2;
+        const int g = pxn_step(sc, q->shape), gv = pxn_step(sy, q->shape);
+        const int gw = (w - 1) / g + 2, gh = (h - 1) / gv + 2;
         const int32_t zz = (int32_t)(z & 0x7FFFFFFF);
         for (int gy = 0; gy < gh; gy++)
           for (int gx = 0; gx < gw; gx++) {
             // noise repeats every 256 units, so a coordinate is kept to 31 bits
-            const int32_t nx = (int32_t)(((int64_t)gx * g * sc) & 0x7FFFFFFF);
-            const int32_t ny = (int32_t)(((int64_t)gy * g * sc) & 0x7FFFFFFF);
+            const int32_t nx = (int32_t)(((int64_t)gx * g * sc + ox) & 0x7FFFFFFF);
+            const int32_t ny = (int32_t)(((int64_t)gy * gv * sy + oy) & 0x7FFFFFFF);
             grid[gy * gw + gx] = (int32_t)(((int64_t)pxn_noise3(nx, ny, zz) * amp) >> 16);   // Q15
           }
         // where each column falls on the grid, once an octave, not a division a pixel
         for (int x = 0; x < w; x++) { colG[x] = (unsigned char)(x / g); colF[x] = (unsigned char)(((x % g) << 8) / g); }
         for (int y = 0; y < h; y++) {
-          const int gy = y / g, fy = ((y - gy * g) << 8) / g;
+          const int gy = y / gv, fy = ((y - gy * gv) << 8) / gv;
           const int32_t *r0 = &grid[gy * gw], *r1 = r0 + gw;
           int32_t *acc = &nsum[y * w];
           for (int x = 0; x < w; x++) {
             const int gx = colG[x], fx = colF[x];
             const int32_t top = r0[gx] + (((r0[gx + 1] - r0[gx]) * fx) >> 8);
             const int32_t bot = r1[gx] + (((r1[gx + 1] - r1[gx]) * fx) >> 8);
-            const int32_t v = top + (((bot - top) * fy) >> 8);
+            int32_t v = top + (((bot - top) * fy) >> 8);
+            if (q->shape) {                                // folded at zero; noise seldom passes 2/3
+              v = amp - 3 * (v < 0 ? -v : v);
+              if (v < -amp) v = -amp;
+              if (q->shape == 2) v = -v;
+            }
             acc[x] += v * q->amp >> 8;
           }
         }
-        amp >>= 1; sc <<= 1; z += 0x9E3779u;                                   // each octave its own slice
+        amp >>= 1; sc <<= 1; sy <<= 1; ox <<= 1; oy <<= 1; z += 0x9E3779u;                                   // each octave its own slice
       }
     }
   }

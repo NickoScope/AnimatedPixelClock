@@ -123,6 +123,7 @@ struct OpenCtx {
   LuaPxCanvas *canvas;
   double       period;
   lua_Number   fps;
+  bool dither;
 };
 
 // Opening the libraries allocates, so it runs under a pcall of its own.
@@ -153,6 +154,9 @@ int bodyProtected(lua_State *L) {
   if (lua_getglobal(L, "PERIOD") == LUA_TNUMBER && lua_tonumber(L, -1) > 0) c->period = lua_tonumber(L, -1);
   lua_pop(L, 1);
   if (lua_getglobal(L, "FPS") == LUA_TNUMBER) c->fps = lua_tonumber(L, -1);
+  lua_pop(L, 1);
+  lua_getglobal(L, "DITHER");
+  c->dither = lua_toboolean(L, -1);
   lua_pop(L, 1);
   return 0;
 }
@@ -193,6 +197,7 @@ bool LuaFx::open(const char *name, const char *src, size_t len, LuaPxCanvas *can
   used_ = 0;
   period_ = 60.0;
   fps_ = LUA_FX_DEFAULT_FPS;
+  dither_ = false;
 
   lua_State *L = lua_newstate(alloc, this);
   if (!L) {
@@ -204,7 +209,7 @@ bool LuaFx::open(const char *name, const char *src, size_t len, LuaPxCanvas *can
 
   char chunk[40];
   snprintf(chunk, sizeof(chunk), "=%s", name);
-  OpenCtx ctx = {src, len, chunk, canvas, 60.0, (lua_Number)LUA_FX_DEFAULT_FPS};
+  OpenCtx ctx = {src, len, chunk, canvas, 60.0, (lua_Number)LUA_FX_DEFAULT_FPS, false};
   arm(limits.loadInstructions, limits.loadMs);
 
   lua_pushcfunction(L, nslua_message_handler);
@@ -260,6 +265,7 @@ bool LuaFx::open(const char *name, const char *src, size_t len, LuaPxCanvas *can
   }
   lua_settop(L, 0);
   period_ = ctx.period;
+  dither_ = ctx.dither;
   fps_ = ctx.fps < 1 ? 1 : ctx.fps > 30 ? 30 : (uint8_t)ctx.fps;
   if (generationalGc_) lua_gc(L, LUA_GCGEN, 0, 0);   // two zeros: 5.4 reads both
   return true;

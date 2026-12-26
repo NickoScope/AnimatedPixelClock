@@ -272,8 +272,18 @@ static int l_mesh(lua_State *L)  { return px_mesh_lua(L, fb, W, H, g_add, NULL);
 #include "../../src/lua/px_remap.h"    /* px.uvmap, px.remap */
 static int l_uvmap(lua_State *L) { return px_uvmap_lua(L, W, H, NULL); }
 static int l_remap(lua_State *L) { return px_remap_lua(L, fb, W, H, NULL); }
+#include "../../src/lua/px_path.h"     /* px.path, stroke, fill, morph, big */
+static int l_path(lua_State *L)     { return px_path_lua(L, NULL); }
+static int l_stroke(lua_State *L)   { return px_stroke_lua(L, fb, W, H, g_add, NULL); }
+static int l_fill(lua_State *L)     { return px_fill_lua(L, fb, W, H, g_add, NULL); }
+static int l_morph(lua_State *L)    { return px_morph_lua(L, NULL); }
+static int l_big(lua_State *L)      { return px_big_lua(L, fb, W, H, g_add, NULL); }
+static int l_bigwidth(lua_State *L) { return px_bigwidth_lua(L); }
 static int l_terrain(lua_State *L) { unsigned long work; return px_terrain_lua(L, fb, W, H, &work); }
 #include "../../src/lua/px_sprite.h"    /* px.grab, px.blit, shared with the firmware */
+#include "../../src/lua/px_stamp.h"    /* px.stamp, px.mask */
+static int l_stamp(lua_State *L)   { return px_stamp_lua(L, fb, W, H, g_add, NULL); }
+static int l_mask(lua_State *L)    { return px_mask_lua(L, fb, W, H, NULL); }
 static int l_grab(lua_State *L)    { unsigned long work; return px_grab_lua(L, fb, W, H, &work); }
 static int l_blit(lua_State *L)    { unsigned long work; return px_blit_lua(L, fb, W, H, &work); }
 /* px.weather and px.city: nil unless --weather T / --city NAME give the same
@@ -310,6 +320,8 @@ static const luaL_Reg px_lib[] = {
   {"particles", l_particles}, {"step", l_step}, {"reaction", l_reaction},
   {"aline", l_aline}, {"dot", l_dot}, {"tri", l_tri}, {"model", l_model}, {"mesh", l_mesh},
   {"uvmap", l_uvmap}, {"remap", l_remap},
+  {"path", l_path}, {"stroke", l_stroke}, {"fill", l_fill}, {"morph", l_morph},
+  {"big", l_big}, {"bigwidth", l_bigwidth}, {"stamp", l_stamp}, {"mask", l_mask},
   {NULL, NULL}
 };
 

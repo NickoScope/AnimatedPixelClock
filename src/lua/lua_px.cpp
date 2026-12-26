@@ -45,6 +45,8 @@ extern "C" {
 #include "px_sim.h"                // px.step, px.reaction (after px_raster.h, px_layer.h)
 #include "px_draw.h"               // px.aline, px.dot, px.tri, px.model, px.mesh
 #include "px_remap.h"              // px.uvmap, px.remap (after px_snapshot.h, px_field.h)
+#include "px_path.h"               // px.path, stroke, fill, morph, big (after px_draw.h)
+#include "px_stamp.h"              // px.stamp, px.mask (after px_path.h)
 #include "lua_fx.h"                // LuaFx::charge
 
 #define W LUA_PX_W
@@ -450,6 +452,18 @@ static void remapCharge(lua_State *L, unsigned long n) { LuaFx::charge(L, (uint3
 static int l_uvmap(lua_State *L) { return px_uvmap_lua(L, W, H, remapCharge); }
 static int l_remap(lua_State *L) { return px_remap_lua(L, canvasOf(L)->rgb, W, H, remapCharge); }
 
+// Paths and large lettering (px_path.h) charge as they learn the work:
+// estimates until the panel measures them.
+static void pathCharge(lua_State *L, unsigned long n) { LuaFx::charge(L, (uint32_t)n); }
+static int l_path(lua_State *L) { return px_path_lua(L, pathCharge); }
+static int l_stroke(lua_State *L) { return px_stroke_lua(L, canvasOf(L)->rgb, W, H, s_add, pathCharge); }
+static int l_fill(lua_State *L) { return px_fill_lua(L, canvasOf(L)->rgb, W, H, s_add, pathCharge); }
+static int l_morph(lua_State *L) { return px_morph_lua(L, pathCharge); }
+static int l_big(lua_State *L) { return px_big_lua(L, canvasOf(L)->rgb, W, H, s_add, pathCharge); }
+static int l_bigwidth(lua_State *L) { return px_bigwidth_lua(L); }
+static int l_stamp(lua_State *L) { return px_stamp_lua(L, canvasOf(L)->rgb, W, H, s_add, pathCharge); }
+static int l_mask(lua_State *L) { return px_mask_lua(L, canvasOf(L)->rgb, W, H, pathCharge); }
+
 static const luaL_Reg kPxLib[] = {
   {"get", l_get}, {"blend", l_blend}, {"glow", l_glow},
   {"size", l_size}, {"t", l_t}, {"now", l_now}, {"clear", l_clear},
@@ -464,6 +478,8 @@ static const luaL_Reg kPxLib[] = {
   {"particles", l_particles}, {"step", l_step}, {"reaction", l_reaction},
   {"aline", l_aline}, {"dot", l_dot}, {"tri", l_tri}, {"model", l_model}, {"mesh", l_mesh},
   {"uvmap", l_uvmap}, {"remap", l_remap},
+  {"path", l_path}, {"stroke", l_stroke}, {"fill", l_fill}, {"morph", l_morph},
+  {"big", l_big}, {"bigwidth", l_bigwidth}, {"stamp", l_stamp}, {"mask", l_mask},
   {NULL, NULL}
 };
 

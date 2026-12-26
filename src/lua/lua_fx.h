@@ -68,6 +68,8 @@ public:
   // FPS: the effect's own frame cap, default LUA_FX_DEFAULT_FPS, 1..30.
   double  periodSeconds() const { return period_; }
   uint8_t fps() const           { return fps_; }
+  // DITHER = true: the host shows the frame through px_dither.h.
+  bool    dither() const        { return dither_; }
 
   // Instructions the last load or draw() used, rounded down to the hook step.
   uint32_t lastInstructions() const { return used_; }
@@ -106,6 +108,7 @@ private:
   size_t      heap_ = 0, heapPeak_ = 0;
   double      period_ = 60.0;
   uint8_t     fps_ = LUA_FX_DEFAULT_FPS;
+  bool        dither_ = false;
   char        err_[192] = {0};
 };
 
