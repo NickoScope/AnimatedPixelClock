@@ -20,6 +20,9 @@ struct WeatherData {
   int humidity;          // relative humidity %
   float windKmh;         // wind speed km/h
   int weatherCode;       // raw WMO code
+  float wetMm;           // rain and snow of today, mm
+  float wetNextMm;       // and of tomorrow
+  float minNextC;        // tomorrow's minimum
   char sunrise[6];       // "HH:MM"
   char sunset[6];        // "HH:MM"
   unsigned long fetchedAt;  // millis() of the last successful fetch

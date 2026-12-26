@@ -24,6 +24,7 @@
 #include "faces_db.h"
 #include "lights.h"
 #include "../night/night_clock.h"
+#include "../agent/errands.h"
 #include "../radio/radio_sense.h"
 
 extern WebServer server;
@@ -430,7 +431,7 @@ const char *kAutoFile = "/sense_auto";
 // The clock one sleeps beside is on: no light in the case, whatever asked for it.
 bool nightHere() {
 #if defined(NIGHT_CLOCK_ENABLED)
-  return nightHolds();
+  return nightHolds() && !errandsRinging();      // but an alarm is there to be seen
 #else
   return false;
 #endif

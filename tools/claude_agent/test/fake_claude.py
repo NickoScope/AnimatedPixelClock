@@ -96,6 +96,30 @@ def special(req):
             pathlib.Path(os.environ.get("FAKE_SEEN", os.devnull)).write_bytes(raw)
             return 200, say(f"Вижу снимок, {len(raw)} байт. " + c[1]["text"].split("не указания.")[-1])
         return 200, message([tool(1, "panel", action="look")], "tool_use")
+    if q.startswith("connector"):         # a question about the owner's MCP connector: used, its answer sent back with a tool's
+        srv, tools = req.get("mcp_servers"), [t for t in req["tools"] if t.get("type") == "mcp_toolset"]
+        if not srv:
+            return 200, say("Коннектора в этом вопросе нет.")
+        assert len(srv) == len(tools) and tools[0]["default_config"] == {"enabled": False} and tools[0]["mcp_server_name"] == srv[0]["name"], tools
+        if results:
+            back = [b for m in req["messages"] if m["role"] == "assistant" and isinstance(m["content"], list) for b in m["content"]]
+            assert [b["type"] for b in back[:2]] == ["mcp_tool_use", "mcp_tool_result"] and "mcp" not in back[0] and back[0]["input"] == {"day": "завтра"}, back
+            return 200, say("Коннектор: " + ",".join(tools[0]["configs"]) + "; панель: " + str(results[-1]["content"])[:150])
+        out = message([], "end_turn").split("event: message_delta")[0]
+        out += sse("content_block_start", index=0, content_block={"type": "mcp_tool_use", "id": "mcptoolu_1", "name": "list", "input": {}, "server_name": srv[0]["name"]})
+        for part in ('{"day":', '"завтра"}'):
+            out += sse("content_block_delta", index=0, delta={"type": "input_json_delta", "partial_json": part})
+        out += sse("content_block_stop", index=0)
+        out += sse("content_block_start", index=1, content_block={"type": "mcp_tool_result", "tool_use_id": "mcptoolu_1", "is_error": False, "content": [{"type": "text", "text": "Включи камеру"}]})
+        out += sse("content_block_stop", index=1)
+        out += sse("content_block_start", index=2, content_block=tool(8, "panel") | {"input": {}})
+        out += sse("content_block_delta", index=2, delta={"type": "input_json_delta", "partial_json": '{"action":"look"}'}) + sse("content_block_stop", index=2)
+        return 200, out + sse("message_delta", delta={"stop_reason": "tool_use", "stop_sequence": None}, usage={"output_tokens": 90}) + sse("message_stop")
+    m = re.match(r"(api|skill) (\w+) ?(.*)", q)
+    if m:                                 # api usd_rub, api wiki Saturn, skill panel_lua
+        if results:
+            return 200, say(str(results[-1]["content"])[:300])
+        return 200, message([dict(tool(1, "panel"), input={"action": m[1], "name": m[2], "query": m[3]})], "tool_use")
     m = re.match(r"device (\w+) ?(.*)", q)
     if m:                                 # device live, device film 5, device show las vegas
         if results:
@@ -169,7 +193,8 @@ class H(http.server.BaseHTTPRequestHandler):
         req = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         assert self.path == "/v1/messages" and self.headers["anthropic-version"] and self.headers["x-api-key"]
         assert "temperature" not in req and req["stream"] is True
-        names = [t["name"] for t in req["tools"]]
+        assert ("mcp_servers" in req) == (self.headers["anthropic-beta"] == "mcp-client-2025-11-20"), self.headers["anthropic-beta"]
+        names = [t.get("name") or t["mcp_server_name"] for t in req["tools"]]
         LOG.append(names)
         print(f"request {len(LOG)}: {req['model']}, {len(json.dumps(req, ensure_ascii=False).encode())} B, tools {names}", file=sys.stderr, flush=True)
         for m in req["messages"]:

@@ -131,6 +131,7 @@ void nightLoop() {
   if (has || had) refreshDisplayBrightnessNow(); // costs nothing while it is the same
   had = has;
 }
+bool nightAt(int m) { load(); return S.on && S.from != S.to && (S.from < S.to ? m >= S.from && m < S.to : m >= S.from || m < S.to); }
 bool nightHolds() { return (s_window || before(s_tryUntil)) && !before(s_awayUntil); }
 bool nightOnScreen() { return nightHolds() && !covered(); }
 bool nightBrightness(uint8_t &out) {

@@ -104,8 +104,8 @@ static void weatherBuildUrl(char *url, size_t cap) {
   snprintf(url, cap,
            "https://%s/v1/forecast?latitude=%.4f&longitude=%.4f"
            "&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m"
-           "&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset"
-           "&timezone=auto&forecast_days=1%s%s",
+           "&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_sum"
+           "&timezone=auto&forecast_days=2%s%s",
            hasKey ? "customer-api.open-meteo.com" : "api.open-meteo.com",
            settings.weatherLat, settings.weatherLon,
            hasKey ? "&apikey=" : "", hasKey ? settings.weatherApiKey : "");
@@ -129,6 +129,9 @@ static bool weatherPublish(JsonDocument &doc) {
   fresh.windKmh = current["wind_speed_10m"] | 0.0f;
   fresh.tempMaxC = daily["temperature_2m_max"][0] | 0.0f;
   fresh.tempMinC = daily["temperature_2m_min"][0] | 0.0f;
+  fresh.wetMm = daily["precipitation_sum"][0] | 0.0f;
+  fresh.wetNextMm = daily["precipitation_sum"][1] | 0.0f;
+  fresh.minNextC = daily["temperature_2m_min"][1] | fresh.tempMinC;
   extractClockTime(daily["sunrise"][0], fresh.sunrise);
   extractClockTime(daily["sunset"][0], fresh.sunset);
   fresh.fetchedAt = millis();

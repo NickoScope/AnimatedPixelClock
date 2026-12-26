@@ -7,5 +7,7 @@ for f in ../../src/agent/core/*.cpp ../../src/agent/panel/*.cpp; do $C -std=gnu+
 $C -std=gnu++17 -g -O1 -Wall -Wextra -I../../src/agent/core -I../../src/agent/panel -fsanitize=address,undefined -fno-sanitize-recover=undefined ../../src/agent/core/*.cpp test/fake.cpp ../../src/agent/panel/*.cpp test/panel_test.cpp -o "$B/t"
 "$B/t"
 $C -std=c++11 -Wall -Wextra -fsanitize=address,undefined -I../../src/agent/panel -I../../src/agent/core test/quick_test.cpp ../../src/agent/panel/quick.cpp -o "$B/q" && "$B/q"
+$C -std=c++17 -g -O1 -Wall -Wextra -fsanitize=address,undefined -I../../src/agent/panel -I../../src/agent/core test/tasks_test.cpp ../../src/agent/panel/tasks.cpp ../../src/agent/panel/tasks_words.cpp ../../src/agent/core/orc_json.cpp ../../src/agent/core/orc_mem.cpp -o "$B/k" && "$B/k"
+$C -std=c++17 -g -O1 -Wall -Wextra -fsanitize=address,undefined -I../../src/agent/panel -I../../src/agent/core test/links_test.cpp ../../src/agent/panel/links.cpp ../../src/agent/core/orc_json.cpp ../../src/agent/core/orc_mem.cpp ../../src/agent/core/orc_stream.cpp -o "$B/l" && "$B/l"
 [ -x ../luasim/fxhost ] || python3 host/scene_try.py --build >/dev/null
 python3 test/sdk_check.py

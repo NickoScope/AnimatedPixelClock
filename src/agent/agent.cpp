@@ -28,6 +28,7 @@
 #include "album.h"
 #include "quick.h"
 #include "../link/lights.h"
+#include "errands.h"
 #include "../radio/radio_sense.h"
 #include "../control/control.h"
 #include "../debug/sd_journal.h"
@@ -43,6 +44,9 @@
 #include "photo.h"
 #include "photo_view.h"
 #include "devices.h"
+#include "links.h"
+#include "mcp_send.h"
+#include "panel/links.h"
 #include "image_send.h"
 #include "../climate/climate.h"
 #include "../link/link.h"
@@ -164,8 +168,11 @@ struct Tls : Transport {
   // The camera's pictures of this question. They go to Anthropic only, in the request that names them.
   Image pics[PANEL_IMAGES]; int npics = 0;
   ImageSend with{[](void *me, const char *p, size_t n) { return static_cast<Tls *>(me)->raw(p, n); }, this};
+  // The owner's connectors, if the question is about one (links.h).
+  McpSend mcp{[](void *me, const char *p, size_t n) { return static_cast<Tls *>(me)->with.write(p, n); }, this};
+  McpRecv back; char *servers = nullptr, *tools = nullptr; bool talks = false, over = false;
   bool fresh = false;                          // nothing has been written on this connection yet
-  void forget() { while (npics) { npics--; heap_caps_free(const_cast<uint8_t *>(pics[npics].p)); heap_caps_free(const_cast<char *>(pics[npics].words)); } }
+  void forget() { while (npics) { npics--; heap_caps_free(const_cast<uint8_t *>(pics[npics].p)); heap_caps_free(const_cast<char *>(pics[npics].words)); } psFree(servers); psFree(tools); servers = tools = nullptr; }
   bool online() override { return WiFi.status() == WL_CONNECTED; }
   bool open(const char *host, uint16_t port, uint32_t ms) override {
     close();
@@ -188,8 +195,15 @@ struct Tls : Transport {
     return false;
   }
   bool write(const char *p, size_t n) override {
-    if (fresh) { fresh = false; with.begin(pics, n > 18 && !memcmp(p, "POST /v1/messages ", 18) ? npics : 0); }
-    return with.write(p, n);
+    if (fresh) {
+      fresh = false;
+      const bool claude = n > 18 && !memcmp(p, "POST /v1/messages ", 18);
+      with.begin(pics, claude ? npics : 0);
+      talks = claude && servers && tools; over = false;
+      mcp.begin(talks ? servers : nullptr, tools);
+      if (talks) back.begin();
+    }
+    return mcp.write(p, n);
   }
   // A request of 80 KB and a photograph in it: Wi-Fi keeps what it has not sent yet in internal RAM, 1.6 KB a packet,
   // and took all but 4 KB of it (the panel, 2026-12-26: 26 allocations refused, the portal's among them). So a
@@ -204,6 +218,18 @@ struct Tls : Transport {
     return true;
   }
   int read(char *p, size_t cap, uint32_t ms) override {
+    if (!talks) return take(p, cap, ms);
+    for (;;) {
+      if (!back.empty()) return (int)back.read(p, cap);
+      if (over || back.done() || back.bad) return -1;
+      const int k = take(in, sizeof in, ms);
+      if (!k) return 0;
+      if (k > 0) back.feed(in, (size_t)k); else { over = true; back.finish(); }
+      if (back.used()) g_foreign = true;       // before the panel's own tools of this answer are run
+    }
+  }
+  char in[McpRecv::TAKES];
+  int take(char *p, size_t cap, uint32_t ms) {
     const uint32_t t0 = millis();
     for (;;) {
       if (!c) return -1;
@@ -224,7 +250,7 @@ struct Around {
   Ship     ships[8];
   int      nships;                             // -1: the radar has nothing
   uint32_t shipAge;                            // s, when copied
-  char     devices[2600];                      // what is plugged in, JSON
+  char     devices[6400];                      // what is plugged in, JSON
   char     notes[6200];                        // what the agent wrote down and this question needs, JSON
   uint32_t atMs;
 };
@@ -614,6 +640,28 @@ struct PanelWorld : World, Card, Photos, Device {
       }
     } else
 #endif
+    if (!strcmp(a, "tasks") || !strcmp(a, "task_add") || !strcmp(a, "task_remove")) {
+      String said = why;
+      job([&] { ok = errandsAct(a, in, said); });
+      out.put(said.c_str());
+      return ok;
+    }
+    if (!strcmp(a, "api")) {                   // on this task: the conversation's own connection is closed while a tool works
+      Buf name(pool), q(pool);
+      json_str(json_get(in, "name"), name); json_str(json_get(in, "query"), q);
+      if (name.bad() || q.bad() || q.size() > 199) { out.put("запрос слишком длинный"); return false; }
+      ok = linksApi(name.c_str(), q.c_str(), out, ms);
+      if (ok) g_foreign = true;
+      return ok;
+    }
+    if (!strcmp(a, "skill")) {
+      Buf name(pool);
+      json_str(json_get(in, "name"), name);
+      String text;
+      if (!job([&] { ok = linksSkill(name.c_str(), text); })) { out.put(why); return false; }
+      out.put(ok ? text.c_str() : "такого навыка нет: имена в поле «навыки»");
+      return ok;
+    }
     if (!strcmp(a, "keep_screen")) {
       Buf name(pool), title(pool), about(pool);
       json_str(json_get(in, "name"), name); json_str(json_get(in, "title"), title); json_str(json_get(in, "about"), about);
@@ -770,6 +818,7 @@ struct PanelWorld : World, Card, Photos, Device {
   char *takeScene(size_t &n) { Guard g(lock); char *s = scene; n = sceneLen; scene = nullptr; return s; }
 };
 
+bool S_mcp = false;                            // this question has a connector; the broker's task
 // The page's board, and a note for loop() about what the screen should do.
 struct PanelSink : Sink {
   Board &board;
@@ -782,6 +831,8 @@ struct PanelSink : Sink {
   void on_text(uint16_t id, const char *t, size_t n) override { board.on_text(id, t, n); }
   void on_end(uint16_t id, const Outcome &o, size_t n) override {
     board.on_end(id, o, n);
+    errandsPaidDone(id, (o.in_tokens * 2.0f + o.out_tokens * 10.0f) / 1e6f + o.searches * 0.01f, o.code == Code::Ok);      // Sonnet 5.6, with nothing off for the cache
+    if (S_mcp) linksMcpEnd(o.code == Code::Ok, o.detail);
     working.store(0);
     if (screen && o.code != Code::Cancelled) finished.store(id);
     dbgLogf("[agent] question %u: code %u, %u calls, %u tools, %u searches, %u + %u tokens, %u ms %s\n", (unsigned)id,
@@ -821,7 +872,10 @@ void conversation(void *) {                    // on the broker's task
   readConfig();
   AskRequest *r = (AskRequest *)psAlloc(sizeof(AskRequest));
   // One question a job: the trains and the weather get their turn between two.
-  if (r && S->queue.next(*r)) { S->world.yields.store(false); S->world.pictured.store(false); S->agent.run(*r); S->net.forget(); S->queue.finish(); s_again.store(true); }
+  if (r && S->queue.next(*r)) { S->world.yields.store(false); S->world.pictured.store(false);
+    g_foreign = false;
+    S_mcp = r->kind == AskKind::Question && linksMcp(r->text, r->session, !strncmp(r->text, kByClock, strlen(kByClock)), S->net.servers, S->net.tools) > 0;
+    S->agent.run(*r); S->net.forget(); S_mcp = false; S->queue.finish(); s_again.store(true); }
   psFree(r);
   memset(S->cfg.api_key, 0, sizeof S->cfg.api_key);
   S->agent.set_config(S->cfg);                 // the key does not stay in memory
@@ -908,6 +962,10 @@ size_t quickText(const char *text, const Around &a, char *out, size_t cap) {
     return strlen(out);
   }
 #endif
+  {
+    String said;
+    if (errandsPhrase(text, said)) { strncpy(out, said.c_str(), cap - 1); out[cap - 1] = 0; out[utf8_cut(out, strlen(out), cap - 1)] = 0; return strlen(out); }
+  }
 #if defined(XIAO_LINK_ENABLED)
   if (linkPart("leds")) {                        // "make the strip red": done here and now
     QuickLight l;
@@ -949,7 +1007,7 @@ size_t quickText(const char *text, const Around &a, char *out, size_t cap) {
   if (k) { last = text; lastMs = millis(); }
   return k;
 }
-uint16_t ask(const char *text, bool screen, uint32_t session) {
+uint16_t ask(const char *text, bool screen, uint32_t session, bool byClock = false) {
   AskRequest *r = (AskRequest *)heap_caps_calloc(1, sizeof(AskRequest), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   Around *a = (Around *)psAlloc(sizeof(Around));
   uint16_t id = 0;
@@ -974,14 +1032,14 @@ uint16_t ask(const char *text, bool screen, uint32_t session) {
     if (id) {
       S->board.waiting(id); s_wantRun = true;
 #if defined(CONTROL_ENCODER_ENABLED)
-      ctrlTouches(true);
+      if (!byClock) ctrlTouches(true);
 #endif
       Asked &q = s_asked[s_askedAt++ % 4];
       q.id = id; q.text = r->text;
       sdJournalPrivate((String("Q ") + id + ": " + r->text).c_str());
       // Nobody else in the queue and Claude is not at work: the panel may know it itself.
-      char *own = !S->sink.busy.load() && !waiting ? (char *)psAlloc(1024) : nullptr;
-      const size_t k = own ? quickText(r->text, *a, own, 1024) : 0;
+      char *own = !byClock && !S->sink.busy.load() && !waiting ? (char *)psAlloc(1600) : nullptr;
+      const size_t k = own ? quickText(r->text, *a, own, 1600) : 0;
       if (k && S->queue.next(*r)) {
         if (screen) { size_t none; psFree(S->world.takeScene(none)); S->world.pictured.store(false); S->world.yields.store(false); }
         S->sink.on_begin(*r);
@@ -1477,6 +1535,7 @@ void agentBegin() {
   g_photos = &S->world;
   g_device = &S->world;
   g_notebook = &S->world.notebook;
+  errandsBegin();
   dbgLogf("[agent] ready, %u B in PSRAM\n", (unsigned)sizeof(Service));
 }
 
@@ -1504,15 +1563,18 @@ void agentLoop() {
   uint16_t id; uint8_t sinks;
   while (S->queue.pop_dropped(id, sinks)) { Outcome o; memset(&o, 0, sizeof o); o.code = Code::Cancelled; S->board.on_end(id, o, 0); }
   screenLoop();
+  linksLoop();
+  errandsLoop();
 }
 
 
 bool agentPinOk(const char *given) { return S && !pinCheck(given); }
 bool agentKeySave(const char *v) { return secretSet("key", v); }
-bool agentKeyStored() { return LittleFS.exists("/agent/key"); }
+bool agentKeyStored() { return keyStored(); }
 void agentForget() {
   s_pinRead = false;
   secretSet("pin", nullptr); secretSet("key", nullptr);
+  linksForget();
   for (const char *n : {"oracle_facts.json", "oracle_answers.json", "oracle_quota.json"}) LittleFS.remove(String("/agent/") + n);
 }
 
@@ -1540,6 +1602,19 @@ void agentHome(bool on) {
   if (toScreen(lua.c_str(), lua.length())) { s_home = true; s_homeHost = host; }
 }
 
+// ---- for the errands (errands.h)
+void *agentAlloc(size_t n) { return psAlloc(n); }
+bool agentFree() { return S && !S->sink.working.load() && !S->sink.finished.load() && (s_stage == OFF || s_stage == LISTEN || (s_stage != THINKING && millis() - s_stageMs > 60000)); }
+bool agentShow(char *lua, size_t n, uint32_t ms) {
+  dropAnswer();
+  s_scene = lua; s_sceneLen = n; s_sceneMs = ms;
+  if (!showScene()) { dropAnswer(); stage(OFF, 0); return false; }
+  s_stageFor = ms;
+  s_fromAlbum = true;                            // no picture of it is taken for the album
+  return true;
+}
+uint16_t agentAskFor(const char *text) { return S ? ask(text, true, esp_random() | 1, true) : 0; }
+
 bool agentOnScreen() { return s_stage != OFF; }
 bool agentAnswering() { return s_stage == THINKING || s_stage == SCENE || s_stage == CARD; }
 bool agentPhotoOnScreen() { return s_photoAnswer && (s_stage == SCENE || s_stage == CARD) && photoViewReady(); }
@@ -1557,6 +1632,8 @@ void agentWebBegin() {
   server.on("/api/agent", HTTP_POST, handlePost);
   auto page = []() { if (!webHostForeign() && server.hostHeader().length() < 22) s_askedAs = server.hostHeader(); server.send_P(200, "text/html; charset=utf-8", kAgentPage); };
   server.on("/agent", HTTP_GET, page);
+  errandsWebBegin();
+  linksWebBegin();
   server.on("/A", HTTP_GET, page);             // as the QR code spells it
 }
 

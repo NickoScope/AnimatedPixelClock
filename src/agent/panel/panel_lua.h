@@ -443,3 +443,293 @@ function draw()
   if frame % 20 < 11 then px.rect(x, y - 1, 1, 9, 255, 210, 120, true) end
 end
 )LIT";
+
+// notice.lua
+static const char kNoticeLua[] = R"LIT(-- A reminder, an alarm or a timer that has run out. D: kind "say", "alarm" or "timer"; at "09:00"; text; late: minutes.
+local D={kind="say",at="09:00",text="Выпить таблетку",late=0}--@DATA@
+PERIOD, FPS = 8, 20
+local F, S, C, TAU = math.floor, math.sin, math.cos, math.pi * 2
+local max, min = math.max, math.min
+local HUE = ({ say = { 255, 186, 84 }, alarm = { 255, 120, 60 }, timer = { 90, 210, 255 } })[D.kind] or { 255, 186, 84 }
+
+-- the words in lines of w dots, pages of `rows`
+local function lines(text, w)
+  local out, l = {}, ""
+  for word in text:gmatch("%S+") do
+    while px.width(word, "5x7") > w do                      -- longer than a line: cut at a letter
+      local k = 0
+      for ch in word:gmatch("[%z\1-\127\194-\244][\128-\191]*") do local n = k + #ch if px.width(word:sub(1, n), "5x7") > w then break end k = n end
+      if l ~= "" then out[#out + 1] = l l = "" end
+      out[#out + 1] = word:sub(1, k) word = word:sub(k + 1)
+    end
+    local t = l == "" and word or l .. " " .. word
+    if px.width(t, "5x7") > w then out[#out + 1] = l l = word else l = t end
+  end
+  if l ~= "" then out[#out + 1] = l end
+  return out
+end
+local TEXT = D.text ~= "" and D.text or D.kind == "alarm" and "Доброе утро!" or D.kind == "timer" and "Время вышло!" or ""
+local X = 44
+local L = lines(TEXT, 127 - X)
+local ROWS = 4
+local PAGES = max(1, (#L + ROWS - 1) // ROWS)
+
+local function bell(cx, cy, a, r, g, b)
+  local function rot(x, y) return cx + x * C(a) - y * S(a), cy + x * S(a) + y * C(a) end
+  for i = 0, 16 do                                           -- the body, a line a row
+    local h = i < 4 and 3 + i * 1.2 or i < 13 and 7.5 + (i - 4) * .25 or 9.5 + (i - 12) * 1.1
+    local x1, y1 = rot(-h, i) local x2, y2 = rot(h, i)
+    local k = .55 + .45 * i / 16
+    px.aline(x1, y1, x2, y2, F(r * k), F(g * k), F(b * k))
+    local x3, y3 = rot(-h * .45, i) px.dot(x3, y3, 255, 240, 210)
+  end
+  local x, y = rot(0, 20 + 0) px.circle(F(x + S(-a * 3) * 4), F(y - 1), 2, r, g, b, true)
+  local x4, y4 = rot(0, -2) px.circle(F(x4), F(y4), 1, r, g, b, true)
+end
+local function clock(cx, cy, t)
+  px.circle(cx, cy, 14, HUE[1], HUE[2], HUE[3], false)
+  px.circle(cx, cy, 13, F(HUE[1] * .4), F(HUE[2] * .4), F(HUE[3] * .4), false)
+  px.rect(cx - 2, cy - 18, 5, 2, HUE[1], HUE[2], HUE[3], true)
+  local a = TAU * t * 8
+  px.aline(cx, cy, cx + 10 * S(a), cy - 10 * C(a), 255, 255, 255)
+  px.circle(cx, cy, 1, 255, 255, 255, true)
+end
+function draw()
+  local t = px.t()
+  local beat = max(0, S(TAU * t * 4)) ^ 2
+  px.clear(4, 3, 12)
+  for y = 0, 63 do                                           -- light from where the bell hangs
+    local l = max(0, 1 - math.abs(y - 26) / 46) * (.5 + .5 * beat)
+    px.line(0, y, 39, y, F(4 + HUE[1] * .16 * l), F(3 + HUE[2] * .12 * l), F(12 + HUE[3] * .1 * l))
+  end
+  px.mode("add") px.glow(20, 26, 20, HUE[1], HUE[2], HUE[3], .16 + .2 * beat) px.mode("set")
+  if D.kind == "timer" then clock(20, 28, t) else bell(20, 16, .42 * S(TAU * t * 4) * (D.kind == "alarm" and 1 or .75), HUE[1], HUE[2], HUE[3]) end
+  if D.kind ~= "timer" then                                  -- its ringing
+    for i = 1, 2 do local k = beat * (1 - i * .3) if k > .08 then
+      for s = -1, 1, 2 do for q = -4, 4 do local a = q * .12 px.dot(20 + s * (13 + 4 * i) * C(a), 25 + (13 + 4 * i) * S(a), F(HUE[1] * k), F(HUE[2] * k), F(HUE[3] * k)) end end
+    end end
+  end
+  px.text(20 - px.width(D.at, "5x7") // 2, D.late > 1 and 47 or 51, D.at, 255, 245, 225, "5x7")
+  if D.late > 1 then px.text(20 - px.width("позже", "pico") // 2, 57, "позже", 170, 140, 110, "pico") end
+  local page = F(t * PAGES * (PAGES > 2 and 1 or 2)) % PAGES
+  local n = min(ROWS, #L - page * ROWS)
+  local y = 32 - n * 6 + 1
+  for i = 1, n do px.text(X, y + (i - 1) * 12, L[page * ROWS + i], 245, 240, 255, "5x7") end
+  if PAGES > 1 then for i = 0, PAGES - 1 do px.rect(X + i * 5, 61, 3, 1, i == page and 255 or 70, i == page and 200 or 60, i == page and 120 or 90, true) end end
+end
+)LIT";
+
+// brief.lua
+static const char kBriefLua[] = R"LIT(-- The day in three pictures: the sky, the room, the errands. D: day, date; out, lo, hi, sky (0 sun, 1 sun and cloud, 2 cloud, 3 fog,
+-- 4 rain, 5 snow, 6 storm), wet (mm by the day's end), rise, set; room, rh, mm, air; n and items {{"09:00","..."}...}. -999: not known.
+local D={day="Воскресенье",date="27 декабря",at="08:00",out=-4,lo=-9,hi=-2,sky=5,wet=3,rise="08:04",set="17:01",room=24,rh=45,mm=766,air=92,n=3,items={{"09:00","Выпить таблетку"},{"18:30","Позвонить маме"},{"21:00","Полить цветы"}}}--@DATA@
+local PAGES = { "sky" }
+if D.room > -999 then PAGES[#PAGES + 1] = "room" end
+if D.n > 0 then PAGES[#PAGES + 1] = "todo" end
+PERIOD, FPS = 7 * #PAGES, 20
+local F, S, C, TAU = math.floor, math.sin, math.cos, math.pi * 2
+local max, min = math.max, math.min
+local rnd = {} do local s = 7 for i = 1, 60 do s = (s * 1103 + 12345) % 65536 rnd[i] = s / 65536 end end
+local function deg(v) return (v > 0 and "+" or "") .. F(v) .. "°" end
+local function back(r1, g1, b1, r2, g2, b2) for y = 0, 63 do local k = y / 63 px.line(0, y, 127, y, F(r1 + (r2 - r1) * k), F(g1 + (g2 - g1) * k), F(b1 + (b2 - b1) * k)) end end
+local function cloud(x, y, k) for _, p in ipairs{ { -9, 2, 5 }, { -2, -2, 7 }, { 7, 1, 6 }, { 0, 4, 6 } } do px.circle(F(x + p[1]), F(y + p[2]), p[3], F(200 * k), F(210 * k), F(230 * k), true) end end
+local show = {}
+function show.sky(t)
+  local wet = D.sky >= 4
+  if wet or D.sky == 3 then back(10, 14, 34, 26, 34, 58) elseif D.sky == 2 then back(14, 26, 60, 44, 62, 96) else back(8, 28, 84, 60, 96, 140) end
+  local x, y = 28, 32
+  if D.sky <= 1 then
+    px.mode("add") px.glow(x, y, 20, 255, 190, 80, .5 + .1 * S(TAU * t)) px.mode("set")
+    for i = 0, 11 do local a = TAU * (i / 12 + t * .25) px.aline(x + 13 * C(a), y + 13 * S(a), x + 17 * C(a), y + 17 * S(a), 255, 200, 90) end
+    px.circle(x, y, 10, 255, 214, 96, true)
+  end
+  if D.sky >= 1 and D.sky ~= 3 then cloud(x + (D.sky == 1 and 5 or 0) + 2 * S(TAU * t), D.sky == 1 and y + 6 or y - 6, wet and .62 or .95) end
+  if D.sky == 3 then for i = 0, 5 do px.rect(F(8 + 5 * S(TAU * (t + i * .17))), 20 + i * 5, 38, 2, 120, 130, 150, true) end end
+  if D.sky == 4 or D.sky == 6 then for i = 1, 14 do local p = (rnd[i] + t * 6) % 1 local a, b = 12 + rnd[i + 20] * 32, 34 + p * 22 px.line(F(a), F(b), F(a - 1), F(b + 3), 110, 160, 255) end end
+  if D.sky == 5 then for i = 1, 16 do local p = (rnd[i] + t * 2) % 1 px.dot(12 + rnd[i + 20] * 32 + 2 * S(TAU * (p + rnd[i])), 34 + p * 24, 240, 245, 255) end end
+  if D.sky == 6 and (t * 5) % 1 < .12 then px.line(28, 34, 24, 44, 255, 240, 140) px.line(24, 44, 29, 44, 255, 240, 140) px.line(29, 44, 25, 56, 255, 240, 140) end
+  px.text(56, 3, D.day, 255, 224, 160, px.width(D.day, "5x7") > 71 and "pico" or "5x7")
+  px.text(56, 13, D.date, 215, 220, 245, px.width(D.date, "5x7") > 71 and "pico" or "5x7")
+  if D.out > -999 then px.text(56, 26, deg(D.out), 255, 255, 255, "5x7") px.text(56 + px.width(deg(D.out), "5x7") + 6, 26, "сейчас", 170, 180, 215, "pico") end
+  if D.lo > -999 then px.text(56, 38, deg(D.lo) .. ".." .. deg(D.hi), 190, 210, 255, "5x7") end
+  if D.wet >= 1 then px.text(56, 50, "осадки " .. F(D.wet) .. " мм", 140, 190, 255, "pico") elseif D.rise ~= "" then px.text(56, 50, D.rise .. " - " .. D.set, 255, 200, 130, "pico") end
+end
+local function ring(cx, cy, v, lo, hi, r, g, b, big, small)
+  for i = 0, 40 do local a = TAU * (.375 + i / 40 * .75) local on = i / 40 <= max(0, min(1, (v - lo) / (hi - lo))) local k = on and 1 or .16 px.circle(F(cx + 14 * C(a) + .5), F(cy + 14 * S(a) + .5), 1, F(r * k), F(g * k), F(b * k), true) end
+  px.text(cx - px.width(big, "5x7") // 2 + 1, cy - 3, big, 255, 255, 255, "5x7")
+  px.text(cx - px.width(small, "pico") // 2, cy + 18, small, 180, 185, 215, "pico")
+end
+function show.room(t)
+  back(20, 10, 34, 40, 22, 26)
+  px.text(64 - px.width("ДОМА", "5x7") // 2, 2, "ДОМА", 255, 206, 130, "5x7")
+  ring(20, 30, D.room, 10, 35, 255, 150, 70, F(D.room) .. "°", "тепло")
+  ring(64, 30, D.rh, 0, 100, 90, 170, 255, F(D.rh) .. "%", "влажность")
+  if D.air > -999 then ring(108, 30, D.air, 0, 100, 110, 230, 130, F(D.air) .. "%", "воздух") elseif D.mm > -999 then ring(108, 30, D.mm, 720, 790, 200, 160, 255, F(D.mm) .. "", "давление") end
+  if D.mm > -999 and D.air > -999 then local s = F(D.mm) .. " мм рт. ст." px.text(64 - px.width(s, "pico") // 2, 57, s, 200, 170, 220, "pico") end
+end
+local function cut(s, w, f) if px.width(s, f) <= w then return s end local k = 0 for ch in s:gmatch("[%z\1-\127\194-\244][\128-\191]*") do local n = k + #ch if px.width(s:sub(1, n) .. "..", f) > w then break end k = n end return s:sub(1, k) .. ".." end
+function show.todo(t)
+  back(8, 12, 30, 18, 14, 46)
+  px.text(4, 2, "СЕГОДНЯ", 255, 206, 130, "5x7")
+  if D.n > #D.items then local s = "всего " .. D.n px.text(124 - px.width(s, "pico"), 3, s, 160, 165, 200, "pico") end
+  for i, it in ipairs(D.items) do
+    local y = 3 + i * 12
+    px.circle(5, y + 3, 1, 255, 170, 80, true)
+    px.text(11, y, it[1], 150, 200, 255, "5x7")
+    px.text(45, y, cut(it[2], 81, "5x7"), 240, 240, 255, "5x7")
+  end
+end
+function draw()
+  local t = px.t() * #PAGES
+  local k, u = F(t) % #PAGES + 1, t % 1
+  show[PAGES[k]](u)
+  local e = min(1, u * 14, (1 - u) * 14)                       -- one into another through the dark
+  if e < 1 and #PAGES > 1 then px.fade(1 - e, 0, 0, 0) end
+end
+)LIT";
+
+// climate.lua
+static const char kClimateLua[] = R"LIT(-- The room for a day or a week. D: hours; t and h: up to 96 values each, the oldest first, -999 a gap; now: the last hour's name.
+local D={hours=24,first="15:00",last="15:00",t={},h={}}--@DATA@
+PERIOD, FPS = 12, 20
+local F, S, TAU = math.floor, math.sin, math.pi * 2
+local max, min = math.max, math.min
+if #D.t == 0 then for i = 1, 96 do D.t[i] = 22 + 2.5 * S(i * .08) + .3 * S(i) D.h[i] = 45 + 9 * S(i * .05 + 2) end end
+local function range(v, least) local a, b = 1e9, -1e9 for _, x in ipairs(v) do if x > -999 then a, b = min(a, x), max(b, x) end end if a > b then return end local m = (a + b) / 2 if b - a < least then a, b = m - least / 2, m + least / 2 end return a, b end
+local X0, W, Y0, H = 4, 96, 17, 36
+local function curve(v, a, b, r, g, bl, u, fill)
+  local n, px0, py0 = #v
+  for i = 1, max(1, F(n * u)) do
+    local x = X0 + (i - 1) * (W - 1) / max(1, n - 1)
+    if v[i] <= -999 then px0 = nil else
+      local y = Y0 + H - 1 - (v[i] - a) / (b - a) * (H - 1)
+      if fill then for q = F(y) + 1, Y0 + H - 1 do local k = .34 * (1 - (q - y) / H) px.blend(F(x), q, r, g, bl, k > 0 and k or 0) end end
+      if px0 then px.aline(px0, py0, x, y, r, g, bl) end
+      px0, py0 = x, y
+    end
+  end
+  return px0, py0
+end
+local ta, tb = range(D.t, 2) local ha, hb = range(D.h, 10)
+local painted = false
+local function last(v) for i = #v, 1, -1 do if v[i] > -999 then return v[i] end end end
+local function paint(u)
+  px.clear(5, 6, 18)
+  for i = 0, 4 do local x = X0 + F(i * (W - 1) / 4) for y = Y0, Y0 + H - 1, 3 do px.pixel(x, y, 34, 38, 66) end end
+  px.line(X0, Y0 + H, X0 + W - 1, Y0 + H, 50, 54, 90)
+  px.text(4, 3, D.hours > 24 and "НЕДЕЛЯ ДОМА" or "СУТКИ ДОМА", 255, 206, 130, "5x7")
+  px.text(4, 57, D.first, 130, 136, 175, "pico") px.text(X0 + W - px.width(D.last, "pico"), 57, D.last, 130, 136, 175, "pico")
+  if ta then
+    px.text(127 - px.width(""..F(tb + .5), "pico"), Y0 - 1, ""..F(tb + .5), 255, 160, 90, "pico") px.text(127 - px.width(""..F(ta + .5), "pico"), Y0 + H - 6, ""..F(ta + .5), 255, 160, 90, "pico")
+    if ha then curve(D.h, ha, hb, 80, 150, 255, u, false) end
+    return curve(D.t, ta, tb, 255, 150, 70, u, true)
+  end
+  px.text(20, 32, "Пока пусто", 200, 200, 230, "5x7")
+end
+local start
+local ex, ey
+function draw()
+  start = start or px.t()
+  local u = ((px.t() - start) % 1) * PERIOD / 1.6
+  if not painted then
+    ex, ey = paint(min(1, u))
+    if u >= 1 then painted = true
+      local t, h = last(D.t), last(D.h)
+      if t then px.text(103, 27, F(t + .5) .. "°", 255, 190, 120, "5x7") end
+      if h then px.text(103, 38, F(h + .5) .. "%", 130, 180, 255, "5x7") end
+      px.save(1)
+    end
+  else
+    px.restore(1)
+    if ex then px.mode("add") px.glow(ex, ey, 5, 255, 170, 90, .4 + .3 * S(TAU * px.t() * 6)) px.mode("set") end
+  end
+end
+)LIT";
+
+// skill_lua.md
+static const char kSkillLua[] = R"LIT(---
+name: panel_lua
+description: Lua 5.4 in this panel's sandbox. Read it when a scene was refused, before a big scene (a game, a clock, a simulation) and before keep_screen.
+---
+# Lua on this panel
+
+It is Lua 5.4.8 with 32-bit integers and floats, not LuaJIT. Advice for LuaJIT, Roblox or Neovim does not apply.
+
+## Not there
+pcall, xpcall, load, dofile, coroutine, io, os, debug, utf8, table.create, table.clear, bit32, unpack (it is table.unpack), math.pow (use ^), math.atan2 (use math.atan(y, x)), files for require, print to the screen. string.gsub, table.sort, string.format and tostring may call back into Lua only two deep. A metatable with __gc is refused.
+
+## Reading a refusal
+- "attempt to index a nil value (local 'x')": px.grab gives nil when all is black; px.weather() and px.city() are nil without data. Write `local w = px.weather() or {temp=0}`.
+- "attempt to perform arithmetic on a nil value (field '?')": an index past the end. Indices begin at 1: `t[i % #t + 1]`.
+- "number has no integer representation": L:set, L:get, string.char, `&`, `|`, `<<` and table indices want integers: `x // 1 | 0` for numbers or math.floor(x).
+- "too many local variables" (200 in a function) and "function at line N has more than 60 upvalues": put them into one table.
+- "nest at most 2 deep", "nesting": flatten functions within functions, 16 levels at the most.
+- a slow scene: see the costs. Move work to load, halve the particles, use one px.field in place of loops.
+- "nothing drawn": the first frame is black. Draw something at t = 0.
+Mend the one line the message names and send the whole script again. Do not rewrite what worked.
+
+## Habits
+- `local` for everything but draw. Hot functions as locals: `local S, C, floor = math.sin, math.cos, math.floor`.
+- Nothing new in draw(): no tables, no closures, no string joining in loops. Make them at load and reuse them.
+- A list that things leave: walk it backwards and swap with the last, `t[i] = t[#t]; t[#t] = nil`. No nil in the middle of a list.
+- `//` rounds down, `%` is never negative for a positive divisor. `1 / 0` is inf and no error by itself, but inf or nan in a coordinate stops the scene ("number has no integer representation"): guard divisions.
+- State machine: `local state, since = "wait", 0`; one table of functions by state, one line in draw() that calls it.
+- Numbers that look random but repeat: `local function rnd(n) n = (n * 1103515245 + 12345) & 0x7fffffff return n end`.
+
+## A big scene, in this order
+1. Constants and palettes. 2. Textures into layers and snapshots. 3. Sprites drawn on black and cut with px.grab. 4. The state in one table. 5. step(dt): only numbers. 6. paint(): only drawing, back to front. 7. draw(): time, step, paint.
+A game that plays itself: the player follows the nearest goal with a small delay and an error now and then; that looks alive.
+
+## A screen that stays (keep_screen)
+It runs for hours, so nothing may grow: no list without an end, no counter that overflows. Take the scene and its turn from the clock, not from sums of dt: `local n = px.now(); local s = n.hour * 3600 + n.min * 60 + n.sec`. px.t() must close its circle. Show the time large if it is a clock, and leave the top-left 6x6 and top-right 8x7 pixels free of anything that matters.
+)LIT";
+
+// skill_design.md
+static const char kSkillDesign[] = R"LIT(---
+name: panel_design
+description: Graphic design on this 128x64 LED panel: composition, light, colour, motion, type, with numbers. Read it before a picture the owner asked to be beautiful, a poster, a clock or a screen that stays.
+---
+# Graphic design on a 128x64 LED panel
+
+Decide first, in one line each: subject, light, depth, motion, palette. Then code.
+
+## Composition
+- One subject, 30-50 px tall, readable as a black silhouette. If the outline is unclear, change the pose, not the detail.
+- Put it near x 42 or 85, not dead centre, unless symmetry is the idea. Leave 25-40% of the canvas quiet.
+- Three planes: far (dim, cool, low contrast), subject (full contrast), near (dark shape cropped by the edge). Parallax about 1:2:4.
+- Detail under 2 px is noise. Eyes, windows, stars: 1-2 px, few, placed on purpose.
+
+## Light
+- The panel is a lamp: black is off. Keep 30-60% of the canvas near black, and under 10% near white.
+- Codes 1-4 look black. Dark steps become visible only at 5, 14, 23, 31, 37, 42, 47, 51. Separate dark planes by 15 or more; do not build a scene inside 0-20.
+- One key light with a stated direction. Lit side 100%, body 60%, shadow 25% shifted to blue or violet, a 1 px rim of 120% on the light side.
+- Glow: a hot core of 1-2 px, then a coloured halo. px.mode("add") for light only, then back to "set". If the core turns white everywhere, halve the amps.
+
+## Colour
+- 3 hues: dominant 70%, support 25%, accent 5%. The accent belongs to the subject.
+- Shift hue along a ramp: shadows toward blue/violet, lights toward yellow. Never scale one RGB triple from dark to light.
+- Avoid equal R, G, B greys: tint them. Pure 255,255,255 only for a spark or a digit.
+- Build ramps with px.palette, 4-6 stops, the first near black.
+
+## Motion
+- Something always moves, one thing leads. Speeds: background 1-4 px/s, subject 6-20, sparks 40-90.
+- Under 10 px/s use px.dot, px.aline, px.glow (sub-pixel). px.blit moves in whole pixels: hide the steps with a bob or feed it 1 px per frame.
+- Ease: u*u*(3-2*u). Moves 0.3-0.8 s, holds 1.5 s or more. Anticipate: 10-15% the opposite way first; overshoot 5-10%, then settle.
+- Offset phases: hair, flags, smoke follow 0.1-0.2 s late. Never let two loops share a period, but each must fit a whole number of times into PERIOD.
+- Change scenes with px.save and px.mix over 1-3 s.
+
+## Type
+- 5x7 is 14 mm tall: good to about 2 m, readable to 4-5 m. "small" and "pico" are captions for about 1-2 m.
+- The number that matters: 16-24 px tall, drawn with px.rect. Strokes 3 px or wider, gaps 2 px or wider.
+- Text over a picture: px.fade a plate to 60-70% dark, or a 1 px dark outline. Contrast of 100+ in the brightest channel.
+- Two sizes and two colours at most. Margins 2 px. Measure with px.width; never scroll what fits.
+- Digits keep fixed columns, so a clock does not jump.
+
+## Texture
+- Break flat areas with px.noise at 5-10% of the value. Dither big dark gradients at load: add ((x+y)%2)*6.
+- Smooth curves with px.aline; leave horizontals, verticals and 45 degrees hard.
+- Do not outline everything: separate by value first, line last.
+
+## Before sending
+1. Squint: is the subject clear in 1 s? 2. Is there one brightest point, and is it the right one? 3. Does the first frame already look finished? 4. Does the loop close? 5. Is the frame under 45 ms? 6. Remove one thing.
+)LIT";

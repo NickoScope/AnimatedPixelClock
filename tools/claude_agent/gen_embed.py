@@ -7,7 +7,11 @@ import pathlib, sys
 A = pathlib.Path(__file__).resolve().parents[2] / "src/agent"
 OUT = {
     A / "panel/panel_lua.h": [("kCardLua", A / "panel/card.lua"), ("kThinkingLua", A / "panel/thinking.lua"),
-                              ("kHomeLua", A / "panel/home.lua"), ("kListenLua", A / "panel/listen.lua")],
+                              ("kHomeLua", A / "panel/home.lua"), ("kListenLua", A / "panel/listen.lua"), ("kNoticeLua", A / "panel/notice.lua"),
+                              ("kBriefLua", A / "panel/brief.lua"), ("kClimateLua", A / "panel/climate.lua"),
+                              ("kSkillLua", A / "panel/skill_lua.md"), ("kSkillDesign", A / "panel/skill_design.md")],
+    A / "tasks_page.h": [("kTasksPage", A / "tasks.html")],
+    A / "links_page.h": [("kLinksPage", A / "links.html")],
     A / "agent_page.h": [("kAgentPage", A / "page.html")],
     A.parent / "link/sense_page.h": [("kSensePage", A.parent / "link/sense.html")],
     A.parent / "sdfiles/sd_page.h": [("kSdPage", A.parent / "sdfiles/sd.html")],

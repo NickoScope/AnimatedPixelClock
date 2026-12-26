@@ -2662,9 +2662,8 @@ void handleReset() {
 }
 
 // Export configuration as JSON
-void handleExportConfig() {
- netMarkHttp();
- if (webHostForeign()) { sendBytesGuarded(403, "text/plain", "wrong host\n", 11); return; }
+// Every setting of the portal. keys: the services' keys too, for the owner's own copy; without them for the SD card.
+String exportConfigJson(bool keys) {
  String json = "{";
 
  // Clock settings
@@ -2692,7 +2691,7 @@ void handleExportConfig() {
  json += "\"weatherLat\":" + String(settings.weatherLat, 4) + ",";
  json += "\"weatherLon\":" + String(settings.weatherLon, 4) + ",";
  json += "\"weatherUseFahrenheit\":" + String(settings.weatherUseFahrenheit ? "true" : "false") + ",";
- json += "\"weatherApiKey\":\"" + String(settings.weatherApiKey) + "\",";
+ json += "\"weatherApiKey\":\"" + String(keys ? settings.weatherApiKey : "") + "\",";
  json += "\"climateEnabled\":" + String(settings.climateEnabled ? "true" : "false") + ",";
  json += "\"climateIntervalS\":" + String(settings.climateIntervalS) + ",";
  json += "\"climateTempOffset\":" + String(settings.climateTempOffset) + ",";   // tenths of a degree C
@@ -2804,6 +2803,13 @@ void handleExportConfig() {
  json += "]";
 
  json += "}";
+ return json;
+}
+
+void handleExportConfig() {
+ netMarkHttp();
+ if (webHostForeign()) { sendBytesGuarded(403, "text/plain", "wrong host\n", 11); return; }
+ const String json = exportConfigJson(true);
 
  // No Access-Control-Allow-Origin: the export carries the weather API key,
  // and with "*" any page open in a browser on the network could read it. The

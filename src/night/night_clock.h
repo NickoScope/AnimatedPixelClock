@@ -13,6 +13,7 @@ void nightLoop();
 bool nightHolds();                               // it is night and nobody has asked for the panel
 bool nightOnScreen();                            // and nothing lies over it
 bool nightBrightness(uint8_t &out);              // the panel's brightness, if the night has a say in it
+bool nightAt(int minute);                        // will it be night at that minute of the day
 int  nightHz();
 void nightRender();
 bool nightEvent(CtrlEvent e);                    // true: it was the night's

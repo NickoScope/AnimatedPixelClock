@@ -1,6 +1,7 @@
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
+#include <functional>
 // ============================================================
 // sd_files.h - the SD card in a browser: /sd
 // ============================================================
@@ -25,6 +26,9 @@ const char *sdFileReplace(const char *path, const uint8_t *p, size_t n);
 const char *sdFileAppend(const char *path, const uint8_t *p, size_t n);
 // The last most bytes of a file, PSRAM, free() it; nullptr if there is none.
 char *sdFileRead(const char *path, size_t most, size_t &n);
+const char *sdFileRemove(const char *path);                                   // and its folder, if that is empty then
+void sdFolders(const char *path, int most, const std::function<void(const char *)> &each);
+void sdFolderMake(const char *path);                                          // if it is not there
 bool sdCardIn();
 void sdFilesWebBegin();
 #endif

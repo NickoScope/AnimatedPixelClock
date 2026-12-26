@@ -1,6 +1,7 @@
 // See quick.h.
 #include "quick.h"
 #include "orc_json.h"
+#include "words.h"
 #include <math.h>
 #include <stdarg.h>
 #include <stdint.h>
@@ -11,52 +12,6 @@ namespace orc {
 QuickNow::QuickNow() : room_c(NAN), room_rh(NAN), room_hpa(NAN), room_air(NAN), out_c(NAN) {}
 
 namespace {
-enum { WORDS = 16, LETTERS = 24, NOTE_WORDS = 80 };
-struct Word { uint16_t c[LETTERS]; uint8_t n; bool digit; };
-
-// The next word in small letters, ё as е; false: there is none.
-bool next(const char *&p, const char *end, Word &w) {
-    w.n = 0; w.digit = false;
-    while (p < end) {
-        const uint8_t a = (uint8_t)*p;
-        uint32_t c = a; int k = 1;
-        if (a >= 0xF0) k = 4; else if (a >= 0xE0) k = 3; else if (a >= 0xC0) k = 2;
-        if (p + k > end) { p = end; break; }
-        if (k == 2) c = (uint32_t)(a & 0x1F) << 6 | ((uint8_t)p[1] & 0x3F); else if (k > 2) c = ' ';
-        if (c >= 'A' && c <= 'Z') c += 32;
-        if (c >= 0x410 && c <= 0x42F) c += 32;
-        if (c == 0x401 || c == 0x451) c = 0x435;
-        const bool digit = c >= '0' && c <= '9';
-        if (!digit && !(c >= 'a' && c <= 'z') && !(c >= 0x430 && c <= 0x44F)) { p += k; if (w.n) return true; continue; }
-        p += k;
-        if (digit) w.digit = true;
-        if (w.n < LETTERS) w.c[w.n++] = (uint16_t)c;
-    }
-    return w.n > 0;
-}
-// Is it one of these? "погод*" is a beginning.
-bool in(const Word &w, const char *list) {
-    const char *p = list, *end = list + strlen(list);
-    while (p < end) {
-        const char *q = p;
-        while (q < end && *q != ' ') q++;
-        const bool open = q > p && q[-1] == '*';
-        const char *a = p;
-        Word x;
-        if (next(a, open ? q - 1 : q, x) && (open ? w.n >= x.n : w.n == x.n) && !memcmp(w.c, x.c, x.n * sizeof x.c[0])) return true;
-        p = q + (q < end);
-    }
-    return false;
-}
-// The same word in another case: ключи, ключами.
-bool same(const Word &a, const Word &b) {
-    const int lo = a.n < b.n ? a.n : b.n, hi = a.n < b.n ? b.n : a.n;
-    int k = 0;
-    while (k < lo && a.c[k] == b.c[k]) k++;
-    if (a.digit || b.digit) return k == hi;
-    return hi - lo <= 3 && k >= (lo - 2 > 3 ? lo - 2 : 3);
-}
-
 const char *const POLITE = "а и ну же ка мне нам скажи скажите подскажи подскажите назови напомни пожалуйста привет сейчас ты знаешь помнишь есть ли это там";
 const char *const SMALL = "в во на с со за к ко о об у по от до из для под при мой моя мое мои моего моей моих моему моим нас меня наш наша наше наши "
                           "нашего нашей наших он она оно они был была были быть находится находятся лежит лежат стоит стоят зовут звать называется такой такая такое такие";

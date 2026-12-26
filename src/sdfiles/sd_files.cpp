@@ -244,7 +244,7 @@ static const char *put(const char *path, const uint8_t *p, size_t n, int how) {
   if (!pathOk(path)) return "такое имя не подходит";
   const String to = full(path);
   const int cut = to.lastIndexOf('/');
-  if (cut > (int)strlen(kRoot)) mkdir(to.substring(0, cut).c_str(), 0755);
+  for (int d = to.indexOf('/', strlen(kRoot) + 1); d > 0 && d <= cut; d = to.indexOf('/', d + 1)) mkdir(to.substring(0, d).c_str(), 0755);      // every folder on the way
   const int fd = open(to.c_str(), O_WRONLY | O_CREAT | how, 0644);
   if (fd < 0) return why(errno);
   size_t at = 0;
@@ -285,12 +285,30 @@ char *sdFileRead(const char *path, size_t most, size_t &n) {
   p[n] = 0;
   return p;
 }
+const char *sdFileRemove(const char *path) {
+  if (!cardIn()) return "карта не подключена";
+  if (!pathOk(path) || !strcmp(path, "/")) return "такое имя не подходит";
+  const String at = full(path);
+  if (unlink(at.c_str())) return why(errno);
+  rmdir(at.substring(0, at.lastIndexOf('/')).c_str());
+  return nullptr;
+}
+void sdFolderMake(const char *path) { if (cardIn() && pathOk(path)) mkdir(full(path).c_str(), 0755); }
+void sdFolders(const char *path, int most, const std::function<void(const char *)> &each) {
+  if (!cardIn() || !pathOk(path)) return;
+  String names;                                // read first: nothing else is opened under an open listing
+  if (DIR *d = opendir(full(path).c_str())) {
+    while (struct dirent *e = readdir(d)) if (e->d_type == DT_DIR && e->d_name[0] != '.' && most-- > 0) { names += e->d_name; names += '\n'; }
+    closedir(d);
+  }
+  for (int a = 0, b; (b = names.indexOf('\n', a)) >= 0; a = b + 1) { each(names.substring(a, b).c_str()); esp_task_wdt_reset(); }
+}
 const char *sdFileWrite(const char *path, const uint8_t *p, size_t n) {
   if (!cardIn()) return "карта не подключена";
   if (!pathOk(path)) return "такое имя не подходит";
   const String to = full(path);
   const int cut = to.lastIndexOf('/');
-  if (cut > (int)strlen(kRoot)) mkdir(to.substring(0, cut).c_str(), 0755);
+  for (int d = to.indexOf('/', strlen(kRoot) + 1); d > 0 && d <= cut; d = to.indexOf('/', d + 1)) mkdir(to.substring(0, d).c_str(), 0755);      // every folder on the way
   const int fd = open(to.c_str(), O_WRONLY | O_CREAT | O_EXCL, 0644);
   if (fd < 0) return why(errno);
   size_t at = 0;

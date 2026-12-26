@@ -2,6 +2,8 @@
 #include "devices.h"
 #if defined(AGENT_ENABLED)
 #include <Arduino.h>
+#include "errands.h"
+#include "links.h"
 #include "../rtc/board_rtc.h"
 #include "../climate/climate.h"
 #include "../clips/clip_sd.h"
@@ -77,6 +79,7 @@ void devicesJson(JsonObject o, bool full) {
 #if defined(CLIPS_SD_ENABLED)
   o["SD-карта"] = clipSdMounted() ? String("вставлена, свободно ") + String(clipSdFreeBytes() / 1073741824.0, 1) + " ГБ" : String("не вставлена");
 #endif
+  if (!full) { String t; errandsBrief(t); if (t.length()) o["дела по расписанию"] = t; linksBrief(o); }
 #if defined(IR_RX_ENABLED)
   o["ИК-приёмник"] = "для пульта";
 #endif

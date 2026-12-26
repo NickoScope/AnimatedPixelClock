@@ -33,7 +33,7 @@ Tetris clock.*
 - **OCEANARIUM, the tank on the panel and how it works:** [in English](https://nickoscope.github.io/AnimatedPixelClock/oceanarium/en.html) · [по-русски](https://nickoscope.github.io/AnimatedPixelClock/oceanarium/)
 - **Report a bug:** [issues](https://github.com/NickoScope/AnimatedPixelClock/issues)
 
-## New in 2.14
+## New in 2.15
 
 Everything since 2.7.14, in one release:
 
@@ -42,6 +42,12 @@ Everything since 2.7.14, in one release:
 - **Instant answers.** The time, the date, the room's readings and plain notes
   are answered by the panel itself, with no request to Claude.
 - **Any drawing can stay.** Save it to the album, or make it one of the panel's screens.
+- **Errands by the clock and by events.** "Remind me tomorrow at 9", a timer, an
+  alarm, "every weekday at 7", `0 9 * * 1-5`, "when the air has been stale for ten
+  minutes", "when the dollar is over 100". The panel does these itself, free;
+  a question to Claude by the clock is paid and has a limit a day and a month. Page `/tasks`.
+- **Sources, connectors, skills.** Any HTTP API that answers with JSON, MCP servers
+  through Anthropic's connector, and your own `SKILL.md` notes on the SD card. Page `/links`.
 - **A camera module**, the XIAO ESP32S3 Sense: photos, films with sound, a live
   picture, a microphone for the visualizer, face recognition that runs on the
   module, sensors on I2C. See [The Sense module](#the-sense-module-optional).
