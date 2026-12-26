@@ -2097,6 +2097,7 @@ function updateDiagnostics(d) {
  if(d.animationFailureCode)lines.push('Playback error code: '+d.animationFailureCode);
  if(d.lastAnimationError)lines.push('Last upload error: '+d.lastAnimationError);
  if(d.weatherValid)lines.push('Weather age: '+d.weatherAgeSeconds+'s');
+ if(d.rtc)lines.push('Clock chip: '+(!d.rtc.there?'not found':(d.rtc.valid?'has the time':'no time yet')+(d.rtc.gaveTime?', gave it at the start':'')+(d.rtc.aheadMs!=null?', '+d.rtc.aheadMs+' ms off the network':'')+', correction '+d.rtc.correction));
  if(d.climate)lines.push('Indoor sensor: '+d.climate.state+(typeof d.climate.tempC==='number'?', '+d.climate.tempC.toFixed(1)+' C, '+Math.round(d.climate.humidity)+' %RH':'')+', CRC errors '+d.climate.crcErrors+', I2C errors '+d.climate.i2cErrors);
  $('#diagnosticsText').textContent=lines.join('\n');
 }

@@ -26,6 +26,7 @@
 #include "../climate/climate_model.h"
 #include "../presence/presence_model.h"   // the presence settings' bounds, in every build
 #if defined(CLIMATE_ENABLED)
+#include "../rtc/board_rtc.h"
 #include "../climate/climate.h"
 #endif
 #if defined(IR_ENABLED)
@@ -639,6 +640,9 @@ void handleDeviceInfo() {
  doc["weatherValid"] = weather.valid;
  if (weather.valid) doc["weatherAgeSeconds"] = (millis() - weather.fetchedAt) / 1000;
 #if defined(CLIMATE_ENABLED)
+#if defined(RTC_CHIP_ENABLED)
+ rtcInfoJson(doc["rtc"].to<JsonObject>());         // the board's PCF85063A: src/rtc
+#endif
  climateInfoJson(doc["climate"].to<JsonObject>());   // the board's SHTC3: src/climate
 #endif
 #if defined(PRESENCE_ENABLED)

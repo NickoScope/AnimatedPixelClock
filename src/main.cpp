@@ -257,6 +257,7 @@ static inline uint8_t ctrlPageCount() {
 #include "audio/audio_mic.h"
 #endif
 #include "weather/weather.h"
+#include "rtc/board_rtc.h"
 #include "health/boot_health.h"
 #include "web/web.h"
 #include "web/web_heap_backoff.h"   // ALLOC_FAIL_WIFI_NEVER: the portal backs off while the radio starves
@@ -462,6 +463,9 @@ void setup() {
   healthBegin();   // confirms an OTA image only once it has run: src/health
 #if defined(BOARD_WAVESHARE_RGB_MATRIX)
   boardI2cBegin();  // the board's shared I2C bus, once, before any module on it: src/board/board_i2c.h
+#if defined(RTC_CHIP_ENABLED)
+  rtcBegin();       // the time, before there is a network: src/rtc
+#endif
 #endif
 
   // Load settings from flash
@@ -1529,6 +1533,12 @@ void loop() {
     }
     lastNtpSyncTime = millis();
   }
+
+#if defined(RTC_CHIP_ENABLED)
+  rtcLoop();
+  // The board's clock gave the time and the network has not confirmed it: go on asking.
+  if (ntpSynced && !rtcNetworkSeen() && millis() - lastNtpSyncTime > 60000) { applyTimezone(); lastNtpSyncTime = millis(); }
+#endif
 
   // Periodic NTP re-sync even when already synced (safety net). SNTP keeps the
   // system clock valid between refreshes, so refresh the timezone/SNTP client

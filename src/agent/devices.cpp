@@ -2,6 +2,7 @@
 #include "devices.h"
 #if defined(AGENT_ENABLED)
 #include <Arduino.h>
+#include "../rtc/board_rtc.h"
 #include "../climate/climate.h"
 #include "../clips/clip_sd.h"
 #include "../link/link.h"
@@ -65,6 +66,13 @@ void devicesJson(JsonObject o, bool full) {
   const char *title = room ? "датчик внутри корпуса панели" : "датчик климата на плате";
   if (c.state == ClimateState::Ok) o[title] = String(c.tempC, 1) + " C, влажность " + String(c.humidity, 0) + "%" + (room ? ". Это нагрев самой панели, не комнаты" : "");
   else o[title] = c.state == ClimateState::Off ? "выключен в настройках" : "нет свежих показаний";
+#endif
+#if defined(RTC_CHIP_ENABLED)
+  {
+    JsonDocument r(psramJson());
+    rtcInfoJson(r.to<JsonObject>());
+    o["часы на плате"] = !(r["there"] | false) ? "не отвечают" : !(r["valid"] | false) ? "ещё не установлены" : "идут, и без сети; без питания только с батарейкой";
+  }
 #endif
 #if defined(CLIPS_SD_ENABLED)
   o["SD-карта"] = clipSdMounted() ? String("вставлена, свободно ") + String(clipSdFreeBytes() / 1073741824.0, 1) + " ГБ" : String("не вставлена");

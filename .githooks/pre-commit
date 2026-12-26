@@ -258,6 +258,13 @@ if git diff --cached --name-only | grep -qE '^(src/web/web_panel_js\.h|tools/web
   }
 fi
 
+# The board's clock chip: its registers against the C library, its rate on made-up crystals.
+if git diff --cached --name-only | grep -qE '^(src/rtc/rtc_chip|tools/rtc/)'; then
+  T=$(mktemp -d)
+  c++ -std=c++11 -fsanitize=address,undefined -Isrc/rtc tools/rtc/rtc_test.cpp -o "$T/t" && "$T/t" >/dev/null || { rm -rf "$T"; echo "pre-commit: tools/rtc/rtc_test.cpp failed."; exit 1; }
+  rm -rf "$T"
+fi
+
 # The XIAO's firmware on its way into its partition, over a flash of memory.
 if git diff --cached --name-only | grep -qE '^(src/link/sense_image|tools/link/sense_image_test)'; then
   tools/link/sense_image_test.sh >/dev/null || { echo "pre-commit: tools/link/sense_image_test.sh failed."; exit 1; }
