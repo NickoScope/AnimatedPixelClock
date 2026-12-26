@@ -206,7 +206,7 @@ bool quick_light(const char *q, QuickLight &o) {
         {"син*", 0x0020FF}, {"фиолетов*", 0xB000FF}, {"сиренев*", 0xB060FF}, {"розов*", 0xFF3080}, {"бел*", 0xFFFFFF}, {"тепл*", 0xFFC87F}, {"холодн*", 0xC8DCFF}};
     static const struct { const char *words, *effect; } EFFECTS[] = {
         {"радуг* радужн*", "rainbow"}, {"огонь огня огнем пламя", "fire"}, {"камин*", "fireplace"}, {"телевизор*", "tv"}, {"матриц*", "matrix"}, {"фейерверк* салют*", "fireworks"},
-        {"громкост*", "vu"}, {"центр*", "center"}, {"удар*", "beats"}, {"цветомузык*", "flow"}, {"комет*", "comet"}, {"мерцан* мерцай* звезд*", "twinkle"},
+        {"громкост*", "vu"}, {"центр*", "center"}, {"удар*", "beats"}, {"окружающ* экран*", "screen"}, {"цветомузык*", "flow"}, {"комет*", "comet"}, {"мерцан* мерцай* звезд*", "twinkle"},
         {"дыши дыхан*", "breathe"}, {"волн*", "wave"}, {"музык*", "music"}};
     Word x;
     bool strip = false, off = false, percent = false, verb = false;
@@ -214,7 +214,7 @@ bool quick_light(const char *q, QuickLight &o) {
     for (const char *p = q, *end = p + strlen(p); next(p, end, x); n++) {
         if (n == WORDS) return false;
         bool known = in(x, POLITE) || in(x, "на в под как цвет цветом цвета свет светом эффект режим яркость яркостью ровный ровно");
-        if (in(x, "лент* подсветк*")) known = strip = true;
+        if (in(x, "лент* подсветк* окружающ*")) known = strip = true;
         if (in(x, "включи включить зажги")) known = verb = o.on = true;
         if (in(x, "сделай поставь установи")) known = verb = true;
         if (in(x, "выключи выключить погаси потуши")) known = off = true;

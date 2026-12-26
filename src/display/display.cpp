@@ -201,3 +201,48 @@ int displayNightPercent() {
   const int usual = max<int>(1, settings.displayBrightness);
   return now >= usual ? 100 : now * 100 / usual;
 }
+
+// The driver keeps its frames to itself, and there is no other copy of what every page, clock and clip draws. An explicit
+// instantiation may name a private member (C++ standard, [temp.spec]): the library stays as it is, only read.
+namespace {
+template <typename Tag, typename Tag::type Member> struct Open { friend typename Tag::type member(Tag) { return Member; } };
+struct Frames { typedef frameStruct (MatrixPanel_I2S_DMA::*type)[2]; friend type member(Frames); };
+struct Back { typedef volatile int MatrixPanel_I2S_DMA::*type; friend type member(Back); };
+template struct Open<Frames, &MatrixPanel_I2S_DMA::frame_buffer>;
+template struct Open<Back, &MatrixPanel_I2S_DMA::back_buffer_id>;
+}  // namespace
+void displayColumns(uint8_t *out, int columns) {
+  MatrixPanel_I2S_DMA &panel = display;
+  const frameStruct &front = (panel.*member(Frames()))[(panel.*member(Back())) ^ 1];
+  memset(out, 0, columns * 3);
+  const int rows = (int)front.rowBits.size();
+  if (columns > 24 || !rows) return;
+  float sum[24][3] = {}, weight[24] = {}, light[24] = {};
+  int seen[24] = {};
+  for (int y = 1; y < rows; y += 2) {
+    rowBitStruct &row = *front.rowBits[y];
+    const int depth = row.colour_depth, width = min<int>(row.width, SCREEN_WIDTH);
+    for (int x = 0; x < width; x++) {
+      uint16_t v[6] = {};                         // r g b of the upper half's pixel, r g b of the lower's: a bit from each plane
+      for (int d = 0; d < depth; d++) {          // all of them: a sea at night lives in the last two
+        const uint16_t w = row.getDataPtr(d)[x];
+        if (w & 63) for (int k = 0; k < 6; k++) v[k] |= (w >> k & 1) << d;
+      }
+      const int c = x * columns / width;
+      seen[c] += 2;
+      for (int half = 0; half < 6; half += 3) {
+        const float most = max(v[half], max(v[half + 1], v[half + 2]));
+        if (most <= 0) continue;
+        for (int k = 0; k < 3; k++) sum[c][k] += v[half + k] * most;
+        weight[c] += most; light[c] += most;
+      }
+    }
+  }
+  const float full = (1 << front.rowBits[0]->colour_depth) - 1;
+  for (int c = 0; c < columns; c++) {
+    if (weight[c] <= 0) continue;
+    const float *q = sum[c], most = max(q[0], max(q[1], q[2])), least = min(q[0], min(q[1], q[2]));
+    const float lit = min(1.0f, light[c] / seen[c] / full * 5), glow = 0.25f + 0.75f * sqrtf(lit);     // a fifth of the full light is enough for all of the glow
+    for (int k = 0; k < 3; k++) out[c * 3 + k] = (uint8_t)(255 * glow * powf(max(0.0f, q[k] - least * 0.6f) / (most - least * 0.6f), 1 / 2.2f));
+  }
+}

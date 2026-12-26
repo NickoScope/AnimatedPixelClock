@@ -23,7 +23,6 @@
 #include "sense_page.h"
 #include "faces_db.h"
 #include "lights.h"
-#include "../lua/lua_effects.h"
 
 extern WebServer server;
 
@@ -448,31 +447,15 @@ lnk::Light lightNow(const String *&code, bool &hears, bool &sees) {
   else if (night < 100) l.bright = max(3, l.bright * night / 100);
   return l;
 }
-// The colours of the picture, a column each, the bright parts first: a few stars on black light the case too.
+// The colours of whatever is on the screen, a column each.
 void envSay(bool sees) {
-  static uint8_t *thumb = nullptr;
   lnk::LightEnv e = {255, 127, 0xFFFF, 0, {}};
   float v, h;
   struct tm t;
   if (linkValue("i2c", "air", v, 60000)) e.air = (uint8_t)constrain(v, 0.0f, 100.0f);
   if (linkRoom(v, h)) e.temp = (int8_t)constrain(v, -40.0f, 100.0f);
   if (getLocalTime(&t, 0)) e.minute = (uint16_t)(t.tm_hour * 60 + t.tm_min);
-  if (sees && !thumb) thumb = (uint8_t *)ps(64 * 32 * 2);
-  if (sees && thumb && luaEffectsThumb(thumb)) {
-    e.n = 24;
-    for (int k = 0; k < e.n; k++) {
-      float sum[3] = {}, all = 0;
-      for (int x = k * 64 / e.n; x < (k + 1) * 64 / e.n + 1 && x < 64; x++) for (int y = 0; y < 32; y++) {
-        const uint8_t *p = thumb + (y * 64 + x) * 2;
-        const int c = p[0] | p[1] << 8, rgb[] = {(c >> 11) * 255 / 31, (c >> 5 & 63) * 255 / 63, (c & 31) * 255 / 31};
-        const float w = max(rgb[0], max(rgb[1], rgb[2])) + 4;
-        for (int j = 0; j < 3; j++) sum[j] += rgb[j] * w;
-        all += w;
-      }
-      const float most = max(sum[0], max(sum[1], sum[2])) / all, least = min(sum[0], min(sum[1], sum[2])) / all, up = most > 1 ? min(2.2f, 235 / most) : 0;
-      for (int j = 0; j < 3; j++) e.rgb[k * 3 + j] = (uint8_t)constrain((sum[j] / all - least * 0.5f) * up, 0.0f, 255.0f);     // purer than on the screen: the case washes it out
-    }
-  }
+  if (sees) displayColumns(e.rgb, e.n = 24);
   linkSay(lnk::LIGHT_ENV, &e, 5 + e.n * 3);
 }
 bool wishInto(lnk::Light &l, const LightWish &w);
@@ -503,7 +486,7 @@ void lightLoop() {
       s_lightMs = lnk::moment(now);
       linkSay(lnk::LIGHT, &l, sizeof l);
     }
-    if ((l.effect == lights::OWN || l.effect == lights::SCREEN || l.effect == lights::AIR) && (!envMs || now - envMs > (sees ? 125u : 3000u))) { envMs = lnk::moment(now); envSay(sees); }
+    if ((l.effect == lights::OWN || l.effect == lights::SCREEN || l.effect == lights::AIR) && (!envMs || now - envMs > (sees ? 80u : 3000u))) { envMs = lnk::moment(now); envSay(sees); }
   }
   if (s_lightSave && (int32_t)(now - s_lightSave) > 0) {
     s_lightSave = 0;
@@ -904,7 +887,7 @@ bool senseLight(const LightWish &w, String &said) {
   char c[8];
   snprintf(c, sizeof c, "#%02X%02X%02X", l.r, l.g, l.b);
   static const char *const kRu[] = {"выключена", "ровный свет", "дыхание", "радуга", "волна из двух цветов", "комета", "огонь", "мерцание", "под музыку",
-                                    "столбик громкости", "столбик от центра", "вспышки на удары", "цветомузыка", "телевизор", "камин", "матрица", "фейерверк", "проверка цветов", "свой эффект", "повторяет картинку экрана", "туман хрустального шара", "по чистоте воздуха"};
+                                    "столбик громкости", "столбик от центра", "вспышки на удары", "цветомузыка", "телевизор", "камин", "матрица", "фейерверк", "проверка цветов", "свой эффект", "окружающий свет, по цветам экрана", "туман хрустального шара", "по чистоте воздуха"};
   said = String("лента: ") + kRu[l.effect];
   if (l.effect == lights::OWN) said += " «" + s_ownName + "»";
   if (l.effect != lights::OFF) {

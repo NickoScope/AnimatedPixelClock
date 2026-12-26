@@ -80,7 +80,10 @@ while time.time() - t0 < secs:
                     ok = hashlib.sha256(fw["b"]).digest() == fw["sha"]; print(f"{time.time() - t0:6.1f} the update is whole: {len(fw['b'])} B, SHA-256 {'right' if ok else 'WRONG'}", flush=True)
                     more += pack(5, struct.pack("<B40s", ok, b"")); build, old, fw = (pathlib.Path(__file__).resolve().parents[2] / "xiao/dist/xiao.img").read_bytes()[48:56], None, None
                 else: more += pack(4, struct.pack("<I", len(fw["b"]) if random.random() > .02 or len(fw["b"]) < 1024 else len(fw["b"]) - 1024))
-            elif t == 23: envs += 1; (envs < 3 or envs % 12 == 0) and print(f"{now - t0:6.1f} around: air {d[0]}, temp {d[1]}, minute {d[2] | d[3] << 8}, picture {d[4]} columns {d[5:11].hex()}", flush=True)
+            elif t == 23:
+                envs += 1
+                if os.environ.get("FAKE_ENV"): pathlib.Path(os.environ["FAKE_ENV"]).write_bytes(d)
+                (envs < 3 or envs % 12 == 0) and print(f"{now - t0:6.1f} around: air {d[0]}, temp {d[1]}, minute {d[2] | d[3] << 8}, picture {d[4]} columns {d[5:11].hex()}", flush=True)
             elif t == 22:
                 if d[2] == 0: code = b""
                 code += d[4:]

@@ -51,7 +51,7 @@ struct Memory {
   uint32_t last = 0, rnd = 2463534242u;
   float due = 0, vu = 0, peak = 0, slow = 0, phase = 0, now[3] = {0.47f, 0.55f, 0.78f}, to[3] = {0.47f, 0.55f, 0.78f}, scene = 0.6f;
   int hold = 0, quiet = 0;
-  float v[kMost] = {}, h[kMost] = {}, w[kMost] = {};      // of each LED: how bright or hot, and its colour; or r, g, b
+  float v[kMost] = {}, h[kMost] = {}, w[kMost] = {}, mean[kMost] = {};      // of each LED: how bright or hot, and its colour; or r, g, b, and its usual brightness
   uint32_t any() { rnd ^= rnd << 13; rnd ^= rnd >> 17; return rnd ^= rnd << 5; }
   float one() { return (any() & 0xFFFF) / 65536.0f; }
   void spark(int n) {                            // one LED and its neighbours, a colour of its own
@@ -152,12 +152,20 @@ inline int frame(Memory &m, const lnk::Light &L, uint32_t ms, const float *bands
   const float *mine = nullptr;
   const int cols = env && env->n <= 24 ? env->n : 0;
   if (L.effect == SCREEN || L.effect == OWN) {    // the picture glides: a cut on the screen is a turn of the light
-    const float k = 1 - expf((float)(ms - m.last) / -220.0f);
+    // Up quickly, down slowly, as the eye likes light; and the rhythm of the screen comes out: what is brighter here than it
+    // has been these seconds shines more, a cut or a flash gives the whole case a beat (m.peak).
+    const float gone = (float)(ms - m.last), up = 1 - expf(gone / -90.0f), down = 1 - expf(gone / -320.0f), slow = 1 - expf(gone / -2500.0f);
+    float jump = 0;
+    m.peak *= expf(gone / -260.0f);
     for (int i = 0; i < n && cols; i++) {
       const float at = n > 1 ? (float)i / (n - 1) * (cols - 1) : 0; const int c = (int)at, d = c + 1 < cols ? c + 1 : c; const float f = at - c;
       float *to[] = {&m.v[i], &m.h[i], &m.w[i]};
-      for (int j = 0; j < 3; j++) { const float want = (env->rgb[c * 3 + j] * (1 - f) + env->rgb[d * 3 + j] * f) / 255; *to[j] += (want - *to[j]) * k; }
+      for (int j = 0; j < 3; j++) { const float want = (env->rgb[c * 3 + j] * (1 - f) + env->rgb[d * 3 + j] * f) / 255; jump += fabsf(want - *to[j]) / (3 * n); *to[j] += (want - *to[j]) * (want > *to[j] ? up : down); }
+      const float lum = (m.v[i] + m.h[i] + m.w[i]) / 3;
+      m.mean[i] += (lum - m.mean[i]) * slow;
     }
+    if (jump > 0.16f && m.peak < 0.25f && m.vu > 0) m.peak = jump * 2.2f < 1 ? jump * 2.2f : 1;
+    if (L.effect == SCREEN) m.vu = 1;             // the first picture is no cut
   }
   if (L.effect == OWN) {
     lightcode::Music a;
@@ -209,7 +217,12 @@ inline int frame(Memory &m, const lnk::Light &L, uint32_t ms, const float *bands
         break;
       }
       case TEST: { const int k = ms / 3000 % 3; c = {k == 0 ? 1.0f : 0, k == 1 ? 1.0f : 0, k == 2 ? 1.0f : 0}; break; }
-      case SCREEN: c = cols ? Rgb{m.v[i], m.h[i], m.w[i]} : dim(a, 0.3f + 0.12f * sinf((float)fmod(s / 6, 1) * 6.2832f)); break;
+      case SCREEN: if (cols) {
+          const float more = (m.v[i] + m.h[i] + m.w[i]) / 3 - m.mean[i], calm = 0.06f * sinf((float)fmod(ms / 7000.0, 1) * 6.2832f + x * 2);
+          c = dim({m.v[i], m.h[i], m.w[i]}, 0.80f + calm + (more > 0 ? more * 1.6f : more * 0.8f) + m.peak * 0.6f);
+          break;
+        }
+        c = dim(a, 0.3f + 0.12f * sinf((float)fmod(s / 6, 1) * 6.2832f)); break;
       case THINK: {                             // violet, rose and cyan, stirred; it breathes with the ball
         const float q = (float)fmod(s, 4096), u = smooth(q * 0.9f + x * 2.2f, 11), w = smooth(q * 1.4f - x * 2.8f, 23);
         const Rgb f = mix(mix({0.42f, 0.10f, 1}, {1, 0.12f, 0.72f}, u), {0.15f, 0.75f, 1}, w * w);

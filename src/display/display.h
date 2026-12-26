@@ -37,6 +37,9 @@ uint16_t digitColor();
 // Initialize display - returns true on success
 bool initDisplay();
 void applyDisplayBrightness();
+// What is on the screen now, whoever drew it, as so many columns (24 at most) of r, g, b for the light of the case: the
+// bright parts count most, purer than they are, dim when the screen is mostly black. Under a millisecond.
+void displayColumns(uint8_t *rgb, int columns);
 int displayNightPercent();           // of the usual brightness: 100 by day, less while dimmed on schedule, 0 while the panel is dark
 void refreshDisplayBrightnessNow();
 void checkScheduledBrightness();
