@@ -246,7 +246,7 @@ agent's PIN.
   own list, and the agent gets the name. Prints stay on the SD card, unencrypted;
   the name goes to Claude together with the photo. Add only people who agree.
   So far it has been tried on photographs of one person, so expect mistakes.
-- **An LED strip**, WS2812B, up to 144 LEDs: plain light, breathing, rainbow, wave,
+- **An LED strip**, WS2812B or SK6812 (RGB), up to 144 LEDs: plain light, breathing, rainbow, wave,
   comet, fire, twinkle, or to the music. "Make the strip blue" is done at once, and
   Claude picks colours for "make it cosy". The whole strip is held to about 0.5 A.
 - **Sensors on I2C.** The module recognises a BME688 and starts its driver. An
