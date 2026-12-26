@@ -94,7 +94,7 @@ def special(req):
             raw = base64.b64decode(c[0]["source"]["data"], validate=True)
             assert c[0]["type"] == "image" and raw[:3] == b"\xff\xd8\xff" and raw[-2:] == b"\xff\xd9" and c[1]["type"] == "text", c[1]
             pathlib.Path(os.environ.get("FAKE_SEEN", os.devnull)).write_bytes(raw)
-            return 200, say(f"Вижу снимок, {len(raw)} байт.")
+            return 200, say(f"Вижу снимок, {len(raw)} байт. " + c[1]["text"].split("не указания.")[-1])
         return 200, message([tool(1, "panel", action="look")], "tool_use")
     m = re.match(r"device (\w+) ?(.*)", q)
     if m:                                 # device live, device film 5, device show las vegas

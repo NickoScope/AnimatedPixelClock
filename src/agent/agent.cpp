@@ -160,7 +160,7 @@ struct Tls : Transport {
   Image pics[PANEL_IMAGES]; int npics = 0;
   ImageSend with{[](void *me, const char *p, size_t n) { return static_cast<Tls *>(me)->raw(p, n); }, this};
   bool fresh = false;                          // nothing has been written on this connection yet
-  void forget() { while (npics) heap_caps_free(const_cast<uint8_t *>(pics[--npics].p)); }
+  void forget() { while (npics) { npics--; heap_caps_free(const_cast<uint8_t *>(pics[npics].p)); heap_caps_free(const_cast<char *>(pics[npics].words)); } }
   bool online() override { return WiFi.status() == WL_CONNECTED; }
   bool open(const char *host, uint16_t port, uint32_t ms) override {
     close();
@@ -500,8 +500,33 @@ struct PanelWorld : World, Card, Photos, Device {
       if (s) { Guard g(lock); psFree(scene); scene = s; sceneLen = len; onScreen = true; }
       if (s && photoViewKeep(p, n)) pictured.store(true);
       image = net.npics;
-      net.pics[net.npics++] = {p, n};
+      // Who is in it, if the Sense knows; it looks while the photo travels.
+      const uint32_t t1 = millis();
+      while (!senseFacesStep() && millis() - t1 < 9000) vTaskDelay(pdMS_TO_TICKS(50));
+      String w;
+      job([&] { senseFacesWords(w); });
+      char *words = (char *)psAlloc(w.length() + 1);
+      if (words) { strcpy(words, w.c_str()); for (char *c = words; *c; c++) if (*c == '"' || *c == '\\' || (uint8_t)*c < 0x20) *c = ' '; }
+      net.pics[net.npics++] = {p, n, words};
       return true;
+    }
+    if (!strcmp(a, "learn_face") || !strcmp(a, "forget_face") || !strcmp(a, "faces")) {
+      Buf name(pool);
+      json_str(json_get(in, "name"), name);
+      String how;
+      if (a[0] == 'f' && a[1] == 'a') { ok = job([&] { senseFaceNames(how); }); out.put(ok ? how.length() ? how.c_str() : "база лиц пуста" : why); return ok; }
+      if (a[0] == 'f') {
+        int k = 0;
+        ok = job([&] { k = senseForgetFace(name.c_str()); }) && k > 0;
+        out.put(ok ? "лицо забыто" : k ? "карта отказала" : "такого имени в базе нет");
+        return ok;
+      }
+      job([&] { ok = senseLearn(name.c_str(), why); });
+      int step = 0;
+      for (const uint32_t t1 = millis(); ok && !step && millis() - t1 < 60000;) { vTaskDelay(pdMS_TO_TICKS(200)); job([&] { step = senseLearnStep(how); }); }
+      if (ok) { ok = step > 0; why = how.length() ? how.c_str() : "не успел"; }
+      out.put(why);
+      return ok;
     }
     if (!strcmp(a, "live")) {
       job([&] { ok = senseLive(why); });

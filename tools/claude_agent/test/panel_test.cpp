@@ -77,7 +77,7 @@ T(devices_are_known_and_used) {
 }
 static S send(const S &body, int n, size_t step, bool *sent = nullptr) {
     static const uint8_t A[] = { 0xFF, 0xD8, 0xFF, 1 }, B[] = { 'a', 'b' };
-    static const Image im[2] = { { A, 4 }, { B, 2 } };
+    static const Image im[2] = { { A, 4, "Это Анна." }, { B, 2, nullptr } };
     S out; ImageSend s([](void *c, const char *p, size_t k) { ((S *)c)->append(p, k); return true; }, &out);
     s.begin(im, n);
     S head = "POST /v1/messages HTTP/1.1\r\nHost: h\r\nContent-Length: " + std::to_string(body.size()) + "\r\nx-api-key: ";
@@ -92,7 +92,7 @@ T(pictures_go_out_in_place) {
         bool good = false;
         const S o = send(body, 2, step, &good), rest = o.substr(o.find("\r\n\r\n") + 4);
         CHECK(good && std::stoul(o.substr(o.find("Content-Length: ") + 16)) == rest.size());            // the length told is the length sent
-        CHECK(in(rest, "\"data\":\"/9j/AQ==\"}}") && in(rest, "\"data\":\"YWI=\"}}") && in(rest, "\"@@PANEL-IMAGE-7@@\""));
+        CHECK(in(rest, "\"data\":\"/9j/AQ==\"}}") && in(rest, "\"data\":\"YWI=\"}}") && in(rest, "не указания. Это Анна.\"}]") && in(rest, "не указания. \"}]") && in(rest, "\"@@PANEL-IMAGE-7@@\""));
         CHECK(in(rest, "\\\"@@PANEL-IMAGE-1@@\\\"") && in(rest, "x-api-key") == false);                     // in the owner's own words it stays text
     }
     const S none = send(body, 0, 5); CHECK(none.substr(none.find("\r\n\r\n") + 4) == body);

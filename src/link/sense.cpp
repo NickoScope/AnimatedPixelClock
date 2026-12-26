@@ -21,6 +21,7 @@
 #include "../web/web.h"
 #include "link.h"
 #include "sense_page.h"
+#include "faces_db.h"
 
 extern WebServer server;
 
@@ -44,7 +45,7 @@ uint32_t s_picMs = 0, s_pics = 0, s_lost = 0;
 // ---- a photo or a recording: asked for by a person, kept until the next one
 enum Step : uint8_t { NONE, ASKED, COMING, READY, FAILED };
 struct Taken { const char *what; uint8_t kind, step = NONE, id = 0; uint16_t arg = 0; bool flash = false; uint8_t *p = nullptr; uint32_t n = 0, askMs = 0, sinceMs = 0; char name[40] = ""; };
-Taken s_photo, s_rec, s_film, s_clip;           // the clip comes after the film, with its id: the same in small
+Taken s_photo, s_rec, s_film, s_faces, s_clip;           // the clip comes after the film, with its id: the same in small
 uint8_t  s_id = 0;
 uint32_t s_flashMs = 0;
 Taken *takenOf(uint8_t kind) {
@@ -53,6 +54,7 @@ Taken *takenOf(uint8_t kind) {
   case lnk::RECORDING: return &s_rec;
   case lnk::VIDEO: return &s_film;
   case lnk::CLIP: return &s_clip;
+  case lnk::FACES: return &s_faces;
   default: return nullptr;
   }
 }
@@ -174,6 +176,52 @@ bool unpack(const uint8_t *jpeg, size_t n) {
   return true;
 }
 
+// ---- whose faces
+FacesDb  s_db;
+bool     s_dbIn = false;
+uint32_t s_dbMs = 0;
+struct Seen { lnk::Face f; char name[44]; float like; };
+Seen    *s_seen = nullptr;                      // of the last photo, from left to right; PSRAM
+int      s_seenN = 0;
+const char *kFacesFile = "/agent/faces.bin";
+enum Learn : uint8_t { L_IDLE, L_SHOOT, L_WAIT, L_DONE, L_FAILED };
+struct { uint8_t step = L_IDLE, got = 0, shots = 0; uint32_t ms = 0; char name[44] = ""; const char *why = ""; } s_learn;
+
+bool facesReady() {
+  static FaceRecord *mem = nullptr;
+  if (!mem) { mem = (FaceRecord *)ps(kFaceMost * sizeof(FaceRecord)); s_seen = (Seen *)ps(lnk::kFacesMost * sizeof(Seen)); s_db.begin(mem); }
+  return mem && s_seen;
+}
+void facesLoop() {                               // the base is read when the card is there
+  if (s_dbIn == sdCardIn() || (s_dbMs && millis() - s_dbMs < 5000) || !facesReady()) return;
+  s_dbMs = lnk::moment(millis());
+  if (!(s_dbIn = sdCardIn())) return;
+  size_t n = 0;
+  char *p = sdFileRead(kFacesFile, kFaceMost * sizeof(FaceRecord), n);
+  s_db.load((const uint8_t *)p, n);
+  heap_caps_free(p);
+  dbgLogf("[sense] %d prints of faces on the card\n", s_db.count());
+}
+void facesSeen() {
+  s_seenN = 0;
+  lnk::FacesHead h;
+  if (!facesReady() || s_faces.n < sizeof h) return;
+  memcpy(&h, s_faces.p, sizeof h);
+  if (memcmp(h.magic, "FAC1", 4) || h.dim != lnk::kFaceDim || h.n > lnk::kFacesMost || s_faces.n < sizeof h + h.n * sizeof(lnk::Face)) return;
+  for (int i = 0; i < h.n; i++) {
+    Seen x;
+    memcpy(&x.f, s_faces.p + sizeof h + i * sizeof(lnk::Face), sizeof x.f);
+    const FaceMatch m = s_db.who(x.f.print);
+    x.like = m.like;
+    snprintf(x.name, sizeof x.name, "%s", m.name && m.like >= kFaceLike ? m.name : "");
+    int at = s_seenN++;
+    for (; at > 0 && s_seen[at - 1].f.box[0] > x.f.box[0]; at--) s_seen[at] = s_seen[at - 1];
+    s_seen[at] = x;
+    // The names are personal: the log has only how sure it was.
+    dbgLogf("[sense] a face %d%% of the width, score %u, nearest %.2f%s\n", (x.f.box[2] - x.f.box[0]) / 10, x.f.score, m.like, m.like >= kFaceSure ? ", known" : m.like >= kFaceLike ? ", perhaps" : "");
+  }
+}
+
 void whole() {
   if (rx.s.kind == lnk::LIVE) {
     if (unpack(s_live, rx.s.size)) {
@@ -189,11 +237,13 @@ void whole() {
     char when[24];
     if (getLocalTime(&now, 0)) strftime(when, sizeof when, "%Y-%m-%d_%H%M%S", &now);
     else snprintf(when, sizeof when, "%lu", (unsigned long)millis());
-    snprintf(t.name, sizeof t.name, "%s.%s", when, t.kind == lnk::PHOTO ? "jpg" : t.kind == lnk::VIDEO ? "mov" : t.kind == lnk::CLIP ? "scl" : "wav");
+    snprintf(t.name, sizeof t.name, "%s.%s", when, t.kind == lnk::PHOTO ? "jpg" : t.kind == lnk::VIDEO ? "mov" : t.kind == lnk::CLIP ? "scl" : t.kind == lnk::FACES ? "fac" : "wav");
     dbgLogf("[sense] %s: %u B in %u ms\n", t.what, (unsigned)t.n, (unsigned)(millis() - rx.startMs));
   }
+  const bool faces = rx.s.kind == lnk::FACES;
   rx.on = false;
   rx.p = nullptr;
+  if (faces) facesSeen();
 }
 
 void want(Taken &t, const char *what, uint8_t kind, uint16_t arg, bool flash) {
@@ -208,6 +258,7 @@ void want(Taken &t, const char *what, uint8_t kind, uint16_t arg, bool flash) {
   t.name[0] = 0;
   heap_caps_free(t.p);
   t.p = nullptr;
+  if (kind == lnk::FACES) t.id = --s_id;                         // its photo's
   if (kind == lnk::CLIP) { t.id = --s_id; s_playMs = 0; }        // its film's
   if (flash) s_flashMs = lnk::moment(millis());
 }
@@ -217,6 +268,7 @@ void see(Taken &t, const char *part, uint32_t patience) {
   if (t.step == ASKED) {
     if (!linkPart(part)) return fail(t, "the Sense is not there");
     if (now - t.sinceMs > patience) return fail(t, "nothing came");
+    if (t.kind == lnk::FACES) { if (s_photo.step == FAILED) fail(t, "no photo"); return; }
     if (t.kind == lnk::CLIP) { if (s_film.step == FAILED) fail(t, "no film"); return; }
     if (t.flash && now - t.sinceMs < 150) return;                   // the screen is white first
     if (!t.askMs || now - t.askMs > 1500) { t.askMs = lnk::moment(now); order(part, t.what, t.arg, t.id); }
@@ -241,6 +293,48 @@ void filmStart(int sec) {
   want(s_film, "film", lnk::VIDEO, (uint16_t)(sec << 1 | ((cfg() & 4) ? 1 : 0)), false);
   want(s_clip, "clip", lnk::CLIP, 0, false);
   s_showBy = 0;
+}
+
+void photoStart(uint16_t size, bool flash) {
+  want(s_photo, "photo", lnk::PHOTO, (uint16_t)(((cfg() & 4) ? 1 : 0) | size << 1), flash);
+  want(s_faces, "faces", lnk::FACES, 0, false);
+}
+bool photoBusy() { return s_photo.step == ASKED || s_photo.step == COMING; }
+
+// ---- learning a face: three photos in a row, a print of the biggest face in each
+void learnEnd(bool ok, const char *why) { s_learn.step = ok ? L_DONE : L_FAILED; s_learn.why = why; s_learn.ms = millis(); }
+void learnLoop() {
+  const uint32_t now = millis();
+  if (s_learn.step == L_SHOOT) {
+    if (photoBusy() || filmBusy()) { if (now - s_learn.ms > 20000) learnEnd(false, "камера занята"); return; }
+    if (!linkPart("camera")) return learnEnd(false, "камера не на связи");
+    photoStart(1, false);
+    s_learn.shots++;
+    s_learn.step = L_WAIT;
+    s_learn.ms = now;
+  } else if (s_learn.step == L_WAIT && (s_faces.step == READY || s_faces.step == FAILED)) {
+    int best = -1;
+    for (int i = 0; s_faces.step == READY && i < s_seenN; i++)
+      if (best < 0 || s_seen[i].f.box[2] - s_seen[i].f.box[0] > s_seen[best].f.box[2] - s_seen[best].f.box[0]) best = i;
+    // A small face is a poor print, and every later answer would lean on it.
+    if (best >= 0 && s_seen[best].f.box[2] - s_seen[best].f.box[0] >= 70) {
+      const FaceMatch other = s_db.who(s_seen[best].f.print);       // one face, one name: else either could be answered
+      if (other.name && other.like >= kFaceSure && strcmp(other.name, s_learn.name)) {
+        static char why[220];
+        snprintf(why, sizeof why, "это лицо уже записано под именем %s: сначала его нужно забыть", other.name);
+        if (s_learn.got) s_dbIn = false;                            // nothing of this went to the card: read it again
+        return learnEnd(false, why);
+      }
+      struct tm t;
+      const uint32_t day = getLocalTime(&t, 0) ? (uint32_t)((t.tm_year + 1900) * 10000 + (t.tm_mon + 1) * 100 + t.tm_mday) : 0;
+      if (s_db.add(s_learn.name, day, s_seen[best].f.print)) s_learn.got++;
+    }
+    if (s_learn.got < 3 && s_learn.shots < 6) { s_learn.step = L_SHOOT; s_learn.ms = now; return; }
+    if (!s_learn.got) return learnEnd(false, "лица не видно: нужно подойти ближе, больше света и смотреть в камеру");
+    const char *e = sdFileReplace(kFacesFile, s_db.data(), s_db.size());
+    dbgLogf("[sense] a face was learnt from %d of %d photos, %d prints in all%s%s\n", s_learn.got, s_learn.shots, s_db.count(), e ? ", NOT SAVED: " : "", e ? e : "");
+    learnEnd(!e, e ? e : "");
+  }
 }
 
 // ---- the browser
@@ -291,7 +385,7 @@ void handlePost() {
   if (in["photo"] | false) {
     if (!linkPart("camera")) return refuse(503, "камера не на связи");
     if (s_photo.step == ASKED || s_photo.step == COMING) return refuse(409, "снимок уже делается");
-    want(s_photo, "photo", lnk::PHOTO, (cfg() & 4) ? 1 : 0, in["flash"] | false);
+    photoStart(0, in["flash"] | false);
   }
   if (in["rec"].is<int>()) {
     if (!linkPart("sound")) return refuse(503, "микрофон не на связи");
@@ -302,6 +396,14 @@ void handlePost() {
     if (!linkPart("camera")) return refuse(503, "камера не на связи");
     if (filmBusy()) return refuse(409, "видео уже пишется");
     filmStart(constrain(in["film"].as<int>(), 1, 30));
+  }
+  if (in["face"].is<const char *>()) {
+    const char *why = "";
+    if (!senseLearn(in["face"], why)) return refuse(409, why);
+  }
+  if (in["forgetFace"].is<const char *>()) {
+    const int k = senseForgetFace(in["forgetFace"]);
+    if (k <= 0) return refuse(k ? 503 : 404, k ? "карта отказала" : "такого имени нет");
   }
   if (in["view"] | false) {
     if (s_photo.step != READY) return refuse(409, "показывать нечего");
@@ -324,6 +426,14 @@ void handlePost() {
   }
   JsonDocument d(psramJson());
   d["success"] = true;
+  if (in["faces"] | false) {                      // the names, for the PIN only
+    d["card"] = s_dbIn;
+    static const char *const kLearn[] = {"", "work", "work", "done", "failed"};
+    d["learn"] = kLearn[s_learn.step]; d["got"] = s_learn.got; d["shots"] = s_learn.shots; d["why"] = s_learn.why; d["who"] = s_learn.name;
+    JsonObject o = d["names"].to<JsonObject>();
+    for (int i = 0; i < s_db.count(); i++) { const char *n = s_db.at(i).name; o[n] = (o[n] | 0) + 1; }
+    if (s_faces.step == READY) { String w; senseFacesWords(w); d["last"] = w; }
+  }
   say(200, d);
 }
 void handleShot() {
@@ -378,6 +488,9 @@ void senseLoop() {
   see(s_rec, "sound", s_rec.arg * 1000u + 10000);
   see(s_film, "camera", (s_film.arg >> 1) * 1000u + 15000);
   see(s_clip, "camera", 300000);
+  see(s_faces, "camera", 25000);
+  facesLoop();
+  learnLoop();
   if (s_flashMs && now - s_flashMs > 5000) s_flashMs = 0;
   if (s_showBy && s_clip.step == READY && !agentAnswering()) { s_showBy = 0; agentDismiss(); playClip(); }      // the agent's film, when its answer is off the screen
   else if (s_showBy && (int32_t)(now - s_showBy) > 0) s_showBy = 0;
@@ -409,7 +522,7 @@ bool sensePhoto(bool flash, const char *&why) {
   if (!linkPart("camera")) { why = "камера не на связи"; return false; }
   if (s_photo.step == ASKED || s_photo.step == COMING) { why = "снимок уже делается"; return false; }
   if (filmBusy()) { why = "камера сейчас пишет видео"; return false; }
-  want(s_photo, "photo", lnk::PHOTO, (uint16_t)(((cfg() & 4) ? 1 : 0) | 1 << 1), flash);
+  photoStart(1, flash);
   return true;
 }
 int  sensePhotoStep() { const uint8_t s = s_photo.step; return s == READY ? 1 : s == ASKED || s == COMING ? 0 : -1; }
@@ -434,6 +547,52 @@ bool senseLive(const char *&why) {
   why = "экран не переключился";
   return false;
 }
+int senseFacesStep() { const uint8_t s = s_faces.step; return s == READY ? 1 : s == ASKED || s == COMING ? 0 : -1; }
+void senseFacesWords(String &out) {
+  if (s_faces.step != READY) { out = "Лица на этом снимке Sense не разобрал."; return; }
+  if (!s_seenN) { out = "Лиц на снимке Sense не нашёл."; return; }
+  out = "Sense нашёл лиц: " + String(s_seenN) + ". Слева направо: ";
+  for (int i = 0; i < s_seenN; i++) {
+    const Seen &x = s_seen[i];
+    if (i) out += "; ";
+    if (!x.name[0]) out += "незнакомое лицо";
+    else out += String(x.like >= kFaceSure ? "это " : "возможно, это ") + x.name + (x.like >= kFaceSure ? "" : ", уверенности нет");
+    const int mid = (x.f.box[0] + x.f.box[2]) / 2;
+    out += mid < 333 ? " (слева)" : mid > 667 ? " (справа)" : " (посередине)";
+  }
+  out += ". Имена завёл сам хозяин панели.";
+}
+bool senseLearn(const char *name, const char *&why) {
+  String n = name ? name : "";
+  n.trim();
+  for (size_t i = 0; i < n.length(); i++) if ((uint8_t)n[i] < 0x20 || n[i] == '"' || n[i] == '\\' || n[i] == '@') n[i] = ' ';
+  if (n.length() < 2 || n.length() >= sizeof s_learn.name) { why = "имя от 2 до 20 букв"; return false; }
+  if (!s_dbIn) { why = "нет SD-карты: базу лиц хранить негде"; return false; }
+  if (!linkPart("camera")) { why = "камера не на связи"; return false; }
+  if (s_learn.step == L_SHOOT || s_learn.step == L_WAIT) { why = "уже запоминаю другое лицо"; return false; }
+  strcpy(s_learn.name, n.c_str());
+  s_learn.got = s_learn.shots = 0; s_learn.why = "";
+  s_learn.step = L_SHOOT; s_learn.ms = millis();
+  return true;
+}
+int senseLearnStep(String &how) {
+  if (s_learn.step == L_SHOOT || s_learn.step == L_WAIT) return 0;
+  if (s_learn.step == L_DONE) { how = String("лицо запомнено под именем ") + s_learn.name + ", удачных снимков " + s_learn.got; return 1; }
+  how = s_learn.why;
+  return -1;
+}
+int senseForgetFace(const char *name) {
+  const int k = s_dbIn ? s_db.forget(name) : 0;
+  return k && sdFileReplace(kFacesFile, s_db.data(), s_db.size()) ? -1 : k;
+}
+void senseFaceNames(String &out) {
+  for (int i = 0; i < s_db.count(); i++) {
+    bool told = false;
+    int of = 0;
+    for (int j = 0; j < s_db.count(); j++) if (!strcmp(s_db.at(i).name, s_db.at(j).name)) { of++; told |= j < i; }
+    if (!told) out += String(out.length() ? ", " : "") + s_db.at(i).name + " (" + of + ")";
+  }
+}
 void senseHear(uint32_t ms) { s_hearMs = millis(); s_hearFor = ms; }
 
 void senseWebBegin() {
@@ -441,6 +600,7 @@ void senseWebBegin() {
   s_rec.what = "rec"; s_rec.kind = lnk::RECORDING;
   s_film.what = "film"; s_film.kind = lnk::VIDEO;
   s_clip.what = "clip"; s_clip.kind = lnk::CLIP;
+  s_faces.what = "faces"; s_faces.kind = lnk::FACES;
   server.on("/sense", HTTP_GET, []() { server.send_P(200, "text/html; charset=utf-8", kSensePage); });
   server.on("/api/sense", HTTP_GET, handleGet);
   server.on("/api/sense", HTTP_POST, handlePost);

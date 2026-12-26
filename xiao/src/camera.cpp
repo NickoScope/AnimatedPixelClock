@@ -12,6 +12,7 @@
 #include "blob.h"
 #include "board.h"
 #include "film.h"
+#include "faces.h"
 #include "module.h"
 
 static bool begin();
@@ -167,6 +168,8 @@ void screen() {
   finish();
 }
 
+bool waitBlob(uint32_t ms) { for (const uint32_t t = millis(); s_blob.busy(); delay(10)) if (millis() - t > ms) return false; return true; }
+
 void photo(uint8_t id) {
   if (!power(true)) return;
   turn();
@@ -182,20 +185,33 @@ void photo(uint8_t id) {
     if (fb) esp_camera_fb_return(fb);
     if (millis() - t0 > 4000) { fb = nullptr; break; }
   }
+  uint8_t *faces = nullptr;                                 // a copy to look for faces in while the photo travels
+  size_t fn = 0;
+  int fw = 0, fh = 0;
   if (!fb) s_trouble = "the photo did not come out";
   else {
     uint8_t *p = (uint8_t *)heap_caps_malloc(fb->len, MALLOC_CAP_SPIRAM);
     if (p) {
       memcpy(p, fb->buf, fb->len);
+      if ((faces = (uint8_t *)heap_caps_malloc(fb->len, MALLOC_CAP_SPIRAM))) { memcpy(faces, fb->buf, fn = fb->len); fw = fb->width; fh = fb->height; }
       for (int k = 0; k < 200 && s_blob.busy(); k++) delay(10);         // a live picture is leaving
       if (!s_blob.offer(lnk::PHOTO, id, p, fb->len, fb->width, fb->height, 15000)) heap_caps_free(p);
     }
     esp_camera_fb_return(fb);
   }
   s->set_framesize(s, FRAMESIZE_QVGA);
+  if (faces) {
+    size_t len = 0;
+    int found = 0;
+    uint32_t ms = 0;
+    uint8_t *f = facesOf(faces, fn, fw, fh, len, found, ms);
+    heap_caps_free(faces);
+    snprintf(s_filmNote, sizeof s_filmNote, "faces: %d in %u ms", found, (unsigned)ms);
+    s_filmSaid = false;
+    if (f && (!waitBlob(20000) || !s_blob.offer(lnk::FACES, id, f, len, 0, 0, 8000))) heap_caps_free(f);
+  }
 }
 
-bool waitBlob(uint32_t ms) { for (const uint32_t t = millis(); s_blob.busy(); delay(10)) if (millis() - t > ms) return false; return true; }
 
 void film(uint8_t id, int seconds) {
   Film f;
@@ -295,7 +311,7 @@ static bool begin() {
     s_copy = (uint8_t *)heap_caps_malloc(W * H * 3, MALLOC_CAP_SPIRAM);
   }
   if (!s_rgb || !s_small || !s_copy) { self.fault("no memory"); return false; }
-  return xTaskCreatePinnedToCore(work, "camera", 24 * 1024, nullptr, 2, nullptr, 0) == pdPASS;
+  return xTaskCreatePinnedToCore(work, "camera", 32 * 1024, nullptr, 2, nullptr, 0) == pdPASS;
 }
 
 static void take(const lnk::Frame &f) {

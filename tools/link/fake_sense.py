@@ -3,10 +3,13 @@
 
     python3 tools/link/fake_sense.py http://127.0.0.1:8081 PHOTO.jpg [seconds]
 
+With FAKE_OLD=1 it says it has another build, takes the update as the real one does, asks some pieces twice and checks
+the SHA-256. FAKE_FACES="1,2" are the people in every photo, by number.
+
 It says HELLO with the build that is inside the panel's firmware, so that no update begins, names its parts, and
 answers the orders for a photo with PHOTO.jpg, and for a film with a few bytes and a clip of its small copies
 (SMALL.jpg beside it, 128 x 64, if there is one). No camera and no microphone are behind it."""
-import pathlib, struct, sys, time, urllib.request
+import hashlib, os, pathlib, random, struct, sys, time, urllib.request
 
 def crc(b, c=0xFFFF):
     for x in b:
@@ -25,13 +28,22 @@ def part(i, name, note="", state=1): return pack(6, struct.pack("<BB12s40s", i, 
 def values(i, *v): return pack(7, bytes([i]) + b"".join(struct.pack("<8sf6s", k.encode(), x, u.encode()) for k, x, u in v))
 
 url, photo, secs = sys.argv[1], pathlib.Path(sys.argv[2]).read_bytes(), float(sys.argv[3]) if len(sys.argv) > 3 else 60
-build = (pathlib.Path(__file__).resolve().parents[2] / "xiao/dist/xiao.bin").read_bytes()[176:184]
+build = (pathlib.Path(__file__).resolve().parents[2] / "xiao/dist/xiao.img").read_bytes()[48:56]
 small = pathlib.Path(sys.argv[2]).with_name("small.jpg")
 clip = b""
 if small.exists():
     j = small.read_bytes()
     clip = b"SCL1" + struct.pack("<HH", 4, 0) + b"".join(struct.pack("<II", len(j), k * 250) for k in range(4)) + j * 4
 queue, done = [], set()
+old, fw = os.environ.get("FAKE_OLD"), None
+if old: build = b"another!"
+def faces():
+    people = [int(x) for x in os.environ.get("FAKE_FACES", "").split(",") if x]
+    out = b"FAC1" + struct.pack("<BBH", len(people), 0, 512)
+    for k, who in enumerate(people):
+        g = random.Random(who); base = [g.randint(-127, 127) for _ in range(512)]
+        out += struct.pack("<4hBB", 100 + 300 * k, 200, 350 + 300 * k, 600, 97, 0) + struct.pack("<512b", *(max(-127, min(127, v + random.randint(-40, 40))) for v in base))
+    return out
 t0, said, told, shot, orders = time.time(), 0, 0, None, []
 while time.time() - t0 < secs:
     out, now = b"", time.time()
@@ -53,8 +65,19 @@ while time.time() - t0 < secs:
                 if (p, w, arg) != (orders[-1] if orders else None): orders.append((p, w, arg)); print(f"{now - t0:6.1f} order {p} {w} {arg}", flush=True)
                 if w in ("photo", "film") and i not in done:
                     done.add(i)
-                    if w == "photo": queue.append((now, 2, i, photo))
+                    if w == "photo": queue += [(now, 2, i, photo), (now + 1, 6, i, faces())]
                     else: queue += [(now + (arg >> 1), 4, i, b"not a real film" * 300), (now + (arg >> 1), 5, i, clip)]
+            elif t == 17 and old and not fw:
+                size, sha = struct.unpack("<I32s", d); fw = {"size": size, "sha": sha, "b": b"", "t": time.time()}; print(f"{now - t0:6.1f} offered {size} B", flush=True); more += pack(4, struct.pack("<I", 0))
+            elif t == 18 and fw:
+                at = struct.unpack("<I", d[:4])[0]
+                if at == len(fw["b"]) - len(d) + 4 and at: assert fw["b"][at:] == d[4:], "a piece asked twice differs"
+                elif at == len(fw["b"]): fw["b"] += d[4:]
+                fw["ms"] = time.time()
+                if len(fw["b"]) >= fw["size"]:
+                    ok = hashlib.sha256(fw["b"]).digest() == fw["sha"]; print(f"{time.time() - t0:6.1f} the update is whole: {len(fw['b'])} B, SHA-256 {'right' if ok else 'WRONG'}", flush=True)
+                    more += pack(5, struct.pack("<B40s", ok, b"")); build, old, fw = (pathlib.Path(__file__).resolve().parents[2] / "xiao/dist/xiao.img").read_bytes()[48:56], None, None
+                else: more += pack(4, struct.pack("<I", len(fw["b"]) if random.random() > .02 or len(fw["b"]) < 1024 else len(fw["b"]) - 1024))
             elif t == 20 and shot:
                 k, i, at = struct.unpack("<BBI", d)
                 if i == shot[0] and k == shot[2]:

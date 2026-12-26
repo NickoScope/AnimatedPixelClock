@@ -2,6 +2,7 @@
 //   c++ -std=c++11 -Wall -Wextra -fsanitize=address,undefined -Isrc/link tools/link/link_test.cpp -o /tmp/lt && /tmp/lt
 #include "link_proto.h"
 #include "../../xiao/src/air_quality.h"
+#include "faces_db.h"
 #include <stdio.h>
 #include <cmath>
 #include <stdlib.h>
@@ -41,6 +42,17 @@ int main() {
     t += 3000; CHECK(std::fabs(q.next(100000 * std::exp(-0.2f), 60, t) - 100) < 1);                           // damp, not dirty
     t += 3000; CHECK(q.next(200000, 40, t) == 100); t += 3000; CHECK(q.next(100000, 40, t) < 40);             // a new best
     for (int i = 0; i < 57600 * 3; i++) { t += 3000; q.next(100000, 40, t); } CHECK(q.next(100000, 40, t) > 85); }   // six days later that is the usual air
+  { std::vector<FaceRecord> mem(kFaceMost); FacesDb d; d.begin(mem.data()); srand(3);                          // faces: near is near, far is far
+    std::vector<std::vector<int8_t>> who(30, std::vector<int8_t>(::kFaceDim)); for (auto &f : who) for (auto &v : f) v = (int8_t)(rand() % 255 - 127);
+    auto near = [&](int i) { std::vector<int8_t> f = who[i]; for (auto &v : f) { int x = v + rand() % 81 - 40; v = (int8_t)(x > 127 ? 127 : x < -127 ? -127 : x); } return f; };
+    CHECK(!d.who(who[0].data()).name && sizeof(FaceRecord) == 564);
+    for (int i = 0; i < 20; i++) for (int k = 0; k < 3; k++) CHECK(d.add(("P" + std::to_string(i)).c_str(), 20261226, near(i).data()));
+    for (int i = 0; i < 30; i++) { FaceMatch m = d.who(near(i).data()); if (i < 20) CHECK(m.name && std::string(m.name) == "P" + std::to_string(i) && m.like > kFaceSure); else CHECK(m.like < kFaceLike); }
+    for (int k = 0; k < 20; k++) CHECK(d.add("P1", 1, near(1).data())); CHECK(d.count() == 19 * 3 + kFaceOfOne);                   // nine of one at the most
+    V file(d.data(), d.data() + d.size()); V broken = file; broken.resize(broken.size() - 100); broken[0] = 'X';
+    std::vector<FaceRecord> mem2(kFaceMost); FacesDb e; e.begin(mem2.data()); CHECK(e.load(file.data(), file.size()) == d.count() && e.load(broken.data(), broken.size()) == d.count() - 2);
+    CHECK(d.forget("P1") == kFaceOfOne && !d.forget("P1") && !d.add("", 1, who[0].data()) && !d.add(std::string(44, 'a').c_str(), 1, who[0].data())); d.forget("P0");
+    CHECK(!d.who(near(1).data()).name || d.who(near(1).data()).like < kFaceLike); }
   { uint16_t seen = 65534; CHECK(more(1, seen) == 3 && more(1, seen) == 0); }
   { uint8_t d[1 + 6 * sizeof(Value)] = {1}; CHECK(sizeof(Module) <= kMaxSmall && sizeof d <= kMaxSmall && sizeof(Module) == 54 && sizeof(Value) == 18); Reader r; CHECK(read(r, frame(VALUES, 40, d, sizeof d)) == std::vector<int>{40}); }   // the fullest frame of a part passes
   { uint8_t s[8]; CHECK(!pack(s, sizeof s, 1, 1, s, 1) && !pack(s, sizeof s, 1, 1, s, kMaxData + 1)); }

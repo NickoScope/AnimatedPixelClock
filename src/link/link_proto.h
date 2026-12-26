@@ -65,7 +65,7 @@ struct Welcome { uint8_t proto; uint8_t helloSeq; uint32_t upS; };
 enum State : uint8_t { ABSENT = 0, WORKING = 1, FAULT = 2 };
 struct Module  { uint8_t id, state; char name[12]; char note[40]; };
 struct Value   { char key[8]; float v; char unit[6]; };
-enum What : uint8_t { LIVE = 1, PHOTO = 2, RECORDING = 3, VIDEO = 4, CLIP = 5 };
+enum What : uint8_t { LIVE = 1, PHOTO = 2, RECORDING = 3, VIDEO = 4, CLIP = 5, FACES = 6 };
 // A CLIP is the film for the panel's own screen: "SCL1", u16 pictures, u16 0, then of each its size and its time in ms
 // (u32 both), then the pictures, JPEG 128 x 64. A VIDEO is a QuickTime file.
 struct Order   { char part[12]; char what[12]; uint16_t arg; uint8_t id; };     // id: of a photo or a recording, its Shot carries it
@@ -74,6 +74,10 @@ struct Ask     { uint8_t kind, id; uint32_t at; };
 struct FwOffer { uint32_t size; uint8_t sha256[32]; };
 struct FwAsk   { uint32_t at; };
 struct FwEnd   { uint8_t ok; char why[40]; };
+// FACES follows a PHOTO with its id, a moment later: the faces in it, the surest first, none as well.
+const int kFacesMost = 4, kFaceDim = 512;
+struct FacesHead { char magic[4]; uint8_t n, zero; uint16_t dim; };                       // "FAC1"
+struct Face      { int16_t box[4]; uint8_t score, zero; int8_t print[kFaceDim]; };        // box: left, top, right, bottom, thousandths of the photo
 #pragma pack(pop)
 
 inline uint16_t crc16(const uint8_t *p, size_t n, uint16_t c = 0xFFFF) {
