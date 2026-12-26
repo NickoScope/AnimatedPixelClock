@@ -17,6 +17,7 @@
 #include "../weather/weather.h"
 #include "weather_layout.h"
 #if defined(CLIMATE_ENABLED)
+#include "../link/link.h"
 #include "../climate/climate.h"
 #endif
 
@@ -71,6 +72,15 @@ void displayClockWithWeather() {
   s.indoor = climate::weatherIndoor(settings.climateEnabled, settings.climateShow, in.state);
   s.inTempC = in.tempC;
   s.inHumidity = in.humidity;
+#if defined(XIAO_LINK_ENABLED)
+  // A sensor out in the room is truer than the one on the warm board.
+  float roomC, roomRh;
+  if (settings.climateShow == climate::kShowSplit && linkRoom(roomC, roomRh)) {
+    s.indoor = climate::WeatherIndoor::Live;
+    s.inTempC = roomC;
+    s.inHumidity = roomRh;
+  }
+#endif
 #endif
 
   s.nowMs = millis();

@@ -346,6 +346,8 @@ bool linkValue(const char *part, const char *key, float &v, uint32_t mostAgeMs) 
   return false;
 }
 
+bool linkRoom(float &tempC, float &humidity) { return linkValue("i2c", "temp", tempC, 30000) && linkValue("i2c", "hum", humidity, 30000); }
+
 void linkSenseJson(JsonObject o) {
   o["up"] = s_up;
   JsonArray a = o["parts"].to<JsonArray>();

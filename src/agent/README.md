@@ -49,6 +49,9 @@ writes text only, so `panel/image_send.h` puts it into the request as it leaves.
 that asks for it, twice at most, and never after a web search. `sd_card` became `panel`'s `sd`: the core holds 8 tools.
 Tried on a twin with `tools/link/fake_sense.py` and `test/fake_claude.py`.
 
+**A photograph under the knob** (`photo_view.cpp`). A click on the answer's photograph opens the page PHOTO, turns zoom
+it, a click gives the knob back. The picture is kept up to 1024 wide, 1.5 MB of PSRAM.
+
 **Photographs** (`show_photo`, `photo.cpp`). Openverse finds a Creative Commons
 picture, Wikimedia Commons stands behind it; a 330-wide copy is decoded by the ROM
 (baseline JPEG), scaled, sharpened and written into a Lua script, so the album keeps

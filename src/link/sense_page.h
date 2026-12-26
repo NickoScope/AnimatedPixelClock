@@ -29,7 +29,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;background:#0b051
 <section id="sPin" hidden><form id="fPin"><label for="pin">PIN агента</label><div class="row"><input id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="12"><button class="go">Войти</button></div></form></section>
 <p class="err" id="err" role="status" style="margin:10px 0 0"></p>
 <section id="sCam" hidden><h2>Камера</h2><div class="row"><button class="go" id="snap">Сделать фото</button><button id="flash">Фото со вспышкой</button></div><p class="dim" id="camT" role="status" style="margin:10px 0 0"></p>
-<div id="shot" hidden><img id="img" alt="Последнее фото с камеры Sense"><div class="row"><a class="btn" id="get">Скачать</a><button id="keepP">Сохранить на SD-карту</button></div></div>
+<div id="shot" hidden><img id="img" alt="Последнее фото с камеры Sense"><div class="row"><a class="btn" id="get">Скачать</a><button id="keepP">Сохранить на SD-карту</button><button id="view">Показать на панели</button></div><p class="dim" style="margin:8px 0 0">На панели: нажмите ручку и крутите, это зум.</p></div>
 <h2 style="margin-top:18px">Видео</h2><div class="row"><button class="go" id="f10">Снять 10 секунд</button><button id="f30">Снять 30 секунд</button></div><p class="dim" id="filmT" role="status" style="margin:10px 0 0"></p>
 <div id="mov" hidden><video id="vid" controls playsinline style="width:100%;border-radius:12px;display:block;margin:10px 0"></video><div class="row"><a class="btn" id="getF">Скачать</a><button id="keepF">Сохранить на SD-карту</button><button id="play" hidden>Показать на панели</button></div></div>
 <label class="sw" style="margin-top:12px"><input type="checkbox" id="screen"><span>Экран CAMERA на панели<small>Живая картинка: поверните ручку до страницы CAMERA. Карусель её пропускает.</small></span></label>
@@ -42,7 +42,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;background:#0b051
 const $=i=>document.getElementById(i),show=(i,v)=>$(i).hidden=!v,el=(t,x)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;return e};
 let pin=sessionStorage.pin||'',D=null,have={},T=0;
 const RU={'wrong PIN':'Неверный PIN','too many wrong PINs, wait a minute':'Слишком много попыток, подождите минуту','pin not set':'Сначала придумайте PIN на странице «Агент»'};
-const NAME={camera:'Камера',sound:'Микрофон',knob:'Ручка',i2c:'Датчики I2C',sense:'Модуль'},KEY={motion:'Движение',light:'Свет',fps:'Кадров в секунду',level:'Громкость',bpm:'Темп',beats:'Удары',dsp:'Анализ',chip:'Чип',ram:'Память',psram:'PSRAM',up:'Работает'},STATE=['не подключено','работает','неисправность'];
+const NAME={camera:'Камера',sound:'Микрофон',knob:'Ручка',i2c:'Датчики I2C',sense:'Модуль'},KEY={temp:'Температура',hum:'Влажность',press:'Давление',gas:'Газ',air:'Чистота воздуха',motion:'Движение',light:'Свет',fps:'Кадров в секунду',level:'Громкость',bpm:'Темп',beats:'Удары',dsp:'Анализ',chip:'Чип',ram:'Память',psram:'PSRAM',up:'Работает'},STATE=['не подключено','работает','неисправность'];
 async function call(u,o){let r;try{r=await fetch(u,o)}catch(e){throw Error('Панель не отвечает')}if(r.ok)return r;let j={};try{j=await r.json()}catch(e){}const e=Error(RU[j.error]||j.error||'Ошибка '+r.status);e.code=r.status;throw e}
 async function post(b){$('err').textContent='';try{await call('/api/sense',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin,...b})});await load();return true}catch(e){fail(e);return false}}
 function fail(e){$('err').textContent=e.message;if(e.code==403||e.code==429||/PIN/.test(e.message)){pin='';delete sessionStorage.pin;draw();$('pin').focus()}}
@@ -55,7 +55,7 @@ $('parts').replaceChildren(...D.parts.map(x=>{const s=el('section'),h=el('h2',NA
 fetchShot('photo',D.photo);fetchShot('rec',D.rec);fetchShot('film',D.film)}
 async function load(){clearTimeout(T);let quick=false;try{D=await(await call('/api/sense')).json();draw();quick=[D.photo,D.rec,D.film,D.clip].some(s=>s.step=='asked'||s.step=='coming')}catch(e){$('st').textContent=e.message}T=setTimeout(load,quick?700:3000)}
 $('fPin').onsubmit=async e=>{e.preventDefault();pin=$('pin').value;$('pin').value='';if(await post({})){sessionStorage.pin=pin;draw()}};
-$('snap').onclick=()=>post({photo:true});$('flash').onclick=()=>post({photo:true,flash:true});$('rec').onclick=()=>post({rec:5});$('f10').onclick=()=>post({film:10});$('f30').onclick=()=>post({film:30});$('play').onclick=()=>post({play:true});
+$('snap').onclick=()=>post({photo:true});$('flash').onclick=()=>post({photo:true,flash:true});$('rec').onclick=()=>post({rec:5});$('f10').onclick=()=>post({film:10});$('f30').onclick=()=>post({film:30});$('play').onclick=()=>post({play:true});$('view').onclick=()=>post({view:true});
 for(const i of['screen','watch','turn'])$(i).onchange=e=>post({[i]:e.target.checked});
 const keep=(b,k)=>$(b).onclick=async()=>{if(await post({keep:k})){$(b).textContent='Сохранено';setTimeout(()=>$(b).textContent='Сохранить на SD-карту',3000)}};keep('keepP','photo');keep('keepR','rec');keep('keepF','film');
 load()</script></body></html>

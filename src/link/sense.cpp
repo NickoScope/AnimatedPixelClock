@@ -10,6 +10,7 @@
 #include <time.h>
 #include "../agent/agent.h"
 #include "../agent/photo.h"
+#include "../agent/photo_view.h"
 #include "../audio/audio_mic.h"
 #include "../debug/dbg_log.h"
 #include "../display/display.h"
@@ -222,10 +223,11 @@ void see(Taken &t, const char *part, uint32_t patience) {
   } else if (t.step == COMING && (!rx.on || rx.s.kind != t.kind || now - rx.askMs > 6000 || now - t.sinceMs > 180000)) fail(t, "it broke off");
 }
 
-bool showCamera() {
-  for (int i = 0; i < panelPageCount(); i++) if (!strcmp(panelPageName((uint8_t)i), "CAMERA")) return panelShowPage((uint8_t)i);
+bool showNamed(const char *name) {
+  for (int i = 0; i < panelPageCount(); i++) if (!strcmp(panelPageName((uint8_t)i), name)) return panelShowPage((uint8_t)i);
   return false;
 }
+bool showCamera() { return showNamed("CAMERA"); }
 bool playClip() {
   if (clipCount() < 1) return false;
   s_playMs = lnk::moment(millis());               // first: the page is there for it
@@ -300,6 +302,12 @@ void handlePost() {
     if (!linkPart("camera")) return refuse(503, "камера не на связи");
     if (filmBusy()) return refuse(409, "видео уже пишется");
     filmStart(constrain(in["film"].as<int>(), 1, 30));
+  }
+  if (in["view"] | false) {
+    if (s_photo.step != READY) return refuse(409, "показывать нечего");
+    if (!photoViewKeep(s_photo.p, s_photo.n)) return refuse(500, "снимок не открылся");
+    photoViewOpen(true);
+    if (!showNamed("PHOTO")) return refuse(409, "экран не переключился");
   }
   if (in["play"].is<bool>()) {
     if (!in["play"].as<bool>()) s_playMs = 0;

@@ -34,6 +34,7 @@
 #include "panel_card.h"
 #include "panel_photo.h"
 #include "photo.h"
+#include "photo_view.h"
 #include "devices.h"
 #include "image_send.h"
 #include "../climate/climate.h"
@@ -63,6 +64,7 @@ const uint32_t kErrorMs     = 20000;           // "the network is down" need not
 const uint32_t kTryWaitMs   = 25000;           // loop() may be in a web request when a scene arrives
 const uint8_t  kPinTries    = 5;
 const uint32_t kPinLockMs   = 60000;
+const size_t   kSendRoom    = 18000;           // internal RAM left free while a request goes out
 
 void *psAlloc(size_t n) { return heap_caps_malloc(n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT); }
 void *psResize(void *p, size_t n) { return heap_caps_realloc(p, n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT); }
@@ -181,9 +183,13 @@ struct Tls : Transport {
     if (fresh) { fresh = false; with.begin(pics, n > 18 && !memcmp(p, "POST /v1/messages ", 18) ? npics : 0); }
     return with.write(p, n);
   }
+  // A request of 80 KB and a photograph in it: Wi-Fi keeps what it has not sent yet in internal RAM, 1.6 KB a packet,
+  // and took all but 4 KB of it (the panel, 2026-12-26: 26 allocations refused, the portal's among them). So a
+  // kilobyte at a time, and the next when the last ones have gone.
   bool raw(const char *p, size_t n) {
     while (n) {
-      const size_t k = c ? c->write((const uint8_t *)p, n) : 0;
+      for (int i = 0; i < 100 && heap_caps_get_free_size(MALLOC_CAP_INTERNAL) < kSendRoom; i++) vTaskDelay(pdMS_TO_TICKS(5));
+      const size_t k = c ? c->write((const uint8_t *)p, n < 1024 ? n : 1024) : 0;
       if (!k) return false;
       p += k; n -= k;
     }
@@ -437,6 +443,7 @@ struct PanelWorld : World, Card, Photos, Device {
       dbgLogf("[agent] photo %u B, %s %s, %u ms\n", (unsigned)jpeg.size(), s ? "shown" : "refused:", why, (unsigned)(millis() - t0));
       if (!s) continue;
       { Guard g(lock); psFree(scene); scene = s; sceneLen = n; }
+      pictured.store(photoViewKeep((const uint8_t *)jpeg.c_str(), jpeg.size()));
       out.put("фото на экране, номер "); out.put_i32(at + 1); out.put(": "); out.put(f.title.c_str());
       if (f.about.length()) { out.put(". Описание: "); out.put(f.about.c_str()); }
       out.put(". Другие находки:");
@@ -449,6 +456,7 @@ struct PanelWorld : World, Card, Photos, Device {
 
   // ---- the panel's own devices. Whatever touches them runs in loop(): job() waits for its turn.
   std::atomic<uint8_t> jobState{TRY_IDLE}; std::function<void()> work;
+  std::atomic<bool> pictured{false};           // a photograph is this answer's picture, and photo_view.h has it
   std::atomic<bool> yields{false};             // the screen shows the outcome itself, the answer steps aside
   bool job(std::function<void()> f) {
     work = std::move(f);
@@ -487,6 +495,7 @@ struct PanelWorld : World, Card, Photos, Device {
       size_t len = 0;
       char *s = photoScript(p, n, "", len, why);
       if (s) { Guard g(lock); psFree(scene); scene = s; sceneLen = len; onScreen = true; }
+      if (s && photoViewKeep(p, n)) pictured.store(true);
       image = net.npics;
       net.pics[net.npics++] = {p, n};
       return true;
@@ -622,7 +631,7 @@ void conversation(void *) {                    // on the broker's task
   readConfig();
   AskRequest *r = (AskRequest *)psAlloc(sizeof(AskRequest));
   // One question a job: the trains and the weather get their turn between two.
-  if (r && S->queue.next(*r)) { S->world.yields.store(false); S->agent.run(*r); S->net.forget(); S->queue.finish(); s_again.store(true); }
+  if (r && S->queue.next(*r)) { S->world.yields.store(false); S->world.pictured.store(false); S->agent.run(*r); S->net.forget(); S->queue.finish(); s_again.store(true); }
   psFree(r);
   memset(S->cfg.api_key, 0, sizeof S->cfg.api_key);
   S->agent.set_config(S->cfg);                 // the key does not stay in memory
@@ -649,6 +658,10 @@ void lookAround(Around &a) {
 #if defined(CLIMATE_ENABLED)
   const ClimateReading in = climateGet();
   if (in.state == ClimateState::Ok) { s.room_c = in.tempC; s.room_rh = in.humidity; }
+#endif
+#if defined(XIAO_LINK_ENABLED)
+  float roomC, roomRh;                               // a sensor away from the panel's own warmth, if there is one
+  if (linkRoom(roomC, roomRh)) { s.room_c = roomC; s.room_rh = roomRh; }
 #endif
   {
     JsonDocument d(webJsonAllocator());
@@ -788,10 +801,11 @@ void picture() {
   if (s_last.thumb && luaEffectsThumb(s_last.thumb)) s_last.pictured = true;
 }
 
+bool s_photoAnswer = false;                    // a click on it opens the photograph for the knob
 bool s_fromAlbum = false;                      // what is on the screen came out of the album
 
 void dropAnswer() {
-  s_fromAlbum = false;
+  s_fromAlbum = s_photoAnswer = false;
   psFree(s_scene); s_scene = nullptr;
   psFree(s_card); s_card = nullptr;
 }
@@ -835,7 +849,11 @@ void showAnswer(uint16_t id) {
     sdJournalPrivate(line.c_str());
   }
   keepLast(id, scene, n, have ? row->text : "");
-  if (have && id != s_dismissed) present(scene, n, row->text, row->code == Code::Ok, S->world.yields.load());
+  if (have && id != s_dismissed) {
+    const bool photo = scene && S->world.pictured.load();
+    present(scene, n, row->text, row->code == Code::Ok, S->world.yields.load());
+    s_photoAnswer = photo;
+  }
   else { psFree(scene); dropAnswer(); stage(OFF, 0); }
   psFree(row);
 }
@@ -1082,6 +1100,9 @@ void agentLoop() {
     luaEffectsFilmMake(kThinkingLua, sizeof(kThinkingLua) - 1, 160, 20);   // its PERIOD is 8 s: 3.9 MB of 15 free
   }
   if (s_again.exchange(false)) s_wantRun = true;
+#if defined(CLIMATE_ENABLED)
+  climateNoteShown();                          // the board's sensor is read while somebody may ask: every ten seconds
+#endif
   if (s_wantRun && nbRunLong(conversation, nullptr)) s_wantRun = false;
   S->world.tryScene();
   S->world.tryCard();
@@ -1126,6 +1147,7 @@ void agentHome(bool on) {
 }
 
 bool agentOnScreen() { return s_stage != OFF; }
+bool agentPhotoOnScreen() { return s_photoAnswer && (s_stage == SCENE || s_stage == CARD) && photoViewReady(); }
 void agentDismiss() {
   if (S) s_dismissed = S->sink.working.load();
   dropAnswer();

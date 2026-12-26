@@ -26,6 +26,9 @@ bool linkUp();
 bool linkExpected();                    // it was there last time
 bool linkPart(const char *name);        // that part of the Sense is there and works
 bool linkValue(const char *part, const char *key, float &v, uint32_t mostAgeMs);
+// The air of the room, from a sensor on the Sense's I2C: away from the warmth of the panel. The board's own SHTC3
+// then tells the temperature inside the case. false: there is no such sensor, or it is silent.
+bool linkRoom(float &tempC, float &humidity);
 void linkSay(uint8_t type, const void *data, size_t n);
 void linkInfoJson(JsonObject o);        // "link" of /api/info
 void linkSenseJson(JsonObject o);       // GET /api/sense: its parts and what they measure

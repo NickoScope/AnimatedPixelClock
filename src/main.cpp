@@ -136,6 +136,7 @@ enum CtrlPage : uint8_t {
 #endif
 #if defined(AGENT_ENABLED)
   PAGE_AGENT,                    // a QR code to /agent: src/agent
+  PAGE_PHOTO,                    // a photograph under the knob: src/agent/photo_view.h
 #endif
 #if defined(XIAO_LINK_ENABLED)
   PAGE_CAMERA,                   // what the Sense sees: src/link/sense.h
@@ -188,6 +189,7 @@ int getOptimalRefreshRate();
 #include "railboard/railboard.h"
 #include "media/media.h"
 #include "agent/agent.h"
+#include "agent/photo_view.h"
 #include "debug/sd_journal.h"
 #include "link/link.h"
 #include "boot/boot_screen.h"
@@ -313,6 +315,7 @@ int getOptimalRefreshRate() {
 #endif
 #if defined(XIAO_LINK_ENABLED)
   if (ctrlPage == PAGE_CAMERA) return 20;
+  if (ctrlPage == PAGE_PHOTO) return 30;
 #endif
 #if defined(MEDIAPLAYER_ENABLED) && defined(CONTROL_ENCODER_ENABLED)
   // 20 Hz while a title scrolls or the knob's countdown runs, else 5 Hz.
@@ -715,6 +718,9 @@ static void wcKnob(int8_t d) {
 #endif
 
 static bool ctrlPageHasControls(uint8_t page) {
+#if defined(AGENT_ENABLED)
+  if (page == PAGE_PHOTO) return true;
+#endif
 #if defined(FLIGHTBOARD_ENABLED)
   if (page == PAGE_FLIGHTBOARD) return true;
 #endif
@@ -750,6 +756,9 @@ static uint32_t ctrlEnterTimeoutMs(uint8_t page) {
 // A page its own module keeps off the walk, beyond the portal's switches: a
 // market page switched off with display.pages.
 static bool ctrlPageVisitable(uint8_t page) {
+#if defined(AGENT_ENABLED)
+  if (page == PAGE_PHOTO) return photoViewIsOpen();
+#endif
 #if defined(XIAO_LINK_ENABLED)
   if (page == PAGE_CAMERA) return senseScreenOn();   // switched on in /sense, and the camera is there
 #endif
@@ -796,6 +805,7 @@ static const char *ctrlPageName(uint8_t page) {
 #endif
 #if defined(AGENT_ENABLED)
   if (page == PAGE_AGENT) return "AGENT";
+  if (page == PAGE_PHOTO) return "PHOTO";
 #endif
 #if defined(XIAO_LINK_ENABLED)
   if (page == PAGE_CAMERA) return "CAMERA";
@@ -807,6 +817,9 @@ static const char *ctrlPageName(uint8_t page) {
 }
 
 static const char *ctrlEnterHint(uint8_t page) {
+#if defined(AGENT_ENABLED)
+  if (page == PAGE_PHOTO) return "TURN: ZOOM";
+#endif
 #if defined(FLIGHTBOARD_ENABLED)
   if (page == PAGE_FLIGHTBOARD) return "TURN: AIRPORT";
 #endif
@@ -1199,6 +1212,12 @@ void loop() {
     if (fx3dOwnsScreen()) { fx3dStop(); continue; }   // the first touch gives the panel back
 #endif
 #if defined(AGENT_ENABLED)
+    if (agentPhotoOnScreen() && (e == CTRL_PRESS || e == CTRL_LONG)) {   // a click on a photograph: turns zoom it
+      agentDismiss();
+      photoViewOpen(true);
+      if (photoViewIsOpen()) { ctrlPage = PAGE_PHOTO; ctrlEntered = true; ctrlToast("TURN: ZOOM"); }
+      continue;
+    }
     if (agentOnScreen()) { agentDismiss(); continue; }   // the first touch gives the page back
 #endif
     // One meaning for the switch: held a little too long, it is still a click.
@@ -1267,6 +1286,9 @@ void loop() {
     if (ctrlMarketSub(ctrlPage) >= 0) { marketKnob((uint8_t)ctrlMarketSub(ctrlPage), d); continue; }
 #endif
     switch (ctrlPage) {
+#if defined(AGENT_ENABLED)
+    case PAGE_PHOTO:       photoViewZoom(d); break;
+#endif
 #if defined(FLIGHTBOARD_ENABLED)
     case PAGE_FLIGHTBOARD: fbKnob(d); break;
 #endif
@@ -1476,6 +1498,7 @@ void loop() {
   // microphone also runs while it is still trying. The leak stays closed:
   // `wanted` goes false the moment httpForceViz does.
 #if defined(XIAO_LINK_ENABLED)
+  if (ctrlPage != PAGE_PHOTO && photoViewIsOpen()) photoViewOpen(false);      // left: it is no page any more
   senseWants(ctrlPage == PAGE_CAMERA && !agentOnScreen(), httpForceViz);
 #endif
   audioPoll(httpForceViz && vizShouldDisplay(), httpForceViz);
@@ -1606,6 +1629,9 @@ void loop() {
 #if defined(XIAO_LINK_ENABLED)
     if (ctrlPage == PAGE_CAMERA) {
       senseRender();
+    } else
+    if (ctrlPage == PAGE_PHOTO) {
+      photoViewRender();
     } else
 #endif
 #if defined(CARDS_ENABLED) && defined(CONTROL_ENCODER_ENABLED)

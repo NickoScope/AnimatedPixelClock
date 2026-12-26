@@ -1,0 +1,5 @@
+{
+  "name": "bme68x",
+  "version": "4.4.8",
+  "description": "Bosch Sensortec's own driver of the BME680 and BME688"
+}

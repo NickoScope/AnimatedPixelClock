@@ -14,6 +14,7 @@ const int kLong = 160;                       // the longer side past the screen'
 void *ps(size_t n) { return heap_caps_malloc(n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT); }
 
 struct Job { const uint8_t *in; size_t n, at; uint8_t *rgb; int w, h; };
+struct Wide { Job in; uint16_t *p; int w, h; };        // the job first: feed() takes it for one
 
 UINT feed(JDEC *d, BYTE *to, UINT n) {
   Job *j = (Job *)d->device;
@@ -28,6 +29,15 @@ UINT store(JDEC *d, void *bitmap, JRECT *r) {
   const int w = r->right - r->left + 1;
   for (int y = r->top; y <= r->bottom; y++, p += w * 3)
     if (y < j->h && r->left + w <= j->w) memcpy(j->rgb + (y * j->w + r->left) * 3, p, (size_t)w * 3);
+  return 1;
+}
+
+UINT storeWide(JDEC *d, void *bitmap, JRECT *r) {
+  Wide *j = (Wide *)d->device;
+  const uint8_t *p = (const uint8_t *)bitmap;
+  for (int y = r->top; y <= r->bottom; y++)
+    for (int x = r->left; x <= r->right; x++, p += 3)
+      if (x < j->w && y < j->h) j->p[y * j->w + x] = (uint16_t)((p[0] & 0xF8) << 8 | (p[1] & 0xFC) << 3 | p[2] >> 3);
   return 1;
 }
 
@@ -97,6 +107,26 @@ bool photoUnpack(const uint8_t *jpeg, size_t n, uint8_t *rgb, int w, int h) {
   JDEC jd;
   Job j = {jpeg, n, 0, rgb, w, h};
   return pool && jd_prepare(&jd, feed, pool, 4096, &j) == JDR_OK && (int)jd.width == w && (int)jd.height == h && jd_decomp(&jd, store, 0) == JDR_OK;
+}
+
+bool photoOpen(const uint8_t *jpeg, size_t n, int most, uint16_t *&p, int &w, int &h) {
+  uint8_t *pool = (uint8_t *)ps(4096);
+  JDEC jd;
+  Wide j = {{jpeg, n, 0, nullptr, 0, 0}, nullptr, 0, 0};
+  bool ok = false;
+  if (pool && jd_prepare(&jd, feed, pool, 4096, &j) == JDR_OK && jd.width >= 32 && jd.height >= 32) {
+    int by = 0;
+    while (by < 3 && (int)(jd.width >> by) > most) by++;
+    j.w = (int)(jd.width >> by); j.h = (int)(jd.height >> by);
+    if (j.w <= most && j.h <= 2 * most && (j.p = (uint16_t *)ps((size_t)j.w * j.h * 2))) {
+      memset(j.p, 0, (size_t)j.w * j.h * 2);
+      ok = jd_decomp(&jd, storeWide, (BYTE)by) == JDR_OK;
+    }
+  }
+  heap_caps_free(pool);
+  if (!ok) { heap_caps_free(j.p); return false; }
+  p = j.p; w = j.w; h = j.h;
+  return true;
 }
 
 char *photoScript(const uint8_t *jpeg, size_t n, const char *credit, size_t &len, const char *&why) {

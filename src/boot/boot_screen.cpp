@@ -97,14 +97,24 @@ bool late(int i) {
 #endif
 #if defined(CLIMATE_ENABLED)
   case 1: {
+    float roomC, roomRh;
     const ClimateReading c = climateGet();
     if (c.state == ClimateState::Ok) snprintf(v, sizeof v, "%.0fC %.0f%%", c.tempC, c.humidity);
     else strcpy(v, c.state == ClimateState::Off ? "off" : c.state == ClimateState::Probing ? "starting" : "no data");
-    add("Climate", c.state == ClimateState::Ok ? OK : c.state == ClimateState::Absent ? BAD : NONE, v);
+    add(linkRoom(roomC, roomRh) ? "Case" : "Climate", c.state == ClimateState::Ok ? OK : c.state == ClimateState::Absent ? BAD : NONE, v);
     return true;
   }
 #endif
-  default: return i < 2;
+#if defined(XIAO_LINK_ENABLED)
+  case 2: {
+    float t, h;
+    if (!linkRoom(t, h)) return true;
+    snprintf(v, sizeof v, "%.0fC %.0f%%", t, h);
+    add("Room", OK, v);
+    return true;
+  }
+#endif
+  default: return i < 3;
   }
 }
 
