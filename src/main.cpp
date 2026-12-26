@@ -258,6 +258,7 @@ static inline uint8_t ctrlPageCount() {
 #endif
 #include "weather/weather.h"
 #include "rtc/board_rtc.h"
+#include "night/night_clock.h"
 #include "health/boot_health.h"
 #include "web/web.h"
 #include "web/web_heap_backoff.h"   // ALLOC_FAIL_WIFI_NEVER: the portal backs off while the radio starves
@@ -298,6 +299,9 @@ bool getTimeWithTimeout(struct tm *timeinfo, unsigned long timeout_ms) {
 int getOptimalRefreshRate() {
 #if defined(BOOT_SCREEN_ENABLED)
   if (bootActive()) return 30;
+#endif
+#if defined(NIGHT_CLOCK_ENABLED)
+  if (nightOnScreen()) return nightHz();
 #endif
 #if defined(YACHTRADAR_ENABLED)
   // Vessels crawl, but the page is a map and a stutter reads as a fault.
@@ -1228,6 +1232,9 @@ void loop() {
     }
     if (agentOnScreen()) { agentDismiss(); continue; }   // the first touch gives the page back
 #endif
+#if defined(NIGHT_CLOCK_ENABLED)
+    if (nightEvent(e)) continue;                          // by night a turn is its brightness, a press the panel back
+#endif
     // One meaning for the switch: held a little too long, it is still a click.
     if (e == CTRL_LONG) e = CTRL_PRESS;
 #if defined(CARDS_ENABLED)
@@ -1325,6 +1332,9 @@ void loop() {
   if (bootActive()) carouselNote();
 #endif
   if (agentOnScreen()) carouselNote();
+#if defined(NIGHT_CLOCK_ENABLED)
+  if (nightOnScreen()) carouselNote();     // nothing walks behind the night clock
+#endif
 #endif
   loopMark("agent");
 #endif
@@ -1534,6 +1544,9 @@ void loop() {
     lastNtpSyncTime = millis();
   }
 
+#if defined(NIGHT_CLOCK_ENABLED)
+  nightLoop();
+#endif
 #if defined(RTC_CHIP_ENABLED)
   rtcLoop();
   // The board's clock gave the time and the network has not confirmed it: go on asking.
@@ -1615,6 +1628,12 @@ void loop() {
     // Bright starfield details make partial scans visible. Do not clear/reuse
     // the previous front buffer until the queued flip has settled.
     if (showViz && settings.vizStyle == 5) display.waitForScanCompletion();
+#if defined(NIGHT_CLOCK_ENABLED)
+    const bool night = nightOnScreen();
+    if (night) animFullRepaint = false;             // it draws its figures and nothing else
+#else
+    const bool night = false;
+#endif
     if (!animFullRepaint) display.clearDisplay();
 
 #if defined(XIAO_LINK_ENABLED)
@@ -1631,13 +1650,18 @@ void loop() {
     } else
 #endif
 #if defined(FX3D_ENABLED)
-    if (fx3dOwnsScreen()) {
+    if (fx3dOwnsScreen() && !night) {
       fx3dRender();
     } else
 #endif
 #if defined(AGENT_ENABLED)
     if ((agentOnScreen() || ctrlPage == PAGE_AGENT) && luaEffectOnScreen()) {
       luaEffectsRender();          // over whatever page is up
+    } else
+#endif
+#if defined(NIGHT_CLOCK_ENABLED)
+    if (night) {
+      nightRender();
     } else
 #endif
 #if defined(XIAO_LINK_ENABLED)
@@ -1762,23 +1786,23 @@ void loop() {
     loopMark("render");
     // The system corners - A/M and Wi-Fi, or the remote being heard - over every
     // page, under the notification and the toast (src/display/sys_corners.h).
-    sysCornersDraw();
+    if (!night) sysCornersDraw();
     // Notification banner draws over whatever screen is active.
-    if (notifyActive()) {
+    if (notifyActive() && !night) {                 // by night nothing comes over the clock (the owner, 2026-12-26)
       drawNotifyOverlay();
     }
 
 #if defined(CONTROL_ENCODER_ENABLED)
     // After everything else, before the flip: a toast has to sit on top of
     // whatever the page drew. Every page now, since pages announce themselves.
-    clockStyleOverlay();
+    if (!night) clockStyleOverlay();
     // While a click has entered a page the system corner shows an amber arrow
     // in place of A/M (src/display/sys_corners.cpp): a 3x3 mark here was lost
     // against bright page headers, the owner never saw it.
 #endif
 #if defined(CARDS_ENABLED)
     // Last of all, because it replaces the page rather than decorating it.
-    if (cardsNotifyActive()) cardsNotifyRender();
+    if (cardsNotifyActive() && !night) cardsNotifyRender();
 #endif
 
     display.display();

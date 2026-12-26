@@ -23,6 +23,7 @@
 #include "sense_page.h"
 #include "faces_db.h"
 #include "lights.h"
+#include "../night/night_clock.h"
 #include "../radio/radio_sense.h"
 
 extern WebServer server;
@@ -426,6 +427,14 @@ bool s_moodOff = false;                          // the light itself was asked f
 int  s_auto = -1;
 const char *kAutoFile = "/sense_auto";
 
+// The clock one sleeps beside is on: no light in the case, whatever asked for it.
+bool nightHere() {
+#if defined(NIGHT_CLOCK_ENABLED)
+  return nightHolds();
+#else
+  return false;
+#endif
+}
 // What the strip is to show at this moment; code: of the owner's language, if that is it.
 lnk::Light lightNow(const String *&code, bool &hears, bool &sees) {
   const uint32_t now = millis();
@@ -433,7 +442,7 @@ lnk::Light lightNow(const String *&code, bool &hears, bool &sees) {
   lnk::Light l = s_light;
   const Over *o = nullptr;
   code = &s_ownCode; hears = s_ownHears; sees = s_ownSees;
-  const int autos = senseAuto(), night = autos & AUTO_NIGHT ? displayNightPercent() : 100;
+  const int autos = senseAuto(), night = nightHere() ? 0 : autos & AUTO_NIGHT ? displayNightPercent() : 100;
   if (s_event.on) o = &s_event;
   else if (s_while.on) o = &s_while;
   else if (s_mood == MOOD_THINK && (autos & AUTO_THINK)) { l.effect = lights::THINK; l.speed = 50; }

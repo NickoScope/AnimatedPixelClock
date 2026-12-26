@@ -842,6 +842,33 @@ static const char PAGE_HTML[] PROGMEM = R"PAGE(<!doctype html>
             </div>
           </div>
 
+          <div class="card" data-need="nightclock">
+            <h2 class="card-title">Night clock</h2>
+            <label class="check-row standalone">
+              <input type="checkbox" id="ncOn">
+              <span class="check-box" aria-hidden="true"></span>
+              <span class="check-text"><strong>A clock to sleep beside</strong><span class="ct-hint">Faint red figures on black: the time, the room, the weather outside. Nothing moves, the case light is off. Turn the knob for its brightness, press it to have the panel back for five minutes.</span></span>
+            </label>
+            <div class="subcard">
+              <div class="grid-2">
+                <div class="field" style="margin-bottom:0"><label class="field-label" for="ncFrom">From</label><input type="time" id="ncFrom"></div>
+                <div class="field" style="margin-bottom:0"><label class="field-label" for="ncTo">Until</label><input type="time" id="ncTo"></div>
+              </div>
+              <div class="field" style="margin:18px 0 0">
+                <label class="field-label" for="ncLevel">Brightness, 1 to 18</label>
+                <input type="range" id="ncLevel" min="1" max="18" step="1">
+                <p class="field-hint">Choose it in the dark, from the bed.</p>
+              </div>
+            </div>
+            <label class="check-row standalone" style="margin-top:14px">
+              <input type="checkbox" id="ncDark">
+              <span class="check-box" aria-hidden="true"></span>
+              <span class="check-text"><strong>Dark until touched</strong><span class="ct-hint">The screen stays black; a touch of the knob shows the time for ten seconds.</span></span>
+            </label>
+            <div class="page-actions"><button type="button" class="btn" id="ncTry">Try it for a minute</button></div>
+            <p class="field-hint" id="ncNote" role="status">Changes here are kept at once.</p>
+          </div>
+
           <div class="card">
             <h2 class="card-title">Night mode</h2>
             <label class="check-row standalone">
@@ -1445,6 +1472,22 @@ span.textContent = (inp.value / div).toFixed(fixed) + suf;
 $$('input[type="range"]').forEach(function (inp) { inp.addEventListener('input', function () { fmtRange(inp); }); });
 function toggle(el, on) { if (el) el.style.display = on ? '' : 'none'; }
 var syncs = [];   // what shows or hides with a value: run again once the values are in
+var ncOn = $('#ncOn');
+function ncCall(b) {
+return fetch('/api/night', b ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) } : {}).then(function (r) { return r.json(); }).then(function (d) {
+if (!d.success) throw new Error(d.error);
+ncOn.checked = d.on; $('#ncFrom').value = d.from; $('#ncTo').value = d.to; $('#ncLevel').value = d.level; $('#ncDark').checked = d.dark;
+if (b) $('#ncNote').textContent = d.trying ? 'On the panel for a minute.' : 'Kept.';
+}).catch(function (e) { $('#ncNote').textContent = 'Not kept: ' + e.message; });
+}
+if (ncOn) {
+ncOn.addEventListener('change', function () { ncCall({ on: ncOn.checked }); });
+$('#ncDark').addEventListener('change', function () { ncCall({ dark: this.checked }); });
+$('#ncLevel').addEventListener('change', function () { ncCall({ level: +this.value }); });
+['#ncFrom', '#ncTo'].forEach(function (q) { $(q).addEventListener('change', function () { if (this.value) ncCall(q === '#ncFrom' ? { from: this.value } : { to: this.value }); }); });
+$('#ncTry').addEventListener('click', function () { ncCall({ 'try': true }); });
+ncCall();
+}
 var nightChk = $('#enableScheduledDimming');
 if (nightChk) { var fn = function () { toggle($('#nightFields'), nightChk.checked); }; nightChk.addEventListener('change', fn); syncs.push(fn); }
 var offChk = $('#enableScheduledOff');

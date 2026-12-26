@@ -27,6 +27,7 @@
 #include "../presence/presence_model.h"   // the presence settings' bounds, in every build
 #if defined(CLIMATE_ENABLED)
 #include "../rtc/board_rtc.h"
+#include "../night/night_clock.h"
 #include "../climate/climate.h"
 #endif
 #if defined(IR_ENABLED)
@@ -391,6 +392,9 @@ void setupWebServer() {
  server.on("/api/clock/style", HTTP_GET, handleSetClockStyle);
  server.on("/api/reboot", HTTP_GET, handleReboot);
 #if defined(CONTROL_ENCODER_ENABLED)
+#if defined(NIGHT_CLOCK_ENABLED)
+ nightWebBegin();   // /api/night
+#endif
  panelWebBegin();   // the Panel group: /api/panel, /api/knob and one per page module
 #endif
 
@@ -1230,6 +1234,9 @@ void handlePortalValues() {
     String features = panelWebFeatures();   // the page drops the Panel parts not listed
 #else
     String features;                        // no Panel group at all
+#endif
+#if defined(NIGHT_CLOCK_ENABLED)
+    features += features.length() ? " nightclock" : "nightclock";   // the Night clock card
 #endif
 #if defined(CLIMATE_ENABLED)
     features += features.length() ? " climate" : "climate";   // the Indoor sensor card

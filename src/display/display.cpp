@@ -4,6 +4,7 @@
  * Display initialization and brightness control for the HUB75 RGB matrix.
  */
 
+#include "../night/night_clock.h"
 #include "display.h"
 #include "../config/config.h"
 #include "../config/settings.h"
@@ -54,6 +55,10 @@ static inline uint16_t minuteOfDay(uint8_t hour, uint8_t minute) {
 
 static bool resolveScheduledBrightnessTarget(uint8_t &targetBrightness) {
   targetBrightness = sanitizeBrightnessValue(settings.displayBrightness);
+
+#if defined(NIGHT_CLOCK_ENABLED)
+  if (!isDisplayScheduledOff() && nightBrightness(targetBrightness)) return true;
+#endif
 
   if (!settings.enableScheduledDimming && !settings.enableScheduledOff) {
     return true;
