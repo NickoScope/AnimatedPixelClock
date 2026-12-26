@@ -260,7 +260,7 @@ agent's PIN.
 | 5V | the 5 V supply **through a Schottky diode**, 1 A or more |
 | D0, D1, D3 | the knob: A, B, button; its common goes to **GND** here |
 | D4, D5 | I2C: SDA, SCL |
-| D10 | the LED strip's data, through a 3.3 to 5 V level shifter and 330 Ohm; its 5 V straight from the supply |
+| D10 | the LED strip's data. A short strip works straight from the pin (15 LEDs here); if it flickers, add a 74AHCT125. Its 5 V straight from the supply, the grounds together |
 
 **Take the knob off IO45, IO46 and 3V3 before you connect the module.** Wires up
 to 20 cm. The first firmware goes in over the module's own USB
