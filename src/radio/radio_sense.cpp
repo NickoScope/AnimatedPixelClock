@@ -26,7 +26,8 @@ portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 uint8_t s_from[6] = {};
 RadioMotion::Second s_last;
 int  s_on = -1, s_sock = -1;
-bool s_csi = false;
+bool s_csi = false, s_slow = false;
+int8_t s_said = -1;                              // the last mark, for the page
 int8_t s_mark = -1;                              // 1 here, 0 gone, -1 not said; goes into the next line
 float s_sum = 0, s_most = 0;
 int  s_seconds = 0, s_moved = 0, s_packets = 0;
@@ -111,17 +112,20 @@ void radioSet(bool on) {
   s_on = on;
   if (on) LittleFS.remove(kOff); else { File f = LittleFS.open(kOff, "w"); if (f) f.write('1'); stop(); }
 }
-void radioMark(bool here) { s_mark = here; dbgLogf("[radio] the owner says: %s\n", here ? "here" : "gone"); }
+void radioMark(bool here) { s_mark = s_said = here; dbgLogf("[radio] the owner says: %s\n", here ? "here" : "gone"); }
 void radioLoop() {
   static uint32_t pingMs = 0, secondMs = 0, tryMs = 0;
-  static uint8_t seconds = 0;
+  static uint8_t seconds = 0, few = 0;
   const uint32_t now = millis();
   if (!radioOn()) return;
   if (WiFi.status() != WL_CONNECTED) { stop(); return; }
   if (now < 30000) return;                       // the start has enough to do
   if (!tryMs || now - tryMs > 5000) { tryMs = now; if (!start()) { stop(); return; } }      // and again: the router may have changed
   if (!s_csi || s_sock < 0) return;
-  if (now - pingMs >= 50) { pingMs = now; ping(); }
+  // Unanswered pings wait in the Wi-Fi's internal memory, and there is little of it: a weak link gets two a second.
+  static uint32_t slowMs = 0;
+  const bool slow = (slowMs && now - slowMs < 10000) || heap_caps_get_free_size(MALLOC_CAP_INTERNAL) < 24000;
+  if (now - pingMs >= (slow ? 500u : 50u)) { pingMs = now; ping(); }
   Slot t;
   while (s_out != s_in) {
     portENTER_CRITICAL(&s_mux);
@@ -132,6 +136,8 @@ void radioLoop() {
   if (now - secondMs < 1000) return;
   secondMs = now;
   s_last = s_room->motion.second();
+  s_slow = slow;
+  if (!slow && s_last.packets < 5) { if (++few >= 3) { slowMs = now; few = 0; } } else few = 0;
   const uint32_t unixS = (uint32_t)time(nullptr);
   for (int i = 0; i < RadioMotion::kSpeeds && unixS > 1700000000; i++) {
     const RadioMotion::Shape &p = s_room->motion.shape(i);
@@ -157,6 +163,8 @@ void radioInfoJson(JsonObject o) {
   o["move"] = s_last.move; o["quiet"] = s_room->who.quiet; o["line"] = s_room->who.line; o["drift"] = s_last.drift;
   o["moving"] = s_room->who.moving; o["here"] = s_room->who.here(s, kHoldS);
   if (s_room->who.ago(s) != 0xFFFFFFFF) o["movedAgoS"] = s_room->who.ago(s);
-  o["waiting"] = s_lines.length();
+  o["waiting"] = s_lines.length(); o["slow"] = s_slow; o["channel"] = WiFi.channel();
+  o["ap"] = s_from[5];                           // enough to see that it is another access point
+  if (s_said >= 0) o["mark"] = s_said ? "here" : "gone";
 }
 #endif
