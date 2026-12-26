@@ -28,6 +28,8 @@
 #include "album.h"
 #include "quick.h"
 #include "../link/lights.h"
+#include "../radio/radio_sense.h"
+#include "../control/control.h"
 #include "../debug/sd_journal.h"
 #include "agent_roots.h"
 #include "live_data.h"
@@ -899,6 +901,13 @@ uint8_t s_askedAt = 0;
 size_t quickText(const char *text, const Around &a, char *out, size_t cap) {
   static String last;
   static uint32_t lastMs = 0;
+#if defined(RADIO_SENSE_ENABLED)
+  if (const int m = quick_mark(text)) {          // "I am leaving", "I am back": for the experiment with the radio
+    radioMark(m > 0);
+    snprintf(out, cap, "%s", m > 0 ? "С возвращением! Отметил." : "Отметил, что вы уходите. До встречи!");
+    return strlen(out);
+  }
+#endif
 #if defined(XIAO_LINK_ENABLED)
   if (linkPart("leds")) {                        // "make the strip red": done here and now
     QuickLight l;
@@ -964,6 +973,9 @@ uint16_t ask(const char *text, bool screen, uint32_t session) {
     id = S->queue.submit(*r);
     if (id) {
       S->board.waiting(id); s_wantRun = true;
+#if defined(CONTROL_ENCODER_ENABLED)
+      ctrlTouches(true);
+#endif
       Asked &q = s_asked[s_askedAt++ % 4];
       q.id = id; q.text = r->text;
       sdJournalPrivate((String("Q ") + id + ": " + r->text).c_str());

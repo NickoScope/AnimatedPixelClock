@@ -14,7 +14,7 @@
 #include "../util/psram_state.h"
 
 // ========== Version ==========
-#define FIRMWARE_VERSION "2.12.2"
+#define FIRMWARE_VERSION "2.12.3"
 
 // ========== Constants ==========
 #define MAX_METRICS 20

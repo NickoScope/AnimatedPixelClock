@@ -77,7 +77,7 @@ struct Ask     { uint8_t kind, id; uint32_t at; };
 struct FwOffer { uint32_t size; uint8_t sha256[32]; };
 struct FwAsk   { uint32_t at; };
 struct FwEnd   { uint8_t ok; char why[40]; };
-// effect: lights.h; bright, speed 0..100; count: LEDs on the strip; order: 0 green first (WS2812B), 1 red first.
+// effect: lights.h; bright, speed 0..100; count: LEDs on the strip; order: 0 green first (WS2812B), 1 red first; 2 added: LED 0 is on the right.
 struct Light   { uint8_t effect, r, g, b, r2, g2, b2, bright, speed, count, order; };
 struct LightEnv { uint8_t air; int8_t temp; uint16_t minute; uint8_t n; uint8_t rgb[72]; };      // air 0..100, 255 unknown; temp 127 unknown; minute of the day; n columns of the screen
 struct LightCode { uint16_t sum; uint8_t part, parts; char text[180]; };                  // sum: of the whole text, crc16; the last piece is shorter

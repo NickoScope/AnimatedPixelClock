@@ -20,5 +20,6 @@ size_t quick_answer(const char *question, const QuickNow &now, const char *notes
 struct QuickLight { const char *effect = nullptr; int rgb = -1, bright = -1, step = 0; bool on = false; };   // effect: a name of lights.h
 bool quick_light(const char *request, QuickLight &out);
 // "Включи морской прибой на ленте": one of the owner's own effects, a name a line.
+int quick_mark(const char *request);            // "я ухожу": -1, "я вернулся": 1, anything else: 0
 bool quick_light_own(const char *request, const char *names, char *name, size_t cap);
 }  // namespace orc

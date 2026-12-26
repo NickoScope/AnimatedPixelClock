@@ -47,6 +47,8 @@ enum CtrlEvent : uint8_t {
 void      controlBegin();
 void      controlLoop();          // poll; cheap, safe to call every frame
 CtrlEvent controlTake();          // pop one event, CTRL_NONE when the queue is empty
+// How many times a hand was at the panel since the start: the knob, the remote, a question to the agent.
+uint32_t  ctrlTouches(bool one = false);      // one: here is another
 // Who made the event controlTake() returned last: the knob, the remote, or
 // /api/ir/do pretending to be the remote. For the twin's sync (sync_events.h).
 enum CtrlSource : uint8_t { CTRL_SRC_KNOB = 0, CTRL_SRC_IR, CTRL_SRC_SIM };

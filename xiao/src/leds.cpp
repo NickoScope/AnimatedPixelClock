@@ -7,6 +7,7 @@
 // between frames. (Before 0.8.1 it went through SPI, whose line rests high: its fall was one bit too many, so the first
 // LED was always green and the other colours wrong.)
 #include <Arduino.h>
+#include <utility>
 #include <driver/rmt.h>
 #include <esp_heap_caps.h>
 #include "board.h"
@@ -82,7 +83,9 @@ void work(void *) {
     memset(rgb, 0, sizeof rgb);
     s_ma = lights::frame(memory, L, millis() - t0, music ? bands : nullptr, rgb, s_code[code], &env);
     const int n = constrain((int)L.count, 1, lights::kMost);
-    show(rgb, max(n, shown), L.order == 1);
+    if (L.order & 2)                                         // the wire comes in on the right: everything is meant from left to right
+      for (int i = 0, j = n - 1; i < j; i++, j--) for (int k = 0; k < 3; k++) std::swap(rgb[i * 3 + k], rgb[j * 3 + k]);
+    show(rgb, max(n, shown), L.order & 1);
     shown = L.effect == lights::OFF ? 0 : n;
   }
 }

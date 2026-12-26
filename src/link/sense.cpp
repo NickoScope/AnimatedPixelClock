@@ -23,6 +23,7 @@
 #include "sense_page.h"
 #include "faces_db.h"
 #include "lights.h"
+#include "../radio/radio_sense.h"
 
 extern WebServer server;
 
@@ -505,7 +506,7 @@ void lightJson(JsonObject o) {
   for (int at = 0, e; (e = names.indexOf('\n', at)) >= 0; at = e + 1) l.add(names.substring(at, e));
   snprintf(c, sizeof c, "#%02X%02X%02X", s_light.r, s_light.g, s_light.b); o["color"] = String(c);
   snprintf(c, sizeof c, "#%02X%02X%02X", s_light.r2, s_light.g2, s_light.b2); o["color2"] = String(c);
-  o["bright"] = s_light.bright; o["speed"] = s_light.speed; o["count"] = s_light.count; o["order"] = s_light.order ? "RGB" : "GRB";
+  o["bright"] = s_light.bright; o["speed"] = s_light.speed; o["count"] = s_light.count; o["order"] = s_light.order & 1 ? "RGB" : "GRB"; o["flip"] = (s_light.order & 2) != 0;
 }
 
 // The colours, the pace and the kind that were asked for, into what is there.
@@ -521,7 +522,8 @@ bool wishInto(lnk::Light &l, const LightWish &w) {
   if (w.bright >= 0) l.bright = constrain(w.bright, 1, 100);
   if (w.speed >= 0) l.speed = constrain(w.speed, 1, 100);
   if (w.count > 0) l.count = constrain(w.count, 1, lights::kMost);
-  if (w.order >= 0) l.order = w.order ? 1 : 0;
+  if (w.order >= 0) l.order = (l.order & 2) | (w.order ? 1 : 0);
+  if (w.flip >= 0) l.order = (l.order & 1) | (w.flip ? 2 : 0);
   // The rainbow and the fire have colours of their own: asked for another, the strip goes to that one.
   if (w.effect >= 0) l.effect = w.effect;
   else if (w.rgb >= 0 && (l.effect == lights::OFF || l.effect == lights::RAINBOW || l.effect == lights::FIRE || l.effect > lights::MUSIC)) l.effect = lights::SOLID;
@@ -555,6 +557,9 @@ void handleGet() {
   o["pictures"] = s_pics;
   o["lost"] = s_lost;
   lightJson(o["light"].to<JsonObject>());
+#if defined(RADIO_SENSE_ENABLED)
+  radioInfoJson(o["radio"].to<JsonObject>());
+#endif
   tell(o["photo"].to<JsonObject>(), s_photo);
   tell(o["rec"].to<JsonObject>(), s_rec);
   tell(o["film"].to<JsonObject>(), s_film);
@@ -583,12 +588,17 @@ void handlePost() {
     if (l["color2"].is<const char *>()) w.rgb2 = senseColor(l["color2"]);
     w.bright = l["bright"] | -1; w.speed = l["speed"] | -1; w.count = l["count"] | -1;
     if (l["order"].is<const char *>()) w.order = l["order"] == "RGB";
+    if (l["flip"].is<bool>()) w.flip = l["flip"].as<bool>();
     String said;
     if (l["auto"].is<int>()) senseAuto(l["auto"]);
     else if (l["play"].is<const char *>()) { if (!senseLightPlay(l["play"], said)) return refuse(404, said.c_str()); }
     else if (l["drop"].is<const char *>()) { if (!senseLightForget(l["drop"])) return refuse(404, "такого эффекта нет"); }
     else if (!senseLight(w, said)) return refuse(409, said.c_str());
   }
+#if defined(RADIO_SENSE_ENABLED)
+  if (in["radio"].is<bool>()) radioSet(in["radio"]);
+  if (in["mark"].is<const char *>()) radioMark(in["mark"] == "here");
+#endif
   if (in["photo"] | false) {
     if (!linkPart("camera")) return refuse(503, "камера не на связи");
     if (s_photo.step == ASKED || s_photo.step == COMING) return refuse(409, "снимок уже делается");

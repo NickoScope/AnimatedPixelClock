@@ -46,7 +46,7 @@ int  senseLearnStep(String &how);                 // 0 at work, 1 learnt, -1 not
 int  senseForgetFace(const char *name);           // how many prints of that person went; -1: the card refused
 void senseFaceNames(String &out);                 // "Анна (3), Николай (6)"
 // The LED strip (lights.h). What it shows is kept here, in /sense_light on LittleFS, and said again after a restart.
-struct LightWish { int effect = -1, rgb = -1, rgb2 = -1, bright = -1, speed = -1, count = -1, order = -1; };      // -1: as it is
+struct LightWish { int effect = -1, rgb = -1, rgb2 = -1, bright = -1, speed = -1, count = -1, order = -1, flip = -1; };      // -1: as it is
 bool senseLight(const LightWish &w, String &said);     // false: said is why not. Any colour or brightness lights it
 // Effects of the owner's own, by the agent (light_code.h): /lights/<name>.fx on LittleFS.
 bool senseLightMake(const char *name, const char *code, String &said);     // compiled, tried, kept and lit

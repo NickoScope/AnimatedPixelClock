@@ -270,4 +270,16 @@ bool quick_light_own(const char *q, const char *names, char *out, size_t cap) {
     memcpy(out, found, len); out[len] = 0;
     return true;
 }
+
+int quick_mark(const char *q) {
+    Word x;
+    int n = 0, out = 0;
+    for (const char *p = q, *end = p + strlen(p); next(p, end, x); n++) {
+        if (n > 5) return 0;
+        if (in(x, "ухожу ушел ушла уезжаю выхожу вышел вышла")) { if (out) return 0; out = -1; }
+        else if (in(x, "вернулся вернулась пришел пришла приехал приехала")) { if (out) return 0; out = 1; }
+        else if (!in(x, "я уже все привет пока домой из дома") && !in(x, POLITE)) return 0;
+    }
+    return out;
+}
 }  // namespace orc

@@ -366,7 +366,7 @@ void controlRemoteKnob(int steps, uint8_t presses, uint8_t holds) {
 }
 void controlHeaderKnob(bool there) { if (there != s_headerKnob) { s_headerKnob = there; s_headerMoved = true; } }
 
-CtrlEvent controlTake() {
+static CtrlEvent takeEvent() {
   if (s_qTail == s_qHead) return CTRL_NONE;
   __atomic_thread_fence(__ATOMIC_ACQUIRE);
   const CtrlEvent e = s_q[s_qTail];
@@ -377,6 +377,12 @@ CtrlEvent controlTake() {
 #endif
   return e;
 }
+CtrlEvent controlTake() {
+  const CtrlEvent e = takeEvent();
+  if (e != CTRL_NONE) ctrlTouches(true);
+  return e;
+}
+uint32_t ctrlTouches(bool one) { static uint32_t n = 0; return n += one; }
 
 uint8_t controlTakenSource() { return s_takenSrc; }
 

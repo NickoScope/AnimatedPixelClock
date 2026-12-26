@@ -56,6 +56,7 @@ static void handlePanelJs();
 #if defined(AGENT_ENABLED)
 #include "../agent/agent.h"
 #include "../link/link.h"
+#include "../radio/radio_sense.h"
 #endif
 #include <esp_partition.h>
 #include "../clocks/cycle_config.h"
@@ -598,6 +599,9 @@ void handleDeviceInfo() {
  // single-key save's outcome (-1 none yet, 0 failed, else the value + 1).
  doc["brightnessNvs"] = savedBrightnessNvs();
 #if defined(XIAO_LINK_ENABLED)
+#if defined(RADIO_SENSE_ENABLED)
+ radioInfoJson(doc["radio"].to<JsonObject>());
+#endif
  linkInfoJson(doc["link"].to<JsonObject>());         // the XIAO on the header: src/link
 #endif
  {

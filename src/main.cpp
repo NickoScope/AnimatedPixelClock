@@ -191,6 +191,7 @@ int getOptimalRefreshRate();
 #include "agent/agent.h"
 #include "agent/photo_view.h"
 #include "debug/sd_journal.h"
+#include "radio/radio_sense.h"
 #include "link/link.h"
 #include "boot/boot_screen.h"
 #include "link/sense.h"
@@ -1197,6 +1198,9 @@ void loop() {
   // unreachable, and /api/status does not report them.
 #if defined(XIAO_LINK_ENABLED)
   linkLoop();
+#if defined(RADIO_SENSE_ENABLED)
+  radioLoop();
+#endif
 #endif
   controlLoop();
   if (ctrlEntered && millis() - ctrlLastEventMs > ctrlEnterTimeoutMs(ctrlPage)) ctrlEntered = false;
