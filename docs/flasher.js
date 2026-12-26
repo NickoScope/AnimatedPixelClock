@@ -12,7 +12,7 @@ const BOARDS = {
   waveshare: {
     label: 'Waveshare ESP32-S3-RGB-Matrix (32MB)',
     chipFamily: 'ESP32-S3',
-    firmware: 'waveshare',              // AnimatedPixelClock-waveshare-<ver>-{bootloader,partitions,otadata}.bin + OTA_ONLY
+    firmware: 'waveshare',              // AnimatedPixelClock-waveshare-<ver>-{bootloader,partitions,otadata,sense}.bin + OTA_ONLY
     board: 'Waveshare ESP32-S3-RGB-Matrix (WROOM-2 N32R16V)',
     note: 'The HUB75 driver board with the controller on it: 32MB octal flash and 16MB octal PSRAM, and a HUB75 socket instead of jumper wires. Flashes over its native USB-C port.',
   },
@@ -37,7 +37,8 @@ async function loadVersion() {
 // between the partition table and the OTA data; the merged Full.bin filled that
 // gap with 0xFF, so an install that did NOT erase still wiped the settings.
 // Written part by part, "don't erase" keeps them - and the uploaded effects and
-// animations in LittleFS, which no part reaches. release.py writes the files.
+// animations in LittleFS, which no part reaches - unless the partition table itself
+// has moved it, as 2.13.0 does once: files of 2.12 and before do not come over. release.py writes the files.
 function buildManifest(boardId, version) {
   const board = BOARDS[boardId];
   const url = (name) => new URL(`firmware/latest/${name}`, location.href).href;
@@ -58,6 +59,7 @@ function buildManifest(boardId, version) {
         { path: part('bootloader'), offset: 0x0 },
         { path: part('partitions'), offset: 0x8000 },
         { path: part('otadata'), offset: 0xE000 },   // boots the app written below
+        { path: part('sense'), offset: 0xF10000 },   // the XIAO Sense module's firmware, which the panel hands over
         { path: url(`OTA_ONLY_firmware-${version}-${board.firmware}.bin`), offset: 0x10000 },
       ],
     }],

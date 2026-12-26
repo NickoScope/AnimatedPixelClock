@@ -56,6 +56,7 @@ static void handlePanelJs();
 #if defined(AGENT_ENABLED)
 #include "../agent/agent.h"
 #include "../link/link.h"
+#include "../link/sense_image.h"
 #include "../radio/radio_sense.h"
 #endif
 #include <esp_partition.h>
@@ -96,6 +97,7 @@ static bool s_otaSeen = false;
 // CORS preflight, so without this any page open in a browser on the network
 // could flash the panel (the 2026-09-30 gate audit, from the upstream code).
 static bool s_otaRefused = false;
+static bool s_otaSense = false, s_otaLooked = false;   // the file begins with the Sense's firmware; its first bytes were looked at
 
 // JSON documents built for a response come from PSRAM when there is some.
 // Internal SRAM is the scarce heap on this board - the HUB75 buffers and lwip
@@ -417,6 +419,13 @@ void setupWebServer() {
    return;
  }
  s_otaSeen = false;
+#if defined(XIAO_LINK_ENABLED)
+ if (s_otaSense) {
+   const char *why = senseUploadError() ? senseUploadError() : senseUploadGoing() ? "the upload was cut off in the Sense's firmware" : nullptr;
+   if (why) { server.send(500, "text/plain", String("Update failed: ") + why + ". The panel's firmware was not changed."); return; }
+   if (!Update.progress()) { server.send(200, "text/plain", "OK"); delay(1000); ESP.restart(); }      // only the Sense's came
+ }
+#endif
  if (!Update.hasError() && !Update.isFinished()) {
    // The file part started and never ended: the transfer was cut.
    Update.abort();
@@ -445,18 +454,28 @@ void setupWebServer() {
  s_otaRefused = webOriginForeign();
  if (s_otaRefused) { Serial.println("Update: refused, from another origin"); return; }
  Serial.printf("Update: %s\n", upload.filename.c_str());
+ s_otaSense = s_otaLooked = false;
  if (!Update.begin(UPDATE_SIZE_UNKNOWN)) { // Start with max available size
  Update.printError(Serial);
  }
  } else if (s_otaRefused) {
  // nothing of a refused upload is written
  } else if (upload.status == UPLOAD_FILE_WRITE) {
- // Write uploaded data
- if (Update.write(upload.buf, upload.currentSize) != upload.currentSize) {
+ // Write uploaded data. A file may begin with the Sense's firmware (link/sense_image.h).
+ size_t skip = 0;
+#if defined(XIAO_LINK_ENABLED)
+ if (!s_otaLooked) { s_otaLooked = true; s_otaSense = senseUploadIs(upload.buf, upload.currentSize); }
+ if (s_otaSense && senseUploadError()) return;
+ if (s_otaSense) skip = senseUploadTake(upload.buf, upload.currentSize);
+ if (s_otaSense && senseUploadError()) { Update.abort(); return; }
+#endif
+ if (skip < upload.currentSize && Update.write(upload.buf + skip, upload.currentSize - skip) != upload.currentSize - skip) {
  Update.printError(Serial);
  }
  } else if (upload.status == UPLOAD_FILE_END) {
- if (Update.end(true)) { // true = set size to current progress
+ if (s_otaSense && !Update.progress()) {
+ Update.abort();                                   // nothing but the Sense's: the panel's firmware stays
+ } else if (Update.end(true)) { // true = set size to current progress
  Serial.printf("Update Success: %u bytes\nRebooting...\n", upload.totalSize);
  } else {
  Update.printError(Serial);

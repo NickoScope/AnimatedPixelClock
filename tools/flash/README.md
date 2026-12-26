@@ -1,19 +1,21 @@
 # Repartition the Waveshare panel to 32 MB
 
-`repartition_32mb.py` moves the ESP32-S3-WROOM-2-N32R16V panel (env `matrix-waveshare-rgb`)
-from arduino-esp32's `default_16MB.csv` to `large_littlefs_32MB.csv`, the table upstream
-AnimatedPixelClock took in 86955e61 (v2.3.1). The LittleFS files (`/anim`, `/icons`, `/market`)
-come along. OTA cannot do this: the partition table only changes over USB.
+`repartition_32mb.py` moves the ESP32-S3-WROOM-2-N32R16V panel (env `matrix-waveshare-rgb-agent`)
+from arduino-esp32's `large_littlefs_32MB.csv` to `partitions/waveshare_32MB.csv` (2026-12-26).
+The LittleFS files (`/anim`, `/icons`, `/market` and the rest) come along. OTA cannot do this: the
+partition table only changes over USB. The move before it, from `default_16MB.csv`, is this folder at 029455f.
 
-| | default_16MB.csv | large_littlefs_32MB.csv |
+| | large_littlefs_32MB.csv | partitions/waveshare_32MB.csv |
 |---|---|---|
 | nvs | 0x9000 / 0x5000 | same |
 | otadata | 0xe000 / 0x2000 | same |
-| app0, app1 | 0x10000, 0x650000 / 0x640000 each | 0x10000, 0x490000 / 0x480000 each |
-| spiffs (LittleFS) | 0xc90000 / 0x360000 | 0x910000 / 0x16E0000 |
-| coredump | 0xFF0000 / 0x10000 | 0x1FF0000 / 0x10000 |
+| app0, app1 | 0x10000, 0x490000 / 0x480000 each | 0x10000, 0x790000 / 0x780000 each |
+| sense (the XIAO's firmware) | - | 0xF10000 / 0x400000 |
+| spiffs (LittleFS) | 0x910000 / 0x16E0000 | 0x1310000 / 0xCE0000 |
+| coredump | 0x1FF0000 / 0x10000 | same |
 
-NVS and otadata keep their places, so settings and WiFi survive. The filesystem moves and grows,
+NVS and otadata keep their places, so settings and WiFi survive. The filesystem moves and shrinks to a
+half (1.3 MB of it is used),
 so its files are copied into a new image.
 
 ## Order
@@ -21,22 +23,22 @@ so its files are copied into a new image.
 ```
 R="uv run --with littlefs-python==0.19.0 python tools/flash/repartition_32mb.py"
 $R backup      --port P --out DIR                      # or: $R adopt --dump F --out DIR --reread 0x650000 APP1_READ
-$R build-app   --in DIR --env matrix-waveshare-rgb     # offline, before the panel is held
+$R build-app   --in DIR --env matrix-waveshare-rgb-agent     # offline, before the panel is held
 $R final-read  --port P --in DIR                       # panel now waits in download mode
 $R extract     --in DIR --replace                      # offline, well under a second
 $R build-fs    --in DIR                                # offline, well under a second
-$R flash-app   --in DIR --env matrix-waveshare-rgb --port P --yes-i-mean-it
+$R flash-app   --in DIR --env matrix-waveshare-rgb-agent --port P --yes-i-mean-it
 $R flash-fs    --in DIR --port P --yes-i-mean-it
 $R restore-old --in DIR --port P --yes-i-mean-it       # only to roll back
 ```
 
 Why two reads:
 - **The full dump is the rollback image only.** The firmware appends to the LittleFS while it
-  runs; a re-read of 0xc90000 taken after one boot differed from the dump in blocks 720 and 721,
+  runs; a re-read of 0x910000 taken after one boot differed from the dump in blocks 720 and 721,
   a metadata pair.
 - **The files to migrate come from `final-read`.** It ends `--after no_reset`, and nothing resets
   the panel until the upload in `flash-app`.
-- **`flash-app` proves no boot happened.** It runs `verify_flash 0xc90000 spiffs_final.bin` (MD5
+- **`flash-app` proves no boot happened.** It runs `verify_flash 0x910000 spiffs_final.bin` (MD5
   computed on the chip) and refuses to upload if the old filesystem is no longer exactly the
   final read.
 
@@ -51,15 +53,16 @@ All esptool calls go through PlatformIO's penv python and `tool-esptoolpy@2.4090
 
 | step | commands (after `--after`) |
 |---|---|
-| backup | `no_reset flash_id`; `no_reset read_flash 0x8000 0xc00 partition_table_before.bin`; `no_reset read_flash 0x0 0x2000000 flash_full.bin`; `no_reset read_flash 0xc90000 0x360000 spiffs_reread.bin`; `no_reset verify_flash --flash_mode keep --flash_freq keep --flash_size keep 0x0 flash_full.bin` |
+| backup | `no_reset flash_id`; `no_reset read_flash 0x8000 0xc00 partition_table_before.bin`; `no_reset read_flash 0x0 0x2000000 flash_full.bin`; `no_reset read_flash 0x910000 0x16e0000 spiffs_reread.bin`; `no_reset verify_flash --flash_mode keep --flash_freq keep --flash_size keep 0x0 flash_full.bin` |
 | build-app | `pio project config --json-output`; `pio run -e ENV` |
-| final-read | `no_reset read_flash 0xc90000 0x360000 spiffs_final.bin`; `no_reset verify_flash --flash_mode keep --flash_freq keep --flash_size keep 0xc90000 spiffs_final.bin` |
-| flash-app | `pio project config --json-output`; `no_reset read_flash 0x8000 0xc00 ...`; `no_reset verify_flash keep×3 0xc90000 spiffs_final.bin`; `pio run -e ENV -t upload --upload-port P` |
-| flash-fs | `no_reset read_flash 0x8000 0xc00 ...`; `no_reset write_flash -z --flash_mode dout --flash_freq 80m --flash_size 32MB 0x910000 littlefs_32mb.bin`; `hard_reset verify_flash --flash_mode dout --flash_freq 80m --flash_size 32MB 0x910000 littlefs_32mb.bin` |
+| final-read | `no_reset read_flash 0x910000 0x16e0000 spiffs_final.bin`; `no_reset verify_flash --flash_mode keep --flash_freq keep --flash_size keep 0x910000 spiffs_final.bin` |
+| flash-app | `pio project config --json-output`; `no_reset read_flash 0x8000 0xc00 ...`; `no_reset verify_flash keep×3 0x910000 spiffs_final.bin`; `pio run -e ENV -t upload --upload-port P` |
+| flash-fs | `no_reset read_flash 0x8000 0xc00 ...`; `no_reset write_flash -z --flash_mode dout --flash_freq 80m --flash_size 32MB 0x1310000 littlefs_32mb.bin`; `hard_reset verify_flash --flash_mode dout --flash_freq 80m --flash_size 32MB 0x1310000 littlefs_32mb.bin` |
 | restore-old | `no_reset write_flash -z keep×3 0x0 flash_full.bin`; `hard_reset verify_flash keep×3 0x0 flash_full.bin` |
 
 For this env, `pio run -t upload` is:
-`esptool.py --chip esp32s3 --port P --baud 460800 --before default_reset --after hard_reset write_flash -z --flash_mode dout --flash_freq 80m --flash_size 32MB 0x10000 firmware.bin 0x0 bootloader.bin 0x8000 partitions.bin 0xe000 boot_app0.bin`
+`esptool.py --chip esp32s3 --port P --baud 460800 --before default_reset --after hard_reset write_flash -z --flash_mode dout --flash_freq 80m --flash_size 32MB 0x10000 firmware.bin 0x0 bootloader.bin 0x8000 partitions.bin 0xe000 boot_app0.bin 0xF10000 xiao.img`
+(the last by `tools/link/with_sense.py`)
 
 ## Sources for the flash arguments (read in the installed packages)
 
@@ -69,7 +72,7 @@ For this env, `pio run -t upload` is:
   - `uploadfs` uses the same flags at `$FS_START`.
 - **Extra images.** `framework-arduinoespressif32/tools/platformio-build.py` `FLASH_EXTRA_IMAGES`: bootloader at 0x0 (esp32s3), `partitions.bin` at 0x8000, `boot_app0.bin` at 0xe000; the app goes at `ESP32_APP_OFFSET` 0x10000.
 - **Flags on data images.** esptool `cmds.py` `_update_image_flash_params` changes an image only at the bootloader offset (0x0 on the S3).
-  - At 0x910000 and 0xc90000 the mode/freq bytes cannot change the data; `--flash_size` only sets the stub's flash size and the fit check.
+  - At 0x1310000 and 0x910000 the mode/freq bytes cannot change the data; `--flash_size` only sets the stub's flash size and the fit check.
   - At 0x0 they would patch the bootloader header and its SHA-256, so the rollback uses `keep` for all three.
 - **NVS is not written.** esptool erases only the sectors each file covers (`cmds.py`: "Flash will be erased from ... to ..."; the stub erases as it writes).
   - `partitions.bin` is 3072 bytes at 0x8000, so it erases 0x8000-0x8fff; `boot_app0.bin` is 8192 bytes at 0xe000.
@@ -121,7 +124,7 @@ superblock reads name_max 255, disk version 2.1, block_count 864.
   - The old filesystem is no longer the final read.
 - **`extract` never formats.** It mounts through a block device that refuses and counts every write. It also refuses paths that would collide on a case-insensitive Mac disk.
 - **`build-fs` mounts the image back.** It uses `block_count 0`, as the panel does, then compares superblock, tree, bytes and attributes, and checks that grow-on-mount changes nothing.
-- **Between `flash-app` and `flash-fs`.** The new firmware boots once with no valid LittleFS at 0x910000. `LittleFS.begin(true)` formats it; `flash-fs` then overwrites the whole partition.
+- **Between `flash-app` and `flash-fs`.** The new firmware boots once with no valid LittleFS at 0x1310000. `LittleFS.begin(true)` formats it; `flash-fs` then overwrites the whole partition.
 
 ## Not verified on hardware yet
 
@@ -136,7 +139,7 @@ uv run --with littlefs-python==0.19.0 python -m unittest tools/flash/test_repart
 ```
 
 The tests synthesise an old-layout 32 MB dump: the `default_16MB.csv` table from `gen_esp32part.py`
-at 0x8000, and at 0xc90000 a 0x360000 LittleFS with `/anim/a.pca` (300 KB), `/anim/b.pca` (1 MB),
+at 0x8000, and at 0x910000 a 0x16e0000 LittleFS with `/anim/a.pca` (300 KB), `/anim/b.pca` (1 MB),
 `/icons/sun`, `/market/last.bin` (87 KB), an empty directory and mtime attributes. A fake
 esptool/pio acts on it in memory and records the exact command lines; `subprocess` is patched to
 fail if anything reaches it.

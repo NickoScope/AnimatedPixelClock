@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Move the Waveshare panel (ESP32-S3-WROOM-2-N32R16V, 32 MB octal flash) from
-arduino-esp32's default_16MB.csv to large_littlefs_32MB.csv, keeping what is on
-its LittleFS (/anim, /icons, /market).
+arduino-esp32's large_littlefs_32MB.csv to partitions/waveshare_32MB.csv, keeping
+what is on its LittleFS (/anim, /icons, /market...). The move before this one,
+default_16MB.csv to large_littlefs_32MB.csv, is this file at commit 029455f.
 
 One step per run, in this order; each refuses unless the ones before left their files:
 
@@ -41,15 +42,15 @@ import time
 import unicodedata
 from pathlib import Path
 
-TOOL = "repartition_32mb/2"
+TOOL = "repartition_32mb/3"
 
 # ── the two tables (framework-arduinoespressif32 3.20017, tools/partitions/) ──
 FLASH_SIZE = 0x2000000
 PT_OFFSET, PT_LEN = 0x8000, 0xC00          # gen_esp32part.py MAX_PARTITION_LENGTH
-OLD_CSV, NEW_CSV = "default_16MB.csv", "large_littlefs_32MB.csv"
-OLD_FS_OFFSET, OLD_FS_SIZE = 0xC90000, 0x360000
-NEW_FS_OFFSET, NEW_FS_SIZE = 0x910000, 0x16E0000
-NEW_APP_SIZE = 0x480000
+OLD_CSV, NEW_CSV = "large_littlefs_32MB.csv", "partitions/waveshare_32MB.csv"      # the framework's, this repository's
+OLD_FS_OFFSET, OLD_FS_SIZE = 0x910000, 0x16E0000
+NEW_FS_OFFSET, NEW_FS_SIZE = 0x1310000, 0xCE0000
+NEW_APP_SIZE = 0x780000
 NVS_OFFSET, NVS_SIZE = 0x9000, 0x5000
 
 # ── LittleFS as esp_littlefs 41873c2 (the framework's pin) configures it ──
@@ -308,7 +309,7 @@ class Ctx:
         return self._gen
 
     def csv_rows(self, name):
-        path = self.framework / "tools" / "partitions" / name
+        path = REPO_ROOT / name if "/" in name else self.framework / "tools" / "partitions" / name
         require_files(path)
         return table_rows(self.gen.PartitionTable.from_csv(path.read_text()))
 
@@ -558,7 +559,7 @@ def check_env_config(ctx, project, env):
              "board_build.arduino.memory_type": "opi_opi"}
     for key, want in wants.items():
         got = str(cfg.get(key, ""))
-        if (Path(got).name if key == "board_build.partitions" else got) != want:
+        if got != want:
             raise Refuse(f"env:{env} has {key} = {got or '(unset)'}, need {want}")
     did(f"env:{env} config: {wants}")
 
@@ -1010,7 +1011,7 @@ def build_parser():
     s.add_argument("--out", required=True, help="a new directory for manifest.json and the next steps")
     s.add_argument("--reread", nargs=2, action="append", metavar=("OFFSET", "FILE"),
                    help="a second hand read at OFFSET to check the dump against (repeatable)")
-    s.add_argument("--final", metavar="FILE", help="a hand read of 0xc90000 0x360000 to use as the final read")
+    s.add_argument("--final", metavar="FILE", help="a hand read of 0x910000 0x16e0000 to use as the final read")
     s = sub.add_parser("build-app", parents=[common, indir], help="pio run and check the build (offline)")
     s.add_argument("--env", required=True)
     s.add_argument("--project-dir", default=str(REPO_ROOT))

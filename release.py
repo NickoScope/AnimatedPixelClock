@@ -66,6 +66,7 @@ BOOTLOADER_OFFSET = 0x0
 PARTITIONS_OFFSET = 0x8000
 OTA_DATA_OFFSET = 0xE000
 FIRMWARE_OFFSET = 0x10000
+SENSE_OFFSET = 0xF10000          # the XIAO's firmware, a partition of its own: partitions/waveshare_32MB.csv, tools/link/with_sense.py
 
 REPO_ROOT = Path(__file__).resolve().parent
 CONFIG_H = REPO_ROOT / "src" / "config" / "config.h"
@@ -185,6 +186,7 @@ PART_FILES = {
     BOOTLOADER_OFFSET: "bootloader",
     PARTITIONS_OFFSET: "partitions",
     OTA_DATA_OFFSET: "otadata",
+    SENSE_OFFSET: "sense",
 }
 
 
@@ -200,7 +202,7 @@ def prepare_parts(env: str, version: str) -> dict:
     parts = dict(segments)
     if len(parts) != len(segments):
         raise ValueError(f"Duplicate flash offset in {env}")
-    if set(parts) != {BOOTLOADER_OFFSET, PARTITIONS_OFFSET, OTA_DATA_OFFSET, FIRMWARE_OFFSET}:
+    if set(parts) != {BOOTLOADER_OFFSET, PARTITIONS_OFFSET, OTA_DATA_OFFSET, FIRMWARE_OFFSET, SENSE_OFFSET}:
         raise ValueError(f"Unexpected flash layout for {env}")
     for data in (parts[BOOTLOADER_OFFSET], firmware):
         if len(data) < 24 or data[0] != 0xE9 or struct.unpack_from("<H", data, 12)[0] != 9:

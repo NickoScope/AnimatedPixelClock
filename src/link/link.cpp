@@ -10,6 +10,7 @@
 #include "../control/control.h"
 #include "../debug/dbg_log.h"
 #include "link_proto.h"
+#include "sense_image.h"
 #include "sense.h"
 
 #if !defined(BOARD_WAVESHARE_RGB_MATRIX) || !defined(CONTROL_ENCODER_ENABLED)
@@ -66,20 +67,16 @@ void say(uint8_t type, const void *data, size_t n) {
   else dbgLogf("[link] a message of type %u does not fit: %u B\n", type, (unsigned)n);
 }
 
-// ---- its firmware is part of this one (xiao/dist, embedded by platformio.ini): the owner updates the panel
-// and nothing else. A XIAO with another build is given this one, twice at most in a run of the panel: one
-// that came back to its old firmware had a reason.
-extern const uint8_t kXiaoStart[] asm("_binary_xiao_dist_xiao_img_start");
-extern const uint8_t kXiaoEnd[] asm("_binary_xiao_dist_xiao_img_end");
+// ---- its firmware is kept here (sense_image.h) and comes with the panel's: the owner updates the panel and nothing
+// else. A XIAO with another build is given this one, twice at most in a run of the panel: one that came back to its
+// old firmware had a reason.
 uint8_t  s_fwTries = 0;
 uint32_t s_fwOverMs = 0;                       // when the last one ended
-// What tools/link/xiao_build.py puts before the packed firmware.
-struct Packed { char magic[8]; uint32_t size, packed; uint8_t sha256[32], build[8], zero[8]; };
-static_assert(sizeof(Packed) == 64, "xiao_build.py writes 64 bytes");
 // Unpacked as it goes, a piece at a time: the XIAO asks in order, and at times for the last piece again.
 struct Unpack {
   tinfl_decompressor d;
-  uint8_t window[TINFL_LZ_DICT_SIZE], last[lnk::kPiece];
+  uint8_t window[TINFL_LZ_DICT_SIZE], last[lnk::kPiece], packed[4096];
+  size_t packedAt, packedN;                    // which of the packed bytes are in packed[]
   size_t in, left, from, have, at;             // read of the packed; left of it; what of the window is not taken yet; where in the firmware
   uint32_t lastAt; size_t lastN;
 };
@@ -94,7 +91,8 @@ char     s_fwNote[64] = "";
 void unpackFrom0() {
   tinfl_init(&s_un->d);
   s_un->in = s_un->from = s_un->have = s_un->at = 0;
-  s_un->left = ((const Packed *)kXiaoStart)->packed;
+  s_un->left = senseImage() ? senseImage()->packed : 0;
+  s_un->packedAt = s_un->packedN = 0;
   s_un->lastN = 0;
 }
 // n bytes of the firmware from `at` on into to. false: the image is broken.
@@ -103,13 +101,17 @@ bool unpack(uint32_t at, uint8_t *to, size_t n) {
   if (u.lastN == n && u.lastAt == at) { memcpy(to, u.last, n); return true; }
   if (at < u.at) unpackFrom0();
   size_t skip = at - u.at, got = 0;
-  const uint8_t *packed = kXiaoStart + sizeof(Packed);
   while (got < n) {
     if (!u.have) {
-      size_t in = u.left, out = TINFL_LZ_DICT_SIZE - u.from;
-      const tinfl_status r = tinfl_decompress(&u.d, packed + u.in, &in, u.window, u.window + u.from, &out, 0);
+      if (u.in >= u.packedAt + u.packedN && u.left) {
+        u.packedAt = u.in;
+        u.packedN = min(u.left, sizeof u.packed);
+        if (!senseImageRead(u.packedAt, u.packed, u.packedN)) return false;
+      }
+      size_t in = u.packedAt + u.packedN - u.in, out = TINFL_LZ_DICT_SIZE - u.from;
+      const tinfl_status r = tinfl_decompress(&u.d, u.packed + (u.in - u.packedAt), &in, u.window, u.window + u.from, &out, u.left > in ? TINFL_FLAG_HAS_MORE_INPUT : 0);
       u.in += in; u.left -= in;
-      if (r < 0 || !out) return false;
+      if (r < 0 || (!out && (!in || r != TINFL_STATUS_NEEDS_MORE_INPUT))) return false;
       u.have = out;
     }
     const size_t k = min(u.have, skip ? skip : n - got);
@@ -134,9 +136,8 @@ void fwOver(bool ok, const char *note) {
 }
 
 void fwStart() {
-  const Packed &x = *(const Packed *)kXiaoStart;
-  if (!(s_hello.can & lnk::CAN_UPDATE) || s_fwTries >= 2) return;
-  if (memcmp(x.magic, "XIAOZ1", 7) || x.packed + sizeof x > (size_t)(kXiaoEnd - kXiaoStart)) return;
+  if (!(s_hello.can & lnk::CAN_UPDATE) || s_fwTries >= 2 || !senseImage()) return;
+  const SenseImage &x = *senseImage();
   if (s_fwOverMs && millis() - s_fwOverMs < 15000) return;      // it is restarting: its HELLO is still the old one's
   if (!memcmp(x.build, s_hello.build, sizeof s_hello.build)) return;
   s_piece = static_cast<uint8_t *>(heap_caps_malloc(2 * lnk::kMaxData + 8, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
@@ -151,7 +152,7 @@ void fwStart() {
   s_fwSend = s_fwOffered = false;
   s_fwMs = s_fwFromMs = millis();
   snprintf(s_fwNote, sizeof s_fwNote, "going over");
-  dbgLogf("[link] the XIAO has another build: giving it the one in this firmware, %u B, try %u\n", (unsigned)s_fwSize, s_fwTries);
+  dbgLogf("[link] the XIAO has another build: giving it the one kept here, %u B, try %u\n", (unsigned)s_fwSize, s_fwTries);
 }
 
 void fwLoop() {

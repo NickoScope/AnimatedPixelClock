@@ -1,4 +1,4 @@
-"""The XIAO's firmware is a part of the panel's (src/link/link.cpp), and this keeps it fresh.
+"""The XIAO's firmware travels with the panel's and lies in a partition of its own (src/link/sense_image.h); this keeps it fresh.
 
 As an extra script of the panel's build (platformio.ini) it runs before every `pio run`: if anything the XIAO's
 firmware is made of has changed since xiao/dist/xiao.img was made, it is built again first. If that fails, so does
@@ -7,8 +7,8 @@ the panel's build: an old firmware never goes in unnoticed.
     python3 tools/link/xiao_build.py            build it now, if it is not fresh
     python3 tools/link/xiao_build.py --check    exit 1 if it is not fresh (the pre-commit hook asks this)
 
-xiao.img is that firmware packed, for the face models doubled it: 64 bytes that src/link/link.cpp reads (their struct
-is there), then raw deflate. xiao/dist/xiao.made holds two SHA-256: of the sources and of the xiao.img made of them."""
+xiao.img is that firmware packed, for the face models doubled it: 64 bytes that src/link/sense_image.cpp reads (their
+struct is in its .h), then raw deflate. xiao/dist/xiao.made holds two SHA-256: of the sources and of the xiao.img made of them."""
 import hashlib, os, pathlib, shutil, struct, subprocess, sys, zlib
 
 try:
@@ -63,7 +63,7 @@ def build():
     packed = z.compress(raw) + z.flush()
     assert raw[32:36] == b"\x32\x54\xcd\xab" and zlib.decompress(packed, -15) == raw       # esp_app_desc_t stands at 32
     IMG.parent.mkdir(exist_ok=True)
-    IMG.write_bytes(struct.pack("<8sII32s8s8x", b"XIAOZ1", len(raw), len(packed), hashlib.sha256(raw).digest(), raw[176:184]) + packed)
+    IMG.write_bytes(struct.pack("<8sII32s8sI4x", b"XIAOZ1", len(raw), len(packed), hashlib.sha256(raw).digest(), raw[176:184], zlib.crc32(packed)) + packed)
     MADE.write_text(of + "\n" + hashlib.sha256(IMG.read_bytes()).hexdigest() + "\n")
     print(f"xiao: {IMG.relative_to(ROOT)}, {IMG.stat().st_size} B of {len(raw)}", flush=True)
     return True

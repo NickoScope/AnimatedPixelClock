@@ -62,7 +62,7 @@ def gen():
 
 
 def table_bin(csv_name):
-    text = (FRAMEWORK / "tools" / "partitions" / csv_name).read_text()
+    text = (R.REPO_ROOT / csv_name if "/" in csv_name else FRAMEWORK / "tools" / "partitions" / csv_name).read_text()
     return gen().PartitionTable.from_csv(text).to_binary()
 
 
@@ -267,7 +267,7 @@ class RepartitionTest(unittest.TestCase):
             self.esp("default_reset", "no_reset", "flash_id"),
             self.esp("default_reset", "no_reset", "read_flash", "0x8000", "0xc00", d / "partition_table_before.bin"),
             self.esp("default_reset", "no_reset", "read_flash", "0x0", "0x2000000", d / "flash_full.bin"),
-            self.esp("default_reset", "no_reset", "read_flash", "0xc90000", "0x360000", d / "spiffs_reread.bin"),
+            self.esp("default_reset", "no_reset", "read_flash", "0x910000", "0x16e0000", d / "spiffs_reread.bin"),
             self.esp("default_reset", "no_reset", "verify_flash", *KEEP, "0x0", d / "flash_full.bin"),
         ])
         man = json.loads((d / "manifest.json").read_text())
@@ -279,7 +279,7 @@ class RepartitionTest(unittest.TestCase):
     def test_backup_refuses_new_table(self):
         self.bench.flash = make_flash(self.old_fs, R.NEW_CSV)
         self.assertEqual(self.cli("backup", "--out", self.d, *self.hw()), 2)
-        self.assertIn("already carries large_littlefs_32MB.csv", self.out)
+        self.assertIn("already carries partitions/waveshare_32MB.csv", self.out)
         self.assertEqual(len(self.bench.calls), 2)          # flash_id + table, never the dump
         self.assertFalse((self.d / "manifest.json").exists())
 
@@ -379,7 +379,7 @@ class RepartitionTest(unittest.TestCase):
         args = ["build-app", "--in", self.d, "--env", ENV, "--pio", self.tools["pio"],
                 "--project-dir", self.project, *self.fw()]
         good_fw = (self.build / "firmware.bin").read_bytes()
-        (self.build / "firmware.bin").write_bytes(b"\xe9\x05\x03\x5f" + b"\x00" * (0x480000 - 3))
+        (self.build / "firmware.bin").write_bytes(b"\xe9\x05\x03\x5f" + b"\x00" * (R.NEW_APP_SIZE - 3))
         self.assertEqual(self.cli(*args), 2)
         self.assertIn("more than app0", self.out)
         (self.build / "firmware.bin").write_bytes(good_fw)
@@ -403,8 +403,8 @@ class RepartitionTest(unittest.TestCase):
         self.final_read()
         d = self.d
         self.assertEqual(self.commands(), [
-            self.esp("default_reset", "no_reset", "read_flash", "0xc90000", "0x360000", d / "spiffs_final.bin"),
-            self.esp("default_reset", "no_reset", "verify_flash", *KEEP, "0xc90000", d / "spiffs_final.bin"),
+            self.esp("default_reset", "no_reset", "read_flash", "0x910000", "0x16e0000", d / "spiffs_final.bin"),
+            self.esp("default_reset", "no_reset", "verify_flash", *KEEP, "0x910000", d / "spiffs_final.bin"),
         ])
         meta = json.loads((d / "final_read.json").read_text())
         self.assertEqual(meta["blocks_differing_from_dump"], [720, 721])
@@ -427,7 +427,7 @@ class RepartitionTest(unittest.TestCase):
         attrs = {r["path"]: r["attrs"] for r in fsman["files"] + fsman["dirs"]}
         self.assertEqual(attrs["/anim/a.pca"], {"0x74": "10325466"})
         self.assertEqual(attrs["/icons"], {"0x74": "aabbccdd"})
-        self.assertEqual(fsman["old_fs_stat"]["block_count"], 864)
+        self.assertEqual(fsman["old_fs_stat"]["block_count"], R.OLD_FS_SIZE // R.BLOCK_SIZE)
         self.assertEqual(self.bench.calls, [])              # offline
 
     def test_extract_refuses_without_final_read(self):
@@ -485,11 +485,11 @@ class RepartitionTest(unittest.TestCase):
         self.extract()
         self.build_fs()
         image = (self.d / "littlefs_32mb.bin").read_bytes()
-        self.assertEqual(len(image), 0x16E0000)
+        self.assertEqual(len(image), R.NEW_FS_SIZE)
         fs = self.mount_image(image)                         # block_count 0, as esp_littlefs mounts
         st = fs.fs_stat()
         self.assertEqual((st.block_size, st.block_count, st.disk_version, st.name_max, st.file_max, st.attr_max),
-                         (4096, 0x16E0000 // 4096, 0x00020001, 255, 0x7FFFFFFF, 1022))
+                         (4096, R.NEW_FS_SIZE // 4096, 0x00020001, 255, 0x7FFFFFFF, 1022))
         for path, data in FILES.items():
             with fs.open(path, "rb") as f:
                 self.assertEqual(f.read(), data, path)
@@ -554,7 +554,7 @@ class RepartitionTest(unittest.TestCase):
             ([self.tools["pio"], "project", "config", "--json-output"], proj),
             (self.esp("default_reset", "no_reset", "read_flash", "0x8000", "0xc00",
                       d / "partition_table_before_flash_app.bin"), None),
-            (self.esp("default_reset", "no_reset", "verify_flash", *KEEP, "0xc90000", d / "spiffs_final.bin"), None),
+            (self.esp("default_reset", "no_reset", "verify_flash", *KEEP, "0x910000", d / "spiffs_final.bin"), None),
             ([self.tools["pio"], "run", "-e", ENV, "-t", "upload", "--upload-port", PORT], proj),
         ])
         self.assertEqual(bytes(self.bench.flash[R.PT_OFFSET:R.PT_OFFSET + R.PT_LEN]), table_bin(R.NEW_CSV))
@@ -623,8 +623,8 @@ class RepartitionTest(unittest.TestCase):
         self.assertEqual(self.commands(), [
             self.esp("default_reset", "no_reset", "read_flash", "0x8000", "0xc00",
                      self.d / "partition_table_before_flash_fs.bin"),
-            self.esp("default_reset", "no_reset", "write_flash", "-z", *PIO_ARGS, "0x910000", img),
-            self.esp("default_reset", "hard_reset", "verify_flash", *PIO_ARGS, "0x910000", img),
+            self.esp("default_reset", "no_reset", "write_flash", "-z", *PIO_ARGS, "0x1310000", img),
+            self.esp("default_reset", "hard_reset", "verify_flash", *PIO_ARGS, "0x1310000", img),
         ])
         # what the panel will mount: the new partition, block_count from the superblock, grown to size
         region = bytes(self.bench.flash[R.NEW_FS_OFFSET:R.NEW_FS_OFFSET + R.NEW_FS_SIZE])

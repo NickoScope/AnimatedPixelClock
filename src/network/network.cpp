@@ -190,6 +190,11 @@ void initNetwork() {
   wifiManager.setConfigPortalBlocking(false);
 #endif
 
+  // A house has several access points of one name, and the SDK joins the first it hears, however far (seen 2026-12-26:
+  // -60 dBm after one start, -76 and half the packets lost after another). These two only note it for WiFi.begin().
+  // Not by esp_wifi_set_config() after an early WiFi.mode(): the radio then gave a counter, 0 1 2 3, for its CSI.
+  WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
+  WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);
   bool connected = (strlen(AP_PASSWORD) > 0)
     ? wifiManager.autoConnect(AP_NAME, AP_PASSWORD)
     : wifiManager.autoConnect(AP_NAME);
