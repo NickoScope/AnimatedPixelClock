@@ -100,6 +100,9 @@ def special(req):
     if m:                                 # device live, device film 5, device show las vegas
         if results:
             return 200, say(str(results[-1]["content"])[:900])
+        if m[1] == "keep_screen":          # device keep_screen night_sea gallery
+            w = m[2].split()
+            return 200, message([dict(tool(1, "panel"), input={"action": m[1], "name": w[0], "title": "Ночное море" if len(w) < 3 else "", "about": "Тихая вода под луной, проверка.", "gallery": "gallery" in w})], "tool_use")
         extra = {"seconds": int(m[2])} if m[2].isdigit() else {"name": m[2]} if m[2] else {}
         return 200, message([dict(tool(1, "panel"), input=dict(extra, action=m[1]))], "tool_use")
     if "around" in q:                     # what the question itself tells of the devices

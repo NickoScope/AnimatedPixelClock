@@ -253,12 +253,16 @@ const ToolDef TOOLS[] = {
       "sensors: свежие показания всех датчиков и устройств.\n"
       "visualizer: музыкальный визуализатор на экране.\n"
       "screens: какие экраны есть у панели. show: показать экран, name точно как в списке.\n"
+      "keep_screen: сделать твой рисунок из этого или прошлого ответа постоянным экраном панели, когда хозяин просит: «сделай это экраном», "
+      "«установи», «сохрани как эффект». name: короткое имя латиницей, title: название по-русски, about: одно-два предложения, что нарисовано, "
+      "без имён и сведений о доме. gallery: true, когда хозяин просит отдать работу в галерею на GitHub: она открыта всем, поэтому отправит её он "
+      "сам с компьютера. Для уже установленного твоего экрана хватит name и gallery. Удачный рисунок можешь предложить оставить, но сам не ставь.\n"
       "sd: SD-карта. Без folder: какие там папки, сколько в них файлов и сколько свободно. С folder: создать папку, только когда хозяин просит. "
       "Имя латиницей: переведи или запиши латинскими буквами (рецепты: recipes) и назови его в ответе. Можно вложить одну папку в другую: "
       "photos/2026. Удалять и переименовывать нельзя.\n"
       "После look, live, film, visualizer и show рисовать сцену не надо: экран уже занят.",
-      "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"look\",\"live\",\"film\",\"hear\",\"sensors\",\"visualizer\",\"screens\",\"show\",\"sd\",\"learn_face\",\"faces\",\"forget_face\"]},"
-      "\"flash\":{\"type\":\"boolean\"},\"seconds\":{\"type\":\"integer\"},\"name\":{\"type\":\"string\"},"
+      "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"look\",\"live\",\"film\",\"hear\",\"sensors\",\"visualizer\",\"screens\",\"show\",\"sd\",\"learn_face\",\"faces\",\"forget_face\",\"keep_screen\"]},"
+      "\"flash\":{\"type\":\"boolean\"},\"seconds\":{\"type\":\"integer\"},\"name\":{\"type\":\"string\"},\"title\":{\"type\":\"string\"},\"about\":{\"type\":\"string\"},\"gallery\":{\"type\":\"boolean\"},"
       "\"folder\":{\"type\":\"string\",\"description\":\"Латиница, цифры, - и _; до 24 знаков\"}},"
       "\"required\":[\"action\"],\"additionalProperties\":false}", 6, true, t_panel, false },
     { "show_photo", "Показать на панели настоящую фотографию из открытой библиотеки Wikimedia Commons, 128 на 64 точки. Вызывай вместо draw_scene, "

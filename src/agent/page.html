@@ -33,7 +33,7 @@ li{margin:6px 0}li button{min-height:36px;padding:5px 12px;margin-left:6px}ul{pa
 <form id="fKey"><label for="key">Ключ, начинается с sk-ant-</label><input id="key" type="password" autocomplete="off" maxlength="159">
 <div class="row"><button class="go">Сохранить ключ</button><span class="err" id="keyE" role="status"></span></div></form></section>
 <section id="sAsk" hidden><form id="fAsk"><label for="q">Вопрос</label><textarea id="q" maxlength="500" placeholder="Что летит надо мной? Нарисуй маяк в шторм."></textarea>
-<div class="row"><button class="go" id="go">Спросить</button><button type="button" id="stop" hidden>Отменить</button><button type="button" class="keep" id="save" hidden>Сохранить</button><button type="button" id="off" hidden>Убрать с экрана</button>
+<div class="row"><button class="go" id="go">Спросить</button><button type="button" id="stop" hidden>Отменить</button><button type="button" class="keep" id="save" hidden>Сохранить</button><button type="button" id="mk" hidden>Сделать экраном</button><button type="button" id="off" hidden>Убрать с экрана</button>
 <label class="chk"><input type="checkbox" id="scr" checked>Показывать на панели</label><span class="dim" id="st" role="status"></span></div></form></section>
 <section id="sLog" hidden><h2>Ответы</h2><div id="log" aria-live="polite"></div></section>
 <section id="sAlb" hidden><h2>Альбом <span class="dim" id="albN"></span></h2><div id="alb"></div><p class="dim" id="albE">Пусто. Нажмите «Сохранить» после ответа с рисунком, и он останется здесь.</p><div class="row"><button type="button" id="albM" hidden>Показать ещё</button><span class="err" id="albS" role="status"></span></div></section>
@@ -58,7 +58,7 @@ for(const i of['pin','key','q'])$(i).addEventListener('input',()=>mirror());setI
 document.addEventListener('visibilitychange',()=>{if(document.hidden)bye();else{sent=null;mirror()}});
 function bye(){navigator.sendBeacon('/api/agent',new Blob(['{"bye":true}'],{type:'application/json'}))}addEventListener('pagehide',bye);
 $('scr').onchange=()=>{if($('scr').checked){sent=null;mirror()}else bye()};
-function draw(){show('off',!!info.onScreen);show('save',!!info.canSave&&!busy);show('sKey',!info.key||mode=='key');const need=!info.pin||!pin||mode=='pin';show('sPin',need);
+function draw(){show('off',!!info.onScreen);show('save',!!info.canSave&&!busy);show('mk',!!info.canScreen&&!busy);show('sKey',!info.key||mode=='key');const need=!info.pin||!pin||mode=='pin';show('sPin',need);
 $('pinT').textContent=info.pin?(mode=='pin'?'Новый PIN-код':'Введите PIN-код'):'Придумайте PIN-код';
 $('pinH').textContent=info.pin?(mode=='pin'?'Старый PIN перестанет действовать.':'Вопросы платные, поэтому они закрыты PIN-кодом.'):'Вопросы платные. PIN не даст задавать их всем в домашней сети.';
 $('pinB').textContent=info.pin&&mode!='pin'?'Войти':'Сохранить';if(need)show('sKey',false);const ok=!need&&info.key;for(const s of['sAsk','sAlb','sMem','sSet'])show(s,ok);
@@ -79,8 +79,13 @@ for(const f of a.items){const d=document.createElement('div'),c=document.createE
 c.width=64;c.height=32;c.setAttribute('role','img');c.setAttribute('aria-label',f.q);p.textContent=f.q||'Без вопроса';p.title=day(f.id)+' '+f.q;r.className='row';s.textContent='Показать';x.textContent='Удалить';
 s.onclick=async()=>{$('albS').textContent='';try{await api({show:f.id});info.onScreen=true;draw()}catch(e){$('albS').textContent=e.message}};
 x.onclick=async()=>{if(!x.dataset.s){x.dataset.s=1;x.textContent='Точно?';setTimeout(()=>{delete x.dataset.s;x.textContent='Удалить'},4000);return}try{await api({remove:f.id});album(true)}catch(e){$('albS').textContent=e.message}};
-r.append(s,x);d.append(c,p,r);$('alb').append(d);if(f.pic)todo.push([c,f.id])}
+const m=document.createElement('button');m.textContent='Экран';m.setAttribute('aria-label','Сделать экраном панели');m.onclick=()=>mkScreen(f.id,'albS');r.append(s,m,x);d.append(c,p,r);$('alb').append(d);if(f.pic)todo.push([c,f.id])}
 for(const[c,i]of todo){if(run!=albRun)return;while(busy)await wait(1500);try{pic(c,(await api({pic:i})).rgb)}catch(e){}}}catch(e){$('albS').textContent=e.message}}
+// A drawing becomes a screen of the panel; for the gallery on GitHub it is only put aside.
+const LAT=t=>[...t.toLowerCase()].map(c=>({а:'a',б:'b',в:'v',г:'g',д:'d',е:'e',ё:'e',ж:'zh',з:'z',и:'i',й:'y',к:'k',л:'l',м:'m',н:'n',о:'o',п:'p',р:'r',с:'s',т:'t',у:'u',ф:'f',х:'h',ц:'ts',ч:'ch',ш:'sh',щ:'sch',ы:'y',э:'e',ю:'yu',я:'ya',ь:'',ъ:''}[c]??(/[a-z0-9]/.test(c)?c:'_'))).join('').replace(/_+/g,'_').replace(/^_|_$/g,'').slice(0,24);
+async function mkScreen(from,at){const title=(prompt('Название экрана')||'').trim(),screen=LAT(title);if(!title)return;if(screen.length<2){$(at).textContent='Название слишком короткое';return}
+const gallery=confirm('Отложить и для галереи на GitHub? Она открыта всем. Отмена: только экран на панели.');$(at).textContent='Проверяю и ставлю…';try{$(at).textContent=(await api({screen,title,gallery,...(from&&{from})})).said}catch(e){$(at).textContent=e.message}}
+$('mk').onclick=()=>mkScreen('','st');
 $('albM').onclick=()=>album(false);
 $('save').onclick=async()=>{const b=$('save');b.disabled=true;try{await api({save:true});info.canSave=false;$('st').textContent='Сохранено в альбом';show('save',false);await album(true)}catch(e){$('st').textContent=e.message}b.disabled=false};
 const ST={accepted:'Принято',thinking:'Думаю…',search:'Ищу в интернете…',answer:'Готово'},TL={get_aircraft:'Смотрю самолёты…',get_ships:'Смотрю яхты…',get_air_quality:'Смотрю воздух…',draw_scene:'Рисую…',show_photo:'Ищу фото…',sd_card:'Смотрю SD-карту…',remember:'Запоминаю…',forget:'Забываю…'};

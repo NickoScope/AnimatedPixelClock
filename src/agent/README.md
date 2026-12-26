@@ -70,6 +70,15 @@ it paused for 2.6 s on a twin; on the panel the film's longest was 90 ms.
 **The journal and the card.** `src/debug/sd_journal.h`: the whole log on the card, a file
 a day, read at `/api/journal` or on `/sd`. `src/sdfiles`: that page, the card's files.
 
+**A drawing as a screen** (`drawnScreen` in `agent.cpp`). The tool `panel`, action `keep_screen`, or "Сделать экраном" on the
+page: the scene goes through the same checks and trial run as an upload and stays in `/lua` as `NAME.lua` with `-- @by agent`.
+Only what `draw_scene` made, never a photograph; only the agent's own screens can be replaced. With `gallery` it is also marked
+`-- @gallery wish`: the panel has no key for GitHub, so `tools/agent/agent_screens.py` on the Mac lists the marked ones and
+publishes one at a time, after the owner's yes.
+
+**Whose face it is** (`src/link/faces_db.h`, `src/link/sense.cpp`). The Sense makes a print of each face in a photo; the names
+are in `/agent/faces.bin` on the card, given by the owner. They go to Claude as words beside the picture; the prints never do.
+
 **The album** (`album.cpp`). "Сохранить" on the page keeps the last scene, nothing is
 kept by itself: a file in `/scenes` on the card (LittleFS, 40 at most, while there is no
 card) with the question, the answer, a 64 x 32 picture and the script. `save`, `album`

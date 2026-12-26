@@ -16,6 +16,7 @@
 #include "../config/config.h"
 #include "../debug/dbg_log.h"
 #include "../lua/lua_effects.h"
+#include "../lua/lua_store.h"
 #include "../net/net_broker.h"
 #include "../network/network.h"
 #include "../weather/weather.h"
@@ -228,6 +229,12 @@ struct Around {
 enum : uint8_t { TRY_IDLE, TRY_ASKED, TRY_RUNNING, TRY_DONE };
 
 struct Found { String title, about, artist, license, url; };
+
+// A drawing of the agent's becomes a screen of the panel (/lua, like any effect). loop() only.
+// lua: the drawing, or nullptr: only the wish for the gallery, on a screen made here before.
+// The gallery is on GitHub and public, and the panel has no key for it: "-- @gallery wish" is what
+// tools/agent/agent_screens.py looks for on the Mac, where the owner says yes to each.
+bool drawnScreen(const char *stem, const char *title, const char *about, bool gallery, const char *lua, size_t n, String &said);
 
 struct PanelWorld : World, Card, Photos, Device {
   std::atomic<uint8_t> cardState{TRY_IDLE}; const char *cardPath = nullptr; Buf *cardOut = nullptr; bool cardOk = false;
@@ -480,6 +487,7 @@ struct PanelWorld : World, Card, Photos, Device {
     work();
     jobState.store(TRY_DONE, std::memory_order_release);
   }
+  bool keepDrawn(const char *name, const char *title, const char *about, bool gallery, String &said);   // below, it needs the last answer
   bool act(const char *a, Span in, Buf &out, uint32_t ms, int &image, bool &onScreen) override {
     const char *why = "панель занята";
     bool ok = false;
@@ -551,6 +559,17 @@ struct PanelWorld : World, Card, Photos, Device {
       }
     } else
 #endif
+    if (!strcmp(a, "keep_screen")) {
+      Buf name(pool), title(pool), about(pool);
+      json_str(json_get(in, "name"), name); json_str(json_get(in, "title"), title); json_str(json_get(in, "about"), about);
+      const Span g = json_get(in, "gallery");
+      const bool gallery = g.ok() && g.n == 4 && !memcmp(g.p, "true", 4);
+      String said = why;
+      // The scene of this very question if there is one, else the one before.
+      job([&] { ok = keepDrawn(name.c_str(), title.c_str(), about.c_str(), gallery, said); });
+      out.put(said.c_str());
+      return ok;
+    }
     if (!strcmp(a, "sensors")) {
       String s;
       ok = job([&] { JsonDocument d(webJsonAllocator()); devicesJson(d.to<JsonObject>(), true); serializeJson(d, s); });
@@ -896,7 +915,7 @@ bool showBall() { return luaEffectsFilm(true) || luaEffectsSetRam(kThinkingLua, 
 // Every other script for the screen goes through here: the film ends.
 bool toScreen(const char *lua, size_t n) { luaEffectsFilm(false); return luaEffectsSetRam(lua, n); }
 
-// The last scene Claude drew, kept until the next question so that it can be saved.
+// The last scene Claude drew, kept until the next one so that it can be saved.
 struct Last {
   char *lua = nullptr; size_t len = 0;
   String question, answer;
@@ -905,9 +924,10 @@ struct Last {
 } s_last;
 
 void keepLast(uint16_t id, const char *scene, size_t n, const char *answer) {
+  if (!scene) return;                          // words alone: the drawing before them can still be kept
   psFree(s_last.lua);
   s_last.lua = nullptr;
-  if (!scene || !(s_last.lua = (char *)psAlloc(n + 1))) return;
+  if (!(s_last.lua = (char *)psAlloc(n + 1))) return;
   memcpy(s_last.lua, scene, n);
   s_last.lua[n] = 0;
   s_last.len = n;
@@ -922,6 +942,77 @@ void picture() {
 }
 
 bool s_photoAnswer = false;                    // a click on it opens the photograph for the knob
+bool PanelWorld::keepDrawn(const char *name, const char *title, const char *about, bool gallery, String &said) {
+  char *copy = nullptr;
+  size_t n = 0;
+  {
+    Guard g(lock);
+    const char *from = scene ? scene : s_last.lua;
+    n = scene ? sceneLen : from ? s_last.len : 0;
+    if (from && (copy = (char *)psAlloc(n + 1))) { memcpy(copy, from, n); copy[n] = 0; }
+  }
+  const bool ok = drawnScreen(name, title, about, gallery, copy, n, said);
+  psFree(copy);
+  return ok;
+}
+// One line of a comment out of any text.
+String oneLine(const char *t, size_t most) {
+  String o;
+  for (const char *c = t ? t : ""; *c; c++) { const char x = (uint8_t)*c < 0x20 ? ' ' : *c; if (x != ' ' || (o.length() && !o.endsWith(" "))) o += x; }
+  o.trim();
+  return o.substring(0, utf8_cut(o.c_str(), o.length(), most));
+}
+bool drawnScreen(const char *stem, const char *title, const char *about, bool gallery, const char *lua, size_t n, String &said) {
+  static const char kBy[] = "-- @by agent\n", kWish[] = "-- @gallery wish\n";
+  const size_t len = strlen(stem);
+  bool good = len >= 2 && len <= 24;
+  for (const char *c = stem; *c; c++) good &= isalnum((uint8_t)*c) || *c == '_';
+  if (!good) { said = "имя экрана: латинские буквы, цифры и _, от 2 до 24 знаков"; return false; }
+  int at = -1;
+  for (uint8_t i = 0; i < luaStoreCount(); i++) { char s[32]; if (luaStoreStem(i, s, sizeof s) && !strcasecmp(s, stem)) at = i; }
+  char *old = nullptr;
+  size_t oldN = 0;
+  if (at >= 0) {
+    old = luaStoreRead((uint8_t)at, &oldN);
+    const char *by = old ? strstr(old, kBy) : nullptr;
+    if (!by || by - old > 400) { luaStoreRelease(old); said = "экран с таким именем уже есть, и рисовал его не агент: нужно другое имя"; return false; }
+  }
+  // Only what draw_scene made: it begins so (panel_tools.cpp). A photograph is not a drawing, and may have people in it.
+  const bool drawn = lua && !strncmp(lua, "PERIOD=", 7) && strstr(lua, "local px=(function(P)");
+  String head;
+  if (!drawn && !(gallery && old)) {
+    luaStoreRelease(old);
+    said = lua ? "это не рисунок, а фотография: экраном становится только рисунок draw_scene" : "рисунка ещё не было: сначала нужен draw_scene";
+    return false;
+  }
+  const char *body = lua;
+  if (gallery && old && !(title && title[0])) {        // the wish alone: the screen stays as it is
+    if (strstr(old, kWish)) { luaStoreRelease(old); said = "экран уже отложен для галереи"; return true; }
+    char *q = strstr(old, kBy) + sizeof kBy - 1;
+    head = String(old).substring(0, q - old) + kWish;
+    body = q; n = oldN - (q - old);
+  } else {
+    if (!drawn) { luaStoreRelease(old); said = "сначала нужен рисунок draw_scene"; return false; }
+    const String t = oneLine(title && title[0] ? title : stem, 60), w = oneLine(about, 300);
+    String up = stem;
+    up.toUpperCase();
+    head = String("-- @upload-only\n-- ") + up + " - " + t + "\n" + kBy + (gallery ? kWish : "") + "-- @name.ru " + t + "\n";
+    if (w.length()) head += "-- @about.ru " + w + "\n";
+  }
+  char err[160] = "";
+  bool ok = luaStoreBegin(stem, err, sizeof err);
+  if (ok) {
+    ok = luaStoreWrite((const uint8_t *)head.c_str(), head.length()) && luaStoreWrite((const uint8_t *)body, n);
+    if (!ok) { snprintf(err, sizeof err, "нет места"); luaStoreAbort(); }
+    else ok = luaStoreFinish(err, sizeof err);
+  }
+  luaStoreRelease(old);
+  if (ok && luaEffectCurrent() >= (int16_t)(luaEffectCount() - luaStoreCount())) luaEffectsReload();     // as the portal's upload does: the list has moved
+  dbgLogf("[agent] a drawing becomes the screen %s, %u B%s: %s\n", stem, (unsigned)(head.length() + n), gallery ? ", for the gallery" : "", ok ? "done" : err);
+  said = ok ? String("экран ") + stem + " установлен на панель" + (gallery ? " и отложен для галереи: на GitHub его отправят с компьютера, когда хозяин подтвердит" : "") : String("не получилось: ") + err;
+  return ok;
+}
+
 bool s_fromAlbum = false;                      // what is on the screen came out of the album
 
 void dropAnswer() {
@@ -1071,6 +1162,7 @@ void handleGet() {                             // nothing personal: no PIN is as
   d["tokensIn"] = q.in_tokens; d["tokensOut"] = q.out_tokens;
   d["poolPeak"] = S->pool.peak(); d["onScreen"] = agentOnScreen();
   d["canSave"] = s_last.lua && !s_last.saved;
+  d["canScreen"] = s_last.lua && !strncmp(s_last.lua, "PERIOD=", 7);
   reply(200, d);
 }
 
@@ -1150,6 +1242,19 @@ void handlePost() {
       s_last.saved = true;
     }
     d["card"] = albumOnCard();
+  } else if (in["screen"].is<const char *>()) {  // the last drawing, or one of the album
+    String said;
+    size_t n = 0;
+    char *lua = nullptr;
+    if (in["from"].is<const char *>()) {
+      AlbumItem it;
+      lua = albumRead(in["from"], it) ? albumScript(in["from"], n) : nullptr;
+      if (!lua) return refuse(404, "такого рисунка нет");
+    }
+    const bool ok = drawnScreen(in["screen"], in["title"] | "", in["about"] | "", in["gallery"] | false, lua ? lua : s_last.lua, lua ? n : s_last.len, said);
+    psFree(lua);
+    if (!ok) return refuse(409, said.c_str());
+    d["said"] = said;
   } else if (in["album"].is<int>()) {            // eight from this one on, newest first, without their pictures
     String ids[8];
     int total = 0;
