@@ -33,7 +33,7 @@ Tetris clock.*
 - **OCEANARIUM, the tank on the panel and how it works:** [in English](https://nickoscope.github.io/AnimatedPixelClock/oceanarium/en.html) · [по-русски](https://nickoscope.github.io/AnimatedPixelClock/oceanarium/)
 - **Report a bug:** [issues](https://github.com/NickoScope/AnimatedPixelClock/issues)
 
-## New in 2.12
+## New in 2.14
 
 Everything since 2.7.14, in one release:
 
@@ -49,8 +49,17 @@ Everything since 2.7.14, in one release:
   a little face for the air.
 - **A start-up screen** that lists what was found and what works.
 - **The SD card in the browser**: folders, upload, download, a private journal.
-- **One firmware for everything.** The panel carries the module's firmware and
-  updates it over the wire by itself.
+- **Light for the case**: an LED strip on the module, with effects, with effects
+  Claude writes, or with the colours of whatever is on the screen.
+- **A night clock** to sleep beside: thin red figures, as faint as you like.
+  See [Night clock](#night-clock).
+- **The board's own clock chip** gives the time before there is a network.
+- **An experiment: is somebody in the room**, by how the router's signal changes.
+  Numbers on the SD card, nothing obeys them yet. See [src/radio](src/radio/radio_sense.h).
+- **The module's firmware travels with the panel's**, and the panel updates it over
+  the wire by itself.
+- **Room to grow.** A new flash layout: 7.5 MB for the program instead of 4.5.
+  See [the note on updates](#ota-updates).
 
 ![The start-up log, the crystal ball while Claude thinks, the weather screen with the room's air, the agent's page with its QR code](img/new.png)
 
@@ -250,7 +259,7 @@ agent's PIN.
   transparent case from inside. Twenty modes, eight of them from the author's
   [Atom VoiceS3R](https://github.com/NickoScope/esphome-nickohome_atom-voices3r-led).
   Claude writes new ones when asked, to the music too, and they are kept by name.
-  The case glows while Claude thinks and takes the colours of the answer. "Make the
+  The case glows while Claude thinks, takes the colours of the answer, or follows any screen in its rhythm. "Make the
   strip blue" is done at once. The whole strip is held to about 0.5 A.
 - **Sensors on I2C.** The module recognises a BME688 and starts its driver. An
   unknown sensor is listed by its address.
@@ -348,12 +357,32 @@ Once on WiFi, open the device's IP address or `http://pixelclock.local` in a bro
   network yet.
 - **Firmware update**: upload a `.bin` over the air
 
+### Night clock
+
+Between two times of the day, 23:00 and 7:00 until you change them, the screen is thin
+red figures on black: the time, the room's temperature (from the module's sensor), the
+weather outside (if it is set up). Nothing moves, nothing comes over it, the case's light is off.
+Only the red LEDs are lit.
+
+![The night clock: 03:27, 25 degrees in the room, snow and -4 outside; and a clear night with a moon](img/night.png)
+
+*Drawn by the firmware's own code, brighter than it is in the dark.*
+
+- Turn the knob: brightness, 18 levels. Choose it in the dark, from the bed.
+- Press the knob: the panel is back, dimmed, until five minutes after the last touch.
+- *Dark until touched*: a black screen; a touch shows the time for ten seconds.
+
+The card is **Night clock** beside the brightness, with a button to try it for a minute.
+`GET` and `POST /api/night`: `{on, from, to, level, dark, try}`.
+
 ### Time servers (NTP)
 
 The clock gets the time over NTP and applies the timezone rules locally. The
-board has a clock chip of its own, a PCF85063 with a socket for a battery; this
-firmware does not use it yet, so after a power cut the time is right only once
-the panel is back on the network. By default it
+board has a clock chip of its own, a PCF85063. At the start the panel takes the time
+from it, before there is a network; the network's time then sets the chip and, once a
+day, corrects its rate. To keep the time through a power cut it needs a 3 V battery on
+the socket J4 (SH1.0; by the schematic pin 1 is plus, and the board does not charge it). A start
+on the battery alone has not been tried yet. By default the panel
 asks `pool.ntp.org`, then `time.nist.gov`.
 
 The **Network** page has a *Time servers (NTP)* card with a primary and a secondary
@@ -641,6 +670,14 @@ section, or from the command line:
 ```bash
 curl -F "firmware=@.pio/build/matrix-waveshare-rgb-agent/firmware.bin" http://<device-ip>/update
 ```
+
+A build also makes `firmware-full.bin`: the Sense module's firmware and the panel's in one
+file, for the same address. `xiao/dist/xiao.img` alone updates only the module's.
+
+**The flash layout changed in 2.13** ([partitions/waveshare_32MB.csv](partitions/waveshare_32MB.csv)).
+A panel with the old one takes this firmware over WiFi and works, but has no place to keep
+the module's firmware. The layout itself changes only over USB: the web flasher does not
+bring uploaded effects and animations along, [tools/flash](tools/flash/README.md) does.
 
 From a [release](https://github.com/NickoScope/AnimatedPixelClock/releases/latest),
 upload `OTA_ONLY_firmware-v<version>-waveshare.bin`. Do not upload the full
