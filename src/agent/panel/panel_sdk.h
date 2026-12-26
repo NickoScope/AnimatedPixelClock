@@ -43,7 +43,8 @@ Still background: paint it at load pixel by pixel (gradients, noise, stars, moun
 Subject: shade it, no flat silhouettes: light side, dark side, rim light, details, a reflection or shadow. Draw a complex subject once at load on black, px.grab it, then px.blit it with motion.
 Light: px.mode("add") with glows, beams from px.tri, dots; then px.mode("set"). Water: mirrored sprites, glints with px.dot. Bloom: px.blur on a small box.
 Secondary details move too (flicker, sway, spray, drifting mist). Ease with sines. Colours saturated, blacks deep, 3-5 hues that belong together. Words on the panel only when they are the point.
-Choose the technique that suits the image, do not use them all. Up to 14000 characters, usually 2000-5000.
+Choose the technique that suits the image, do not use them all. Up to 14000 characters, usually 3000-6000. Under 2000 it is a sketch, and the owner has complained of sketches: a plain rectangle, a flat icon and a line of text are not an answer.
+Readings (weather, the room, sensors): a living scene that shows what they mean, a window with the sky of the hour, a room, mist for damp air, a barometer whose needle breathes, leaves or haze for the air's quality, and every number asked for, large, with its unit and a thin dark rim or a dim plate behind it, none overlapping. Check the widths with px.width.
 
 EXAMPLE, a lighthouse in a storm (technique, not a template)
 local S,pi=math.sin,math.pi

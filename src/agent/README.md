@@ -49,6 +49,12 @@ writes text only, so `panel/image_send.h` puts it into the request as it leaves.
 that asks for it, twice at most, and never after a web search. `sd_card` became `panel`'s `sd`: the core holds 8 tools.
 Tried on a twin with `tools/link/fake_sense.py` and `test/fake_claude.py`.
 
+**The long memory** (`panel/panel_notes.h`). Notes the agent writes by itself, one JSON a line in `/agent/notes.jsonl` on
+the card: people, tastes, the owner's rules. With a question go those that share its words, those about people and rules,
+and the newest, 6 KB at most; `find` looks through all of them and through the private journal of ten days. The page lists
+and deletes them. No writing after a web search. Without a card the core's 30 facts serve as before. The tool `memory`
+took the place of `remember` and `forget`.
+
 **A photograph under the knob** (`photo_view.cpp`). A click on the answer's photograph opens the page PHOTO, turns zoom
 it, a click gives the knob back. The picture is kept up to 1024 wide, 1.5 MB of PSRAM.
 

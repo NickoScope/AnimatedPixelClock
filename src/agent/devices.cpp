@@ -39,7 +39,8 @@ void devicesJson(JsonObject o, bool full) {
     if (note[0]) s += String(", ") + note;
     if (full || !strcmp(name, "i2c"))
       for (JsonObjectConst v : p["values"].as<JsonArrayConst>())
-        if (v["v"].is<float>()) s += String("; ") + word(v["key"] | "") + " " + String(v["v"].as<float>(), 1) + " " + (v["unit"] | "");
+        if (v["v"].is<float>()) s += String("; ") + word(v["key"] | "") + " " + String(v["v"].as<float>(), 1) + " " + (v["unit"] | "") +
+             (strcmp(v["key"] | "", "press") ? String() : " (" + String(v["v"].as<float>() * 0.750062f, 0) + " мм рт. ст.)");
     if (!strcmp(name, "sound") && state == 1) mic = true;
     float t, h;
     if (!strcmp(name, "i2c") && linkRoom(t, h)) {              // what it is for, not which wires it is on

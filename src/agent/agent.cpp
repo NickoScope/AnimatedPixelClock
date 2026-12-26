@@ -32,6 +32,8 @@
 #include "orc_queue.h"
 #include "panel_config.h"
 #include "panel_card.h"
+#include "panel_notes.h"
+#include "../sdfiles/sd_files.h"
 #include "panel_photo.h"
 #include "photo.h"
 #include "photo_view.h"
@@ -69,6 +71,7 @@ const size_t   kSendRoom    = 18000;           // internal RAM left free while a
 void *psAlloc(size_t n) { return heap_caps_malloc(n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT); }
 void *psResize(void *p, size_t n) { return heap_caps_realloc(p, n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT); }
 void  psFree(void *p) { heap_caps_free(p); }
+void *psResizeOrFree(void *p, size_t n) { if (n) return psResize(p, n); psFree(p); return nullptr; }
 
 struct RtosLock : Lock {
   SemaphoreHandle_t h;
@@ -216,7 +219,8 @@ struct Around {
   Ship     ships[8];
   int      nships;                             // -1: the radar has nothing
   uint32_t shipAge;                            // s, when copied
-  char     devices[1400];                      // what is plugged in, JSON
+  char     devices[2600];                      // what is plugged in, JSON
+  char     notes[6200];                        // what the agent wrote down and this question needs, JSON
   uint32_t atMs;
 };
 
@@ -476,7 +480,6 @@ struct PanelWorld : World, Card, Photos, Device {
     work();
     jobState.store(TRY_DONE, std::memory_order_release);
   }
-  void brief(Buf &out) override { Guard g(lock); out.put(around.devices[0] ? around.devices : "{}"); }
   bool act(const char *a, Span in, Buf &out, uint32_t ms, int &image, bool &onScreen) override {
     const char *why = "панель занята";
     bool ok = false;
@@ -550,6 +553,92 @@ struct PanelWorld : World, Card, Photos, Device {
     } else why = "такого действия у этой панели нет";
     if (!ok) out.put(why);
     return ok;
+  }
+
+  // ---- the long memory: /agent/notes.jsonl on the card, a copy of it here. The copy is touched under the lock.
+  Notes notes{psResizeOrFree}; bool notesIn = false; uint32_t notesTriedMs = 0;
+  static constexpr const char *kNotes = "/agent/notes.jsonl";
+  void notesLoop() {                           // loop(): once the card is there
+    if (notesIn == sdCardIn() || (notesTriedMs && millis() - notesTriedMs < 5000)) return;
+    notesTriedMs = millis() | 1;
+    if (!sdCardIn()) { notesIn = false; return; }
+    size_t n;
+    char *p = sdFileRead(kNotes, NOTES_BYTES, n);
+    Guard g(lock);
+    notesIn = notes.load(p ? p : "", n);
+    psFree(p);
+    dbgLogf("[agent] memory on the card: %d notes, %u B\n", notes.count(), (unsigned)notes.size());
+  }
+  void brief(Buf &out) override { Guard g(lock); out.put(around.devices[0] ? around.devices : "{}"); }
+  struct NotesBrief : Notebook {
+    PanelWorld &w; explicit NotesBrief(PanelWorld &x) : w(x) {}
+    void brief(Buf &o) override { Guard g(w.lock); o.put(w.around.notes[0] ? w.around.notes : "[]"); }
+    bool save(const char *t, const char *x, Buf &o, uint32_t ms) override { return w.noteSave(t, x, o, ms); }
+    bool forget(int id, Buf &o, uint32_t ms) override { return w.noteForget(id, o, ms); }
+    bool find(const char *q, Buf &o, uint32_t ms) override { return w.noteFind(q, o, ms); }
+    bool ready() override { return w.notesIn; }
+  } notebook{*this};
+  bool noteSave(const char *topic, const char *text, Buf &out, uint32_t) {
+    char date[12] = "?";
+    const time_t t = time(nullptr);
+    if (t > 1600000000) { struct tm l; localtime_r(&t, &l); strftime(date, sizeof date, "%Y-%m-%d", &l); }
+    uint16_t id = 0; size_t at = 0;
+    Notes::Add r;
+    { Guard g(lock); r = notes.add(pool, topic, text, date, id, at); }
+    switch (r) {
+      case Notes::Add::Duplicate: out.put("это уже записано"); return true;
+      case Notes::Add::Full:      out.put("память полна: забудь лишнее"); return false;
+      case Notes::Add::Bad:       out.put("запись пуста или длиннее 400 знаков"); return false;
+      case Notes::Add::Memory:    out.put("не хватило памяти"); return false;
+      case Notes::Add::Ok: break;
+    }
+    const char *e = "панель занята";
+    job([&] { Guard g(lock); e = sdFileAppend(kNotes, (const uint8_t *)notes.data() + at, notes.size() - at); });
+    if (e) { Guard g(lock); notes.forget(id); out.put("не записалось: "); out.put(e); return false; }
+    out.put("записано на карту, id "); out.put_u32(id);
+    return true;
+  }
+  const char *noteDrop(int id) {               // loop()
+    Guard g(lock);
+    if (!notes.forget((uint16_t)id)) return "записи с таким номером нет";
+    return sdFileReplace(kNotes, (const uint8_t *)notes.data(), notes.size());
+  }
+  bool noteForget(int id, Buf &out, uint32_t) {
+    const char *e = "панель занята";
+    job([&] { e = noteDrop(id); });
+    out.put(e ? e : "забыто");
+    return !e;
+  }
+  // The notes first, then what was said: the private journal of the last ten days.
+  bool noteFind(const char *q, Buf &out, uint32_t ms) {
+    const uint32_t t0 = millis();
+    Buf a(pool);
+    int n;
+    { Guard g(lock); n = Notes::find(pool, notes.data(), notes.size(), q, a, 2800); }
+    if (n) { out.put("ЗАПИСИ:\n"); out.put(a.c_str(), a.size()); }
+    int said = 0;
+    const time_t now = time(nullptr);
+    for (int d = 0; d < 10 && said < 10 && now > 1600000000 && millis() - t0 < ms / 2; d++) {
+      const time_t t = now - d * 86400;
+      struct tm l;
+      localtime_r(&t, &l);
+      char path[48];
+      strftime(path, sizeof path, "/journal/%Y-%m-%d-agent.log", &l);
+      char *p = nullptr; size_t k = 0;
+      job([&] { p = sdFileRead(path, 96 * 1024, k); });
+      if (!p) continue;
+      Buf b(pool);
+      const int m = Notes::find(pool, p, k, q, b, 1200);
+      psFree(p);
+      if (m && out.size() + b.size() < 5400) {
+        if (!said) out.put("ПРОШЛЫЕ РАЗГОВОРЫ (Q вопрос хозяина, A твой ответ):\n");
+        strftime(path, sizeof path, "%Y-%m-%d\n", &l);
+        out.put(path); out.put(b.c_str(), b.size());
+        said += m;
+      }
+    }
+    if (!n && !said) out.put("ничего не нашлось");
+    return true;
   }
 
   // The card, by the same road: loop() is where the portal works on it too.
@@ -712,6 +801,12 @@ uint16_t ask(const char *text, bool screen, uint32_t session) {
   uint16_t id = 0;
   if (r && a) {
     lookAround(*a);
+    if (S->world.notesIn) {
+      MemPool pool(RawHeap{psAlloc, psResize, psFree}, 128 * 1024);
+      Buf b(pool);
+      { Guard g(S->worldL); S->world.notes.select(pool, text, b, sizeof a->notes - 64); }
+      if (!b.bad() && b.size() < sizeof a->notes) memcpy(a->notes, b.c_str(), b.size() + 1);
+    }
     { Guard g(S->worldL); S->world.around = *a; }
     r->source = AskSource::Web; r->kind = AskKind::Question; r->session = session; r->created_ms = millis();
     r->sinks = SINK_WEB | (screen ? SINK_SCREEN : 0);
@@ -1067,10 +1162,27 @@ void handlePost() {
       S->memory.put_facts(b);
       JsonDocument f(webJsonAllocator());
       if (!deserializeJson(f, b.c_str())) d["facts"] = f; else d["facts"].to<JsonArray>();
+      // and what is on the card, the newest first, a hundred at the most
+      d["notes"] = S->world.notesIn ? S->world.notes.count() : -1;
+      Guard g(S->worldL);
+      const char *p = S->world.notes.data();
+      int left = 100;
+      for (const char *e = p + S->world.notes.size(); S->world.notesIn && e > p && left--;) {
+        const char *l = e - 1;
+        while (l > p && l[-1] != '\n') l--;
+        JsonDocument n(webJsonAllocator());
+        if (!deserializeJson(n, l, (size_t)(e - 1 - l))) {
+          JsonObject o = d["facts"].add<JsonObject>();
+          o["id"] = n["id"];
+          o["text"] = String(n["t"] | "") + ": " + (n["x"] | "");
+        }
+        e = l;
+      }
     }
   } else if (in["forget"].is<int>()) {
     MemPool pool(RawHeap{psAlloc, psResize, psFree}, 32 * 1024);
-    d["forgot"] = s_loaded.load() && S->memory.forget(pool, (uint16_t)in["forget"].as<int>());
+    if (in["forget"].as<int>() >= NOTE_FIRST_ID) d["forgot"] = S->world.notesIn && !S->world.noteDrop(in["forget"].as<int>());
+    else d["forgot"] = s_loaded.load() && S->memory.forget(pool, (uint16_t)in["forget"].as<int>());
   } else return refuse(400, "one of ask, state, cancel, here, resetLimit, save, album, pic, show, remove, dismiss, memory, forget, setPin");
   reply(200, d);
 }
@@ -1087,6 +1199,7 @@ void agentBegin() {
   g_card = &S->world;
   g_photos = &S->world;
   g_device = &S->world;
+  g_notebook = &S->world.notebook;
   dbgLogf("[agent] ready, %u B in PSRAM\n", (unsigned)sizeof(Service));
 }
 
@@ -1107,6 +1220,7 @@ void agentLoop() {
   S->world.tryScene();
   S->world.tryCard();
   S->world.tryJob();
+  S->world.notesLoop();
   uint16_t id; uint8_t sinks;
   while (S->queue.pop_dropped(id, sinks)) { Outcome o; memset(&o, 0, sizeof o); o.code = Code::Cancelled; S->board.on_end(id, o, 0); }
   screenLoop();
@@ -1147,6 +1261,7 @@ void agentHome(bool on) {
 }
 
 bool agentOnScreen() { return s_stage != OFF; }
+bool agentAnswering() { return s_stage == THINKING || s_stage == SCENE || s_stage == CARD; }
 bool agentPhotoOnScreen() { return s_photoAnswer && (s_stage == SCENE || s_stage == CARD) && photoViewReady(); }
 void agentDismiss() {
   if (S) s_dismissed = S->sink.working.load();

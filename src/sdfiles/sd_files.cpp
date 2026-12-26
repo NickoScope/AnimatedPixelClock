@@ -238,6 +238,53 @@ void pieceDone() {
 }
 }  // namespace
 
+bool sdCardIn() { return cardIn(); }
+static const char *put(const char *path, const uint8_t *p, size_t n, int how) {
+  if (!cardIn()) return "карта не подключена";
+  if (!pathOk(path)) return "такое имя не подходит";
+  const String to = full(path);
+  const int cut = to.lastIndexOf('/');
+  if (cut > (int)strlen(kRoot)) mkdir(to.substring(0, cut).c_str(), 0755);
+  const int fd = open(to.c_str(), O_WRONLY | O_CREAT | how, 0644);
+  if (fd < 0) return why(errno);
+  size_t at = 0;
+  while (at < n) {
+    const ssize_t k = write(fd, p + at, min(kPiece, n - at));
+    if (k <= 0) break;
+    at += (size_t)k;
+    esp_task_wdt_reset();
+  }
+  const int e = at < n ? errno : 0;
+  return close(fd) || at < n ? why(e ? e : EIO) : nullptr;
+}
+const char *sdFileAppend(const char *path, const uint8_t *p, size_t n) { return put(path, p, n, O_APPEND); }
+const char *sdFileReplace(const char *path, const uint8_t *p, size_t n) {
+  const String tmp = String(path) + ".new", to = full(path), from = full(tmp);
+  if (const char *e = put(tmp.c_str(), p, n, O_TRUNC)) return e;
+  unlink(to.c_str());                          // FAT does not rename over a file
+  return rename(from.c_str(), to.c_str()) ? why(errno) : nullptr;
+}
+char *sdFileRead(const char *path, size_t most, size_t &n) {
+  n = 0;
+  if (!cardIn() || !pathOk(path)) return nullptr;
+  struct stat st;
+  String at = full(path);
+  if (stat(at.c_str(), &st)) { at += ".new"; if (stat(at.c_str(), &st)) return nullptr; }       // the power went between the two steps
+  const size_t size = (size_t)st.st_size, want = min(size, most);
+  char *p = (char *)heap_caps_malloc(want + 1, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  const int fd = p ? open(at.c_str(), O_RDONLY) : -1;
+  if (fd < 0) { heap_caps_free(p); return nullptr; }
+  if (size > want) lseek(fd, (off_t)(size - want), SEEK_SET);
+  while (n < want) {
+    const ssize_t k = read(fd, p + n, min(kPiece, want - n));
+    if (k <= 0) break;
+    n += (size_t)k;
+    esp_task_wdt_reset();
+  }
+  close(fd);
+  p[n] = 0;
+  return p;
+}
 const char *sdFileWrite(const char *path, const uint8_t *p, size_t n) {
   if (!cardIn()) return "карта не подключена";
   if (!pathOk(path)) return "такое имя не подходит";

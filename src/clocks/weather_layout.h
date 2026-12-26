@@ -97,7 +97,12 @@ struct WeatherScreen {
   bool     fahrenheit;
   climate::WeatherIndoor indoor;  // None: today's screen
   float    inTempC, inHumidity;   // what the panel reports; read only when indoor is Live
+  uint8_t  air;                   // the room's air as a face over its temperature: AirFace, 0 none
 };
+
+// The owner's wish, 2026-12-26: the room's air as a sticker. From the share of the cleanest air of late, 0..100.
+enum AirFace : uint8_t { AIR_NONE, AIR_WARMING, AIR_BAD, AIR_SO_SO, AIR_GOOD, AIR_FINE };
+inline uint8_t airFace(float share) { return share >= 80 ? AIR_FINE : share >= 60 ? AIR_GOOD : share >= 35 ? AIR_SO_SO : AIR_BAD; }
 
 // What was drawn, for the host check. The panel passes nothing.
 struct WeatherScreenNotes {
@@ -284,6 +289,54 @@ void weatherIndoorColumn(G &g, const WeatherScreen &s, char *t, size_t tn, char 
   g.setTextColor(DISPLAY_WHITE);                            // as today's screen leaves it
 }
 
+// A face 15 pixels across, middle at (cx, 10), between the edge and the temperature: how the air is, told without a word. It blinks, so it is alive.
+template <class G>
+void weatherAirFace(G &g, int cx, uint8_t air, uint32_t now) {
+  if (air == AIR_NONE) return;
+  static const uint8_t kSkin[6][3] = {{0, 0, 0}, {120, 125, 150}, {255, 70, 50}, {255, 190, 30}, {150, 220, 50}, {50, 220, 90}};
+  static const uint8_t kEdge[6][3] = {{0, 0, 0}, {60, 64, 84}, {130, 20, 20}, {150, 90, 0}, {60, 120, 10}, {0, 110, 40}};
+  static const uint8_t kInk[3] = {20, 14, 10}, kWhite[3] = {255, 255, 255}, kLeaf[3] = {120, 255, 120}, kSmoke[3] = {150, 120, 90}, kCheek[3] = {255, 120, 120};
+  const int cy = 10;
+  const uint16_t ink = weatherColor565(kInk);
+  g.fillCircle(cx, cy, 7, weatherColor565(kEdge[air]));
+  g.fillCircle(cx, cy, 6, weatherColor565(kSkin[air]));
+  g.drawPixel(cx - 3, cy - 4, weatherColor565(kWhite));                 // the light on it
+  g.drawPixel(cx - 4, cy - 3, weatherColor565(kWhite));
+  const bool shut = air == AIR_WARMING || now % 3700 < 160;
+  for (int e = -1; e <= 1; e += 2) {
+    const int x = cx + e * 3;
+    if (shut) g.drawFastHLine(x - 1, cy - 1, 2 + (e > 0), ink);
+    else g.fillRect(e < 0 ? x - 1 : x, cy - 2, 2, 3, ink);
+  }
+  switch (air) {
+    case AIR_FINE:                                                       // laughs, a leaf beside
+      g.drawFastHLine(cx - 3, cy + 2, 7, ink); g.fillRect(cx - 2, cy + 3, 5, 1, weatherColor565(kWhite)); g.drawFastHLine(cx - 1, cy + 4, 3, ink);
+      g.drawPixel(cx - 5, cy + 1, weatherColor565(kCheek)); g.drawPixel(cx + 5, cy + 1, weatherColor565(kCheek));
+      { const int s = now / 500 % 2, x = cx + 9, y = cy - 4 + s; const uint16_t c = weatherColor565(kLeaf);
+        g.drawPixel(x + 2, y, c); g.drawFastHLine(x, y + 1, 3, c); g.drawFastHLine(x, y + 2, 2, c); g.drawPixel(x - 1, y + 3, c); }
+      break;
+    case AIR_GOOD:
+      g.drawPixel(cx - 3, cy + 2, ink); g.drawPixel(cx + 3, cy + 2, ink); g.drawFastHLine(cx - 2, cy + 3, 5, ink);
+      break;
+    case AIR_SO_SO:
+      g.drawFastHLine(cx - 2, cy + 3, 5, ink);
+      break;
+    case AIR_BAD:                                                        // sad, fumes drift by
+      g.drawFastHLine(cx - 2, cy + 2, 5, ink); g.drawPixel(cx - 3, cy + 3, ink); g.drawPixel(cx + 3, cy + 3, ink);
+      for (int i = 0; i < 3; i++) {
+        const int y = cy + 6 - (int)((now / 130 + i * 5) % 14), x = cx + 9 + (int)((now / 400 + i) % 2);
+        g.drawPixel(x, y, weatherColor565(kSmoke)); g.drawPixel(x + 1, y, weatherColor565(kSmoke));
+      }
+      break;
+    default: {                                                           // the sensor warms up: asleep
+      g.drawFastHLine(cx - 1, cy + 3, 3, ink);
+      const int k = (int)(now / 600 % 3);
+      const uint16_t c = weatherColor565(kSkin[AIR_WARMING]);
+      for (int i = 0; i <= k; i++) { const int x = cx + 8 + i * 2, y = cy + 1 - i * 3; g.drawFastHLine(x, y, 2, c); g.drawPixel(x, y + 1, c); }
+    }
+  }
+}
+
 template <class G>
 void drawWeatherScreen(G &g, const WeatherScreen &s, WeatherScreenNotes *notes = nullptr) {
   if (notes) memset(notes, 0, sizeof(*notes));
@@ -356,6 +409,7 @@ void drawWeatherScreen(G &g, const WeatherScreen &s, WeatherScreenNotes *notes =
 
   char inT[12] = "", inH[8] = "";
   if (split) weatherIndoorColumn(g, s, inT, sizeof(inT), inH, sizeof(inH));
+  if (split && !(s.haveTime && s.h12)) weatherAirFace(g, 110, s.air, s.nowMs);      // AM and PM stand there
 
   if (notes) {
     snprintf(notes->outdoor, sizeof(notes->outdoor), "%s", digits);

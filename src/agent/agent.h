@@ -27,6 +27,7 @@ void agentLoop();
 // The answer has the screen: main.cpp shows LUA_FX_RAM instead of the page.
 bool agentOnScreen();
 bool agentPhotoOnScreen();             // and its picture is a photograph the knob can zoom
+bool agentAnswering();                 // thinking, or its answer is on the screen; not the mirror of its page
 void agentDismiss();                   // the knob or the remote was touched
 
 // The page AGENT: a QR code to /agent. Before luaEffectsSelect(LUA_FX_RAM), with

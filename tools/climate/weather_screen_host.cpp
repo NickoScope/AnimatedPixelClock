@@ -52,13 +52,14 @@ int main(int argc, char **argv) {
     if (buf[0] == '#' || buf[0] == '\n') continue;
     char name[64], rise[6], set[6];
     int haveTime, hour, minute, colon, h12, pm, wifi, state, icon, rh, fahr, indoor;
+    unsigned air = 0;                          // the last field may be left out
     unsigned now, cDigit, cIcon, cAccent, cTemp;
     float t, hi, lo, inT, inRh;
-    const int n = std::sscanf(buf, "%63s %d %d %d %d %d %d %d %u %x %x %x %x %d %d %f %f %f %d %5s %5s %d %d %f %f",
+    const int n = std::sscanf(buf, "%63s %d %d %d %d %d %d %d %u %x %x %x %x %d %d %f %f %f %d %5s %5s %d %d %f %f %u",
                               name, &haveTime, &hour, &minute, &colon, &h12, &pm, &wifi, &now, &cDigit, &cIcon,
                               &cAccent, &cTemp, &state, &icon, &t, &hi, &lo, &rh, rise, set, &fahr, &indoor, &inT,
-                              &inRh);
-    if (n != 25) {
+                              &inRh, &air);
+    if (n != 25 && n != 26) {
       std::fprintf(stderr, "bad scene line (%d fields): %s", n, buf);
       return 2;
     }
@@ -89,6 +90,7 @@ int main(int argc, char **argv) {
     s.indoor = (climate::WeatherIndoor)indoor;
     s.inTempC = inT;
     s.inHumidity = inRh;
+    s.air = (uint8_t)air;
 
     static HostCanvas *g;
     g = new HostCanvas();   // a fresh GFX state per scene: size 1, white, cursor 0,0

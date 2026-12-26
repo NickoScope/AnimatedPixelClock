@@ -379,7 +379,7 @@ void senseLoop() {
   see(s_film, "camera", (s_film.arg >> 1) * 1000u + 15000);
   see(s_clip, "camera", 300000);
   if (s_flashMs && now - s_flashMs > 5000) s_flashMs = 0;
-  if (s_showBy && s_clip.step == READY && !agentOnScreen()) { s_showBy = 0; playClip(); }      // the agent's film, when its answer is off the screen
+  if (s_showBy && s_clip.step == READY && !agentAnswering()) { s_showBy = 0; agentDismiss(); playClip(); }      // the agent's film, when its answer is off the screen
   else if (s_showBy && (int32_t)(now - s_showBy) > 0) s_showBy = 0;
 }
 

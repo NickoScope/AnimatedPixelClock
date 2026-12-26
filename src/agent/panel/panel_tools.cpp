@@ -5,6 +5,7 @@
 #include "panel_card.h"
 #include "panel_photo.h"
 #include "panel_device.h"
+#include "panel_notes.h"
 #include <math.h>
 #include <stdio.h>
 
@@ -44,6 +45,7 @@ void put_snapshot(const Snapshot &s, Buf &o) {
     if (s.room_iaq >= 0) { o.put(",\"индекс_воздуха_комнаты_0_500\":"); o.put_i32(s.room_iaq); }
     if (s.playing) { str(o, "играет", s.track); str(o, "исполнитель", s.artist); }
     if (g_device) { o.put(",\"подключено\":"); g_device->brief(o); }
+    if (g_notebook && g_notebook->ready()) { o.put(",\"твои_записи\":"); g_notebook->brief(o); }
     o.putc('}');
 }
 
@@ -95,7 +97,7 @@ static bool t_remember(ToolCtx &c, Span in, Buf &o) {
     switch (c.memory.add_fact(c.pool, fact.c_str(), id)) {
         case Memory::Add::Ok:        o.put("запомнил, номер "); o.put_u32(id); return true;
         case Memory::Add::Duplicate: o.put("это уже записано, номер "); o.put_u32(id); return true;
-        case Memory::Add::Full:      o.put("память полна, 30 фактов: сначала забудь лишний через forget"); return false;
+        case Memory::Add::Full:      o.put("память полна, 30 фактов: сначала забудь лишний"); return false;
         case Memory::Add::Bad:       o.put("факт пуст или длиннее 120 знаков"); return false;
         case Memory::Add::StoreFail: break;
     }
@@ -108,6 +110,31 @@ static bool t_forget(ToolCtx &c, Span in, Buf &o) {
     if (id > 0 && id <= 65535 && c.memory.forget(c.pool, (uint16_t)id)) { o.put("забыл"); return true; }
     o.put("факта с таким номером нет");
     return false;
+}
+
+Notebook *g_notebook = nullptr;
+static bool t_memory(ToolCtx &c, Span in, Buf &o) {
+    const Span a = json_get(in, "action");
+    if (json_is(a, "find")) {
+        Buf q(c.pool);
+        json_str(json_get(in, "query"), q);
+        if (q.bad()) { o.mark_bad(); return false; }
+        if (!g_notebook || !g_notebook->ready()) { o.put("карты с записями нет, есть только блок «память»"); return false; }
+        return g_notebook->find(q.c_str(), o, c.budget_ms);
+    }
+    if (json_is(a, "forget")) {
+        const int id = json_int(json_get(in, "id"), 0);
+        if (id < NOTE_FIRST_ID) return t_forget(c, in, o);
+        if (c.web_used) { o.put("после веб-поиска память не меняется"); return false; }
+        return g_notebook && g_notebook->ready() ? g_notebook->forget(id, o, c.budget_ms) : (o.put("карты с записями нет"), false);
+    }
+    if (!json_is(a, "save")) { o.put("action: save, find или forget"); return false; }
+    if (!g_notebook || !g_notebook->ready()) return t_remember(c, in, o);
+    if (c.web_used) { o.put("после веб-поиска запоминать нельзя: попроси хозяина повторить отдельно"); return false; }
+    Buf t(c.pool), x(c.pool);
+    json_str(json_get(in, "topic"), t); json_str(json_get(in, "fact"), x);
+    if (t.bad() || x.bad()) { o.mark_bad(); return false; }
+    return g_notebook->save(t.size() ? t.c_str() : "разное", x.c_str(), o, c.budget_ms);
 }
 
 Card *g_card = nullptr;
@@ -200,11 +227,17 @@ const ToolDef TOOLS[] = {
       "Вызывай, когда вопрос или тема касаются неба, самолётов или того, что происходит вокруг прямо сейчас.", NO_ARGS, 1, false, t_aircraft, false },
     { "get_ships", "Яхты и суда в море рядом с домом по данным AIS. Вызывай, когда речь о море, яхтах или порте.", NO_ARGS, 1, false, t_ships, false },
     { "get_air_quality", "Качество воздуха на улице: индекс, пыль, NO2, озон. Воздух в комнате уже есть в обстановке.", NO_ARGS, 1, false, t_air, false },
-    { "remember", "Записать один факт о хозяине надолго. Только то, что он сам сказал о себе в этом вопросе. До 120 знаков.",
-      "{\"type\":\"object\",\"properties\":{\"fact\":{\"type\":\"string\",\"description\":\"Факт одним предложением, от третьего лица\"}},"
-      "\"required\":[\"fact\"],\"additionalProperties\":false}", 3, true, t_remember, false },
-    { "forget", "Удалить факт из памяти, когда хозяин просит забыть. Номер бери из блока с памятью.",
-      "{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"integer\"}},\"required\":[\"id\"],\"additionalProperties\":false}", 3, true, t_forget, false },
+    { "memory", "Твоя долгая память. Поле action:\n"
+      "save: записать одно сведение, fact до 400 знаков, от третьего лица, и topic одним словом: хозяин, люди, дом, вкусы, правила, события, "
+      "панель. Записывай сам, без просьбы, в том же шаге, что и другие инструменты, когда узнал то, что пригодится потом: кто есть кто и как "
+      "выглядит, вкусы и привычки, важные даты, где что стоит, чем хозяин занят. Каждое замечание хозяина о твоих ответах и рисунках "
+      "записывай в topic «правила», чтобы не повторить ошибку. Не записывай показания датчиков, разовые мелочи, пароли и коды. "
+      "Если новое уточняет старое, забудь старое по id и запиши новое.\n"
+      "find: искать во всех записях и в прошлых разговорах, query: два-три главных слова. Вызывай, когда спрашивают о прошлом или о том, "
+      "чего нет в блоках «твои_записи» и «память».\n"
+      "forget: удалить запись по id, когда хозяин просит забыть или она устарела.",
+      "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"save\",\"find\",\"forget\"]},\"topic\":{\"type\":\"string\"},"
+      "\"fact\":{\"type\":\"string\"},\"query\":{\"type\":\"string\"},\"id\":{\"type\":\"integer\"}},\"required\":[\"action\"],\"additionalProperties\":false}", 5, true, t_memory, false },
     { "panel", "Устройства самой панели: камера, микрофон, датчики, экраны, SD-карта. Что подключено прямо сейчас, написано в обстановке в поле "
       "«подключено»: это твои глаза, уши и руки, пользуйся ими, когда вопрос этого требует. Поле action:\n"
       "look: посмотреть камерой. Придёт снимок, он же появится на экране. Когда хозяин спрашивает, что ты видишь, что вокруг, как он выглядит, "

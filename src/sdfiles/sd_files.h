@@ -20,5 +20,11 @@
 #if defined(AGENT_ENABLED)
 // A whole file onto the card, its folder made if there is none ("/photos/x.jpg"). nullptr: done; else why not, in Russian.
 const char *sdFileWrite(const char *path, const uint8_t *p, size_t n);
+// The same path over an old file, by way of a temporary one: a lost power leaves the old or the new.
+const char *sdFileReplace(const char *path, const uint8_t *p, size_t n);
+const char *sdFileAppend(const char *path, const uint8_t *p, size_t n);
+// The last most bytes of a file, PSRAM, free() it; nullptr if there is none.
+char *sdFileRead(const char *path, size_t most, size_t &n);
+bool sdCardIn();
 void sdFilesWebBegin();
 #endif

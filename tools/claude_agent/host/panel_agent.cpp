@@ -8,6 +8,7 @@
 #include "live_data.h"
 #include "panel_card.h"
 #include "panel_photo.h"
+#include "panel_device.h"
 #include <math.h>
 #include <poll.h>
 #include <signal.h>
@@ -138,6 +139,11 @@ struct DirCard : Card {
 struct WebPhotos : Photos {
     bool show(const char *q, int pick, Buf &o, uint32_t) override { int rc = 0; std::string r = run({ "python3", g_dir + "/photo_find.py", q, std::to_string(pick) }, &rc); o.put(r.c_str()); return !rc; }
 };
+// The panel's devices here are what AGENT_DEVICES says, a JSON object; they can be read and not used.
+struct ToldDevices : Device {
+    void brief(Buf &o) override { o.put(getenv("AGENT_DEVICES")); }
+    bool act(const char *a, Span, Buf &o, uint32_t, int &, bool &) override { if (!strcmp(a, "sensors")) { o.put(getenv("AGENT_DEVICES")); return true; } o.put("на компьютере этого устройства нет"); return false; }
+};
 int main(int ac, char **av) {
     signal(SIGPIPE, SIG_IGN);
     g_dir = av[0]; g_dir = g_dir.find('/') == std::string::npos ? "." : g_dir.substr(0, g_dir.rfind('/'));
@@ -150,6 +156,7 @@ int main(int ac, char **av) {
     const char *m = getenv("AGENT_MODEL"); if (m && strlen(m) < sizeof c.model) strcpy(c.model, m);
     const char *e = getenv("AGENT_EFFORT"); if (e && strlen(e) < sizeof c.effort) strcpy(c.effort, e);
     static DirCard card; g_card = &card; static WebPhotos photos; g_photos = &photos;
+    static ToldDevices told; if (getenv("AGENT_DEVICES")) g_device = &told;
     mem.load(pool); qu.load();
     Agent::Deps d = { pool, net, ck, q, w, mem, qu, out }; Agent a(d, c); static AskRequest r;
     memset(&r, 0, sizeof r); r.sinks = SINK_WEB | SINK_SCREEN; r.session = 1; Outcome o; memset(&o, 0, sizeof o);

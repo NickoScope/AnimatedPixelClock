@@ -79,6 +79,8 @@ void displayClockWithWeather() {
     s.indoor = climate::WeatherIndoor::Live;
     s.inTempC = roomC;
     s.inHumidity = roomRh;
+    float share;
+    s.air = linkValue("i2c", "air", share, 30000) ? airFace(share) : linkValue("i2c", "gas", share, 30000) ? AIR_WARMING : AIR_NONE;
   }
 #endif
 #endif
