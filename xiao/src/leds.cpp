@@ -2,14 +2,17 @@
 // src/link/lights.h works out the frames, 50 a second. Nothing answers on this wire: whether a strip is there, the
 // module cannot know.
 //
-// The bits go out through SPI with DMA, four of its bits for one of the strip's at 3.2 MHz: 0 is 1000 (0.31 us high),
-// 1 is 1100 (0.63 us). No interrupt has to be in time, whatever the camera and the face models do.
+// The signal is the one the owner's Atom VoiceS3R gives the same strip, where 120 LEDs of it run on 3.3 V with no level
+// shifter: the RMT transmitter, 0 is 0.4 us high and 1.0 low, 1 is 1.0 high and 0.4 low, green first, and the line low
+// between frames. (Before 0.8.1 it went through SPI, whose line rests high: its fall was one bit too many, so the first
+// LED was always green and the other colours wrong.)
 #include <Arduino.h>
-#include <driver/spi_master.h>
+#include <driver/rmt.h>
 #include <esp_heap_caps.h>
 #include "board.h"
 #include "lights.h"
 #include "module.h"
+#include "panel_wire.h"
 #include "sound.h"
 
 static bool begin();
@@ -18,27 +21,35 @@ static void take(const lnk::Frame &f);
 MODULE(leds, lnk::CAN_LEDS, begin, tick, take);
 
 namespace {
-const int kLead = 8, kReset = 120;                           // bytes of silence before a frame, for the line may rest high, and after it: 300 us
-spi_device_handle_t s_spi = nullptr;
-uint8_t *s_dma = nullptr;
+const rmt_channel_t kChannel = RMT_CHANNEL_0;
 lnk::Light s_light = {};
+lnk::LightEnv s_env = {255, 127, 0xFFFF, 0, {}};
 portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 volatile int s_ma = 0;
 bool s_said = false;
+// The owner's own effect: compiled in loop() into the spare one, and swapped in between two frames.
+lightcode::Program *s_code[2] = {};
+volatile uint8_t s_codeNow = 0, s_codeUsed = 0;
+uint16_t s_sum = 0;
+char s_text[lightcode::kSource + 1];
 
+// In the transmitter's interrupt, as its memory empties: a byte becomes eight symbols. A tick is 25 ns.
+void IRAM_ATTR symbols(const void *from, rmt_item32_t *to, size_t bytes, size_t wanted, size_t *taken, size_t *made) {
+  const uint8_t *b = (const uint8_t *)from;
+  size_t n = 0, k = 0;
+  for (; n < bytes && k + 8 <= wanted; n++)
+    for (int bit = 7; bit >= 0; bit--, k++) {
+      const bool one = b[n] >> bit & 1;
+      to[k].duration0 = one ? 40 : 16; to[k].level0 = 1;
+      to[k].duration1 = one ? 16 : 40; to[k].level1 = 0;
+    }
+  *taken = n; *made = k;
+}
 void show(const uint8_t *rgb, int n, bool asRgb) {
-  static const uint8_t PAIR[] = {0x88, 0x8C, 0xC8, 0xCC};     // two bits of the strip
-  memset(s_dma, 0, kLead);
-  uint8_t *d = s_dma + kLead;
-  for (int i = 0; i < n; i++, rgb += 3) {
-    const uint8_t c[] = {rgb[asRgb ? 0 : 1], rgb[asRgb ? 1 : 0], rgb[2]};
-    for (uint8_t v : c) for (int k = 6; k >= 0; k -= 2) *d++ = PAIR[v >> k & 3];
-  }
-  memset(d, 0, kReset);
-  spi_transaction_t t = {};
-  t.length = (d - s_dma + kReset) * 8;
-  t.tx_buffer = s_dma;
-  spi_device_transmit(s_spi, &t);                            // this task sleeps until it is out
+  static uint8_t wire[lights::kMost * 3];
+  rmt_wait_tx_done(kChannel, pdMS_TO_TICKS(20));              // the frame before is out; the 20 ms between frames are the strip's reset
+  for (int i = 0; i < n * 3; i += 3) { wire[i] = rgb[i + (asRgb ? 0 : 1)]; wire[i + 1] = rgb[i + (asRgb ? 1 : 0)]; wire[i + 2] = rgb[i + 2]; }
+  rmt_write_sample(kChannel, wire, n * 3, false);
 }
 void work(void *) {
   static uint8_t rgb[lights::kMost * 3];
@@ -46,7 +57,7 @@ void work(void *) {
   int shown = 0;                                             // LEDs lit last time: a shorter strip leaves none burning
   uint32_t t0 = millis();
   uint8_t was = 0;
-  // Three seconds of red, green and blue at every start, before the panel has said a word: whether the wire and the
+  // Red, green and blue, a second each, at every start, before the panel has said a word: whether the wire and the
   // power are right shows without a page and a PIN, and the order of the colours with it.
   for (int i = 0; i < 60; i++) {
     memset(rgb, 0, sizeof rgb);
@@ -59,13 +70,17 @@ void work(void *) {
     vTaskDelayUntil(&at, pdMS_TO_TICKS(20));
     portENTER_CRITICAL(&s_mux);
     const lnk::Light L = s_light;
+    const lnk::LightEnv env = s_env;
     portEXIT_CRITICAL(&s_mux);
+    static uint8_t code = 0;
+    if (code != s_codeNow) { code = s_codeNow; memory = lights::Memory(); }      // a new program begins at its beginning
+    s_codeUsed = code;
     if (L.effect != was) { was = L.effect; t0 = millis(); }
     if (L.effect == lights::OFF && !shown) { s_ma = 0; continue; }
     float bands[32];
-    const bool music = lights::hears(L.effect) && soundBands(bands);
+    const bool music = (lights::hears(L.effect) || L.effect == lights::OWN) && soundBands(bands);
     memset(rgb, 0, sizeof rgb);
-    s_ma = lights::frame(memory, L, millis() - t0, music ? bands : nullptr, rgb);
+    s_ma = lights::frame(memory, L, millis() - t0, music ? bands : nullptr, rgb, s_code[code], &env);
     const int n = constrain((int)L.count, 1, lights::kMost);
     show(rgb, max(n, shown), L.order == 1);
     shown = L.effect == lights::OFF ? 0 : n;
@@ -76,20 +91,51 @@ void work(void *) {
 static bool begin() {
   static const uint8_t PINS[] = {pin::LEDS};
   if (!pin::take("leds", PINS, 1)) return false;
-  spi_bus_config_t b = {};
-  b.mosi_io_num = pin::LEDS; b.miso_io_num = b.sclk_io_num = b.quadwp_io_num = b.quadhd_io_num = -1;
-  b.data4_io_num = b.data5_io_num = b.data6_io_num = b.data7_io_num = -1;
-  b.max_transfer_sz = kLead + lights::kMost * 12 + kReset;
-  spi_device_interface_config_t c = {};
-  c.clock_speed_hz = 3200000; c.spics_io_num = -1; c.queue_size = 1;
-  s_dma = (uint8_t *)heap_caps_calloc(1, b.max_transfer_sz, MALLOC_CAP_DMA);
-  if (!s_dma || spi_bus_initialize(SPI2_HOST, &b, SPI_DMA_CH_AUTO) != ESP_OK || spi_bus_add_device(SPI2_HOST, &c, &s_spi) != ESP_OK) { self.fault("SPI"); return false; }
+  rmt_config_t c = {};
+  c.rmt_mode = RMT_MODE_TX; c.channel = kChannel; c.gpio_num = (gpio_num_t)pin::LEDS;
+  c.clk_div = 2;                                             // of 80 MHz
+  c.mem_block_num = 4;                                       // 192 symbols: 130 us may pass before the interrupt has to come
+  c.tx_config.idle_output_en = true; c.tx_config.idle_level = RMT_IDLE_LEVEL_LOW;
+  if (rmt_config(&c) != ESP_OK || rmt_driver_install(kChannel, 0, 0) != ESP_OK || rmt_translator_init(kChannel, symbols) != ESP_OK) { self.fault("RMT"); return false; }
   s_light.count = 15;
-  if (xTaskCreatePinnedToCore(work, "leds", 4096, nullptr, 2, nullptr, 1) != pdPASS) { self.fault("no memory"); return false; }
+  if (xTaskCreatePinnedToCore(work, "leds", 6144, nullptr, 2, nullptr, 1) != pdPASS) { self.fault("no memory"); return false; }
   self.say("off");
   return true;
 }
+static void takeCode(const lnk::Frame &f) {
+  static uint16_t sum = 0;
+  static uint8_t next = 0;
+  static size_t len = 0;
+  lnk::LightCode c;
+  const size_t head = sizeof c - sizeof c.text;
+  if (f.n <= head || f.n > sizeof c) return;
+  memcpy(&c, f.data, f.n);
+  const size_t n = f.n - head;
+  if (c.part == 0) { sum = c.sum; next = 0; len = 0; }
+  if (c.sum != sum || c.part != next || len + n > (size_t)lightcode::kSource) return;       // a piece was lost: it is said again
+  memcpy(s_text + len, c.text, n);
+  len += n;
+  if (++next < c.parts) return;
+  next = 255;
+  s_text[len] = 0;
+  if (sum == s_sum || lnk::crc16((const uint8_t *)s_text, len) != sum || s_codeUsed != s_codeNow) return;
+  const uint8_t spare = !s_codeNow;
+  if (!s_code[spare]) s_code[spare] = new lightcode::Program();
+  if (!s_code[spare]->compile(s_text)) { wireTell(s_code[spare]->error()); return; }
+  s_sum = sum;
+  s_codeNow = spare;
+}
 static void take(const lnk::Frame &f) {
+  if (f.type == lnk::LIGHT_CODE) return takeCode(f);
+  if (f.type == lnk::LIGHT_ENV && f.n >= 5 && f.n <= sizeof(lnk::LightEnv)) {
+    lnk::LightEnv e = {};
+    memcpy(&e, f.data, f.n);
+    e.n = min<int>(e.n, (f.n - 5) / 3);
+    portENTER_CRITICAL(&s_mux);
+    s_env = e;
+    portEXIT_CRITICAL(&s_mux);
+    return;
+  }
   if (f.type != lnk::LIGHT || f.n < sizeof(lnk::Light)) return;
   lnk::Light l;
   memcpy(&l, f.data, sizeof l);

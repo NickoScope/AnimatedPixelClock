@@ -218,6 +218,8 @@ static bool t_draw(ToolCtx &c, Span in, Buf &o) {
     if (!n) { o.put("сцена ничего не нарисовала"); return false; }
     c.drawn = true;
     o.put("сцена принята, горит точек "); o.put_i32(n); o.put(" из 8192");
+    const Span glow = json_get(in, "glow");
+    if (g_device && glow.ok() && glow.n > 2) { o.put(". "); g_device->glow(glow, o); }
     return true;
 }
 
@@ -249,11 +251,23 @@ const ToolDef TOOLS[] = {
       "забыть лицо name.\n"
       "live: живая картинка камеры на экране, пока её не переключат.\n"
       "film: снять видео со звуком, seconds от 3 до 30. Ролик сам появится на экране, примерно через втрое большее время.\n"
-      "light: светодиодная лента, если в «подключено» есть «светодиодная лента». effect: off выключить, solid ровный свет, breathe дыхание, "
+      "light: светодиодная лента, если в «подключено» есть «светодиодная лента». Она внутри прозрачного корпуса панели и светит весь корпус изнутри, рассеянно: "
+      "важны цвет, переливы и пульс, отдельных точек не видно. Это постоянный свет; с seconds (1-3600) он временный, потом вернётся прежний. Пока ты думаешь, корпус "
+      "светится сам, а при ответе берёт цвета рисунка; auto false выключает это, true включает. effect: off выключить, solid ровный свет, breathe дыхание, "
       "rainbow радуга, wave волна из color и color2, comet комета, fire огонь, twinkle мерцание, fireplace камин, tv как будто включён телевизор, matrix зелёный дождь, fireworks фейерверк; под музыку: music, vu столбик "
-      "громкости, center столбик от центра, beats вспышки на удары, flow цветомузыка. У rainbow, fire и всех после twinkle, кроме music, цвета свои. color и color2 как #RRGGBB, "
+      "громкости, center столбик от центра, beats вспышки на удары, flow цветомузыка; screen повторяет картинку экрана, air цвет по чистоте воздуха, think туман шара. У rainbow, fire и всех после twinkle, кроме music, цвета свои. color и color2 как #RRGGBB, "
       "brightness и speed от 1 до 100. Передавай только то, что меняется. Настроение («уют», «вечеринка», «закат») переведи в эффект и насыщенные "
-      "цвета сам. Включай, когда хозяин просит о свете или ленте.\n"
+      "цвета сам, тёплый белый это #FFC87F. Включай, когда хозяин просит о свете или ленте.\n"
+      "light_make: сочинить свой эффект для ленты, когда готовые не подходят или хозяин просит придумать. name: имя по-русски, до 20 букв, code: программа, "
+      "до 900 знаков. Она сразу загорится и сохранится; то же имя заменяет старую. Ошибку исправь и пришли снова. light_play: включить сохранённый по name, "
+      "light_forget: забыть. Язык code: только присваивания имя = выражение, по одному в строке, без циклов и if, вместо него a ? b : c.\n"
+      "frame: часть раз в кадр, её переменные хранятся между кадрами и начинаются с 0. led: часть для каждого светодиода, задаёт цвет h s v или r g b от 0 до 1 "
+      "(h по кругу: 0 красный, 0.33 зелёный, 0.66 синий).\n"
+      "Готовые имена: i номер, n сколько их, x от 0 до 1 вдоль ленты, t секунды, dt шаг; музыка от 0 до 1: level, bass, mid, treble, beat (1 на ударе и гаснет за "
+      "треть секунды), band(0..31); hour от 0 до 24, air чистота воздуха от 0 до 1, temp градусы в комнате, pr pg pb цвет картинки экрана над этим светодиодом. m: память своего светодиода с прошлого кадра, присвой m, чтобы сохранить; old(d): m соседа через d, old(-1) сдвигает свет вперёд. "
+      "Функции: sin cos abs floor fract sqrt exp pow min max clamp(a,lo,hi) mix(a,b,k) step(край,a) smooth(от,до,a) noise(a) rand(a) mod(a,b).\n"
+      "Лента короткая, число светодиодов в «подключено»: нужны крупные плавные формы и насыщенные цвета, белого мало. Музыкальный эффект пусть чуть светит и в тишине.\n"
+      "Пример, удары бегут от начала: frame:\\nph = ph + dt * (0.1 + bass)\\nled:\\nm = i == 0 ? beat : old(-1) * 0.93\\nh = ph + x * 0.3\\nv = 0.08 + m\n"
       "hear: насколько громко в комнате сейчас, в децибелах, и темп музыки. Слов микрофон не разбирает.\n"
       "sensors: свежие показания всех датчиков и устройств.\n"
       "visualizer: музыкальный визуализатор на экране.\n"
@@ -266,10 +280,10 @@ const ToolDef TOOLS[] = {
       "Имя латиницей: переведи или запиши латинскими буквами (рецепты: recipes) и назови его в ответе. Можно вложить одну папку в другую: "
       "photos/2026. Удалять и переименовывать нельзя.\n"
       "После look, live, film, visualizer и show рисовать сцену не надо: экран уже занят.",
-      "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"look\",\"live\",\"film\",\"hear\",\"sensors\",\"visualizer\",\"screens\",\"show\",\"sd\",\"learn_face\",\"faces\",\"forget_face\",\"keep_screen\",\"light\"]},"
+      "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"look\",\"live\",\"film\",\"hear\",\"sensors\",\"visualizer\",\"screens\",\"show\",\"sd\",\"learn_face\",\"faces\",\"forget_face\",\"keep_screen\",\"light\",\"light_make\",\"light_play\",\"light_forget\"]},"
       "\"flash\":{\"type\":\"boolean\"},\"seconds\":{\"type\":\"integer\"},\"name\":{\"type\":\"string\"},\"title\":{\"type\":\"string\"},\"about\":{\"type\":\"string\"},\"gallery\":{\"type\":\"boolean\"},"
-      "\"effect\":{\"type\":\"string\",\"enum\":[\"off\",\"solid\",\"breathe\",\"rainbow\",\"wave\",\"comet\",\"fire\",\"twinkle\",\"music\",\"vu\",\"center\",\"beats\",\"flow\",\"tv\",\"fireplace\",\"matrix\",\"fireworks\"]},"
-      "\"color\":{\"type\":\"string\"},\"color2\":{\"type\":\"string\"},\"brightness\":{\"type\":\"integer\"},\"speed\":{\"type\":\"integer\"},"
+      "\"effect\":{\"type\":\"string\",\"enum\":[\"off\",\"solid\",\"breathe\",\"rainbow\",\"wave\",\"comet\",\"fire\",\"twinkle\",\"music\",\"vu\",\"center\",\"beats\",\"flow\",\"tv\",\"fireplace\",\"matrix\",\"fireworks\",\"screen\",\"air\",\"think\"]},"
+      "\"code\":{\"type\":\"string\"},\"auto\":{\"type\":\"boolean\"},\"color\":{\"type\":\"string\"},\"color2\":{\"type\":\"string\"},\"brightness\":{\"type\":\"integer\"},\"speed\":{\"type\":\"integer\"},"
       "\"folder\":{\"type\":\"string\",\"description\":\"Латиница, цифры, - и _; до 24 знаков\"}},"
       "\"required\":[\"action\"],\"additionalProperties\":false}", 6, true, t_panel, false },
     { "show_photo", "Показать на панели настоящую фотографию из открытой библиотеки Wikimedia Commons, 128 на 64 точки. Вызывай вместо draw_scene, "
@@ -281,7 +295,9 @@ const ToolDef TOOLS[] = {
       "{\"type\":\"object\",\"properties\":{\"query\":{\"type\":\"string\"},\"pick\":{\"type\":\"integer\",\"description\":\"Номер находки, обычно 1\"}},"
       "\"required\":[\"query\"],\"additionalProperties\":false}", 4, true, t_photo, true },
     { "draw_scene", DRAW_HELP,
-      "{\"type\":\"object\",\"properties\":{\"lua\":{\"type\":\"string\"},\"period_s\":{\"type\":\"integer\",\"description\":\"Длина цикла, 2-30 секунд\"}},"
+      "{\"type\":\"object\",\"properties\":{\"lua\":{\"type\":\"string\"},\"period_s\":{\"type\":\"integer\",\"description\":\"Длина цикла, 2-30 секунд\"},"
+      "\"glow\":{\"type\":\"object\",\"description\":\"Свет прозрачного корпуса к этому рисунку, если есть светодиодная лента. Без поля корпус сам повторит цвета рисунка; задавай, когда нужен другой свет: пульс, волна, контраст. effect, color, color2, speed или code, как у light и light_make инструмента panel\","
+      "\"properties\":{\"effect\":{\"type\":\"string\"},\"color\":{\"type\":\"string\"},\"color2\":{\"type\":\"string\"},\"speed\":{\"type\":\"integer\"},\"code\":{\"type\":\"string\"}},\"additionalProperties\":false}},"
       "\"required\":[\"lua\",\"period_s\"],\"additionalProperties\":false}"
       // The core writes the schema as it is, so this adds a field to the tool itself: the end of what Anthropic
       // caches. The tools up to here are the same in every question, and the SDK above is most of a request.

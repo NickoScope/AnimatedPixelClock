@@ -53,6 +53,8 @@ enum Type : uint8_t {
   ORDER    = 19,  // Order: what a part is to do. A state, not an event: said again every kOrderMs, or the part stops
   ASK      = 20,  // Ask: a piece of a Shot; at == its size: got it all, thank you
   LIGHT    = 21,  // Light: what the LED strip shows, when it changes and every few seconds; kept until the next one
+  LIGHT_CODE = 22, // LightCode: a piece of the text of an effect of the owner's own (light_code.h), before the LIGHT that starts it
+  LIGHT_ENV = 23,  // LightEnv: what the strip may follow: the picture on the screen, the hour, the air
 };
 const uint32_t kOrderMs = 2000, kOrderLostMs = 7000;
 inline size_t maxOf(uint8_t type) { return type == FW_DATA || type == PIECE ? kMaxData : kMaxSmall; }
@@ -77,6 +79,8 @@ struct FwAsk   { uint32_t at; };
 struct FwEnd   { uint8_t ok; char why[40]; };
 // effect: lights.h; bright, speed 0..100; count: LEDs on the strip; order: 0 green first (WS2812B), 1 red first.
 struct Light   { uint8_t effect, r, g, b, r2, g2, b2, bright, speed, count, order; };
+struct LightEnv { uint8_t air; int8_t temp; uint16_t minute; uint8_t n; uint8_t rgb[72]; };      // air 0..100, 255 unknown; temp 127 unknown; minute of the day; n columns of the screen
+struct LightCode { uint16_t sum; uint8_t part, parts; char text[180]; };                  // sum: of the whole text, crc16; the last piece is shorter
 // FACES follows a PHOTO with its id, a moment later: the faces in it, the surest first, none as well.
 const int kFacesMost = 4, kFaceDim = 512;
 struct FacesHead { char magic[4]; uint8_t n, zero; uint16_t dim; };                       // "FAC1"

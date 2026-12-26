@@ -2,6 +2,9 @@
 // Взято из oracle_core/cli/oracle_cli.cpp v0.4; другие здесь World (живые данные) и показ ответа.
 //   ./ask.sh "Что летит надо мной?"     один вопрос; ./ask.sh без вопроса: разговор
 // Панель только читается: один GET /api/yachtradar. Ничего на неё не отправляется.
+#if __has_include("lights.h")
+#include "lights.h"
+#endif
 #include "orc_agent.h"
 #include "orc_queue.h"
 #include "panel_config.h"
@@ -141,8 +144,31 @@ struct WebPhotos : Photos {
 };
 // The panel's devices here are what AGENT_DEVICES says, a JSON object; they can be read and not used.
 struct ToldDevices : Device {
+    void glow(Span in, Buf &o) override {
+        fprintf(stderr, "  [свет корпуса: %.*s]\n", (int)in.n, in.p);
+#if __has_include("lights.h")
+        static lightcode::Program p; MemPool pool(RawHeap{malloc, realloc, free}, 65536); Buf code(pool); json_str(json_get(in, "code"), code);
+        if (code.size() && !p.compile(code.c_str())) { fprintf(stderr, "  [%s]\n", p.error()); o.put("свет: ошибка: "); o.put(p.error()); return; }
+#endif
+        o.put("свет корпуса к ответу готов");
+    }
     void brief(Buf &o) override { o.put(getenv("AGENT_DEVICES")); }
-    bool act(const char *a, Span, Buf &o, uint32_t, int &, bool &) override { if (!strcmp(a, "sensors")) { o.put(getenv("AGENT_DEVICES")); return true; } o.put("на компьютере этого устройства нет"); return false; }
+    bool act(const char *a, Span in, Buf &o, uint32_t, int &, bool &) override { if (!strcmp(a, "sensors")) { o.put(getenv("AGENT_DEVICES")); return true; } 
+#if __has_include("lights.h")
+        // An effect for the strip is compiled and run here, and drawn by tools/link/lights_preview.py's way.
+        if (!strcmp(a, "light_make")) {
+            static lightcode::Program p; MemPool pool(RawHeap{malloc, realloc, free}, 65536); Buf code(pool), name(pool);
+            json_str(json_get(in, "code"), code); json_str(json_get(in, "name"), name);
+            fprintf(stderr, "  [лента «%s»]\n%s\n", name.c_str(), code.c_str());
+            if (!p.compile(code.c_str())) { o.put("ошибка: "); o.put(p.error()); fprintf(stderr, "  [%s]\n", p.error()); return false; }
+            FILE *f = fopen("agent_data/strip.raw", "wb"); static lights::Memory m; lnk::Light L = {lights::OWN, 0, 0, 0, 0, 0, 0, 100, 50, 15, 0}; uint8_t out[45]; float b[32];
+            for (int t = 0; t < 12000; t += 40) { for (int i = 0; i < 32; i++) b[i] = i < 6 ? (t % 480 < 120 ? 0.9f : 0.2f) : 0.3f + 0.3f * sinf(t / 300.0f + i);
+                lights::frame(m, L, t, t >= 6000 ? b : nullptr, out, &p); if (f) fwrite(out, 1, 45, f); }
+            if (f) fclose(f);
+            o.put("лента: свой эффект. Сохранён. Проба прошла"); return true;
+        }
+#endif
+        o.put("на компьютере этого устройства нет"); return false; }
 };
 int main(int ac, char **av) {
     signal(SIGPIPE, SIG_IGN);

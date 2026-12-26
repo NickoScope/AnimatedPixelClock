@@ -23,6 +23,7 @@
 #include "sense_page.h"
 #include "faces_db.h"
 #include "lights.h"
+#include "../lua/lua_effects.h"
 
 extern WebServer server;
 
@@ -233,6 +234,7 @@ void whole() {
     Taken &t = *takenOf(rx.s.kind);
     heap_caps_free(t.p);
     t.p = rx.p; t.n = rx.s.size; t.step = READY;
+    if (t.kind == lnk::PHOTO && s_learn.step != L_WAIT) senseSignal(SIGNAL_PHOTO);
     rx.p = nullptr;
     struct tm now;
     char when[24];
@@ -303,7 +305,7 @@ void photoStart(uint16_t size, bool flash) {
 bool photoBusy() { return s_photo.step == ASKED || s_photo.step == COMING; }
 
 // ---- learning a face: three photos in a row, a print of the biggest face in each
-void learnEnd(bool ok, const char *why) { s_learn.step = ok ? L_DONE : L_FAILED; s_learn.why = why; s_learn.ms = millis(); }
+void learnEnd(bool ok, const char *why) { senseSignal(ok ? SIGNAL_FACE : SIGNAL_ERROR); s_learn.step = ok ? L_DONE : L_FAILED; s_learn.why = why; s_learn.ms = millis(); }
 void learnLoop() {
   const uint32_t now = millis();
   if (s_learn.step == L_SHOOT) {
@@ -348,14 +350,161 @@ void lightRead() {
   if (s_lightIn) return;
   s_lightIn = true;
   File f = LittleFS.exists(kLightFile) ? LittleFS.open(kLightFile, "r") : File();
-  if (f && f.read((uint8_t *)&s_light, sizeof s_light) == sizeof s_light && s_light.effect < lights::EFFECTS && s_light.count >= 1 && s_light.count <= lights::kMost) return;
-  s_light = {lights::OFF, 255, 170, 90, 60, 80, 255, 35, 50, 15, 0};       // warm, and blue beside it
+  if (f && f.read((uint8_t *)&s_light, sizeof s_light) == sizeof s_light && s_light.effect < lights::EFFECTS && s_light.count >= 1 && s_light.count <= lights::kMost) {
+    // Black, of an older page; or the first "warm white", which the strip shows pink (2026-12-26).
+    if (max(s_light.r, max(s_light.g, s_light.b)) < 8 || (s_light.r == 255 && s_light.g == 170 && s_light.b == 90)) { s_light.r = 255; s_light.g = 200; s_light.b = 127; }
+    return;
+  }
+  s_light = {lights::OFF, 255, 200, 127, 60, 80, 255, 35, 50, 15, 0};       // warm, and blue beside it
+}
+// ---- effects of the owner's own
+const char *kOwnDir = "/lights", *kOwnNow = "/sense_own";
+const int kOwnMost = 24;
+String s_ownName, s_ownCode;
+bool   s_ownHears = false, s_ownSees = false, s_micFor = false;      // s_micFor: what the strip shows now listens to the music
+lightcode::Program *program() {                 // PSRAM, 4 KB; for loop()
+  static lightcode::Program *p = nullptr;
+  if (!p) { void *m = ps(sizeof(lightcode::Program)); if (m) p = new (m) lightcode::Program(); }
+  return p;
+}
+String ownFile(const String &name) { return String(kOwnDir) + "/" + name + ".fx"; }
+String ownClean(const char *name) {
+  String n = name ? name : "";
+  n.trim();
+  for (size_t i = 0; i < n.length(); i++) if ((uint8_t)n[i] < 0x20 || strchr("/\\\"'<>&:*?|.", n[i])) n[i] = ' ';
+  n.trim();
+  return n.length() >= 2 && n.length() <= 44 ? n : String();
+}
+// The name as it is kept, whatever the capitals of the one asked for; Russian ones too. "": none is like it.
+String ownFold(String s) {
+  s.toLowerCase();
+  for (size_t i = 0; i + 1 < s.length(); i++) {
+    const uint8_t a = s[i], b = s[i + 1];
+    if (a == 0xD0 && b >= 0x90 && b <= 0x9F) s[i + 1] = b + 0x20;
+    else if (a == 0xD0 && b >= 0xA0 && b <= 0xAF) { s[i] = 0xD1; s[i + 1] = b - 0x20; }
+    else if (a == 0xD0 && b == 0x81) { s[i + 1] = 0xB5; }
+    else if (a == 0xD1 && b == 0x91) { s[i] = 0xD0; s[i + 1] = 0xB5; }
+    if (a >= 0xC0) i++;
+  }
+  return s;
+}
+String ownFind(const char *name) {
+  const String want = ownClean(name);
+  if (!want.length() || LittleFS.exists(ownFile(want))) return want;
+  String names;
+  senseLightNames(names);
+  for (int at = 0, e; (e = names.indexOf('\n', at)) >= 0; at = e + 1) if (ownFold(names.substring(at, e)) == ownFold(want)) return names.substring(at, e);
+  return want;
+}
+bool ownLoad(const String &name) {
+  File f = name.length() && LittleFS.exists(ownFile(name)) ? LittleFS.open(ownFile(name), "r") : File();
+  if (!f) return false;
+  const String code = f.readString();
+  lightcode::Program *p = program();
+  if (!p || !p->compile(code.c_str())) return false;
+  s_ownName = name; s_ownCode = code; s_ownHears = p->hears(); s_ownSees = p->sees();
+  return true;
+}
+void ownSay(const String &code) {               // the text in pieces, before the LIGHT that starts it
+  const uint16_t sum = lnk::crc16((const uint8_t *)code.c_str(), code.length());
+  lnk::LightCode c;
+  const size_t piece = sizeof c.text, all = code.length();
+  c.sum = sum; c.parts = (uint8_t)((all + piece - 1) / piece);
+  for (c.part = 0; c.part < c.parts; c.part++) {
+    const size_t at = c.part * piece, n = min(piece, all - at);
+    memcpy(c.text, code.c_str() + at, n);
+    linkSay(lnk::LIGHT_CODE, &c, sizeof c - piece + n);
+  }
+}
+
+// ---- light over the owner's own
+struct Over { bool on = false, hears = false, sees = false; lnk::Light l = {}; String code; uint32_t until = 0; };
+Over s_event, s_while, s_glow;
+LightMood s_mood = MOOD_NONE;
+uint32_t s_moodMs = 0;
+bool s_moodOff = false;                          // the light itself was asked for: this answer does not paint over it
+int  s_auto = -1;
+const char *kAutoFile = "/sense_auto";
+
+// What the strip is to show at this moment; code: of the owner's language, if that is it.
+lnk::Light lightNow(const String *&code, bool &hears, bool &sees) {
+  const uint32_t now = millis();
+  for (Over *o : {&s_event, &s_while}) if (o->on && (int32_t)(now - o->until) > 0) o->on = false;
+  lnk::Light l = s_light;
+  const Over *o = nullptr;
+  code = &s_ownCode; hears = s_ownHears; sees = s_ownSees;
+  const int autos = senseAuto(), night = autos & AUTO_NIGHT ? displayNightPercent() : 100;
+  if (s_event.on) o = &s_event;
+  else if (s_while.on) o = &s_while;
+  else if (s_mood == MOOD_THINK && (autos & AUTO_THINK)) { l.effect = lights::THINK; l.speed = 50; }
+  else if (s_mood == MOOD_ANSWER && (autos & AUTO_ANSWER) && !s_moodOff && now - s_moodMs < 120000) { if (s_glow.on) o = &s_glow; else l.effect = lights::SCREEN; }
+  if (o) {
+    const uint8_t count = l.count, order = l.order;
+    l = o->l; l.count = count; l.order = order;
+    code = &o->code; hears = o->hears; sees = o->sees;
+  }
+  if (l.effect != lights::OWN) { hears = lights::hears(l.effect); sees = l.effect == lights::SCREEN; }
+  if (!night) l.effect = lights::OFF;
+  else if (night < 100) l.bright = max(3, l.bright * night / 100);
+  return l;
+}
+// The colours of the picture, a column each, the bright parts first: a few stars on black light the case too.
+void envSay(bool sees) {
+  static uint8_t *thumb = nullptr;
+  lnk::LightEnv e = {255, 127, 0xFFFF, 0, {}};
+  float v, h;
+  struct tm t;
+  if (linkValue("i2c", "air", v, 60000)) e.air = (uint8_t)constrain(v, 0.0f, 100.0f);
+  if (linkRoom(v, h)) e.temp = (int8_t)constrain(v, -40.0f, 100.0f);
+  if (getLocalTime(&t, 0)) e.minute = (uint16_t)(t.tm_hour * 60 + t.tm_min);
+  if (sees && !thumb) thumb = (uint8_t *)ps(64 * 32 * 2);
+  if (sees && thumb && luaEffectsThumb(thumb)) {
+    e.n = 24;
+    for (int k = 0; k < e.n; k++) {
+      float sum[3] = {}, all = 0;
+      for (int x = k * 64 / e.n; x < (k + 1) * 64 / e.n + 1 && x < 64; x++) for (int y = 0; y < 32; y++) {
+        const uint8_t *p = thumb + (y * 64 + x) * 2;
+        const int c = p[0] | p[1] << 8, rgb[] = {(c >> 11) * 255 / 31, (c >> 5 & 63) * 255 / 63, (c & 31) * 255 / 31};
+        const float w = max(rgb[0], max(rgb[1], rgb[2])) + 4;
+        for (int j = 0; j < 3; j++) sum[j] += rgb[j] * w;
+        all += w;
+      }
+      const float most = max(sum[0], max(sum[1], sum[2])) / all, least = min(sum[0], min(sum[1], sum[2])) / all, up = most > 1 ? min(2.2f, 235 / most) : 0;
+      for (int j = 0; j < 3; j++) e.rgb[k * 3 + j] = (uint8_t)constrain((sum[j] / all - least * 0.5f) * up, 0.0f, 255.0f);     // purer than on the screen: the case washes it out
+    }
+  }
+  linkSay(lnk::LIGHT_ENV, &e, 5 + e.n * 3);
+}
+bool wishInto(lnk::Light &l, const LightWish &w);
+void signalLight(uint32_t rgb, uint32_t ms) {
+  s_event.on = true; s_event.code = ""; s_event.until = millis() + ms;
+  s_event.l = {lights::BREATHE, (uint8_t)(rgb >> 16), (uint8_t)(rgb >> 8), (uint8_t)rgb, 0, 0, 0, (uint8_t)max<int>(s_light.bright, 40), 100, 15, 0};
 }
 void lightLoop() {
   lightRead();
+  static bool first = true;
+  if (first) {
+    first = false;
+    File f = LittleFS.exists(kOwnNow) ? LittleFS.open(kOwnNow, "r") : File();
+    if (!ownLoad(f ? f.readString() : String()) && s_light.effect == lights::OWN) s_light.effect = lights::OFF;
+  }
   const uint32_t now = millis();
+  static lnk::Light sent = {};
+  static uint32_t envMs = 0;
   if (!linkPart("leds")) s_lightMs = 0;
-  else if (!s_lightMs || now - s_lightMs > 5000) { s_lightMs = lnk::moment(now); linkSay(lnk::LIGHT, &s_light, sizeof s_light); }
+  else {
+    const String *code;
+    bool sees;
+    const lnk::Light l = lightNow(code, s_micFor, sees);
+    if (!s_lightMs || now - s_lightMs > 5000 || memcmp(&l, &sent, sizeof l)) {
+      if (l.effect == lights::OWN) ownSay(*code);
+      if (l.effect != sent.effect) envMs = 0;
+      sent = l;
+      s_lightMs = lnk::moment(now);
+      linkSay(lnk::LIGHT, &l, sizeof l);
+    }
+    if ((l.effect == lights::OWN || l.effect == lights::SCREEN || l.effect == lights::AIR) && (!envMs || now - envMs > (sees ? 125u : 3000u))) { envMs = lnk::moment(now); envSay(sees); }
+  }
   if (s_lightSave && (int32_t)(now - s_lightSave) > 0) {
     s_lightSave = 0;
     File f = LittleFS.open(kLightFile, "w");
@@ -366,9 +515,35 @@ void lightJson(JsonObject o) {
   lightRead();
   char c[8];
   o["effect"] = lights::name(s_light.effect);
+  o["own"] = s_ownName;
+  o["auto"] = senseAuto();
+  String names; senseLightNames(names);
+  JsonArray l = o["mine"].to<JsonArray>();
+  for (int at = 0, e; (e = names.indexOf('\n', at)) >= 0; at = e + 1) l.add(names.substring(at, e));
   snprintf(c, sizeof c, "#%02X%02X%02X", s_light.r, s_light.g, s_light.b); o["color"] = String(c);
   snprintf(c, sizeof c, "#%02X%02X%02X", s_light.r2, s_light.g2, s_light.b2); o["color2"] = String(c);
   o["bright"] = s_light.bright; o["speed"] = s_light.speed; o["count"] = s_light.count; o["order"] = s_light.order ? "RGB" : "GRB";
+}
+
+// The colours, the pace and the kind that were asked for, into what is there.
+bool wishInto(lnk::Light &l, const LightWish &w) {
+  // A colour here has no brightness of its own, that is `bright`: a picker's dark blue is blue, and black is no colour.
+  auto pure = [](int rgb, uint8_t &r, uint8_t &g, uint8_t &b) {
+    const int c[] = {rgb >> 16 & 255, rgb >> 8 & 255, rgb & 255}, most = max(c[0], max(c[1], c[2]));
+    if (rgb < 0 || most < 8) return;
+    r = c[0] * 255 / most; g = c[1] * 255 / most; b = c[2] * 255 / most;
+  };
+  pure(w.rgb, l.r, l.g, l.b);
+  pure(w.rgb2, l.r2, l.g2, l.b2);
+  if (w.bright >= 0) l.bright = constrain(w.bright, 1, 100);
+  if (w.speed >= 0) l.speed = constrain(w.speed, 1, 100);
+  if (w.count > 0) l.count = constrain(w.count, 1, lights::kMost);
+  if (w.order >= 0) l.order = w.order ? 1 : 0;
+  // The rainbow and the fire have colours of their own: asked for another, the strip goes to that one.
+  if (w.effect >= 0) l.effect = w.effect;
+  else if (w.rgb >= 0 && (l.effect == lights::OFF || l.effect == lights::RAINBOW || l.effect == lights::FIRE || l.effect > lights::MUSIC)) l.effect = lights::SOLID;
+  else if (w.bright >= 0 && l.effect == lights::OFF) l.effect = lights::SOLID;
+  return true;
 }
 
 // ---- the browser
@@ -426,7 +601,10 @@ void handlePost() {
     w.bright = l["bright"] | -1; w.speed = l["speed"] | -1; w.count = l["count"] | -1;
     if (l["order"].is<const char *>()) w.order = l["order"] == "RGB";
     String said;
-    if (!senseLight(w, said)) return refuse(409, said.c_str());
+    if (l["auto"].is<int>()) senseAuto(l["auto"]);
+    else if (l["play"].is<const char *>()) { if (!senseLightPlay(l["play"], said)) return refuse(404, said.c_str()); }
+    else if (l["drop"].is<const char *>()) { if (!senseLightForget(l["drop"])) return refuse(404, "такого эффекта нет"); }
+    else if (!senseLight(w, said)) return refuse(409, said.c_str());
   }
   if (in["photo"] | false) {
     if (!linkPart("camera")) return refuse(503, "камера не на связи");
@@ -524,7 +702,7 @@ void senseLoop() {
   if (cam) keep(s_cam, "camera", s_page && !s_playMs ? "live" : (cfg() & 2) ? "watch" : "off", (cfg() & 4) ? 1 : 0);
   else s_cam = Said();
   const bool forMic = audioRemote(mic);
-  if (mic) keep(s_mic, "sound", (s_viz && forMic) || (lights::hears(s_light.effect) && linkPart("leds")) || (s_hearFor && now - s_hearMs < s_hearFor) ? "listen" : "off");
+  if (mic) keep(s_mic, "sound", (s_viz && forMic) || (s_micFor && linkPart("leds")) || (s_hearFor && now - s_hearMs < s_hearFor) ? "listen" : "off");
   else s_mic = Said();
   if (rx.on) {
     if (rx.s.kind == lnk::LIVE && (!cam || now - rx.startMs > 3000)) { stopRx(); s_lost++; }
@@ -594,7 +772,120 @@ bool senseLive(const char *&why) {
   why = "экран не переключился";
   return false;
 }
+void senseLightNames(String &out) {
+  File d = LittleFS.exists(kOwnDir) ? LittleFS.open(kOwnDir) : File();
+  for (File f = d ? d.openNextFile() : File(); f; f = d.openNextFile()) {
+    String n = f.name();
+    n = n.substring(n.lastIndexOf('/') + 1);
+    if (n.endsWith(".fx")) out += n.substring(0, n.length() - 3) + "\n";
+  }
+}
+bool ownStart(const String &name, String &said) {
+  if (!ownLoad(name)) { said = "эффекта с таким именем нет"; return false; }
+  File f = LittleFS.open(kOwnNow, "w");
+  if (f) f.print(name);
+  s_lightMs = 0;
+  LightWish w;
+  w.effect = lights::OWN;
+  return senseLight(w, said);
+}
+bool senseLightPlay(const char *name, String &said) {
+  if (!linkPart("leds")) { said = "модуль Sense с лентой не на связи"; return false; }
+  return ownStart(ownFind(name), said);
+}
+bool senseLightForget(const char *name) {
+  const String n = ownFind(name);
+  if (!n.length() || !LittleFS.remove(ownFile(n))) return false;
+  if (n == s_ownName) { s_ownName = s_ownCode = ""; LittleFS.remove(kOwnNow); if (s_light.effect == lights::OWN) { LightWish w; w.effect = lights::OFF; String s; senseLight(w, s); } }
+  return true;
+}
+bool senseLightMake(const char *name, const char *code, String &said) {
+  if (!linkPart("leds")) { said = "модуль Sense с лентой не на связи"; return false; }
+  lightRead();
+  const String n = ownFind(name);                // the same name in other letters is the same effect
+  if (!n.length()) { said = "нужно name: короткое имя по-русски, до 20 букв"; return false; }
+  lightcode::Program *p = program();
+  if (!p) { said = "нет памяти"; return false; }
+  if (!p->compile(code)) { said = String("ошибка: ") + p->error(); return false; }
+  // Six seconds of it, in silence and then to made-up music: what it gives is told to whoever wrote it.
+  struct Try { lights::Memory m; uint8_t out[lights::kMost * 3], was[lights::kMost * 3]; };
+  static Try *room = nullptr;
+  if (!room) { void *q = ps(sizeof(Try)); if (q) room = new (q) Try(); }
+  if (!room) { said = "нет памяти"; return false; }
+  lights::Memory &m = room->m;
+  uint8_t *out = room->out, *was = room->was;
+  lnk::Light l = s_light;
+  l.effect = lights::OWN; l.bright = 100; l.speed = 50;
+  m = lights::Memory();
+  float bands[32];
+  uint32_t lit[2] = {}, moved[2] = {}, frames = 0;
+  for (uint32_t t = 0; t < 6000; t += 40, frames++) {
+    const int loud = t >= 3000;
+    for (int i = 0; i < 32; i++) bands[i] = i < 6 ? (t % 480 < 120 ? 0.9f : 0.2f) : 0.3f + 0.3f * sinf(t / 300.0f + i);
+    lights::frame(m, l, t, loud ? bands : nullptr, out, p);
+    for (int i = 0; i < l.count * 3; i++) { lit[loud] += out[i]; moved[loud] += t % 3000 && abs(out[i] - was[i]) > 2; }
+    memcpy(was, out, sizeof room->was);
+  }
+  const bool hears = p->hears();
+  if (!lit[0] && !lit[1]) { said = "ошибка: за шесть секунд не зажёгся ни один светодиод"; return false; }
+  String names; senseLightNames(names);
+  int count = 0;
+  for (size_t i = 0; i < names.length(); i++) count += names[i] == '\n';
+  if (count >= kOwnMost && !LittleFS.exists(ownFile(n))) { said = String("своих эффектов уже ") + count + ": сначала забудь ненужный (light_forget)"; return false; }
+  if (!LittleFS.exists(kOwnDir)) LittleFS.mkdir(kOwnDir);
+  File f = LittleFS.open(ownFile(n), "w");
+  const size_t want = strlen(code);
+  if (!f || f.write((const uint8_t *)code, want) != want) { f.close(); LittleFS.remove(ownFile(n)); said = "не записалось: нет места"; return false; }
+  f.close();
+  if (!ownStart(n, said)) return false;
+  const uint32_t full = frames / 2 * l.count * 3;
+  said += String(". Сохранён. Проба: в тишине свет ") + lit[0] * 100 / full / 255 + "%, меняется " + (moved[0] ? "да" : "нет");
+  if (hears) said += String("; под музыку свет ") + lit[1] * 100 / full / 255 + "%, меняется " + (moved[1] ? "да" : "нет");
+  dbgLogf("[sense] an effect of the owner's own: %u B, %s\n", (unsigned)want, hears ? "to the music" : "no music");
+  return true;
+}
 int senseLightBright() { lightRead(); return s_light.bright; }
+int senseAuto(int set) {
+  if (s_auto < 0) { File f = LittleFS.exists(kAutoFile) ? LittleFS.open(kAutoFile, "r") : File(); s_auto = f ? f.read() - 'A' : AUTO_ALL; if (s_auto < 0 || s_auto > AUTO_ALL) s_auto = AUTO_ALL; }
+  if (set >= 0 && set <= AUTO_ALL && set != s_auto) { s_auto = set; File f = LittleFS.open(kAutoFile, "w"); if (f) f.write((uint8_t)('A' + set)); }
+  return s_auto;
+}
+void senseMood(LightMood m) { if (m != s_mood) s_moodMs = millis(); s_mood = m; }
+void senseGlowClear() { s_glow.on = s_moodOff = false; }
+static bool overOf(Over &o, const LightWish &w, const char *code, String &said) {
+  lightRead();
+  o.on = false;
+  o.l = s_light; o.code = ""; o.hears = o.sees = false;
+  if (o.l.effect == lights::OFF || o.l.effect == lights::OWN) o.l.effect = lights::SOLID;
+  wishInto(o.l, w);
+  if (code && code[0]) {
+    lightcode::Program *p = program();
+    if (!p || !p->compile(code)) { said = String("ошибка: ") + (p ? p->error() : "нет памяти"); return false; }
+    o.l.effect = lights::OWN; o.l.speed = 50; o.code = code; o.hears = p->hears(); o.sees = p->sees();
+  }
+  return o.on = true;
+}
+bool senseGlow(const LightWish &w, const char *code, String &said) { said = "свет корпуса к ответу готов"; return overOf(s_glow, w, code, said); }
+bool senseLightFor(const LightWish &w, const char *name, int seconds, String &said) {
+  if (!linkPart("leds")) { said = "модуль Sense с лентой не на связи"; return false; }
+  String code;
+  if (name && name[0]) {
+    const String n = ownFind(name);
+    File f = n.length() && LittleFS.exists(ownFile(n)) ? LittleFS.open(ownFile(n), "r") : File();
+    if (!f) { said = "эффекта с таким именем нет"; return false; }
+    code = f.readString();
+  }
+  seconds = constrain(seconds, 1, 3600);
+  if (!overOf(s_while, w, code.c_str(), said)) return false;
+  s_while.until = millis() + seconds * 1000u;
+  said = String("лента: на ") + seconds + " с, потом вернётся прежний свет";
+  return true;
+}
+void senseSignal(LightSignal k) {
+  if (!(senseAuto() & AUTO_EVENTS)) return;
+  static const uint32_t kRgb[] = {0xFF1000, 0xFFFFFF, 0x20FF40, 0x30A0FF};
+  signalLight(kRgb[k], k == SIGNAL_ERROR || k == SIGNAL_FACE ? 4000 : 2000);     // a breath is two seconds
+}
 int senseColor(const char *h) {
   if (!h) return -1;
   if (*h == '#') h++;
@@ -605,22 +896,17 @@ bool senseLight(const LightWish &w, String &said) {
   if (!linkPart("leds")) { said = "модуль Sense с лентой не на связи"; return false; }
   lightRead();
   lnk::Light l = s_light;
-  if (w.rgb >= 0) { l.r = w.rgb >> 16; l.g = w.rgb >> 8; l.b = w.rgb; }
-  if (w.rgb2 >= 0) { l.r2 = w.rgb2 >> 16; l.g2 = w.rgb2 >> 8; l.b2 = w.rgb2; }
-  if (w.bright >= 0) l.bright = constrain(w.bright, 1, 100);
-  if (w.speed >= 0) l.speed = constrain(w.speed, 1, 100);
-  if (w.count > 0) l.count = constrain(w.count, 1, lights::kMost);
-  if (w.order >= 0) l.order = w.order ? 1 : 0;
-  // The rainbow and the fire have colours of their own: asked for another, the strip goes to that one.
-  if (w.effect >= 0) l.effect = w.effect;
-  else if (w.rgb >= 0 && (l.effect == lights::OFF || l.effect == lights::RAINBOW || l.effect == lights::FIRE || l.effect > lights::MUSIC)) l.effect = lights::SOLID;
-  else if (w.bright >= 0 && l.effect == lights::OFF) l.effect = lights::SOLID;
+  if (w.effect == lights::OWN && !s_ownCode.length()) { said = "своего эффекта ещё нет"; return false; }
+  wishInto(l, w);
+  s_moodOff = true;
+  s_while.on = false;
   if (memcmp(&l, &s_light, sizeof l)) { s_light = l; s_lightMs = 0; s_lightSave = lnk::moment(millis() + 3000); }
   char c[8];
   snprintf(c, sizeof c, "#%02X%02X%02X", l.r, l.g, l.b);
   static const char *const kRu[] = {"выключена", "ровный свет", "дыхание", "радуга", "волна из двух цветов", "комета", "огонь", "мерцание", "под музыку",
-                                    "столбик громкости", "столбик от центра", "вспышки на удары", "цветомузыка", "телевизор", "камин", "матрица", "фейерверк"};
+                                    "столбик громкости", "столбик от центра", "вспышки на удары", "цветомузыка", "телевизор", "камин", "матрица", "фейерверк", "проверка цветов", "свой эффект", "повторяет картинку экрана", "туман хрустального шара", "по чистоте воздуха"};
   said = String("лента: ") + kRu[l.effect];
+  if (l.effect == lights::OWN) said += " «" + s_ownName + "»";
   if (l.effect != lights::OFF) {
     if (l.effect != lights::RAINBOW && l.effect != lights::FIRE && l.effect <= lights::MUSIC) said += String(", цвет ") + c;
     said += String(", яркость ") + l.bright + "%";

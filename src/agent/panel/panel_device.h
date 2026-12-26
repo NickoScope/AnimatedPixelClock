@@ -11,6 +11,8 @@ struct Device {
     // false: it did not work, out says why. image >= 0: the answer is this picture (0 or 1, see PANEL_IMAGE).
     // onScreen: the panel shows the outcome itself, no scene and no lasting text over it.
     virtual bool act(const char *action, Span in, Buf &out, uint32_t ms, int &image, bool &onScreen) = 0;
+    // The light of the case for the scene that was just taken; {} is none. out: a word on it, or why not.
+    virtual void glow(Span in, Buf &out) { (void)in; (void)out; }
 protected:
     ~Device() {}
 };

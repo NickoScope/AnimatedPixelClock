@@ -60,9 +60,14 @@ int main() {
     L.count = 15; L.bright = 40; for (int e = 0; e < lights::EFFECTS + 1; e++) { L.effect = (uint8_t)e; long lit = 0; bool moves = false; uint8_t was[45] = {};
       for (uint32_t t = 0; t < 60000; t += 20) { CHECK(lights::frame(M, L, t, lights::hears((uint8_t)e) ? m : nullptr, o) <= lights::kMostMa); for (int i = 0; i < 45; i++) lit += o[i]; moves |= t && memcmp(was, o, 45); memcpy(was, o, 45); if (lights::hears((uint8_t)e)) for (int k = 0; k < 32; k++) m[k] = t % 500 < 100 ? 0.9f : 0.1f; }
       lights::frame(M, L, 4294967000u, nullptr, o);
-      CHECK((lit > 0) == (e > 0 && e < lights::EFFECTS) && moves == (e > lights::SOLID && e < lights::EFFECTS)); if (e < lights::EFFECTS) CHECK(lights::byName(lights::name((uint8_t)e)) == e); }
+      CHECK((lit > 0) == (e > 0 && e < lights::EFFECTS && e != lights::OWN) && moves == (e > lights::SOLID && e < lights::EFFECTS && e != lights::OWN && e != lights::AIR)); if (e < lights::EFFECTS) CHECK(lights::byName(lights::name((uint8_t)e)) == e); }
     for (int e = lights::VU; e <= lights::FLOW; e++) { L.effect = (uint8_t)e; long lit = 0; for (uint32_t t = 0; t < 5000; t += 20) { lights::frame(M, L, t, nullptr, o); if (t > 4000) for (int i = 0; i < 45; i++) lit += o[i]; } CHECK(e == lights::FLOW ? lit > 0 : !lit); }   // silence
     for (int n : {1, 2, 3, 7, 144}) for (int e = 1; e < lights::EFFECTS; e++) { L.effect = (uint8_t)e; L.count = (uint8_t)n; for (uint32_t t = 0; t < 9000; t += 20) lights::frame(M, L, t, m, o); }
+    { static lightcode::Program P; lnk::LightEnv v = {90, 23, 750, 2, {255, 0, 0, 0, 0, 255}}; L.count = 15; L.bright = 100;       // the picture: red on the left, blue on the right
+      L.effect = lights::SCREEN; for (uint32_t t = 0; t < 3000; t += 20) lights::frame(M, L, t, nullptr, o, nullptr, &v); CHECK(o[0] > 200 && o[2] < 10 && o[42] < 10 && o[44] > 200);
+      CHECK(P.compile("led: r = pr; g = hour > 12 ? air : 0; b = temp / 100") && P.sees() && !P.hears()); L.effect = lights::OWN;
+      for (uint32_t t = 0; t < 3000; t += 20) lights::frame(M, L, t, nullptr, o, &P, &v); CHECK(o[0] > 150 && o[1] > 100 && o[42] < 10 && o[2] > 0 && o[2] < 30); v.n = 99; lights::frame(M, L, 3020, nullptr, o, &P, &v);
+      L.effect = lights::AIR; int green = 0, red = 0; for (uint32_t t = 0; t < 20000; t += 100) { v.air = 95; lights::frame(M, L, t, nullptr, o, nullptr, &v); green += o[1] > o[0]; v.air = 10; lights::frame(M, L, t, nullptr, o, nullptr, &v); red += o[0] > o[1]; } CHECK(green == 200 && red == 200); }
     CHECK(lights::byName("disco") < 0 && !strcmp(lights::name(lights::FIREWORKS), "fireworks") && lights::MUSIC == 8 && lights::FIREWORKS == 16); }
   { uint16_t seen = 65534; CHECK(more(1, seen) == 3 && more(1, seen) == 0); }
   { uint8_t d[1 + 6 * sizeof(Value)] = {1}; CHECK(sizeof(Module) <= kMaxSmall && sizeof d <= kMaxSmall && sizeof(Module) == 54 && sizeof(Value) == 18); Reader r; CHECK(read(r, frame(VALUES, 40, d, sizeof d)) == std::vector<int>{40}); }   // the fullest frame of a part passes

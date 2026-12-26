@@ -60,9 +60,10 @@ void drive(bool on) {
 }
 
 void say(uint8_t type, const void *data, size_t n) {
-  uint8_t f[64];
+  uint8_t f[lnk::kMaxSmall + 8];
   const size_t len = lnk::pack(f, sizeof f, type, s_seq++, data, n);
-  if (len) put(f, len);    // under the 128 bytes of the hardware's own queue: does not wait
+  if (len) put(f, len);    // most are under the 128 bytes of the hardware's own queue and do not wait; the longest waits 1 ms
+  else dbgLogf("[link] a message of type %u does not fit: %u B\n", type, (unsigned)n);
 }
 
 // ---- its firmware is part of this one (xiao/dist, embedded by platformio.ini): the owner updates the panel

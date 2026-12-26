@@ -203,7 +203,7 @@ size_t quick_answer(const char *question, const QuickNow &now, const char *notes
 bool quick_light(const char *q, QuickLight &o) {
     static const struct { const char *words; int rgb; } COLOURS[] = {
         {"красн*", 0xFF0000}, {"оранжев*", 0xFF6A00}, {"желт*", 0xFFC800}, {"зелен*", 0x00FF20}, {"голуб*", 0x20B0FF}, {"бирюзов*", 0x00FFC0},
-        {"син*", 0x0020FF}, {"фиолетов*", 0x8000FF}, {"сиренев*", 0xB060FF}, {"розов*", 0xFF3080}, {"бел*", 0xFFFFFF}, {"тепл*", 0xFFAA5A}, {"холодн*", 0xC8DCFF}};
+        {"син*", 0x0020FF}, {"фиолетов*", 0xB000FF}, {"сиренев*", 0xB060FF}, {"розов*", 0xFF3080}, {"бел*", 0xFFFFFF}, {"тепл*", 0xFFC87F}, {"холодн*", 0xC8DCFF}};
     static const struct { const char *words, *effect; } EFFECTS[] = {
         {"радуг* радужн*", "rainbow"}, {"огонь огня огнем пламя", "fire"}, {"камин*", "fireplace"}, {"телевизор*", "tv"}, {"матриц*", "matrix"}, {"фейерверк* салют*", "fireworks"},
         {"громкост*", "vu"}, {"центр*", "center"}, {"удар*", "beats"}, {"цветомузык*", "flow"}, {"комет*", "comet"}, {"мерцан* мерцай* звезд*", "twinkle"},
@@ -237,5 +237,37 @@ bool quick_light(const char *q, QuickLight &o) {
     (void)percent;
     if (number > 0) o.bright = number;
     return o.on || colours || effects || o.step || number > 0;
+}
+
+bool quick_light_own(const char *q, const char *names, char *out, size_t cap) {
+    Word w[WORDS], x;
+    int n = 0;
+    bool strip = false;
+    for (const char *p = q, *end = p + strlen(p); next(p, end, x);) {
+        if (n == WORDS) return false;
+        if (in(x, "лент* подсветк*")) { strip = true; continue; }
+        if (in(x, "включи включить зажги поставь запусти покажи эффект на и в во с") || in(x, POLITE)) continue;
+        w[n++] = x;
+    }
+    if (!strip || !n) return false;
+    const char *found = nullptr;
+    size_t len = 0;
+    for (const char *p = names; *p;) {
+        const char *e = strchr(p, '\n');
+        if (!e) e = p + strlen(p);
+        int k = 0;
+        bool all = true;
+        for (const char *c = p; next(c, e, x);) {
+            if (in(x, "на и в во с")) continue;
+            bool hit = false;
+            for (int i = 0; i < n; i++) hit |= same(w[i], x);
+            all &= hit; k++;
+        }
+        if (all && k == n) { if (found) return false; found = p; len = (size_t)(e - p); }
+        p = *e ? e + 1 : e;
+    }
+    if (!found || len >= cap) return false;
+    memcpy(out, found, len); out[len] = 0;
+    return true;
 }
 }  // namespace orc

@@ -5,6 +5,7 @@
 #include "../climate/climate.h"
 #include "../clips/clip_sd.h"
 #include "../link/link.h"
+#include "../link/sense.h"
 #include "../util/psram_json.h"
 
 namespace {
@@ -47,6 +48,13 @@ void devicesJson(JsonObject o, bool full) {
       room = true;
       o["датчик климата в комнате"] = "стоит рядом с панелью, в этом же помещении: " + s;
     } else o[known(name)] = s;
+  }
+#endif
+#if defined(XIAO_LINK_ENABLED)
+  if (linkPart("leds")) {
+    String own; senseLightNames(own);
+    own.trim(); own.replace("\n", ", ");
+    if (own.length()) o["свои эффекты ленты"] = own;
   }
 #endif
 #if defined(AUDIO_MIC_ENABLED)

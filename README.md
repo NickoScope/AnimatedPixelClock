@@ -246,9 +246,12 @@ agent's PIN.
   own list, and the agent gets the name. Prints stay on the SD card, unencrypted;
   the name goes to Claude together with the photo. Add only people who agree.
   So far it has been tried on photographs of one person, so expect mistakes.
-- **An LED strip**, WS2812B or SK6812 (RGB), up to 144 LEDs: plain light, breathing, rainbow, wave,
-  comet, fire, twinkle, or to the music. "Make the strip blue" is done at once, and
-  Claude picks colours for "make it cosy". The whole strip is held to about 0.5 A.
+- **An LED strip**, WS2812B or SK6812 (RGB), up to 144 LEDs, made to light a
+  transparent case from inside. Twenty modes, eight of them from the author's
+  [Atom VoiceS3R](https://github.com/NickoScope/esphome-nickohome_atom-voices3r-led).
+  Claude writes new ones when asked, to the music too, and they are kept by name.
+  The case glows while Claude thinks and takes the colours of the answer. "Make the
+  strip blue" is done at once. The whole strip is held to about 0.5 A.
 - **Sensors on I2C.** The module recognises a BME688 and starts its driver. An
   unknown sensor is listed by its address.
 

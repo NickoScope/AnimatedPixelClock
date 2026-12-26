@@ -74,6 +74,10 @@ a day, read at `/api/journal` or on `/sd`. `src/sdfiles`: that page, the card's 
 answered by the panel at once, with no request to Claude. Any word it does not know, or two notes that fit, and the
 question is Claude's; asked the same again within three minutes, too. `test/quick_test.cpp` holds what must not be answered.
 
+**Light** (`src/link/lights.h`, `light_code.h`, `src/link/sense.cpp`). The strip inside the case: `light` sets it, `light_make` takes a
+small program from Claude, compiles and tries it, and keeps it by name; `glow` of `draw_scene` is the light of that one answer. Over
+the owner's own light come, in this order: a signal of an event, a light for so many seconds, the fog while Claude thinks, the answer's.
+
 **A drawing as a screen** (`drawnScreen` in `agent.cpp`). The tool `panel`, action `keep_screen`, or "Сделать экраном" on the
 page: the scene goes through the same checks and trial run as an upload and stays in `/lua` as `NAME.lua` with `-- @by agent`.
 Only what `draw_scene` made, never a photograph; only the agent's own screens can be replaced. With `gallery` it is also marked

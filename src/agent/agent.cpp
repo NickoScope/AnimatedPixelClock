@@ -490,6 +490,29 @@ struct PanelWorld : World, Card, Photos, Device {
     jobState.store(TRY_DONE, std::memory_order_release);
   }
   bool keepDrawn(const char *name, const char *title, const char *about, bool gallery, String &said);   // below, it needs the last answer
+#if defined(XIAO_LINK_ENABLED)
+  // effect, colours and pace out of a tool's words; false: out has what is wrong.
+  bool wishOf(Span in, LightWish &w, Buf &out) {
+    Buf effect(pool), c1(pool), c2(pool);
+    json_str(json_get(in, "effect"), effect); json_str(json_get(in, "color"), c1); json_str(json_get(in, "color2"), c2);
+    if (effect.size()) w.effect = lights::byName(effect.c_str());
+    if (effect.size() && (w.effect < 0 || w.effect == lights::OWN)) { out.put("такого эффекта нет"); return false; }
+    if (c1.size()) w.rgb = senseColor(c1.c_str());
+    if (c2.size()) w.rgb2 = senseColor(c2.c_str());
+    if ((c1.size() && w.rgb < 0) || (c2.size() && w.rgb2 < 0)) { out.put("цвет нужен как #RRGGBB"); return false; }
+    w.bright = json_int(json_get(in, "brightness"), -1); w.speed = json_int(json_get(in, "speed"), -1);
+    return true;
+  }
+  void glow(Span in, Buf &out) override {
+    LightWish w;
+    Buf code(pool);
+    json_str(json_get(in, "code"), code);
+    if (code.bad() || !wishOf(in, w, out)) return;
+    String said = "свет корпуса не задан";
+    job([&] { senseGlow(w, code.c_str(), said); });
+    out.put(said.c_str());
+  }
+#endif
   bool act(const char *a, Span in, Buf &out, uint32_t ms, int &image, bool &onScreen) override {
     const char *why = "панель занята";
     bool ok = false;
@@ -539,17 +562,30 @@ struct PanelWorld : World, Card, Photos, Device {
       return ok;
     }
     if (!strcmp(a, "light")) {
-      Buf effect(pool), c1(pool), c2(pool);
-      json_str(json_get(in, "effect"), effect); json_str(json_get(in, "color"), c1); json_str(json_get(in, "color2"), c2);
       LightWish w;
-      if (effect.size()) w.effect = lights::byName(effect.c_str());
-      if (effect.size() && w.effect < 0) { out.put("такого эффекта нет"); return false; }
-      if (c1.size()) w.rgb = senseColor(c1.c_str());
-      if (c2.size()) w.rgb2 = senseColor(c2.c_str());
-      if ((c1.size() && w.rgb < 0) || (c2.size() && w.rgb2 < 0)) { out.put("цвет нужен как #RRGGBB"); return false; }
-      w.bright = json_int(json_get(in, "brightness"), -1); w.speed = json_int(json_get(in, "speed"), -1);
+      if (!wishOf(in, w, out)) return false;
+      const int seconds = json_int(json_get(in, "seconds"), 0);
+      const Span au = json_get(in, "auto");
+      const bool sets = w.effect >= 0 || w.rgb >= 0 || w.rgb2 >= 0 || w.bright >= 0 || w.speed >= 0;
       String said = why;
-      job([&] { ok = senseLight(w, said); });
+      job([&] {
+        ok = true;
+        if (au.ok()) { senseAuto(au.n == 4 ? AUTO_ALL : AUTO_NIGHT); said = au.n == 4 ? "свет корпуса сам: включён" : "свет корпуса сам: выключен"; }
+        if (sets || !au.ok()) ok = seconds > 0 ? senseLightFor(w, nullptr, seconds, said) : senseLight(w, said);
+      });
+      out.put(said.c_str());
+      return ok;
+    }
+    if (!strcmp(a, "light_make") || !strcmp(a, "light_play") || !strcmp(a, "light_forget")) {
+      Buf name(pool), code(pool);
+      json_str(json_get(in, "name"), name); json_str(json_get(in, "code"), code);
+      if (code.bad() || name.bad()) { out.put("не хватило памяти"); return false; }
+      String said = why;
+      job([&] {
+        if (a[6] == 'm') ok = senseLightMake(name.c_str(), code.c_str(), said);
+        else if (a[6] == 'p') { const int sec = json_int(json_get(in, "seconds"), 0); ok = sec > 0 ? senseLightFor(LightWish(), name.c_str(), sec, said) : senseLightPlay(name.c_str(), said); }
+        else { ok = senseLightForget(name.c_str()); said = ok ? "эффект забыт" : "эффекта с таким именем нет"; }
+      });
       out.put(said.c_str());
       return ok;
     }
@@ -877,6 +913,14 @@ size_t quickText(const char *text, const Around &a, char *out, size_t cap) {
       strncpy(out, said.c_str(), cap - 1); out[cap - 1] = 0;
       return strlen(out);
     }
+    String names, said;
+    char name[64];
+    senseLightNames(names);
+    if (quick_light_own(text, names.c_str(), name, sizeof name) && senseLightPlay(name, said)) {
+      said = "Готово, " + said + ".";
+      strncpy(out, said.c_str(), cap - 1); out[cap - 1] = 0;
+      return strlen(out);
+    }
   }
 #endif
   if (last == text && millis() - lastMs < 180000) { last = ""; return 0; }
@@ -914,6 +958,9 @@ uint16_t ask(const char *text, bool screen, uint32_t session) {
     const size_t n = utf8_cut(text, strlen(text), sizeof r->text - 1);
     memcpy(r->text, text, n);
     const bool waiting = s_wantRun || s_again.load();
+#if defined(XIAO_LINK_ENABLED)
+    if (!waiting && !S->sink.busy.load()) senseGlowClear();        // the light was the last answer's
+#endif
     id = S->queue.submit(*r);
     if (id) {
       S->board.waiting(id); s_wantRun = true;
@@ -1139,6 +1186,9 @@ void showAnswer(uint16_t id) {
     sdJournalPrivate(line.c_str());
   }
   keepLast(id, scene, n, have ? row->text : "");
+#if defined(XIAO_LINK_ENABLED)
+  if (have && row->code != Code::Ok) senseSignal(SIGNAL_ERROR);
+#endif
   if (have && id != s_dismissed) {
     const bool photo = scene && S->world.pictured.load();
     present(scene, n, row->text, row->code == Code::Ok, S->world.yields.load());
@@ -1178,6 +1228,9 @@ void screenLoop() {
   if (s_stageFor && millis() - s_stageMs >= s_stageFor) {
     if (!(s_stage == SCENE ? showCard() : showScene())) { dropAnswer(); stage(OFF, 0); }
   }
+#if defined(XIAO_LINK_ENABLED)
+  senseMood(s_stage == THINKING ? MOOD_THINK : s_stage == SCENE || s_stage == CARD ? MOOD_ANSWER : MOOD_NONE);
+#endif
 }
 
 // ------------------------------------------------------------ the page
@@ -1357,6 +1410,9 @@ void handlePost() {
     if (S->sink.working.load()) return refuse(503, "агент сейчас думает, подождите ответа");
     char *lua = albumRead(in["show"], it) ? albumScript(in["show"], n) : nullptr;
     if (!lua) return refuse(404, "такого рисунка нет");
+#if defined(XIAO_LINK_ENABLED)
+    senseGlowClear();
+#endif
     present(lua, n, it.answer.c_str(), true);
     s_fromAlbum = true;
   } else if (in["remove"].is<const char *>()) {

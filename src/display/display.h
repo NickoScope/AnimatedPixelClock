@@ -37,6 +37,7 @@ uint16_t digitColor();
 // Initialize display - returns true on success
 bool initDisplay();
 void applyDisplayBrightness();
+int displayNightPercent();           // of the usual brightness: 100 by day, less while dimmed on schedule, 0 while the panel is dark
 void refreshDisplayBrightnessNow();
 void checkScheduledBrightness();
 

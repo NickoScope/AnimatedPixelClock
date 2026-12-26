@@ -193,3 +193,11 @@ void setDisplayBrightnessPercent(uint8_t percent) {
   displayForcedOff = (brightness == 0);
   applyBrightnessLevel(brightness);
 }
+
+int displayNightPercent() {
+  uint8_t now = 0;
+  if (displayForcedOff) return 0;
+  if (!resolveScheduledBrightnessTarget(now)) return 100;
+  const int usual = max<int>(1, settings.displayBrightness);
+  return now >= usual ? 100 : now * 100 / usual;
+}

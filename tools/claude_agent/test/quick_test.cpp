@@ -48,13 +48,17 @@ int main() {
     struct { const char *q, *effect; int rgb, bright, step; bool on, yes; } L[] = {
         {"Включи ленту", nullptr, -1, -1, 0, true, true}, {"выключи ленту пожалуйста", "off", -1, -1, 0, false, true}, {"Сделай ленту синей", nullptr, 0x0020FF, -1, 0, false, true},
         {"лента ярче", nullptr, -1, -1, 20, false, true}, {"Включи радугу на ленте", "rainbow", -1, -1, 0, true, true}, {"поставь ленту на 40 процентов", nullptr, -1, 40, 0, false, true},
-        {"Лента под музыку", "music", -1, -1, 0, false, true}, {"Включи тёплый свет на ленте", nullptr, 0xFFAA5A, -1, 0, true, true},
+        {"Лента под музыку", "music", -1, -1, 0, false, true}, {"Включи тёплый свет на ленте", nullptr, 0xFFC87F, -1, 0, true, true},
         {"Включи камин на ленте", "fireplace", -1, -1, 0, true, true}, {"поставь на ленту телевизор", "tv", -1, -1, 0, false, true}, {"цветомузыка на ленте", "flow", -1, -1, 0, false, true},
         {"выключи телевизор", nullptr, 0, 0, 0, false, false}, {"Включи свет", nullptr, 0, 0, 0, false, false}, {"Сделай ленту как закат", nullptr, 0, 0, 0, false, false}, {"лента новостей", nullptr, 0, 0, 0, false, false},
         {"Почему лента красная?", nullptr, 0, 0, 0, false, false}, {"Сделай ленту красной и синей", nullptr, 0, 0, 0, false, false}, {"лента", nullptr, 0, 0, 0, false, false},
         {"не включай ленту", nullptr, 0, 0, 0, false, false}, {"поставь ленту на 400", nullptr, 0, 0, 0, false, false}, {"выключи ленту в 10", nullptr, 0, 0, 0, false, false}};
     for (auto &l : L) { QuickLight o; const bool y = quick_light(l.q, o); all++;
         if (y != l.yes || (y && ((l.effect ? !o.effect || strcmp(o.effect, l.effect) : o.effect != nullptr) || o.rgb != l.rgb || o.bright != l.bright || o.step != l.step || o.on != l.on))) { bad++; printf("FAIL %s: %d %s %d %d %d %d\n", l.q, y, o.effect ? o.effect : "-", o.rgb, o.bright, o.step, o.on); } }
+    { const char *names = "Морской прибой\nЗакат\nЗакат в Каннах\nПульс\n"; char o[64];
+      struct { const char *q, *name; } O[] = {{"Включи морской прибой на ленте", "Морской прибой"}, {"поставь на ленту закат", "Закат"}, {"закат в Каннах на ленте", "Закат в Каннах"}, {"лента пульс", "Пульс"},
+          {"включи закат", nullptr}, {"сделай ленту как закат", nullptr}, {"включи прибой на ленте", nullptr}, {"лента", nullptr}, {"придумай морской прибой для ленты", nullptr}};
+      for (auto &l : O) { const bool y = quick_light_own(l.q, names, o, sizeof o); all++; if (y != (l.name != nullptr) || (y && strcmp(o, l.name))) { bad++; printf("FAIL %s: %s\n", l.q, y ? o : "-"); } } }
     char tiny[64]; if (quick_answer("Где запасные ключи?", n, NOTES, sizeof NOTES - 1, tiny, sizeof tiny)) { bad++; puts("FAIL a small buffer"); }
     printf("quick: %d questions, %d wrong\n", all, bad);
     return bad ? 1 : 0;

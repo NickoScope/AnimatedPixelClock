@@ -48,6 +48,21 @@ void senseFaceNames(String &out);                 // "Анна (3), Никола
 // The LED strip (lights.h). What it shows is kept here, in /sense_light on LittleFS, and said again after a restart.
 struct LightWish { int effect = -1, rgb = -1, rgb2 = -1, bright = -1, speed = -1, count = -1, order = -1; };      // -1: as it is
 bool senseLight(const LightWish &w, String &said);     // false: said is why not. Any colour or brightness lights it
+// Effects of the owner's own, by the agent (light_code.h): /lights/<name>.fx on LittleFS.
+bool senseLightMake(const char *name, const char *code, String &said);     // compiled, tried, kept and lit
+bool senseLightPlay(const char *name, String &said);
+bool senseLightForget(const char *name);
+void senseLightNames(String &out);                     // a line each
+// Light that comes and goes over the owner's own: while Claude thinks, with an answer, at an event. Each can be switched off.
+enum LightAuto : uint8_t { AUTO_THINK = 1, AUTO_ANSWER = 2, AUTO_EVENTS = 4, AUTO_NIGHT = 8, AUTO_ALL = 15 };
+int  senseAuto(int set = -1);                          // the switches; set: change them
+enum LightMood : uint8_t { MOOD_NONE, MOOD_THINK, MOOD_ANSWER };
+void senseMood(LightMood m);                           // every turn of loop()
+bool senseGlow(const LightWish &w, const char *code, String &said);     // the light of the answer being made; else the case takes the picture's colours
+void senseGlowClear();
+bool senseLightFor(const LightWish &w, const char *name, int seconds, String &said);     // then the light before it comes back
+enum LightSignal : uint8_t { SIGNAL_ERROR, SIGNAL_PHOTO, SIGNAL_FACE, SIGNAL_NOTE };
+void senseSignal(LightSignal s);
 int  senseLightBright();                               // 0..100
 int  senseColor(const char *hex);                      // "#FF8800"; -1: not a colour
 void senseWebBegin();                             // /sense, /api/sense
