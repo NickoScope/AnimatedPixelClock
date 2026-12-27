@@ -703,6 +703,46 @@ struct PanelWorld : World, Card, Photos, Device {
     return ok;
   }
 
+#if defined(SOUND_ENABLED)
+  bool sound(Span in, Buf &out) override {
+    Buf a(pool), what(pool), more(pool);
+    json_str(json_get(in, "action"), a);
+    const auto yes = [&](const char *k) { const Span v = json_get(in, k); return v.ok() && v.n == 4 && !memcmp(v.p, "true", 4); };
+    const auto take = [&](const char *k) { json_str(json_get(in, k), what); };
+    String why, said;
+    bool ok = true;
+    const char *op = a.c_str();
+    if (!strcmp(op, "play")) {
+      take("what"); if (!what.size()) take("url"); if (!what.size()) take("path"); if (!what.size()) take("name");
+      const char *w = what.c_str();
+      if (!strncmp(w, "http", 4)) { json_str(json_get(in, "name"), more); ok = soundUrl(w, more.size() ? more.c_str() : nullptr, SOUND_OWNER, why); }
+      else if (w[0] == '/') ok = strrchr(w, '.') > strrchr(w, '/') ? soundFile(w, SOUND_OWNER, why) : soundFolder(w, yes("shuffle"), SOUND_OWNER, why);
+      else ok = soundFind(w, SOUND_OWNER, why);
+      if (ok) { vTaskDelay(pdMS_TO_TICKS(3500)); soundBrief(said); }                 // long enough to say whether the station answered
+    } else if (!strcmp(op, "library")) {
+      take("path"); json_str(json_get(in, "query"), more);
+      soundLibrary(what.size() ? what.c_str() : "/music", more.c_str(), said);
+    } else if (!strcmp(op, "stop")) soundStop();
+    else if (!strcmp(op, "pause")) soundPause(true);
+    else if (!strcmp(op, "resume")) soundPause(false);
+    else if (!strcmp(op, "next") || !strcmp(op, "prev")) { ok = soundSkip(op[0] == 'n' ? 1 : -1); why = "дальше ничего нет"; }
+    else if (!strcmp(op, "volume")) { soundVolume(json_int(json_get(in, "value"), soundVolumeNow())); said = String("громкость ") + soundVolumeNow(); }
+    else if (!strcmp(op, "keep_station")) { take("url"); json_str(json_get(in, "what"), more); ok = soundKeep(what.c_str(), more.c_str(), why); }
+    else if (!strcmp(op, "compose")) {
+      take("notes"); json_str(json_get(in, "save"), more);
+      if (what.bad()) { out.put("не хватило памяти"); return false; }
+      ok = soundReport(what.c_str(), said, why) && soundNotes(what.c_str(), yes("loop"), SOUND_OWNER, why);
+      if (ok && more.size()) { String at; ok = soundSave(more.c_str(), what.c_str(), at); if (ok) said += ". Сохранено: " + at; else why = at; }
+    } else if (!strcmp(op, "read")) { take("name"); if (!what.size()) take("what"); ok = soundRead(what.c_str(), said); why = "такой мелодии нет, посмотри library"; }
+    else if (!strcmp(op, "signal")) { take("what"); if (!what.size()) take("notes"); ok = soundSignal(what.c_str(), SOUND_OWNER, why); }
+    else if (!strcmp(op, "say")) { take("text"); ok = soundSay(what.c_str(), SOUND_OWNER, why); }
+    else if (!strcmp(op, "record")) { ok = soundRecord(!json_get(in, "on").ok() || yes("on"), false, why); said = yes("on") ? "запись идёт" : "запись закончена"; }
+    else { ok = false; why = "такого действия нет"; }
+    out.put(ok ? said.length() ? said.c_str() : "сделано" : why.c_str());
+    return ok;
+  }
+#endif
+
   // ---- the long memory: /agent/notes.jsonl on the card, a copy of it here. The copy is touched under the lock.
   Notes notes{psResizeOrFree}; bool notesIn = false; uint32_t notesTriedMs = 0;
   static constexpr const char *kNotes = "/agent/notes.jsonl";
@@ -1124,6 +1164,9 @@ void keepLast(uint16_t id, const char *scene, size_t n, const char *answer) {
   s_last.lua[n] = 0;
   s_last.len = n;
   s_last.answer = answer;
+#if defined(SOUND_ENABLED)
+  soundAnswer(answer);                         // aloud, if the owner wants it so
+#endif
   s_last.question = "";
   for (const Asked &a : s_asked) if (a.id == id) s_last.question = a.text;
   s_last.pictured = s_last.saved = false;

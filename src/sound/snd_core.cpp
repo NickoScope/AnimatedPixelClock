@@ -1,5 +1,8 @@
 #include "snd_core.h"
 #if defined(SOUND_ENABLED) || !defined(ARDUINO)
+#ifdef __XTENSA__
+#pragma GCC optimize("O3")                 // the firmware is built for size; this runs 48000 times a second
+#endif
 #include <math.h>
 #include <string.h>
 #include <new>
@@ -207,7 +210,8 @@ void SndCore::render(int16_t *speaker, int16_t *tap, int n) {
   }
   // ---- the synthesizer and the tones, over it ----
   synth(syn_, n);
-  if (engine_.activeVoices() || quiet_ < (uint32_t)RATE * 2) fx_.process(syn_, n);
+  if (engine_.activeVoices()) echo_ = RATE * 2;     // the room rings on for two seconds; under a stream alone it costs nothing
+  if (echo_ > 0) { fx_.process(syn_, n); echo_ -= n; }
   const float loud = jingle_ || tail_ > 0 ? 3.f : 1.7f;   // the engine leaves room for an orchestra; a signal is one voice
   for (int i = 0; i < 2 * n; i++) { synGain_ += (loud - synGain_) * .002f; syn_[i] *= synGain_; }
   tones(syn_, n);

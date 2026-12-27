@@ -11,7 +11,7 @@
 
 namespace orc {
 enum class When : uint8_t { Once, Daily, Every, Monthly, Yearly, Sunrise, Sunset, If, Cron };
-enum class Act  : uint8_t { Say, Alarm, Timer, Brief, Climate, Show, Light, Screen, Health, Backup, Api, Ask };
+enum class Act  : uint8_t { Say, Alarm, Timer, Brief, Climate, Show, Light, Screen, Health, Backup, Api, Ask, Sound };
 // What an If looks at. RainSoon and MinNext are the forecast of the next day; Api is a number of the owner's own source.
 enum class What : uint8_t { RoomC, RoomRh, Air, Press, OutC, RainNow, RainSoon, MinNext, Api, COUNT };
 

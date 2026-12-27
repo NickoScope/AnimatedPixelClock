@@ -5,14 +5,18 @@
 #include <LittleFS.h>
 #include <WebServer.h>
 #include <WiFi.h>
+#include <algorithm>
 #include <atomic>
 #include <driver/i2s.h>
 #include <esp_heap_caps.h>
 #include <esp_timer.h>
+#include <functional>
 #include <lwip/sockets.h>
 #include <mml.h>
 #include <mutex>
 #include <new>
+#include <sys/stat.h>
+#include <dirent.h>
 #include "es8311.h"
 #include "radio_proto.h"
 #include "signals.h"
@@ -24,6 +28,7 @@
 #include "../debug/dbg_log.h"
 #include "../net/tls_client.h"
 #include "../night/night_clock.h"
+#include "../sdfiles/sd_files.h"
 #include "../util/psram_json.h"
 #include "../lua/lua_px.h"
 #include "../lua/px_sound_host.h"
@@ -41,8 +46,10 @@ namespace {
 const i2s_port_t kPort = I2S_NUM_0;                 // shared with the microphones' ES7210: one of them at a time
 const int kMclk = 12, kBclk = 43, kWs = 38, kDout = 21, kAmp = 11;
 const int kDmaBufs = 6, kDmaFrames = 256;           // 6 KB of internal RAM, 32 ms
-const uint32_t kIdleMs = 4000, kAudioStack = 7168, kNetStack = 5120, kTlsStack = 9216;
+const uint32_t kIdleMs = 4000, kAudioStack = 4608, kNetStack = 3840, kTlsStack = 9216;   // used at the most: 2.4, 2.3 KB (twin, 2026-12-27)
 const int kVoices = 16;
+
+const uint32_t kTap = 65536;                        // frames of stereo kept: 1.4 s, so a slow card loses nothing of a recording
 
 void *psNew(size_t n) { return heap_caps_calloc(1, n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT); }
 void psFree(void *p) { heap_caps_free(p); }
@@ -52,18 +59,21 @@ char *psCopy(const char *s) { const size_t n = strlen(s); char *p = (char *)psNe
 struct Session {
   ByteRing ring;
   uint8_t *mem = nullptr;
+  char *path = nullptr;                                       // a file of the card instead of an address
   char *url = nullptr, *request = nullptr, *head = nullptr;   // request: a ready one (Music Assistant, speech), or made from url
   uint32_t ip = 0; uint16_t port = 0; bool tls = false;
   SndFormat fmt = SND_AUTO; uint32_t rate = 48000; uint8_t channels = 2; uint32_t enough = 24576;
   bool radio = false, slim = false, voice = false;
   char name[64] = "", title[164] = "", why[80] = "";          // under s_lock
   std::atomic<bool> stop{false}, eof{false}, go{true}, live{false};
+  std::atomic<bool> keep{false};                              // write the bytes down as they come
+  char kept[96] = "";                                         // where; the net task's
   std::atomic<uint32_t> got{0};
   std::atomic<int> refs{1};
 };
 void drop(Session *s) {
   if (!s || --s->refs) return;
-  psFree(s->mem); psFree(s->url); psFree(s->request); psFree(s->head);
+  psFree(s->mem); psFree(s->path); psFree(s->url); psFree(s->request); psFree(s->head);
   s->~Session();
   psFree(s);
 }
@@ -80,13 +90,13 @@ Session *newSession(size_t bytes) {
 // ------------------------------------------------------------ orders for the audio task, and what it reports
 enum Op : uint8_t { STREAM, STREAM_NEXT, STREAM_STOP, VOICE, SONG, SONG_STOP, JINGLE, TONE, QUIET, PAUSE, VOLUME };
 struct Cmd { Op op; void *p; size_t n; int a; SndTone t; };
-enum Event : uint8_t { EV_HEAD, EV_LINK, EV_STARTED, EV_DECODED, EV_ENDED, EV_STARVED, EV_FAILED };
+enum Event : uint8_t { EV_HEAD, EV_LINK, EV_STARTED, EV_DECODED, EV_ENDED, EV_STARVED, EV_FAILED, EV_READ, EV_DONE };   // the last two: of a file
 const int kCmds = 32, kEvents = 32;
 
 struct State {
   Cmd cmd[kCmds]; int cmdIn = 0, cmdOut = 0;
   uint8_t ev[kEvents]; int evIn = 0, evOut = 0;
-  int16_t tap[8192 * 2];
+  int16_t tap[kTap * 2];
   audiodsp::Dsp dsp;
   audiodsp::Frame frame;
   int16_t hop[audiodsp::kHop * 2];
@@ -94,6 +104,8 @@ struct State {
 State *S = nullptr;
 std::mutex s_lock;                                  // orders, events, names; held for a few copies
 SndCore *s_core = nullptr;                          // the audio task's while it lives
+std::atomic<int> s_nets{0};                         // net tasks alive
+Session *s_start = nullptr;                         // under s_lock: waits for the one before it to be gone
 Session *s_now = nullptr, *s_then = nullptr, *s_say = nullptr;   // under s_lock: what is asked for (each a reference)
 char s_song[64] = "";                               // under s_lock
 
@@ -109,7 +121,7 @@ bool s_codecMissing = false;
 // ------------------------------------------------------------ settings, /sound/config.json; the secrets are never served
 struct Config {
   int volume = 40;
-  bool screens = false, night = false, ma = true, hourly = false;
+  bool screens = false, night = false, ma = true, hourly = false, speak = true;   // speak: once there is a voice
   String maHost, name = "NickoScope-Matrix", sayUrl, sayVoice, sayHeader, saySecret;
 } C;
 std::atomic<int> s_volume{40};
@@ -149,7 +161,7 @@ struct Fetch {
   WiFiClient *c = nullptr;
   uint8_t *buf = nullptr;
   explicit Fetch(Session *to) : s(to) {}
-  ~Fetch() { shut(); }
+  ~Fetch() { shut(); keepEnd(); }
   void shut() { if (c) { c->stop(); delete c; c = nullptr; } }
   bool say(const char *why) { std::lock_guard<std::mutex> g(s_lock); strlcpy(s->why, why, sizeof s->why); return false; }
   bool open(const ns32_radio::Url &u) {
@@ -177,6 +189,11 @@ struct Fetch {
       vTaskDelay(pdMS_TO_TICKS(8));
     }
   }
+  FILE *rec = nullptr, *titles = nullptr;
+  uint32_t recFrom = 0;
+  void keep(const uint8_t *p, size_t n);
+  void keepTitle(const char *t) { if (titles) { const uint32_t sec = (millis() - recFrom) / 1000; fprintf(titles, "%u:%02u  %s\n", (unsigned)(sec / 60), (unsigned)(sec % 60), t); fflush(titles); } }
+  void keepEnd() { if (rec) fclose(rec); if (titles) fclose(titles); rec = titles = nullptr; }
   void into(const uint8_t *p, size_t n) {
     while (n && !s->stop) {
       const size_t k = s->ring.write(p, n);
@@ -185,6 +202,40 @@ struct Fetch {
     }
   }
 };
+
+// /records/2026-12-27_0130_name.ext on the card; the folder made. False: no card.
+bool recordName(char *to, size_t n, const char *name, const char *ext) {
+#if defined(AGENT_ENABLED)
+  if (!sdCardIn()) return false;
+  mkdir((String(sdRoot()) + "/records").c_str(), 0755);
+  char plain[40]; int k = 0;
+  for (const char *c = name; *c && k < 38; c++) { const uint8_t u = *c; plain[k++] = u < 0x20 || strchr(" \\/:*?\"<>|.,", u) ? '_' : u; }
+  while (k && ((uint8_t)plain[k - 1] & 0xC0) == 0x80) k--;       // not half a letter
+  if (k && (uint8_t)plain[k - 1] >= 0xC0) k--;
+  plain[k] = 0;
+  struct tm t = {};
+  getLocalTime(&t, 0);
+  char when[20]; strftime(when, sizeof when, "%Y-%m-%d_%H%M%S", &t);
+  snprintf(to, n, "%s/records/%s%s%s.%s", sdRoot(), when, k ? "_" : "", plain, ext);
+  return true;
+#else
+  return false;
+#endif
+}
+// Radio written down as it came: nothing lost, a tenth of a WAV's size, and a list of the titles beside it.
+void Fetch::keep(const uint8_t *p, size_t n) {
+  if (s->keep && !rec) {
+    char name[64]; { std::lock_guard<std::mutex> g(s_lock); strlcpy(name, s->name, sizeof name); }
+    if (!recordName(s->kept, sizeof s->kept, name, s->fmt == SND_AAC ? "aac" : "mp3") || !(rec = fopen(s->kept, "wb"))) { s->keep = false; return; }
+    setvbuf(rec, nullptr, _IONBF, 0);
+    char t[104]; strlcpy(t, s->kept, sizeof t); if (char *d = strrchr(t, '.')) { strcpy(d, ".txt"); titles = fopen(t, "w"); }
+    recFrom = millis();
+    char now[164]; { std::lock_guard<std::mutex> g(s_lock); strlcpy(now, s->title, sizeof now); }
+    if (now[0]) keepTitle(now);
+  }
+  if (!s->keep && rec) keepEnd();
+  if (rec && fwrite(p, 1, n, rec) != n) { s->keep = false; keepEnd(); dbgLogf("[sound] the card is full or gone\n"); }
+}
 
 enum Result : uint8_t { END, BROKEN, REFUSED };
 Result fetchOnce(Fetch &f, ns32_radio::Url u) {
@@ -249,10 +300,11 @@ Result fetchOnce(Fetch &f, ns32_radio::Url u) {
     }
     ns32_radio::IcyDemux icy;
     icy.begin(s->slim ? 0 : h.metaint);
-    const auto sound = [&](const uint8_t *p, size_t n) { s->got += n; f.into(p, n); };
+    const auto sound = [&](const uint8_t *p, size_t n) { s->got += n; if (s->keep || f.rec) f.keep(p, n); f.into(p, n); };
     const auto meta = [&](const std::string &m) {
       const std::string t = ns32_radio::icy_title(m);
       if (t.size()) { std::lock_guard<std::mutex> g(s_lock); strlcpy(s->title, t.c_str(), sizeof s->title); }
+      if (t.size() && f.rec) f.keepTitle(t.c_str());
     };
     icy.feed(f.buf + head, have - head, sound, meta);
     for (;;) {
@@ -266,11 +318,37 @@ Result fetchOnce(Fetch &f, ns32_radio::Url u) {
   return REFUSED;
 }
 
+// A file of the card into the ring, by the same task that would fetch a station.
+void playFile(Fetch &f) {
+  Session *s = f.s;
+  FILE *in = fopen(s->path, "rb");
+  if (!in) { f.say("файл не открывается"); return; }
+  setvbuf(in, nullptr, _IONBF, 0);
+  for (;;) {
+    const size_t n = s->stop ? 0 : fread(f.buf, 1, 4096, in);
+    if (!n) break;
+    s->got += n;
+    f.into(f.buf, n);
+  }
+  fclose(in);
+}
+
 void netTask(void *arg);
-bool startNet(Session *s, bool tls) {
+bool startNet(Session *s, bool tls, bool now = false) {
   s->refs++;
-  if (xTaskCreatePinnedToCore(netTask, "sndnet", tls ? kTlsStack : kNetStack, s, 3, nullptr, 0) == pdPASS) return true;
+  // Two at once cost twice the internal RAM: a stopped one leaves within a few
+  // ms, so the next waits for that in soundLoop(). Speech and the next track
+  // of an album do run beside a stream.
+  if (!now && s_nets > 0) {
+    std::lock_guard<std::mutex> g(s_lock);
+    if (s_start) { s_start->stop = true; drop(s_start); }
+    s_start = s;
+    return true;
+  }
+  s_nets++;
+  if (xTaskCreatePinnedToCore(netTask, "sndnet", tls ? kTlsStack : s->path || s->radio ? kNetStack + 1024 : kNetStack, s, 3, nullptr, 0) == pdPASS) return true;
   s->refs--;
+  s_nets--;
   std::lock_guard<std::mutex> g(s_lock);
   strlcpy(s->why, "не хватило памяти", sizeof s->why);
   return false;
@@ -281,7 +359,8 @@ void netTask(void *arg) {
     Fetch f(s);
     f.buf = (uint8_t *)psNew(ns32_radio::MAX_HEAD);
     ns32_radio::Url u, now;
-    bool mine = f.buf && (s->ip ? (u.host = "x", u.port = s->port, u.tls = s->tls, true) : ns32_radio::parse_url(s->url, u));
+    if (s->path && f.buf) playFile(f);
+    bool mine = f.buf && !s->path && (s->ip ? (u.host = "x", u.port = s->port, u.tls = s->tls, true) : ns32_radio::parse_url(s->url, u));
     const bool tls = u.tls;
     for (int tries = 0; mine && !s->stop; tries++) {
       const uint32_t before = s->got;
@@ -290,13 +369,14 @@ void netTask(void *arg) {
       if (r == END || r == REFUSED || s->stop) break;
       if (!s->ip) {
         { std::lock_guard<std::mutex> g(s_lock); ns32_radio::parse_url(s->url, now); }
-        if (now.tls && !tls) { if (startNet(s, true)) mine = false; break; }   // goes on in a task with a bigger stack
+        if (now.tls && !tls) { if (startNet(s, true, true)) mine = false; break; }   // goes on in a task with a bigger stack
       }
       if (s->got != before) tries = 0;
       if (s->slim || s->voice ? tries >= 1 : !s->live && tries >= 2) break;
       for (uint32_t w = ns32_radio::backoff_ms(tries), t0 = millis(); !s->stop && millis() - t0 < w;) vTaskDelay(pdMS_TO_TICKS(50));
     }
     psFree(f.buf);
+    if (s->path) { s->eof = true; if (!s->stop) report(EV_READ); }
     if (mine) {
       s->eof = true;
       if (s->slim && !s->stop) report(s->got ? EV_DECODED : EV_FAILED);
@@ -304,6 +384,7 @@ void netTask(void *arg) {
     s_stackNet = uxTaskGetStackHighWaterMark(nullptr);
   }
   drop(s);
+  s_nets--;
   vTaskDelete(nullptr);
 }
 
@@ -329,7 +410,7 @@ bool i2sOpen() {
 
 struct Audio {                                      // what only the task touches
   Session *now = nullptr, *then = nullptr, *say = nullptr;
-  bool begun = false, starved = false;
+  bool begun = false, starved = false, singing = false;
   void end(Session *&s) { if (s) { s->stop = true; drop(s); s = nullptr; } }
   void stopStream() { s_core->streamStop(); end(now); end(then); begun = false; s_paused = false; }
   bool begin() {
@@ -342,7 +423,7 @@ struct Audio {                                      // what only the task touche
     switch (c.op) {
       case STREAM:
         if (((Session *)c.p)->stop) { drop((Session *)c.p); break; }   // something else was asked for meanwhile
-        stopStream(); s_core->songStop();
+        stopStream(); s_core->songStop(); singing = false;
         now = (Session *)c.p;
         begin();
         s_core->streamStart(&now->ring, now->enough);
@@ -357,7 +438,7 @@ struct Audio {                                      // what only the task touche
         s_core->voiceStart(&say->ring);
         break;
       case SONG: stopStream(); if (!s_core->song((uint8_t *)c.p, c.n, c.a != 0, &why)) dbgLogf("[sound] song: %s\n", why); break;
-      case SONG_STOP: s_core->songStop(); break;
+      case SONG_STOP: s_core->songStop(); singing = false; break;
       case JINGLE: if (!s_core->jingle((uint8_t *)c.p, c.n, &why)) dbgLogf("[sound] signal: %s\n", why); break;
       case TONE: s_core->tone(c.t); break;
       case QUIET: s_core->stopSignals(); s_core->voiceStop(); end(say); break;
@@ -372,15 +453,17 @@ struct Audio {                                      // what only the task touche
       if (begun && s_core->streamFilling() != starved) { starved = !starved; if (starved && now->slim) report(EV_STARVED); }
       if (s_core->streamDone()) {
         if (s_core->stream.bad()) { std::lock_guard<std::mutex> g(s_lock); strlcpy(now->why, s_core->stream.why(), sizeof now->why); }
-        const bool slim = now->slim, bad = s_core->stream.bad();
+        const bool slim = now->slim, file = now->path != nullptr, bad = s_core->stream.bad();
         if (then) {                                 // straight on
           end(now);
           now = then; then = nullptr;
           begin();
           s_core->streamNext(&now->ring);
-        } else { stopStream(); if (slim) report(bad ? EV_FAILED : EV_ENDED); }
+        } else { stopStream(); if (slim) report(bad ? EV_FAILED : EV_ENDED); if (file) report(EV_DONE); }
       }
     }
+    if (singing && !s_core->songOn()) report(EV_DONE);
+    singing = s_core->songOn();
     if (say) { s_core->voiceLast(say->eof); if (!s_core->voiceOn()) end(say); }
   }
 };
@@ -408,7 +491,7 @@ void audioTask(void *) {
       }
       const int64_t t0 = esp_timer_get_time();
       const uint32_t at = s_tapAt;
-      s_core->render(speaker, S->tap + (at % 8192) * 2, SndCore::BLOCK);
+      s_core->render(speaker, S->tap + (at % kTap) * 2, SndCore::BLOCK);
       s_tapAt = at + SndCore::BLOCK;
       A.watch();
       const float us = (float)(esp_timer_get_time() - t0);
@@ -445,6 +528,59 @@ void audioTask(void *) {
 }
 
 // ------------------------------------------------------------ what is asked for
+// The queue: files of a folder, in PSRAM, as they will be played. Under s_lock.
+struct Queue { char *name[500]; int n = 0, at = -1; bool shuffle = false; } *Q = nullptr;
+void queueClear() { if (Q) { for (int i = 0; i < Q->n; i++) psFree(Q->name[i]); Q->n = 0; Q->at = -1; } }
+
+bool isAudio(const char *n) {
+  const char *e = strrchr(n, '.');
+  if (!e || n[0] == '.') return false;
+  for (const char *k : {".mp3", ".flac", ".wav", ".aac", ".mid", ".mml"}) if (!strcasecmp(e, k)) return true;
+  return false;
+}
+// "/music/a/b.mp3": inside the folders that hold sound, and nowhere else on the card.
+bool cardPath(const char *p) {
+  if (strlen(p) > 200 || strstr(p, "..") || strchr(p, '\\')) return false;
+  for (const char *k : {"/music", "/records", "/sounds"}) { const size_t n = strlen(k); if (!strncmp(p, k, n) && (!p[n] || p[n] == '/')) return true; }
+  return false;
+}
+
+// A recording of the mix: 16-bit stereo WAV from the tap, by a task that lives as long as it.
+struct Recorder { std::atomic<bool> on{false}, stop{false}; char path[96]; std::atomic<uint32_t> seconds{0}; uint32_t stack = 0; } R;
+void wavHead(FILE *f, uint32_t bytes) {
+  uint8_t h[44]; const uint32_t r = 48000, b = 192000, all = bytes + 36, sz = 16;
+  memcpy(h, "RIFF", 4); memcpy(h + 4, &all, 4); memcpy(h + 8, "WAVEfmt ", 8); memcpy(h + 16, &sz, 4);
+  const uint16_t k[2] = {1, 2}, a[2] = {4, 16};
+  memcpy(h + 20, k, 4); memcpy(h + 24, &r, 4); memcpy(h + 28, &b, 4); memcpy(h + 32, a, 4); memcpy(h + 36, "data", 4); memcpy(h + 40, &bytes, 4);
+  fseek(f, 0, SEEK_SET); fwrite(h, 1, 44, f); fseek(f, 0, SEEK_END);
+}
+void recordTask(void *) {
+  FILE *f = fopen(R.path, "wb");
+  uint32_t bytes = 0, at = s_tapAt, marked = 0;
+  bool ok = f != nullptr;
+  if (ok) { setvbuf(f, nullptr, _IONBF, 0); wavHead(f, 0); }
+  while (ok) {
+    const uint32_t have = s_tapAt - at;
+    if (have > kTap - 2048) { at = s_tapAt - 4096; continue; }        // the card stood still for over a second: a gap, not noise
+    if (have >= 1024) {
+      const uint32_t i = at % kTap, n = kTap - i < 1024 ? kTap - i : 1024;
+      ok = fwrite(S->tap + i * 2, 4, n, f) == n;
+      at += n; bytes += n * 4;
+      R.seconds = bytes / 192000;
+      if (bytes - marked > 1920000) { marked = bytes; wavHead(f, bytes); fflush(f); fsync(fileno(f)); }   // every ten seconds: power may go
+      if (bytes > 3800000000u) break;                                 // FAT32 ends a file at 4 GB
+      continue;
+    }
+    if (R.stop || s_gone) break;
+    vTaskDelay(pdMS_TO_TICKS(20));
+  }
+  if (f) { wavHead(f, bytes); fclose(f); }
+  if (!ok) dbgLogf("[sound] the recording ended: the card is full or gone\n");
+  R.stack = uxTaskGetStackHighWaterMark(nullptr);
+  R.on = false;
+  vTaskDelete(nullptr);
+}
+
 void letGo(Session *&s) { if (s) { s->stop = true; drop(s); s = nullptr; } }   // under s_lock
 void forgetAll() { letGo(s_now); letGo(s_then); s_song[0] = 0; }
 
@@ -506,7 +642,7 @@ struct Ma : SlimHost {
     { std::lock_guard<std::mutex> g(s_lock);
       if (next && s_now && s_now->slim) { letGo(s_then); s_then = s; } else { forgetAll(); s_now = s; next = false; } }
     isNext = next;
-    startNet(s, tls);
+    startNet(s, tls, next);
     if (!hold) slimGo();
   }
   bool pausedStart = false, isNext = false;
@@ -602,6 +738,7 @@ struct Ma : SlimHost {
       case EV_ENDED: { std::lock_guard<std::mutex> g(s_lock); if (s_now && s_now->slim && !s_then) letGo(s_now); } slim.ended(); break;
       case EV_STARVED: slim.starved(); break;
       case EV_FAILED: slim.failed(); break;
+      default: break;
     }
   }
   // The panel itself was told to play something else: Music Assistant's queue is paused as by a button.
@@ -618,7 +755,7 @@ void analyse() {
   if (!sounding || (!vizShouldDisplay() && millis() - s_levelsMs > 1500)) { s_tapSeen = at; return; }
   if (at - s_tapSeen > 6000) s_tapSeen = at - audiodsp::kHop;
   for (int k = 0; k < 2 && at - s_tapSeen >= (uint32_t)audiodsp::kHop; k++) {
-    for (int i = 0; i < audiodsp::kHop; i++) { const int16_t *p = S->tap + ((s_tapSeen + i) % 8192) * 2; S->hop[2 * i] = p[0]; S->hop[2 * i + 1] = p[1]; }
+    for (int i = 0; i < audiodsp::kHop; i++) { const int16_t *p = S->tap + ((s_tapSeen + i) % kTap) * 2; S->hop[2 * i] = p[0]; S->hop[2 * i + 1] = p[1]; }
     s_tapSeen += audiodsp::kHop;
     audiodsp::Frame &f = S->frame;
     if (!S->dsp.processHop(S->hop, f)) continue;
@@ -640,7 +777,7 @@ void loadConfig() {
     JsonDocument d(psramJson());
     if (!deserializeJson(d, (const char *)t, n)) {
       C.volume = constrain(d["volume"] | C.volume, 0, 100);
-      C.screens = d["screens"] | C.screens; C.night = d["night"] | C.night; C.ma = d["ma"] | C.ma; C.hourly = d["hourly"] | C.hourly;
+      C.screens = d["screens"] | C.screens; C.night = d["night"] | C.night; C.ma = d["ma"] | C.ma; C.hourly = d["hourly"] | C.hourly; C.speak = d["speak"] | C.speak;
       C.maHost = d["maHost"] | ""; C.name = d["name"] | C.name.c_str();
       C.sayUrl = d["sayUrl"] | ""; C.sayVoice = d["sayVoice"] | ""; C.sayHeader = d["sayHeader"] | ""; C.saySecret = d["saySecret"] | "";
     }
@@ -652,7 +789,7 @@ void loadConfig() {
 }
 void saveConfig() {
   JsonDocument d(psramJson());
-  d["volume"] = C.volume; d["screens"] = C.screens; d["night"] = C.night; d["ma"] = C.ma; d["hourly"] = C.hourly; d["maHost"] = C.maHost; d["name"] = C.name;
+  d["volume"] = C.volume; d["screens"] = C.screens; d["night"] = C.night; d["ma"] = C.ma; d["hourly"] = C.hourly; d["speak"] = C.speak; d["maHost"] = C.maHost; d["name"] = C.name;
   d["sayUrl"] = C.sayUrl; d["sayVoice"] = C.sayVoice; d["sayHeader"] = C.sayHeader; d["saySecret"] = C.saySecret;
   String s; serializeJson(d, s);
   if (!writeFile(kConfig, (const uint8_t *)s.c_str(), s.length())) dbgLogf("[sound] settings not saved\n");
@@ -755,11 +892,14 @@ bool soundSay(const char *text, SoundBy by, String &why) {
   if (!s) { why = "не хватило памяти"; return false; }
   s->voice = true; s->url = psCopy(C.sayUrl.c_str()); s->request = psCopy(r.c_str());
   { std::lock_guard<std::mutex> g(s_lock); letGo(s_say); s_say = s; }
-  if (startNet(s, u.tls)) return true;
+  if (startNet(s, u.tls, s_nets < 2)) return true;
   why = "не хватило памяти";
   return false;
 }
 
+#if defined(AGENT_ENABLED)
+static int searchCard(const String &rel, const char *query, int depth, int left, const std::function<void(const String &)> &each);
+#endif
 bool soundFind(const char *what, SoundBy by, String &why) {
   std::string url, name;
   { std::lock_guard<std::mutex> g(s_lock);
@@ -769,13 +909,140 @@ bool soundFind(const char *what, SoundBy by, String &why) {
   String found;
   while (File f = d ? d.openNextFile() : File()) { String n = f.name(), plain = n; plain.replace("_", " "); if (!n.endsWith(".part") && (has(n.c_str(), what) || has(plain.c_str(), what))) { found = n; break; } }
   if (found.length()) return soundSong(found.c_str(), false, by, why);
+#if defined(AGENT_ENABLED)
+  if (sdCardIn()) {
+    searchCard("/music", what, 0, 1, [&](const String &f) { found = f; });
+    if (found.endsWith("/")) { found.remove(found.length() - 1); return soundFolder(found.c_str(), false, by, why); }
+    if (found.length()) return soundFile(found.c_str(), by, why);
+  }
+#endif
   why = "нет такой станции или песни";
   return false;
 }
 
+// One file; the queue is left as it is. next: straight after the running one.
+static bool playPath(const char *rel, bool next, String &why) {
+#if defined(AGENT_ENABLED)
+  if (!sdCardIn()) { why = "нет SD-карты"; return false; }
+  const String full = String(sdRoot()) + rel;
+  const char *base = strrchr(rel, '/') + 1, *ext = strrchr(base, '.');
+  struct stat st;
+  if (!ext || !isAudio(base) || stat(full.c_str(), &st) != 0) { why = "нет такого файла"; return false; }
+  if (!strcasecmp(ext, ".mid") || !strcasecmp(ext, ".mml")) {
+    if (next) return false;                            // the synthesizer waits for the stream to end
+    size_t n = st.st_size;
+    uint8_t *p = n && n <= 524288 ? (uint8_t *)psNew(n + 1) : nullptr;
+    FILE *f = p ? fopen(full.c_str(), "rb") : nullptr;
+    const bool ok = f && fread(p, 1, n, f) == n;
+    if (f) fclose(f);
+    if (!ok) { psFree(p); why = "файл не читается"; return false; }
+    if (!strcasecmp(ext, ".mml")) { uint8_t *m = notesToMid((const char *)p, n, why); psFree(p); if (!m) return false; p = m; }
+    { std::lock_guard<std::mutex> g(s_lock); forgetAll(); strlcpy(s_song, base, sizeof s_song); }
+    if (!post({SONG, p, n, 0, {}})) { psFree(p); return false; }
+    return true;
+  }
+  Session *s = newSession(262144);
+  if (!s) { why = "не хватило памяти"; return false; }
+  s->path = psCopy(full.c_str());
+  s->enough = 32768;
+  strlcpy(s->name, base, sizeof s->name);
+  if (char *d = strrchr(s->name, '.')) *d = 0;
+  s->live = true; s->refs++;
+  { std::lock_guard<std::mutex> g(s_lock); if (next) { letGo(s_then); s_then = s; } else { forgetAll(); s_now = s; } }
+  if (!post({next ? STREAM_NEXT : STREAM, s, 0, 0, {}})) { drop(s); why = "панель занята"; return false; }
+  if (!startNet(s, false)) { why = "не хватило памяти"; return false; }
+  return true;
+#else
+  why = "нет SD-карты";
+  return false;
+#endif
+}
+static bool queueStep(int by, bool next, String &why) {
+  for (int tries = 0; tries < 20; tries++) {           // a file that is not there any more is stepped over
+    char rel[204];
+    { std::lock_guard<std::mutex> g(s_lock);
+      if (!Q || !Q->n || Q->at + by < 0 || Q->at + by >= Q->n) return false;
+      Q->at += by;
+      strlcpy(rel, Q->name[Q->at], sizeof rel); }
+    if (playPath(rel, next, why)) return true;
+    if (next) { std::lock_guard<std::mutex> g(s_lock); Q->at -= by; return false; }
+  }
+  return false;
+}
+
+bool soundFile(const char *path, SoundBy by, String &why) {
+  if (!allowed(by, why)) return false;
+  if (!cardPath(path)) { why = "только папки music, records и sounds"; return false; }
+  if (s_ma) s_ma->yield();
+  { std::lock_guard<std::mutex> g(s_lock); queueClear(); }
+  return playPath(path, false, why);
+}
+
+bool soundFolder(const char *path, bool shuffle, SoundBy by, String &why) {
+  if (!allowed(by, why)) return false;
+  if (!cardPath(path)) { why = "только папки music, records и sounds"; return false; }
+#if defined(AGENT_ENABLED)
+  if (!sdCardIn()) { why = "нет SD-карты"; return false; }
+  if (!Q) { void *p = psNew(sizeof(Queue)); if (!p) { why = "не хватило памяти"; return false; } Q = new (p) Queue; }
+  // this folder and the ones in it, two deep; read aside, then put in place
+  char **found = (char **)psNew(500 * sizeof(char *));
+  if (!found) { why = "не хватило памяти"; return false; }
+  int n = 0;
+  String dirs[24]; int nd = 1;
+  dirs[0] = path;
+  for (int k = 0; k < nd; k++) {
+    DIR *d = opendir((String(sdRoot()) + dirs[k]).c_str());
+    while (dirent *e = d ? readdir(d) : nullptr) {
+      if (e->d_name[0] == '.') continue;
+      const String rel = dirs[k] + "/" + e->d_name;
+      if (e->d_type == DT_DIR) { if (nd < 24 && std::count(rel.begin(), rel.end(), '/') <= std::count(path, path + strlen(path), '/') + 2) dirs[nd++] = rel; }
+      else if (isAudio(e->d_name) && n < 500 && rel.length() < 200) found[n++] = psCopy(rel.c_str());
+    }
+    if (d) closedir(d);
+  }
+  std::sort(found, found + n, [](const char *a, const char *b) { return strcasecmp(a, b) < 0; });
+  if (shuffle) for (int i = n - 1; i > 0; i--) std::swap(found[i], found[esp_random() % (i + 1)]);
+  { std::lock_guard<std::mutex> g(s_lock); queueClear(); memcpy(Q->name, found, n * sizeof(char *)); Q->n = n; Q->shuffle = shuffle; }
+  psFree(found);
+  if (!n) { why = "в папке нет музыки"; return false; }
+  if (s_ma) s_ma->yield();
+  return queueStep(1, false, why);
+#else
+  why = "нет SD-карты";
+  return false;
+#endif
+}
+bool soundSkip(int by) { String why; return queueStep(by, false, why); }
+
+bool soundRecord(bool on, bool mix, String &why) {
+  if (!on) {
+    R.stop = true;
+    std::lock_guard<std::mutex> g(s_lock);
+    if (s_now) s_now->keep = false;
+    return true;
+  }
+#if defined(AGENT_ENABLED)
+  if (!S || !sdCardIn()) { why = "нет SD-карты"; return false; }
+  if (s_gone) { why = "сейчас ничего не звучит"; return false; }
+  char name[64] = "";
+  { std::lock_guard<std::mutex> g(s_lock);
+    if (s_now && s_now->radio && !mix && (s_now->fmt == SND_MP3 || s_now->fmt == SND_AAC)) { s_now->keep = true; return true; }
+    strlcpy(name, s_now ? s_now->name : s_song, sizeof name); }
+  if (R.on) return true;
+  if (!recordName(R.path, sizeof R.path, name, "wav")) { why = "нет SD-карты"; return false; }
+  R.stop = false; R.seconds = 0; R.on = true;
+  if (xTaskCreatePinnedToCore(recordTask, "sndrec", 4096, nullptr, 2, nullptr, 0) == pdPASS) return true;
+  R.on = false; why = "не хватило памяти";
+  return false;
+#else
+  why = "нет SD-карты";
+  return false;
+#endif
+}
+
 void soundStop() {
   if (s_ma) s_ma->yield();
-  { std::lock_guard<std::mutex> g(s_lock); forgetAll(); letGo(s_say); }
+  { std::lock_guard<std::mutex> g(s_lock); forgetAll(); letGo(s_say); queueClear(); }
   if (s_gone) return;
   post({STREAM_STOP, nullptr, 0, 0, {}}); post({SONG_STOP, nullptr, 0, 0, {}}); post({QUIET, nullptr, 0, 0, {}});
 }
@@ -795,8 +1062,124 @@ bool soundSave(const char *name, const char *notes, String &why) {
   uint8_t *p = notesToMid(notes, n, why);
   if (!p) return false;
   psFree(p);
+#if defined(AGENT_ENABLED)
+  if (sdCardIn()) {
+    mkdir((String(sdRoot()) + "/music").c_str(), 0755); mkdir((String(sdRoot()) + "/music/synth").c_str(), 0755);
+    const String rel = "/music/synth/" + f, full = String(sdRoot()) + rel;
+    FILE *o = fopen((full + ".part").c_str(), "wb");
+    bool ok = o && fwrite(notes, 1, strlen(notes), o) == strlen(notes);
+    if (o) ok = fclose(o) == 0 && ok;
+    if (ok) { remove(full.c_str()); ok = rename((full + ".part").c_str(), full.c_str()) == 0; }
+    if (ok) { why = rel; return true; }
+  }
+#endif
   if (!writeFile((String(kMusic) + "/" + f).c_str(), (const uint8_t *)notes, strlen(notes))) { why = "не записалось"; return false; }
+  why = "в памяти панели, " + f;
   return true;
+}
+bool soundRead(const char *name, String &notes) {
+  String f = strrchr(name, '/') ? strrchr(name, '/') + 1 : name;
+  if (!f.endsWith(".mml")) f += ".mml";
+  if (!fileName(f.c_str())) return false;
+  size_t n = 0;
+  uint8_t *p = nullptr;
+#if defined(AGENT_ENABLED)
+  if (sdCardIn()) if (FILE *o = fopen((String(sdRoot()) + "/music/synth/" + f).c_str(), "rb")) {
+    p = (uint8_t *)psNew(12001);
+    if (p) n = fread(p, 1, 12000, o);
+    fclose(o);
+  }
+#endif
+  if (!p) p = readFile((String(kMusic) + "/" + f).c_str(), 12000, n);
+  if (!p) return false;
+  notes = (const char *)p;
+  psFree(p);
+  return true;
+}
+bool soundReport(const char *notes, String &said, String &why) {
+  size_t n = 0;
+  uint8_t *m = notesToMid(notes, n, why);
+  if (!m) return false;
+  uint32_t end[16] = {}, many[16] = {}, tick = 0, most = 0;
+  uint8_t run = 0;
+  for (size_t i = 22; i + 2 < n;) {                  // one track, ours: header 14, track head 8
+    uint32_t d = 0;
+    while (i < n && m[i] & 128) d = d << 7 | (m[i++] & 127);
+    d = d << 7 | m[i++];
+    tick += d;
+    uint8_t st = m[i];
+    if (st & 128) { i++; if (st < 0xF0) run = st; } else st = run;
+    if (st == 0xFF) { i++; const uint8_t l = m[i++]; i += l; continue; }
+    const uint8_t k = st & 0xF0;
+    if (k == 0x80 || k == 0x90) { end[st & 15] = tick; if (k == 0x90) many[st & 15]++; }
+    i += k == 0xC0 || k == 0xD0 ? 1 : 2;
+  }
+  psFree(m);
+  for (const uint32_t e : end) most = e > most ? e : most;
+  bool even = true;
+  said = "партии в долях:";
+  for (int c = 0; c < 16; c++) if (many[c]) {
+    const uint32_t beats = (end[c] + 479) / 480;     // up to the beat its last note ends in
+    said += String(" #") + (c + 1) + " " + beats + (many[c] ? String(" (нот ") + many[c] + ")" : String());
+    if (most > end[c] + 960) even = false;
+  }
+  if (!even) said += ". Партии кончаются врозь: проверь, так ли задумано";
+  return true;
+}
+bool soundKeep(const char *url, const char *name, String &why) {
+  ns32_radio::Station st;
+  bool ok = ns32_radio::StationList::parse(std::string(url) + "\t" + name + "\t", st);
+  if (ok) { std::lock_guard<std::mutex> g(s_lock); ok = s_stations.add(st); }
+  if (ok) ok = saveStations();
+  if (!ok) why = "станция не подходит или список полон";
+  return ok;
+}
+bool soundHasVoice() { return C.sayUrl.length() > 0; }
+void soundAnswer(const char *text) {
+  if (!C.speak || !soundHasVoice() || !text[0] || !strcmp(text, ".")) return;
+  String why;
+  if (!soundSay(text, SOUND_OWNER, why)) dbgLogf("[sound] the answer was not said: %s\n", why.c_str());
+}
+
+// Files of the card whose name, or whose folder's name, has the words; four folders deep.
+#if defined(AGENT_ENABLED)
+static int searchCard(const String &rel, const char *query, int depth, int left, const std::function<void(const String &)> &each) {
+  DIR *d = opendir((String(sdRoot()) + rel).c_str());
+  while (dirent *e = d && left > 0 ? readdir(d) : nullptr) {
+    if (e->d_name[0] == '.') continue;
+    const String at = rel + "/" + e->d_name;
+    String plain = e->d_name; plain.replace("_", " ");
+    if (e->d_type == DT_DIR) {
+      if (has(plain.c_str(), query)) { each(at + "/"); left--; }
+      else if (depth < 4) left = searchCard(at, query, depth + 1, left, each);
+    } else if (isAudio(e->d_name) && has(plain.c_str(), query)) { each(at); left--; }
+  }
+  if (d) closedir(d);
+  return left;
+}
+#endif
+void soundLibrary(const char *path, const char *query, String &out) {
+  const bool all = !query[0];
+  { std::lock_guard<std::mutex> g(s_lock);
+    String t;
+    for (size_t i = 0; i < s_stations.size(); i++) if (all || has(s_stations.at(i).name.c_str(), query)) t += (t.length() ? "; " : "") + String(s_stations.at(i).name.c_str());
+    if (t.length()) out += "станции: " + t + "\n"; }
+  String t;
+  File d = LittleFS.open(kMusic);
+  while (File f = d ? d.openNextFile() : File()) if (isAudio(f.name()) && (all || has(f.name(), query))) t += (t.length() ? "; " : "") + String(f.name());
+  if (t.length()) out += "песни в памяти панели: " + t + "\n";
+#if defined(AGENT_ENABLED)
+  if (!sdCardIn()) out += "SD-карты нет";
+  else if (all) {
+    if (!cardPath(path)) path = "/music";
+    t = "";
+    int n = 0;
+    DIR *h = opendir((String(sdRoot()) + path).c_str());
+    while (dirent *e = h ? readdir(h) : nullptr) if (e->d_name[0] != '.' && (e->d_type == DT_DIR || isAudio(e->d_name)) && ++n <= 80) t += (t.length() ? "; " : "") + String(e->d_name) + (e->d_type == DT_DIR ? "/" : "");
+    if (h) closedir(h);
+    out += String("на карте в ") + path + ": " + (t.length() ? t : String("пусто")) + (n > 80 ? "; и ещё " + String(n - 80) : String());
+  } else { t = ""; searchCard("/music", query, 0, 40, [&](const String &f) { t += (t.length() ? "; " : "") + f; }); searchCard("/records", query, 0, 10, [&](const String &f) { t += (t.length() ? "; " : "") + f; }); out += t.length() ? "на карте: " + t : String("на карте такого нет"); }
+#endif
 }
 
 bool soundHoldsI2s() { return !s_gone || s_wanted; }
@@ -805,7 +1188,7 @@ bool soundTap(int16_t *lr, int n) {
   if (!S || s_gone || !(s_streaming || s_songOn || s_signalOn || s_voiceOn)) return false;
   if (n > 4096) n = 4096;
   const uint32_t from = s_tapAt - n;
-  for (int i = 0; i < n; i++) { const int16_t *p = S->tap + ((from + i) % 8192) * 2; lr[2 * i] = p[0]; lr[2 * i + 1] = p[1]; }
+  for (int i = 0; i < n; i++) { const int16_t *p = S->tap + ((from + i) % kTap) * 2; lr[2 * i] = p[0]; lr[2 * i + 1] = p[1]; }
   return true;
 }
 bool soundLevels(SoundLevels &out) {
@@ -818,7 +1201,7 @@ bool soundLevels(SoundLevels &out) {
 
 void soundBrief(String &o) {
   std::lock_guard<std::mutex> g(s_lock);
-  if (s_now) { o = s_now->slim ? "играет Music Assistant" : String(s_now->eof && !s_streaming ? "не играет станция " : "играет станция ") + s_now->name; if (s_now->title[0]) o += String(", ") + s_now->title; if (s_now->why[0] && !s_streaming) o += String(" (") + s_now->why + ")"; }
+  if (s_now) { o = s_now->slim ? "играет Music Assistant" : s_now->path ? String("играет файл ") + s_now->name : String(s_now->eof && !s_streaming ? "не играет станция " : "играет станция ") + s_now->name; if (s_now->title[0]) o += String(", ") + s_now->title; if (s_now->why[0] && !s_streaming) o += String(" (") + s_now->why + ")"; }
   else if (s_songOn) o = String("играет песня ") + s_song;
   else o = "молчит";
   if (s_paused) o += ", пауза";
@@ -828,17 +1211,19 @@ void soundBrief(String &o) {
 void soundJson(JsonObject o) {
   std::lock_guard<std::mutex> g(s_lock);
   o["volume"] = (int)s_volume; o["paused"] = (bool)s_paused;
-  o["kind"] = s_now ? s_now->slim ? "ma" : "radio" : s_songOn ? "song" : "";
+  o["kind"] = s_now ? s_now->slim ? "ma" : s_now->path ? "file" : "radio" : s_songOn ? "song" : "";
   if (s_now) {
     o["name"] = s_now->name; o["title"] = s_now->title; o["why"] = s_now->why; o["wait"] = !s_streaming || s_filling;
     o["codec"] = s_codecName; o["rate"] = (uint32_t)s_rate; o["kbps"] = (uint32_t)s_kbps; o["at"] = s_playedMs / 1000; o["buffer"] = s_now->ring.used();
   } else if (s_songOn) { o["name"] = s_song; o["at"] = s_songAt / 1000; o["length"] = s_songLen / 1000; }
+  if (Q && Q->n) { o["track"] = Q->at + 1; o["tracks"] = Q->n; }
+  o["rec"] = R.on || (s_now && s_now->keep); if (R.on) o["recSeconds"] = (uint32_t)R.seconds;
   o["signal"] = (bool)s_signalOn; o["speech"] = (bool)s_voiceOn;
   o["on"] = !s_gone; o["codecMissing"] = s_codecMissing; o["load"] = s_load / 10.0f; o["gaps"] = (uint32_t)s_gaps; o["shed"] = (uint32_t)s_shed;
   o["stackAudio"] = s_stackAudio; o["stackNet"] = s_stackNet; o["internalCost"] = s_costInternal;
   JsonObject m = o["ma"].to<JsonObject>();
   m["on"] = C.ma; m["up"] = s_ma && s_ma->up; m["host"] = s_ma ? s_ma->host : ""; m["set"] = C.maHost; m["name"] = C.name;
-  o["screens"] = C.screens; o["night"] = C.night; o["hourly"] = C.hourly;
+  o["screens"] = C.screens; o["night"] = C.night; o["hourly"] = C.hourly; o["speak"] = C.speak;
   o["sayUrl"] = C.sayUrl; o["sayVoice"] = C.sayVoice; o["sayHeader"] = C.sayHeader; o["sayKey"] = C.saySecret.length() > 0;
 }
 void soundNames(JsonObject o) {
@@ -902,12 +1287,27 @@ void soundLoop() {
     else { s_codecMissing = true; dbgLogf("[sound] no ES8311 answers at 0x18\n"); }
     s_codec = true;                                  // without it the task plays on for the pictures, and nobody hears
   }
+  if (s_nets == 0) {
+    Session *s;
+    { std::lock_guard<std::mutex> g(s_lock); s = s_start; s_start = nullptr; }
+    if (s) {
+      ns32_radio::Url u;
+      const bool tls = s->ip ? s->tls : ns32_radio::parse_url(s->url, u) && u.tls;
+      if (!s->stop) startNet(s, tls, true);
+      drop(s);
+    }
+  }
   if (s_ending && !s_silenced) { digitalWrite(kAmp, LOW); es8311::end(); s_silenced = true; }
   s_ma->loop();
   for (int i = 0; i < 8; i++) {
     uint8_t e;
     { std::lock_guard<std::mutex> g(s_lock); if (S->evOut == S->evIn) break; e = S->ev[S->evOut]; S->evOut = (S->evOut + 1) % kEvents; }
-    s_ma->event((Event)e);
+    if (e == EV_READ) { String why; queueStep(1, true, why); }                       // the next file, before this one is out
+    else if (e == EV_DONE) {
+      bool more;
+      { std::lock_guard<std::mutex> g(s_lock); more = Q && Q->at + 1 < Q->n; if (!more) { letGo(s_now); s_song[0] = 0; } }
+      if (more) { String why; queueStep(1, false, why); }
+    } else s_ma->event((Event)e);
   }
   { std::lock_guard<std::mutex> g(s_lock); if (s_say && s_say->eof && !s_voiceOn) letGo(s_say); }
   analyse();
@@ -932,6 +1332,27 @@ static void answer(bool ok, const String &why = "") {
   String s; serializeJson(d, s);
   server.send(ok ? 200 : 400, "application/json", s);
 }
+// A folder of the card: folders first, then what can be played. The sizes, and no other part of the card.
+static void listCard(const char *path) {
+  JsonDocument d(psramJson());
+#if defined(AGENT_ENABLED)
+  if (!cardPath(path) || !sdCardIn()) { server.send(400, "application/json", "{\"success\":false,\"error\":\"нет SD-карты или такой папки\"}"); return; }
+  if (!strcmp(path, "/music") || !strcmp(path, "/records")) mkdir((String(sdRoot()) + path).c_str(), 0755);
+  d["success"] = true; d["path"] = path;
+  JsonArray dirs = d["dirs"].to<JsonArray>(), files = d["files"].to<JsonArray>();
+  const String base = String(sdRoot()) + path;
+  DIR *h = opendir(base.c_str());
+  int n = 0;
+  while (dirent *e = h ? readdir(h) : nullptr) {
+    if (e->d_name[0] == '.' || n >= 300) continue;
+    if (e->d_type == DT_DIR) { dirs.add(String(e->d_name)); n++; }
+    else if (isAudio(e->d_name)) { struct stat st; JsonObject o = files.add<JsonObject>(); o["name"] = String(e->d_name); o["bytes"] = stat((base + "/" + e->d_name).c_str(), &st) == 0 ? (uint32_t)st.st_size : 0; n++; }
+  }
+  if (h) closedir(h);
+#endif
+  String s; serializeJson(d, s);
+  server.send(200, "application/json", s);
+}
 static void handle() {
   if (webOriginForeign()) { server.send(403, "application/json", "{\"success\":false,\"error\":\"foreign\"}"); return; }
   JsonDocument d(psramJson());
@@ -944,6 +1365,11 @@ static void handle() {
   else if (!strcmp(op, "notes")) ok = soundNotes(d["text"] | "", d["loop"] | false, SOUND_OWNER, why);
   else if (!strcmp(op, "signal")) ok = soundSignal(d["name"] | "", SOUND_OWNER, why);
   else if (!strcmp(op, "say")) ok = soundSay(d["text"] | "", SOUND_OWNER, why);
+  else if (!strcmp(op, "file")) ok = soundFile(d["path"] | "", SOUND_OWNER, why);
+  else if (!strcmp(op, "folder")) ok = soundFolder(d["path"] | "/music", d["shuffle"] | false, SOUND_OWNER, why);
+  else if (!strcmp(op, "skip")) { ok = soundSkip((d["by"] | 1) < 0 ? -1 : 1); why = "дальше ничего нет"; }
+  else if (!strcmp(op, "record")) ok = soundRecord(d["on"] | true, d["mix"] | false, why);
+  else if (!strcmp(op, "dir")) { listCard(d["path"] | "/music"); return; }
   else if (!strcmp(op, "stop")) soundStop();
   else if (!strcmp(op, "pause")) soundPause(d["on"] | true);
   else if (!strcmp(op, "volume")) soundVolume(d["value"] | 40);
@@ -960,6 +1386,7 @@ static void handle() {
     if (d["screens"].is<bool>()) C.screens = d["screens"];
     if (d["night"].is<bool>()) C.night = d["night"];
     if (d["hourly"].is<bool>()) C.hourly = d["hourly"];
+    if (d["speak"].is<bool>()) C.speak = d["speak"];
     if (d["ma"].is<bool>()) C.ma = d["ma"];
     if (d["maHost"].is<const char *>()) { C.maHost = d["maHost"].as<const char *>(); s_ma->close("новый адрес"); s_ma->tryMs = millis(); }
     if (d["name"].is<const char *>() && strlen(d["name"])) C.name = d["name"].as<const char *>();

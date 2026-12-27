@@ -238,6 +238,7 @@ void pieceDone() {
 }
 }  // namespace
 
+const char *sdRoot() { return kRoot; }
 bool sdCardIn() { return cardIn(); }
 static const char *put(const char *path, const uint8_t *p, size_t n, int how) {
   if (!cardIn()) return "карта не подключена";

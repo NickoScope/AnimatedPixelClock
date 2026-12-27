@@ -27,12 +27,22 @@ bool soundNotes(const char *text, bool loop, SoundBy by, String &why);       // 
 bool soundSignal(const char *nameOrNotes, SoundBy by, String &why);          // *  over whatever plays
 bool soundTone(const SndTone &t);                                            // *  a picture's own; false: not now
 bool soundSay(const char *text, SoundBy by, String &why);                    // *  by the speech service
+bool soundFile(const char *path, SoundBy by, String &why);                   // *  a file of the card: "/music/a/b.flac"
+bool soundFolder(const char *path, bool shuffle, SoundBy by, String &why);   // *  all of a folder, one after another
+bool soundSkip(int by);                                                      // *  the next one, the one before
+bool soundRecord(bool on, bool mix, String &why);                            // *  what sounds, onto the card: /records
 void soundStop();                                                            // *  everything
 void soundQuiet();                                                           // *  the signals and the speech only
 void soundPause(bool on);                                                    // *
 void soundVolume(int percent);                                               // *  0..100, kept
 int  soundVolumeNow();                                                       // *
-bool soundSave(const char *name, const char *notes, String &why);            // *  a melody among the songs
+bool soundSave(const char *name, const char *notes, String &said);           // *  a melody into the library: the card, or the flash. said: where, or why not
+bool soundRead(const char *name, String &notes);                             // *  and back
+bool soundReport(const char *notes, String &said, String &why);              // *  its parts in beats: do they end together
+bool soundKeep(const char *url, const char *name, String &why);              // *  a station among the favourites
+void soundLibrary(const char *path, const char *query, String &out);         // *  for the agent, in words
+bool soundHasVoice();                                                        // *  a speech service is set
+void soundAnswer(const char *text);                                          // *  the agent's answer, aloud if the owner chose so
 void soundBrief(String &out);                                                // *  one line for the agent
 void soundJson(JsonObject o);
 void soundNames(JsonObject o);                                               // stations, songs, signals

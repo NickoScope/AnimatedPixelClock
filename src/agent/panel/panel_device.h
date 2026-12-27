@@ -13,6 +13,8 @@ struct Device {
     virtual bool act(const char *action, Span in, Buf &out, uint32_t ms, int &image, bool &onScreen) = 0;
     // The light of the case for the scene that was just taken; {} is none. out: a word on it, or why not.
     virtual void glow(Span in, Buf &out) { (void)in; (void)out; }
+    // The loudspeaker: in is the whole call of the tool "sound". false: out says why.
+    virtual bool sound(Span in, Buf &out) { (void)in; out.put("в этом устройстве звука нет"); return false; }
 protected:
     ~Device() {}
 };

@@ -12,6 +12,7 @@
 #include "agent.h"
 #include "tasks.h"
 #include "links.h"
+#include "../sound/sound.h"
 #include "panel/links.h"
 #include "panel_lua.h"
 #include "tasks_page.h"
@@ -219,6 +220,14 @@ String backup() {
   return bad.length() ? "не записалось: " + bad : String("файлов ") + n;
 }
 
+#if defined(SOUND_ENABLED)
+// The signal, and the words after it if there is a voice to say them.
+void ring(const char *signal, const char *text, SoundBy by) { String why; if (soundSignal(signal, by, why) && text[0] && soundHasVoice()) soundSay(text, by, why); }
+#else
+enum { SOUND_OWNER, SOUND_TIMER };
+void ring(const char *, const char *, int) {}
+#endif
+
 struct Runner : TaskRunner {
   float api(const char *source) override { return linksNumber(source); }
   void run(Task &t, int late) override {
@@ -227,9 +236,20 @@ struct Runner : TaskRunner {
       const Step &s = t.steps[i];
       String x = "сделано";
       switch (s.act) {
-      case Act::Say: notice("say", s.text, late); x = s.text; break;
-      case Act::Alarm: notice("alarm", s.text, late); x = "будильник"; break;
-      case Act::Timer: notice("timer", s.text, late); x = "таймер"; break;
+      case Act::Say: notice("say", s.text, late); x = s.text; ring("message", s.text, SOUND_TIMER); break;
+      case Act::Alarm: notice("alarm", s.text, late); x = "будильник"; ring("alarm", s.text, SOUND_OWNER); break;      // asked for by name: the night does not hush it
+      case Act::Timer: notice("timer", s.text, late); x = "таймер"; ring("timer", s.text, SOUND_OWNER); break;
+      case Act::Sound: {
+#if defined(SOUND_ENABLED)
+        String why;
+        if (!strcmp(s.name, "stop")) soundStop();
+        else if (s.name[0] == '/' ? soundFolder(s.name, false, SOUND_OWNER, why) : soundFind(s.name, SOUND_OWNER, why) || soundSignal(s.name, SOUND_OWNER, why)) x = String("играет ") + s.name;
+        else x = "не заиграло: " + why;
+#else
+        x = "звука нет";
+#endif
+        break;
+      }
       case Act::Brief: brief(); x = "сводка"; break;
       case Act::Climate: climate(s.minutes); x = "график"; break;
       case Act::Health: x = health(); if (x.length()) notice("say", ("Проверка панели: " + x).c_str(), 0); else x = "панель в порядке"; break;

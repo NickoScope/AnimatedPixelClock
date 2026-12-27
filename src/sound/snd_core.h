@@ -93,6 +93,7 @@ class SndCore {
   bool loop_ = false, songHold_ = false, waiting_ = false;   // waiting_: the song stands aside for a jingle
   int tail_ = 0;
   float synGain_ = 1.7f;
+  int echo_ = 0;                                   // frames of reverberation left
   ns32_radio::ByteRing *ring_ = nullptr;
   uint32_t enough_ = 0, gaps_ = 0;
   bool on_ = false, filling_ = false, last_ = false, done_ = false, hold_ = false;

@@ -1,5 +1,8 @@
 #include "snd_stream.h"
 #if defined(SOUND_ENABLED) || !defined(ARDUINO)
+#ifdef __XTENSA__
+#pragma GCC optimize("O3")                 // the firmware is built for size; this runs 48000 times a second
+#endif
 #include <math.h>
 #include <string.h>
 #include <new>

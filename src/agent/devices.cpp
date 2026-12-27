@@ -4,6 +4,7 @@
 #include <Arduino.h>
 #include "errands.h"
 #include "links.h"
+#include "../sound/sound.h"
 #include "../rtc/board_rtc.h"
 #include "../climate/climate.h"
 #include "../clips/clip_sd.h"
@@ -75,6 +76,9 @@ void devicesJson(JsonObject o, bool full) {
     rtcInfoJson(r.to<JsonObject>());
     o["часы на плате"] = !(r["there"] | false) ? "не отвечают" : !(r["valid"] | false) ? "ещё не установлены" : "идут, и без сети; без питания только с батарейкой";
   }
+#endif
+#if defined(SOUND_ENABLED)
+  { String t; soundBrief(t); o["звук"] = t; }
 #endif
 #if defined(CLIPS_SD_ENABLED)
   o["SD-карта"] = clipSdMounted() ? String("вставлена, свободно ") + String(clipSdFreeBytes() / 1073741824.0, 1) + " ГБ" : String("не вставлена");

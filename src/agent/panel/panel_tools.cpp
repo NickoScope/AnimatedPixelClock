@@ -171,6 +171,12 @@ static bool t_panel(ToolCtx &c, Span in, Buf &o) {
     return true;
 }
 
+static bool t_sound(ToolCtx &c, Span in, Buf &o) {
+    (void)c;
+    if (!g_device) { o.put("в этом устройстве звука нет"); return false; }
+    return g_device->sound(in, o);
+}
+
 Photos *g_photos = nullptr;
 static bool t_photo(ToolCtx &c, Span in, Buf &o) {
     if (!g_photos) { o.put("это устройство фотографий не показывает: нарисуй через draw_scene"); return false; }
@@ -288,7 +294,7 @@ const ToolDef TOOLS[] = {
       "if (what: room_c, room_rh, air чистота воздуха в процентах, press мм рт. ст., out_c, rain_now 0 или 1, rain_soon осадки завтра в мм, min_next минимум завтра; above или below: порог; hold: "
       "сколько минут держится, again: не чаще чем раз в столько минут). Шаги, до четырёх: say (text: напомнить на экране), alarm (будильник, звучит светом и ночью), timer, brief (сводка: "
       "погода, комната, дела), climate (график климата, minutes: часов, 24 или 168), show (name экрана точно из screens, minutes), light (name эффекта ленты или color, minutes), screen (on), health (проверка "
-      "панели), backup (копия настроек), ask (text: вопрос тебе самому в это время, с поиском и рисунком). Всё, кроме ask, бесплатно: бери ask, только когда ответ нужно искать или сочинять "
+      "панели), backup (копия настроек), sound (name: станция, песня, сигнал, папка /music/... или stop), ask (text: вопрос тебе самому в это время, с поиском и рисунком). Всё, кроме ask, бесплатно: бери ask, только когда ответ нужно искать или сочинять "
       "каждый раз заново, и скажи хозяину, что это платно. С id дело заменяется. В ответе коротко повтори, что и когда будет.\n"
       "tasks: список дел с номерами. task_remove: удалить дело, id.\n"
       "api: спросить источник, который подключил хозяин: name из поля «источники», query, если источнику нужен запрос. Бесплатно и свежее поиска: бери его, "
@@ -307,6 +313,24 @@ const ToolDef TOOLS[] = {
       "\"id\":{\"type\":\"integer\"},\"query\":{\"type\":\"string\"},\"task\":{\"type\":\"object\"},"
       "\"folder\":{\"type\":\"string\",\"description\":\"Латиница, цифры, - и _; до 24 знаков\"}},"
       "\"required\":[\"action\"],\"additionalProperties\":false}", 6, true, t_panel, false },
+    { "sound", "Динамик панели: радио, медиатека, синтезатор, сигналы, твой голос. Что звучит сейчас, сказано в «подключено», поле «звук». Поле action:\n"
+      "play: включить. what: станция или песня по части названия (сначала ищи в медиатеке), путь на карте (/music/jazz), либо адрес потока радио http, "
+      "MP3 или AAC, который ты нашёл в поиске. Папка играет целиком, shuffle true вперемешку.\n"
+      "library: что есть: станции, мелодии и папка карты path (по умолчанию /music); query ищет по названиям.\n"
+      "stop, pause, resume, next, prev. volume: value 0-100; обычно 30-50, ночью не выше 20.\n"
+      "keep_station: в избранное, what: название, url.\n"
+      "compose: сыграть твою музыку. notes: ноты языком MML, save: имя латиницей, чтобы она осталась в медиатеке, loop true по кругу. "
+      "Прежде чем сочинять, прочти навык panel_music: там язык нот, гармония и форма. В ответе придёт длина каждой партии в долях: должны сходиться. "
+      "read: ноты сохранённой мелодии name, чтобы доработать её. Ты здесь композитор: выбери настроение, лад, форму и инструменты сам и доведи до хорошего.\n"
+      "signal: короткий звук поверх музыки. what: ding, message, done, question, error, warning, alarm, timer, morning, evening, welcome, bye, chime, win, lose, "
+      "coin, rain, thunder, space, или свои ноты.\n"
+      "say: произнести text вслух, если голос настроен. Обычный ответ хозяину панель озвучит сама, это не нужно.\n"
+      "record: on true записать на карту то, что звучит, on false закончить.\n"
+      "Включай звук, когда хозяин просит о музыке, звуке или голосе; без просьбы не шуми. Рисунок к ответу всё равно рисуй: музыка и картина вместе.",
+      "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"play\",\"library\",\"stop\",\"pause\",\"resume\",\"next\",\"prev\",\"volume\",\"keep_station\",\"compose\",\"read\",\"signal\",\"say\",\"record\"]},"
+      "\"what\":{\"type\":\"string\"},\"url\":{\"type\":\"string\"},\"path\":{\"type\":\"string\"},\"query\":{\"type\":\"string\"},\"shuffle\":{\"type\":\"boolean\"},\"value\":{\"type\":\"integer\"},"
+      "\"notes\":{\"type\":\"string\"},\"save\":{\"type\":\"string\"},\"name\":{\"type\":\"string\"},\"loop\":{\"type\":\"boolean\"},\"text\":{\"type\":\"string\"},\"on\":{\"type\":\"boolean\"}},"
+      "\"required\":[\"action\"],\"additionalProperties\":false}", 8, true, t_sound, false },
     { "show_photo", "Показать на панели настоящую фотографию из открытой библиотеки Wikimedia Commons, 128 на 64 точки. Вызывай вместо draw_scene, "
       "когда хозяин просит фото, реальный снимок, видео или «покажи по-настоящему», либо спрашивает, как выглядит конкретное место, здание, "
       "человек, животное, картина. Видео панель из сети не показывает: дай фото того же и скажи об этом коротко. "

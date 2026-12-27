@@ -30,5 +30,6 @@ const char *sdFileRemove(const char *path);                                   //
 void sdFolders(const char *path, int most, const std::function<void(const char *)> &each);
 void sdFolderMake(const char *path);                                          // if it is not there
 bool sdCardIn();
+const char *sdRoot();                                                         // "/sdcard", for fopen(); FatFs here is reentrant: any task may
 void sdFilesWebBegin();
 #endif

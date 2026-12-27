@@ -10,7 +10,7 @@ Readings::Readings() : sunrise(-1), sunset(-1) { for (float &x : v) x = NAN; }
 
 namespace {
 const char *const WHEN[] = {"once", "daily", "every", "monthly", "yearly", "sunrise", "sunset", "if", "cron"};
-const char *const ACT[]  = {"say", "alarm", "timer", "brief", "climate", "show", "light", "screen", "health", "backup", "api", "ask"};
+const char *const ACT[]  = {"say", "alarm", "timer", "brief", "climate", "show", "light", "screen", "health", "backup", "api", "ask", "sound"};
 const char *const WHAT[] = {"room_c", "room_rh", "air", "press", "out_c", "rain_now", "rain_soon", "min_next", "api"};
 const char *const WHAT_RU[] = {"температура в комнате", "влажность в комнате", "чистота воздуха", "давление", "температура на улице",
                                "дождь сейчас", "осадки завтра, мм", "минимум ночью и завтра", "показатель"};
@@ -243,7 +243,7 @@ bool task_read(MemPool &m, Span j, Task &t, time_t now, const char *&err) {
         if (!text_of(m, json_get(it.val, "name"), s.name)) { err = "name шага длиннее 38 байт"; return false; }
         if (!text_of(m, json_get(it.val, "color"), s.color)) { err = "color: #RRGGBB"; return false; }
         if ((s.act == Act::Say || s.act == Act::Ask) && !s.text[0]) { err = "шагу say и ask нужен text"; return false; }
-        if ((s.act == Act::Show || s.act == Act::Api) && !s.name[0]) { err = "шагу show и api нужен name"; return false; }
+        if ((s.act == Act::Show || s.act == Act::Api || s.act == Act::Sound) && !s.name[0]) { err = "шагу show, api и sound нужен name"; return false; }
         if (s.act == Act::Light && !s.name[0] && !s.color[0]) { err = "шагу light нужен name или color"; return false; }
     }
     if (!t.nsteps) { err = "steps пуст: что делать?"; return false; }
@@ -356,6 +356,7 @@ void task_what(const Task &t, Buf &o) {
         case Act::Health:  o.put("проверить панель"); break;
         case Act::Backup:  o.put("сделать копию настроек"); break;
         case Act::Api:     o.put("узнать "); o.put(s.name); break;
+        case Act::Sound:   o.put(!strcmp(s.name, "stop") ? "выключить звук" : "включить "); if (strcmp(s.name, "stop")) o.put(s.name); break;
         case Act::Ask:     o.put("спросить Claude: "); o.put(s.text); break;
         }
     }

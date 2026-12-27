@@ -7,8 +7,9 @@ import pathlib, re, subprocess, sys, tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 text = (ROOT / "src/agent/panel/panel_sdk.h").read_text(encoding="utf-8")
 sdk = text[text.index('R"SDK(') + 6:text.index(')SDK"')]
-has = set(re.findall(r'\{"(\w+)", l_\w+\}', (ROOT / "src/lua/lua_px.cpp").read_text(encoding="utf-8")))
-told = set(re.findall(r"px\.(\w+)", sdk))
+cpp = (ROOT / "src/lua/lua_px.cpp").read_text(encoding="utf-8")
+has = {"px." + n for n in re.findall(r'\{"(\w+)", l_(?!snd)\w+\}', cpp)} | {"snd." + n for n in re.findall(r'\{"(\w+)", l_snd\w+\}', cpp)}
+told = set(re.findall(r"\b((?:px|snd)\.\w+)", sdk))
 if has - told or told - has:
     sys.exit(f"sdk_check: not told {sorted(has - told)}, invented {sorted(told - has)}")
 tools = (ROOT / "src/agent/panel/panel_tools.cpp").read_text(encoding="utf-8")

@@ -50,8 +50,12 @@ Span row(const char *key, const char *name) {
 
 struct Skill { char name[25], about[220]; };
 const int kSkills = 16;
-const char *const kOurs[] = {kSkillLua, kSkillDesign};      // built in, first in the list
-const int kNOurs = 2;
+#if defined(SOUND_ENABLED)
+const char *const kOurs[] = {kSkillLua, kSkillDesign, kSkillMusic};   // built in, first in the list
+#else
+const char *const kOurs[] = {kSkillLua, kSkillDesign};
+#endif
+const int kNOurs = sizeof kOurs / sizeof kOurs[0];
 Skill *s_skills = nullptr; int s_nskills = 0; bool s_scanned = false;
 
 struct Value { char name[25]; float v; uint32_t atMs, triedMs, wantedMs; };
