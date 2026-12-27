@@ -124,7 +124,7 @@ void radioLoop() {
   if (!s_csi || s_sock < 0) return;
   // Unanswered pings wait in the Wi-Fi's internal memory, and there is little of it: a weak link gets two a second.
   static uint32_t slowMs = 0;
-  const bool slow = (slowMs && now - slowMs < 10000) || heap_caps_get_free_size(MALLOC_CAP_INTERNAL) < 24000;
+  const bool slow = (slowMs && now - slowMs < 10000) || heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA | MALLOC_CAP_8BIT) < 16300;
   if (now - pingMs >= (slow ? 500u : 50u)) { pingMs = now; ping(); }
   Slot t;
   while (s_out != s_in) {

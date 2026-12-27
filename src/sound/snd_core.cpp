@@ -19,7 +19,7 @@ SndCore::~SndCore() { delete song_; delete jingle_; }
 
 void SndCore::volume(int p) {
   p = p < 0 ? 0 : p > 100 ? 100 : p;
-  vol_ = p ? powf(10.f, (p - 100) * (45.f / 100) / 20) : 0;   // 45 dB over the whole range
+  vol_ = p ? powf(10.f, (p - 100) * (30.f / 100) / 20) : 0;   // 30 dB over the whole range: 45 left the real speaker at a whisper below the middle
 }
 
 void SndCore::streamStop() {

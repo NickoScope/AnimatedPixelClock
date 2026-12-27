@@ -228,7 +228,10 @@ struct Fetch {
         if (errno != EAGAIN && errno != EWOULDBLOCK) return 0;
       }
       if (millis() - t0 > ms) return -1;
-      vTaskDelay(pdMS_TO_TICKS(8));
+      if (c) { vTaskDelay(pdMS_TO_TICKS(8)); continue; }
+      fd_set r; FD_ZERO(&r); FD_SET(fd, &r);         // taken the moment it comes: what waits here waits in Wi-Fi's own buffers
+      timeval t = {0, 50000};
+      ::select(fd + 1, &r, nullptr, nullptr, &t);
     }
   }
   FILE *rec = nullptr, *titles = nullptr;
@@ -279,11 +282,16 @@ void Fetch::keep(const uint8_t *p, size_t n) {
 }
 
 enum Result : uint8_t { END, BROKEN, REFUSED };
+bool atHome();                                      // on the stack in RTC memory: no file is touched from there, a write to one hangs the chip
 
 // The rest of the panel comes first. When its internal RAM is nearly out (a handshake, a burst of pages), a station gives its
 // connection back, some 8 KB of it, and calls again when there is room; meanwhile the seconds in the ring play on.
-std::atomic<uint32_t> s_low{7000}, s_gave{0};
-bool low(uint32_t more = 0) { return heap_caps_get_free_size(MALLOC_CAP_INTERNAL) < s_low + more; }
+// What counts is the part Wi-Fi can take its buffers from. The 8 KB of RTC memory are "internal" too and no use to it: a guard
+// that counted them let the panel's Wi-Fi run dry within seconds of the first station (2026-12-27).
+size_t dmaRoom() { return heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA | MALLOC_CAP_8BIT); }
+const uint32_t kLow = 5000, kRoom = 5000;           // a station leaves below the first, and comes (back) above the two together
+std::atomic<uint32_t> s_low{kLow}, s_gave{0};
+bool low(uint32_t more = 0) { return dmaRoom() < s_low + more; }
 Result fetchOnce(Fetch &f, ns32_radio::Url u) {
   Session *s = f.s;
   const size_t kBuf = ns32_radio::MAX_HEAD;
@@ -346,7 +354,7 @@ Result fetchOnce(Fetch &f, ns32_radio::Url u) {
     }
     ns32_radio::IcyDemux icy;
     icy.begin(s->slim ? 0 : h.metaint);
-    const auto sound = [&](const uint8_t *p, size_t n) { s->got += n; if (s->keep || f.rec) f.keep(p, n); f.into(p, n); };
+    const auto sound = [&](const uint8_t *p, size_t n) { s->got += n; if ((s->keep || f.rec) && !atHome()) f.keep(p, n); f.into(p, n); };
     const auto meta = [&](const std::string &m) {
       const std::string t = ns32_radio::icy_title(m);
       if (t.size()) { std::lock_guard<std::mutex> g(s_lock); strlcpy(s->title, t.c_str(), sizeof s->title); }
@@ -354,7 +362,8 @@ Result fetchOnce(Fetch &f, ns32_radio::Url u) {
     };
     icy.feed(f.buf + head, have - head, sound, meta);
     for (;;) {
-      if (s->radio && s->ring.used() > 24576 && low()) { s_gave++; return BROKEN; }
+      if (s->keep && atHome()) return BROKEN;                   // to be written down: goes on in a task that may write
+      if (s->radio && low()) { s_gave++; return BROKEN; }
       const int n = f.read(f.buf, 1460, s->slim ? 60000 : 15000);
       if (n == -2 || (n == 0 && !s->radio)) return END;
       if (n <= 0) { f.say("связь оборвалась"); return s->radio ? BROKEN : END; }
@@ -381,6 +390,37 @@ void playFile(Fetch &f) {
 }
 
 void netTask(void *arg);
+void netRun(void *arg);
+// Two tasks that never end, their stacks in RTC memory: 7.7 KB that Wi-Fi keeps. A task that ends could not free a stack of its
+// own making, so these sleep between their jobs. No RTC memory left, or a second job at once: a task from the heap, as before.
+struct Parked {
+  StaticTask_t tcb;
+  TaskHandle_t h = nullptr;
+  void (*run)(void *) = nullptr;
+  void *arg = nullptr;
+  std::atomic<bool> busy{false}, go{false};
+  static void body(void *p) {
+    Parked &t = *(Parked *)p;
+    for (;;) {
+      while (!t.go.exchange(false)) ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+      t.run(t.arg);
+    }
+  }
+  void make(const char *name, uint32_t stack, int prio, int core, void (*f)(void *)) {
+    uint8_t *p = (uint8_t *)heap_caps_malloc(stack, MALLOC_CAP_RTCRAM);
+    if (!p) { dbgLogf("[sound] no RTC memory for %s: %u wanted, %u in one piece, %u in all\n", name, (unsigned)stack, (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_RTCRAM), (unsigned)heap_caps_get_free_size(MALLOC_CAP_RTCRAM)); return; }
+    run = f;
+    h = xTaskCreateStaticPinnedToCore(body, name, stack, this, prio, (StackType_t *)p, &tcb, core);
+  }
+  bool start(void *a) {
+    if (!h || busy.exchange(true)) return false;
+    arg = a; go = true;
+    xTaskNotifyGive(h);
+    return true;
+  }
+} s_netHome, s_audioHome;
+bool atHome() { return s_netHome.h && xTaskGetCurrentTaskHandle() == s_netHome.h; }
+const uint32_t kNetHome = 4096;                     // the two together just fit; 2.3 KB used at the most
 bool startNet(Session *s, bool tls, bool now = false) {
   s->refs++;
   // Two at once cost twice the internal RAM: a stopped one leaves within a few
@@ -393,14 +433,16 @@ bool startNet(Session *s, bool tls, bool now = false) {
     return true;
   }
   s_nets++;
-  if (xTaskCreatePinnedToCore(netTask, "sndnet", tls ? kTlsStack : s->path || s->radio ? kNetStack + 1024 : kNetStack   /* FAT keeps a long name on the stack */, s, 3, nullptr, 0) == pdPASS) return true;
+  if (!tls && !s->path && !s->keep && s_netHome.start(s)) return true;
+  if (xTaskCreatePinnedToCore(netTask, "sndnet", tls ? kTlsStack : s->keep ? 6656 : s->path || s->radio ? kNetStack + 1024 : kNetStack   /* FAT keeps a long name on the stack; written down as it comes: 4.2 KB used */, s, 3, nullptr, 0) == pdPASS) return true;
   s->refs--;
   s_nets--;
   std::lock_guard<std::mutex> g(s_lock);
   strlcpy(s->why, "не хватило памяти", sizeof s->why);
   return false;
 }
-void netTask(void *arg) {
+void netTask(void *arg) { netRun(arg); vTaskDelete(nullptr); }
+void netRun(void *arg) {
   Session *s = (Session *)arg;
   {
     Fetch f(s);
@@ -414,13 +456,14 @@ void netTask(void *arg) {
       const Result r = fetchOnce(f, u);
       f.shut();
       if (r == END || r == REFUSED || s->stop) break;
+      if (s->keep && atHome()) { if (startNet(s, false, true)) { mine = false; break; } s->keep = false; }
       if (!s->ip) {
         { std::lock_guard<std::mutex> g(s_lock); ns32_radio::parse_url(s->url, now); }
         if (now.tls && !tls) { if (startNet(s, true, true)) mine = false; break; }   // goes on in a task with a bigger stack
       }
       if (s->got != before) tries = 0;
       if (s->slim || s->voice ? tries >= 1 : !s->live && tries >= 2) break;
-      for (const uint32_t t0 = millis(); s->radio && low(9000) && !s->stop && millis() - t0 < 15000;) vTaskDelay(pdMS_TO_TICKS(50));
+      for (const uint32_t t0 = millis(); s->radio && low(kRoom) && !s->stop && millis() - t0 < 15000;) vTaskDelay(pdMS_TO_TICKS(50));
       for (uint32_t w = ns32_radio::backoff_ms(tries), t0 = millis(); !s->stop && millis() - t0 < w;) vTaskDelay(pdMS_TO_TICKS(50));
     }
     psFree(f.buf);
@@ -432,8 +475,8 @@ void netTask(void *arg) {
     s_stackNet = uxTaskGetStackHighWaterMark(nullptr);
   }
   drop(s);
+  if (atHome()) s_netHome.busy = false;       // a job given from here on waits for this one's last line
   s_nets--;
-  vTaskDelete(nullptr);
 }
 
 // ------------------------------------------------------------ the audio task
@@ -573,8 +616,10 @@ void audioTask(void *) {
   s_streaming = s_filling = s_songOn = s_signalOn = s_voiceOn = false;
   s_load = 0;
   s_stackAudio = uxTaskGetStackHighWaterMark(nullptr);
+  const bool home = xTaskGetCurrentTaskHandle() == s_audioHome.h;
+  if (home) s_audioHome.busy = false;
   s_gone = true;
-  vTaskDelete(nullptr);
+  if (!home) vTaskDelete(nullptr);
 }
 
 // ------------------------------------------------------------ what is asked for
@@ -982,7 +1027,7 @@ bool soundSay(const char *text, SoundBy by, String &why) {
   if (!s) { why = "не хватило памяти"; return false; }
   s->voice = true; s->url = psCopy(C.sayUrl.c_str()); s->request = psCopy(r.c_str());
   // A second connection takes about 8 KB of internal RAM. Where that is not to be had, the station waits outside.
-  if (heap_caps_get_free_size(MALLOC_CAP_INTERNAL) < 20000) {
+  if (dmaRoom() < 13000) {
     stepAside();
   }
   const Hold mine(s);
@@ -1416,6 +1461,9 @@ void soundBegin() {
   if (!LittleFS.exists(kDir)) LittleFS.mkdir(kDir);
   if (!LittleFS.exists(kMusic)) LittleFS.mkdir(kMusic);
   loadConfig();
+  dbgLogf("[sound] RTC memory: %u in one piece of %u\n", (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_RTCRAM), (unsigned)heap_caps_get_free_size(MALLOC_CAP_RTCRAM));
+  s_netHome.make("sndnet", kNetHome, 3, 0, netRun);          // the bigger first
+  s_audioHome.make("sound", kAudioStack, 4, 1, audioTask);
   s_ma->tryMs = millis() + 8000;
 }
 __attribute__((constructor)) static void behindLua() { luaSndHost = &kLuaHost; }
@@ -1427,7 +1475,8 @@ void soundLoop() {
   if (!s_task && s_wanted && !s_codecMissing && (int32_t)(millis() - s_retryMs) >= 0 && !audioI2sBusy()) {
     s_gone = false; s_codec = false; s_ending = false; s_silenced = false; s_lastMs = millis();
     const size_t before = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
-    if (xTaskCreatePinnedToCore(audioTask, "sound", kAudioStack, nullptr, 4, &s_task, 1) != pdPASS) {
+    if (s_audioHome.start(nullptr)) { s_task = s_audioHome.h; s_costInternal = 0; }
+    else if (xTaskCreatePinnedToCore(audioTask, "sound", kAudioStack, nullptr, 4, &s_task, 1) != pdPASS) {
       s_task = nullptr; s_gone = true; s_retryMs = millis() + 3000;
       dbgLogf("[sound] no memory for the task\n");
     } else s_costInternal = before - heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
@@ -1550,7 +1599,12 @@ static void handle() {
     if (ok) ok = saveStations();
   }
 #if defined(AGENT_TEST_HOST)
-  else if (!strcmp(op, "low")) { s_low = d["value"] | 7000; ok = true; }          // the twin's tests: pretend there is less
+  else if (!strcmp(op, "low")) { s_low = d["value"] | (int)kLow; ok = true; }          // the twin's tests: pretend there is less
+  else if (!strcmp(op, "hoard")) {                    // and really leave less: down to `value` bytes for Wi-Fi, 0 gives it back
+    static void *held[24]; static int n = 0;
+    while (n) heap_caps_free(held[--n]);
+    for (const size_t left = d["value"] | 0; left && n < 24 && dmaRoom() > left + 1100;) if (!(held[n] = heap_caps_malloc(1024, MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA | MALLOC_CAP_8BIT))) break; else n++;
+  }
 #endif
   else if (!strcmp(op, "set")) {
     if (d["screens"].is<bool>()) C.screens = d["screens"];

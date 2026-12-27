@@ -41,12 +41,22 @@ if "streams" in part:
     ok(not do("url", url="ftp://x/y")["success"], "an address that is no address is refused")
     do("url", url=f"{U}/mp3?hang=4", name="Обрыв"); until(lambda s: s["at"] >= 3); s = until(lambda s: s["at"] >= 12, 25); ok(s, "a station that hangs up is called again", state()); do("stop")
 if "low" in part:            # the test build only: the panel's RAM is said to be out
-    do("url", url=f"{U}/mp3"); until(lambda s: s["at"] >= 4 and s["buffer"] > 40000, 20); g = state()["gave"]; do("low", value=60000); ok(until(lambda s: s["gave"] > g, 6), "short of memory, the station lets its connection go", state()); do("low", value=7000)
+    do("url", url=f"{U}/mp3"); until(lambda s: s["at"] >= 4 and s["buffer"] > 40000, 20); g = state()["gave"]; do("low", value=60000); ok(until(lambda s: s["gave"] > g, 6), "short of memory, the station lets its connection go", state()); do("low", value=5000)
     a = state()["at"]; ok(until(lambda s: s["at"] >= a + 6 and s["buffer"] > 20000, 25), "and is called again", state()); print(f"      gaps heard: {state()['gaps']}"); do("stop")
+if "tight" in part:          # as little room for Wi-Fi as the real panel has: 19 KB with nothing sounding (2026-12-27: a station took it off the air)
+    do("stop"); until(lambda s: not s["on"], 12); time.sleep(1); do("hoard", value=19000); i = info(); print(f"      before: dmaFree {i['dmaFree']}, of {i['freeInternalHeap']}")
+    do("url", url=f"{U}/mp3"); ok(until(lambda s: s["at"] >= 3, 20), "a station plays in the panel's room", state()); room = []
+    for _ in range(12): room.append(info()["dmaFree"]); time.sleep(1.5)
+    i = info(); s = state(); ok(min(room) > 5000, "5 KB stay for Wi-Fi", room); ok(s["at"] >= 12 and s["gaps"] <= 1, "and it plays on", s)
+    print(f"      playing: dmaFree {min(room)}..{max(room)}, least ever {i['dmaMin']}, given back {s['gave']}, failed allocations {i['allocFails']}, stacks {s['stackAudio']} {s['stackNet']}")
+    do("stop"); until(lambda s: not s["on"], 12); s = state(); ok(s["stackAudio"] > 700 and s["stackNet"] > 700, "both stacks have room", s)
+    for _ in range(6): do("signal", name="ding"); time.sleep(.3); do("url", url=f"{U}/mp3"); time.sleep(.5); do("stop")
+    ok(until(lambda s: not s["on"], 15), "started and stopped in a hurry, all goes to rest", state()); do("hoard", value=0)
 if "card" in part:
     ok(not do("record", on=True)["success"], "nothing sounds, nothing is recorded")
     do("url", url=f"{U}/mp3", name="Радио Тест"); until(lambda s: s["at"] >= 2); do("record", on=True); ok(until(lambda s: s["rec"], 5), "radio is written down as it comes"); time.sleep(6); do("record", on=False)
     ok(do("record", on=True, mix=True)["state"]["rec"], "the mix into a WAV"); time.sleep(5); do("record", on=False); time.sleep(1); do("stop")
+    time.sleep(2); s = state(); ok(s["stackNet"] > 1000, "the task that writes radio down has stack to spare", s["stackNet"])
     f = do("dir", path="/records")["files"]; ok(any(x["name"].endswith("Радио_Тест.mp3") and x["bytes"] > 60000 for x in f) and any(x["name"].endswith(".wav") and x["bytes"] > 700000 for x in f), "both on the card", f)
     # the twin's card is a folder of its emulated flash, too slow for a WAV: they go, the MP3s are played
     if PIN:
@@ -59,9 +69,9 @@ if "card" in part:
     ok(len(names) >= 2, "one after another by themselves", names); g = state()["gaps"]; ok(g <= len(names), "gaps no more than files", g); print(f"      gaps: {g}. The twin's card opens a file in 3-4 s, longer than these clips leave; a real card has to show none")
     for p in ("/journal", "/music/../journal", "/agent"): ok(not do("folder", path=p)["success"], f"{p} is not music")
 if "synth" in part:
-    do("notes", text="t132 #1 @12 o5 l8 c e g >c4 <b g4 a f d <b >c2 #10 l8 [{kh} h {sh} h]4"); ok(until(lambda s: s["kind"] == "song" and s["at"] >= 1), "notes play")
+    do("notes", text="t132 #1 @12 o5 l8 c e g >c4 <b g4 a f d <b >c2 #10 l8 [{kh} h {sh} h]12"); ok(until(lambda s: s["kind"] == "song" and s["at"] >= 1), "notes play")
     ok("line 1" in do("notes", text="t120 c d x").get("error", ""), "a wrong note is named by its line")
-    do("signal", name="message"); ok(until(lambda s: s["signal"], 4), "a signal over the song"); ok(until(lambda s: s["kind"] == "song" and not s["signal"], 6), "and the song goes on"); do("stop")
+    do("signal", name="alarm"); ok(until(lambda s: s["signal"] and s["kind"] == "song", 4), "a signal over the song"); ok(until(lambda s: s["kind"] == "song" and not s["signal"], 12), "and the song goes on"); do("stop")
     ok(do("save", name="proba", text="t120 @12 o5 c e g")["success"] and not do("save", name="../x", text="c")["success"], "a melody is kept, under a decent name only")
 if "speech" in part:
     do("set", sayUrl=f"{U}/tts", sayVoice="test", hearUrl=f"{U}/inference"); do("url", url=f"{U}/mp3"); until(lambda s: s["at"] >= 2); do("say", text="Привет!"); ok(until(lambda s: s["speech"], 10), "speech over the radio"); ok(until(lambda s: not s["speech"] and s["kind"] == "radio", 15), "and the radio is back")

@@ -59,7 +59,7 @@ const uint32_t    kStackBytes      = 12 * 1024;
 // Below the Lua effect task, for the same reason as the rail board's fetch.
 const UBaseType_t kPriority        = 0;
 const BaseType_t  kCore            = 0;
-const size_t      kMinInternalFree = 28 * 1024;
+const size_t      kMinInternalFree = 20 * 1024;
 const size_t      kBodyMax         = 192 * 1024;
 const size_t      kJsonCap         = 64 * 1024;
 const size_t      kKeyMax          = 256;       // the key's length is not documented; this is room
@@ -736,7 +736,7 @@ void aeroDirectLoop(const AeroWant &w) {
   // create. This is the 13,312 B threshold that the measurements of 2026-09-21
   // kept running into, and migrating is what removes it rather than easing it.
   if (!nbReady(NB_FLIGHT) &&
-      (heap_caps_get_free_size(MALLOC_CAP_INTERNAL) < kMinInternalFree ||
+      (heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA | MALLOC_CAP_8BIT) < kMinInternalFree ||
        heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) < kStackBytes + 1024)) {
     s_blocked = ST_LOWMEM;
     s_holdUntilMs = (nowMs + kLowMemS * 1000UL) | 1;

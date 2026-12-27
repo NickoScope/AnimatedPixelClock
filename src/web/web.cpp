@@ -196,7 +196,7 @@ const char *webLastUri() { return s_uriRecorder.last; }
 uint32_t webRequestCount() { return s_uriRecorder.count; }
 
 void webSendPage(const char *page) {
-  for (const uint32_t t0 = millis(); heap_caps_get_free_size(MALLOC_CAP_INTERNAL) < 20000 && millis() - t0 < 300;) delay(5);
+  for (const uint32_t t0 = millis(); heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA | MALLOC_CAP_8BIT) < 12300 && millis() - t0 < 300;) delay(5);
   server.send_P(200, "text/html; charset=utf-8", page);
 }
 

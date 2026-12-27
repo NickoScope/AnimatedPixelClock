@@ -194,8 +194,8 @@ String health() {
   else if (isnan(s_c)) add("датчик в комнате молчит");
 #endif
   if (WiFi.RSSI() < -75) add(String("слабый Wi-Fi, ") + WiFi.RSSI() + " дБм");
-  const size_t low = heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL);
-  if (low < 9000) add(String("внутренней памяти оставалось ") + (unsigned)(low / 1024) + " КБ");
+  const size_t low = heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA | MALLOC_CAP_8BIT);
+  if (low < 2500) add(String("памяти для Wi-Fi оставалось ") + (unsigned)low + " байт");
   if (weatherConfigured() && isnan(s_now.v[(int)What::OutC])) add("нет свежей погоды");
   if (LittleFS.totalBytes() - LittleFS.usedBytes() < 800 * 1024) add("мало места для файлов");
   if (sdCardIn() && s_n && time(nullptr) - s_points[s_n - 1].t > 1800) add("журнал климата не пишется");
@@ -215,8 +215,17 @@ String backup() {
     if (b && o.read(b, k) == k) put(strrchr(f, '/') + 1, b, k);
     heap_caps_free(b); o.close();
   }
-  File d = LittleFS.open("/lights");
-  for (File o = d ? d.openNextFile() : File(); o; o = d.openNextFile()) { const size_t k = o.size(); uint8_t *b = (uint8_t *)psNew(k + 1); if (b && o.read(b, k) == k) put(String("lights/") + o.name(), b, k); heap_caps_free(b); }
+  // What was made here and is nowhere else: the lights, the owner's screens, the composed music.
+  for (const char *folder : {"/lights", "/lua", "/music"}) {
+    File d = LittleFS.open(folder);
+    for (File o = d ? d.openNextFile() : File(); o; o = d.openNextFile()) {
+      const size_t k = o.size();
+      if (o.isDirectory() || k > 262144 || strstr(o.name(), ".tmp") || o.name()[0] == '.') continue;
+      uint8_t *b = (uint8_t *)psNew(k + 1);
+      if (b && o.read(b, k) == k) put(String(folder + 1) + "/" + o.name(), b, k);
+      heap_caps_free(b);
+    }
+  }
   return bad.length() ? "не записалось: " + bad : String("файлов ") + n;
 }
 
@@ -227,6 +236,20 @@ void ring(const char *signal, const char *text, SoundBy by) { String why; if (so
 enum { SOUND_OWNER, SOUND_TIMER };
 void ring(const char *, const char *, int) {}
 #endif
+
+// The owner's word of 2026-12-27: a fresh copy is always on the card. Once a day after four, nobody has to ask for it; a panel
+// that was off at four does it two minutes after it starts.
+void backupDaily() {
+  static uint32_t nextMs = 120000; static int done = -1;
+  if ((int32_t)(millis() - nextMs) < 0) return;
+  nextMs = millis() + 60000;
+  const time_t now = time(nullptr); struct tm l; localtime_r(&now, &l);
+  if (now < 1700000000 || l.tm_hour < 4 || l.tm_yday == done || !sdCardIn()) return;
+  char p[48]; strftime(p, sizeof p, "/backup/%Y-%m-%d/settings.json", &l);
+  size_t n = 0; char *had = sdFileRead(p, 16, n); heap_caps_free(had);
+  if (!n) { const String r = backup(); dbgLogf("[errands] daily copy: %s\n", r.c_str()); if (r.startsWith("не ")) { nextMs = millis() + 3600000; return; } }
+  done = l.tm_yday;
+}
 
 struct Runner : TaskRunner {
   float api(const char *source) override { return linksNumber(source); }
@@ -435,6 +458,7 @@ void errandsLoop() {
   }
   const uint32_t now = millis();
   const time_t t = time(nullptr);
+  backupDaily();
   // Claude's answers that were paid for by the clock
   for (Done &d : s_done) if (const uint16_t q = d.question.load()) {
     for (Paid &p : s_paid) if (p.question == q) { s_tasks->paid(p.task, d.usd, t); story(p.name, (String(d.ok ? "ответ получен, $" : "ответа нет, $") + String(d.usd, 3)).c_str()); if (!d.ok && d.usd <= 0 && !p.again) for (Retry &r : s_retry) if (!r.task) { r.task = p.task; r.ms = now | 1; break; } p.question = 0; }

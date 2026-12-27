@@ -88,7 +88,7 @@ const uint32_t    kStackBytes      = 9 * 1024;
 // in the gaps between frames.
 const UBaseType_t kPriority        = 0;
 const BaseType_t  kCore            = 0;
-const size_t      kMinInternalFree = 28 * 1024;   // do not start below this
+const size_t      kMinInternalFree = 20 * 1024;   // do not start below this
 // Sized from synthetic answers with every field the schema lists (the spec has
 // no real example): ~2.4 KB a service compact, ~3.8 KB indented, and ~1.2 KB of
 // filtered document on a 64-bit host (less on this 32-bit one). 1.5 MB and
@@ -872,7 +872,7 @@ bool rttDirectLoop(const char *crs, rtt::Lists *out, int64_t *fetchedAt) {
     yieldingSince = 0; }
   if (netLockBusy()) { s_nextAtMs = nowMs + 2000UL; return handed; }         // another fetch is on the network
   if (!nbReady(NB_RAIL) &&
-      (heap_caps_get_free_size(MALLOC_CAP_INTERNAL) < kMinInternalFree ||
+      (heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA | MALLOC_CAP_8BIT) < kMinInternalFree ||
        heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) < kStackBytes + 1024)) {
     s_blocked  = ST_LOWMEM;
     s_nextAtMs = nowMs + kErrorS[0] * 1000UL;

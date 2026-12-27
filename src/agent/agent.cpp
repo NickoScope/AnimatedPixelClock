@@ -77,7 +77,7 @@ const uint32_t kErrorMs     = 20000;           // "the network is down" need not
 const uint32_t kTryWaitMs   = 25000;           // loop() may be in a web request when a scene arrives
 const uint8_t  kPinTries    = 5;
 const uint32_t kPinLockMs   = 60000;
-const size_t   kSendRoom    = 18000;           // internal RAM left free while a request goes out
+const size_t   kSendRoom    = 10300;           // DMA-capable RAM left free while a request goes out
 
 void *psAlloc(size_t n) { return heap_caps_malloc(n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT); }
 void *psResize(void *p, size_t n) { return heap_caps_realloc(p, n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT); }
@@ -212,7 +212,7 @@ struct Tls : Transport {
   // kilobyte at a time, and the next when the last ones have gone.
   bool raw(const char *p, size_t n) {
     while (n) {
-      for (int i = 0; i < 100 && heap_caps_get_free_size(MALLOC_CAP_INTERNAL) < kSendRoom; i++) vTaskDelay(pdMS_TO_TICKS(5));
+      for (int i = 0; i < 100 && heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA | MALLOC_CAP_8BIT) < kSendRoom; i++) vTaskDelay(pdMS_TO_TICKS(5));
       const size_t k = c ? c->write((const uint8_t *)p, n < 1024 ? n : 1024) : 0;
       if (!k) return false;
       p += k; n -= k;

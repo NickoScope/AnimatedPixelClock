@@ -523,8 +523,21 @@ static void netRecover(const char* why) {
   wifiDisconnectTime = now;  // makes the reconnect branch re-init UDP and mDNS
 }
 
+// The Wi-Fi task asked for a buffer and there was none: for two minutes after that the link is looked at closely. Without it a
+// radio that ran dry stood dead for minutes, up to fifteen, with the picture running (2026-12-27, three times in a morning).
+extern uint32_t allocFailCount(); extern const char *allocFailLastTask();   // main.cpp
+static bool netSuspect(uint32_t now) {
+  static uint32_t seen = 0, sinceMs = 0;
+  const uint32_t n = allocFailCount();
+  if (n != seen) { seen = n; if (!strcmp(allocFailLastTask(), "wifi")) { if (!sinceMs || now - sinceMs > 120000) netNextProbeMs = now; sinceMs = now | 1; } }
+  if (sinceMs && now - sinceMs > 120000) sinceMs = 0;
+  return sinceMs != 0;
+}
+
 static void netHealthTick() {
   uint32_t now = millis();
+  const bool suspect = netSuspect(now);
+  const uint32_t retryMs = suspect ? 15000 : NET_PROBE_RETRY_MS;
   if (!netLastTrafficMs) netLastTrafficMs = now;
   bool cooling = (now - netLastRecoverMs) < NET_PROBE_RETRY_MS;
 
@@ -538,7 +551,7 @@ static void netHealthTick() {
     if (!netPingDone) return;
     bool replied = netPingReplied;
     netPingRelease();
-    netNextProbeMs = now + NET_PROBE_RETRY_MS;
+    netNextProbeMs = now + retryMs;
     const uint32_t sent = netPingSent;
     if (sent) netUnsentRounds = 0;         // the transmit path works, whatever the reply
     if (replied) {
@@ -579,14 +592,17 @@ static void netHealthTick() {
     return;
   }
 
-  if (now - netLastTrafficMs < NET_IDLE_BEFORE_PROBE_MS) return;
+  if (now - netLastTrafficMs < (suspect ? 10000 : NET_IDLE_BEFORE_PROBE_MS)) return;
   if ((int32_t)(now - netNextProbeMs) < 0) return;
-  netNextProbeMs = now + NET_PROBE_RETRY_MS;
+  netNextProbeMs = now + retryMs;
   // The other blind path, and the quieter one: the session itself could not be
   // created. It wants a 3 KB task stack, which is exactly what a board short of
   // internal RAM cannot spare - so the watchdog goes deaf at the moment it is
   // most needed, and until now it did so silently.
-  if (!netStartProbe()) netBlind("probe session not created");
+  if (!netStartProbe()) {
+    netBlind("probe session not created");
+    if (suspect && ++netUnsentRounds >= NET_UNSENT_ROUNDS_BEFORE_RECOVERY && !cooling) { netUnsentRounds = 0; netRecover("no memory to send"); }
+  }
 }
 
 // ========== WiFi Reconnection Handling ==========
