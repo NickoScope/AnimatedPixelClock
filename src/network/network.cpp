@@ -5,6 +5,7 @@
  */
 
 #include "network.h"
+#include "net_watch.h"
 #include "../util/psram_state.h"
 #include "../display/display.h"
 #include "../utils/utils.h"
@@ -495,6 +496,25 @@ static bool netStartProbe() {
 }
 
 static void netStory(const char *what);
+static NetSuspect netSus;                // net_watch.h
+#if defined(AGENT_TEST_HOST)
+// The twin's fault of 2026-12-27: requests come in, the router's answers do not. Cured by a restart of the radio.
+static bool netTestDeaf = false;
+void netTestDeafen() { netTestDeaf = true; netSus.raise(millis()); }
+#endif
+static void netRadioRestart() {
+  WiFi.disconnect(true);
+  WiFi.mode(WIFI_OFF);
+  delay(200);
+  netApplyHostname();
+  WiFi.mode(WIFI_STA);
+  WiFi.setSleep(false);
+  WiFi.begin();
+  netSus.restarted();
+#if defined(AGENT_TEST_HOST)
+  netTestDeaf = false;
+#endif
+}
 // Full radio restart. WiFi.reconnect() alone does not recover this state.
 static void netRecover(const char* why) {
   uint32_t now = millis();
@@ -516,13 +536,7 @@ static void netRecover(const char* why) {
   netLastTrafficMs = now;
 
   Serial.printf("Link recovery (%s): restarting WiFi\n", why);
-  WiFi.disconnect(true);
-  WiFi.mode(WIFI_OFF);
-  delay(200);
-  netApplyHostname();
-  WiFi.mode(WIFI_STA);
-  WiFi.setSleep(false);
-  WiFi.begin();
+  netRadioRestart();
 
   wifiConnected = false;
   wifiDisconnectTime = now;  // makes the reconnect branch re-init UDP and mDNS
@@ -546,19 +560,25 @@ static void netStory(const char *what) {
 #endif
 }
 static bool netSuspect(uint32_t now) {
-  static uint32_t seen = 0, sinceMs = 0;
+  static uint32_t seen = 0, toldMs = 0;
   const uint32_t n = allocFailCount();
-  if (n != seen) { seen = n; if (!strcmp(allocFailLastTask(), "wifi")) { if (!sinceMs || now - sinceMs > 120000) { netNextProbeMs = now; netStory("Wi-Fi не получил память"); } sinceMs = now | 1; } }
-  if (sinceMs && now - sinceMs > 120000) sinceMs = 0;
-  return sinceMs != 0;
+  if (n != seen) {
+    seen = n;
+    if (!strcmp(allocFailLastTask(), "wifi")) {
+      if (!netSus.sinceMs) netNextProbeMs = now;
+      netSus.raise(now);
+      if (!toldMs || now - toldMs > 60000) { toldMs = now | 1; netStory("Wi-Fi не получил память"); }
+    }
+  }
+  return netSus.active(now);
 }
 
 static void netHealthTick() {
   uint32_t now = millis();
   const bool suspect = netSuspect(now);
-  const uint32_t retryMs = suspect ? 15000 : NET_PROBE_RETRY_MS;
+  const uint32_t retryMs = suspect ? NET_SUSPECT_ROUND_MS : NET_PROBE_RETRY_MS;
   if (!netLastTrafficMs) netLastTrafficMs = now;
-  bool cooling = (now - netLastRecoverMs) < NET_PROBE_RETRY_MS;
+  bool cooling = netLastRecoverMs && (now - netLastRecoverMs) < NET_PROBE_RETRY_MS;   // 0: never yet
 
   wifi_ap_record_t ap;
   if (esp_wifi_sta_get_ap_info(&ap) != ESP_OK) {
@@ -569,10 +589,15 @@ static void netHealthTick() {
   if (netPing) {
     if (!netPingDone) return;
     bool replied = netPingReplied;
+#if defined(AGENT_TEST_HOST)
+    if (netTestDeaf) replied = false;
+#endif
     netPingRelease();
     netNextProbeMs = now + retryMs;
     const uint32_t sent = netPingSent;
     if (sent) netUnsentRounds = 0;         // the transmit path works, whatever the reply
+    if (!sent && !replied) netSus.raise(now);
+    if (suspect && netSus.round(replied) && !cooling) { netRecover(sent ? "no answer after a shortage of memory" : "nothing leaves the board"); return; }
     if (replied) {
       netMarkAlive();
     } else if (!sent) {
@@ -611,7 +636,7 @@ static void netHealthTick() {
     return;
   }
 
-  if (now - netLastTrafficMs < (suspect ? 10000 : NET_IDLE_BEFORE_PROBE_MS)) return;
+  if (!suspect && now - netLastTrafficMs < NET_IDLE_BEFORE_PROBE_MS) return;   // what comes in proves nothing under suspicion
   if ((int32_t)(now - netNextProbeMs) < 0) return;
   netNextProbeMs = now + retryMs;
   // The other blind path, and the quieter one: the session itself could not be
@@ -620,7 +645,7 @@ static void netHealthTick() {
   // most needed, and until now it did so silently.
   if (!netStartProbe()) {
     netBlind("probe session not created");
-    if (suspect && ++netUnsentRounds >= NET_UNSENT_ROUNDS_BEFORE_RECOVERY && !cooling) { netUnsentRounds = 0; netRecover("no memory to send"); }
+    if (suspect && netSus.round(false) && !cooling) netRecover("no memory to send");
   }
 }
 
@@ -636,14 +661,23 @@ void handleWiFiReconnection() {
     wifiConnected = false;
     metricData.online = false;
 
+    static uint32_t offRestartMs = 0;      // the last whole restart, or when the link was lost
     if (wifiDisconnectTime == 0) {
       wifiDisconnectTime = millis();
+      offRestartMs = millis();
+      netStory("точка доступа потеряна");
       Serial.println("WiFi disconnected");
     }
 
     // Periodic reconnection attempt every 30 seconds
     unsigned long currentMillis = millis();
-    if (currentMillis - lastReconnectAttempt > WIFI_RECONNECT_INTERVAL) {
+    if (offRestartMs - wifiDisconnectTime > 0x7FFFFFFFUL) offRestartMs = wifiDisconnectTime;   // netRecover() set a newer one
+    if (netOffRestartDue(currentMillis, offRestartMs)) {
+      // No reboot from here: with the router off the clock and the music go on.
+      offRestartMs = lastReconnectAttempt = currentMillis;
+      netStory("точки доступа всё нет, Wi-Fi перезапускается целиком");
+      netRadioRestart();
+    } else if (currentMillis - lastReconnectAttempt > WIFI_RECONNECT_INTERVAL) {
       Serial.println("Attempting WiFi reconnection...");
       WiFi.reconnect();
       lastReconnectAttempt = currentMillis;

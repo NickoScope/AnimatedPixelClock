@@ -3,6 +3,9 @@
 #if defined(LUA_EFFECTS_ENABLED)
 #include "../lua/lua_effects.h"
 #endif
+#if defined(LUA_STORE_ENABLED)
+#include "../lua/lua_store.h"
+#endif
 #include "panel_pages.h"
 
 #if defined(CONTROL_ENCODER_ENABLED)
@@ -140,6 +143,7 @@ PanelKnob panelKnobDefaults() {
 
 static PanelCarousel carouselDefaults() {
   PanelCarousel c;
+  c.byName = true;
 #if defined(CAROUSEL_ENABLED)
   c.enabled = true;
   c.idleS   = CAROUSEL_IDLE_S;
@@ -178,6 +182,14 @@ static void applyKnob() {
 static void applyCarousel() {
 #if defined(CAROUSEL_ENABLED)
   carouselConfigure(s_cur.car.enabled, s_cur.car.idleS);
+#endif
+#if defined(LUA_STORE_ENABLED)
+  // The slots are renumbered: the screen being shown stays the one it was.
+  const int16_t at = luaEffectCurrent();
+  char was[LUA_EFFECT_NAME_CAP] = "", is[LUA_EFFECT_NAME_CAP];
+  if (at >= 0 && at < luaEffectCount()) luaEffectName((uint8_t)at, was, sizeof was);
+  if (luaStoreOrder(s_cur.car.byName) && was[0])
+    for (uint8_t i = 0; i < luaEffectCount(); i++) { luaEffectName(i, is, sizeof is); if (!strcmp(is, was)) { if (i != at) luaEffectShow(i); break; } }
 #endif
 }
 
@@ -224,6 +236,7 @@ void panelBegin() {
     c.idleS     = p.getUShort("carIdle", d.car.idleS);
     c.slotS     = p.getUShort("carSlot", d.car.slotS);
     c.allStyles = p.getUChar("carAll", d.car.allStyles) != 0;
+    c.byName    = p.getUChar("carName", d.car.byName) != 0;
     if (carouselValid(c)) s_cur.car = c;   // a value from another build's bounds: defaults
 
     PanelKnob k;
@@ -359,6 +372,7 @@ void panelTick() {
   if (c.car.idleS != w.car.idleS && p.putUShort("carIdle", c.car.idleS)) w.car.idleS = c.car.idleS;
   if (c.car.slotS != w.car.slotS && p.putUShort("carSlot", c.car.slotS)) w.car.slotS = c.car.slotS;
   if (c.car.allStyles != w.car.allStyles && p.putUChar("carAll", c.car.allStyles)) w.car.allStyles = c.car.allStyles;
+  if (c.car.byName != w.car.byName && p.putUChar("carName", c.car.byName)) w.car.byName = c.car.byName;
   if (c.knob.reverse != w.knob.reverse && p.putUChar("knRev", c.knob.reverse)) w.knob.reverse = c.knob.reverse;
   if (c.knob.lockoutMs != w.knob.lockoutMs && p.putUShort("knLock", c.knob.lockoutMs)) w.knob.lockoutMs = c.knob.lockoutMs;
   if (c.knob.debounceMs != w.knob.debounceMs && p.putUShort("knDeb", c.knob.debounceMs)) w.knob.debounceMs = c.knob.debounceMs;
@@ -506,7 +520,7 @@ const PanelCarousel &panelCarousel() { return s_cur.car; }
 bool panelSetCarousel(const PanelCarousel &c) {
   if (!carouselValid(c)) return false;
   const PanelCarousel &o = s_cur.car;
-  if (c.enabled == o.enabled && c.idleS == o.idleS && c.slotS == o.slotS && c.allStyles == o.allStyles)
+  if (c.enabled == o.enabled && c.idleS == o.idleS && c.slotS == o.slotS && c.allStyles == o.allStyles && c.byName == o.byName)
     return true;
   s_cur.car = c;
   applyCarousel();

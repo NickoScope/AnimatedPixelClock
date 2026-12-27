@@ -139,6 +139,8 @@ uint8_t     luaStoreCount();
 // goes, which made it worse. Both return false past the end and leave the
 // buffer with an empty string.
 bool luaStoreStem(uint8_t i, char *out, size_t cap);   // "my_effect"
+// By name, or as they were made (lua_order.h). Renumbers the slots; true when it did. loop() only, and before luaStoreInit() too.
+bool luaStoreOrder(bool byName);
 bool luaStoreName(uint8_t i, char *out, size_t cap);   // "MY EFFECT", as the banner shows it
 #define LUA_STORE_NAME_CAP 25
 

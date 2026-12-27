@@ -9,7 +9,7 @@
 //   GET  /api/panel         now, carousel, pages, styles, time
 //   POST /api/panel         {"show":{"page":i[,"card":"name"]}} | {"style":id}
 //                           | {"enable":{"key":"world","on":false}}
-//                           | {"carousel":{"enabled":b,"idleS":n,"slotS":n,"allStyles":b}}
+//                           | {"carousel":{"enabled":b,"idleS":n,"slotS":n,"allStyles":b,"order":"name"|"made"}}
 //   GET  /api/flightboard   airport (id), dir, side, airports [{id, code, iata, name, tz,
 //                           kind builtin|custom}], limits, board {times airport|home-assistant,
 //                           tz, clock, cue, utcOffset, ...}, direct {key, state, budget,
@@ -366,6 +366,7 @@ static void buildPanel(JsonDocument &doc) {
   car["idleS"]     = c.idleS;
   car["slotS"]     = c.slotS;
   car["allStyles"] = c.allStyles;
+  car["order"] = c.byName ? "name" : "made";
 #if defined(CAROUSEL_ENABLED)
   const uint16_t secs  = panelPageSeconds(cur);
   const uint32_t pageS = carouselPageMs() / 1000UL;
@@ -475,6 +476,11 @@ static void handlePanel() {
       if (!jc.is<JsonObjectConst>()) REJECT(400, "carousel must be an object");
       if (!optBool(jc["enabled"], &car.enabled)) REJECT(400, "carousel.enabled must be true or false");
       if (!optBool(jc["allStyles"], &car.allStyles)) REJECT(400, "carousel.allStyles must be true or false");
+      if (!jc["order"].isNull()) {
+        const char *w = jc["order"] | "";
+        if (strcmp(w, "name") && strcmp(w, "made")) REJECT(400, "carousel.order must be name or made");
+        car.byName = w[0] == 'n';
+      }
       if (!jc["idleS"].isNull()) {
         if (!intIn(jc["idleS"], PANEL_IDLE_MIN_S, PANEL_IDLE_MAX_S, &v)) REJECT(400, "carousel.idleS out of range");
         car.idleS = (uint16_t)v;
@@ -1435,6 +1441,7 @@ static bool readLuaFile(void *ctx, uint32_t, uint8_t *buf, size_t len) {
 }
 
 static void handleLuaSource() {
+  if (webBusyRefuse()) return;           // 2026-12-27: thirty scripts in a row took the radio's memory
   const bool byName = server.hasArg("name"), byIndex = server.hasArg("i");
   if (byName == byIndex) REJECT(400, "send name=<script> or i=<effect index>, one of them");
   const uint8_t count = luaStoreCount();

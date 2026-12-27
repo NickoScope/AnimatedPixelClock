@@ -68,6 +68,7 @@ struct PanelCarousel {
   uint16_t idleS;
   uint16_t slotS;
   bool     allStyles;
+  bool     byName;               // the uploaded screens: by name, or as they were made (lua/lua_order.h)
 };
 
 struct PanelKnob {

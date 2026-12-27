@@ -109,8 +109,10 @@ bool settingsAct(const String &op, const String &name, int value, int on, const 
     PanelCarousel c = panelCarousel();
     if (on >= 0) c.enabled = on;
     if (value >= 0) c.slotS = (uint16_t)min(value, 65535);
+    if (name == "abc" || name == "made") c.byName = name == "abc";
+    else if (name.length()) { said = "порядок экранов, name: abc (по алфавиту) или made (по мере создания)"; return false; }
     if (!panelSetCarousel(c)) { said = "время на экран: 0 (у каждого своё) или от 5 до 3600 секунд"; return false; }
-    said = String("автосмена ") + (c.enabled ? "включена" : "выключена") + (c.slotS ? ", " + String(c.slotS) + " с на экран" : String(", у каждого экрана своё время"));
+    said = String("автосмена ") + (c.enabled ? "включена" : "выключена") + (c.slotS ? ", " + String(c.slotS) + " с на экран" : String(", у каждого экрана своё время")) + (c.byName ? ", экраны по алфавиту" : ", экраны по мере создания");
     return true;
   }
   if (op == "walk") {                                         // in or out of what the knob and the carousel visit; show works still

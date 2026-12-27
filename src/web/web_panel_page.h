@@ -121,6 +121,11 @@ static const char PANEL_PAGES_HTML[] PROGMEM = R"PNL(<div id="panelRoot" data-f=
             <span class="check-box" aria-hidden="true"></span>
             <span class="check-text"><strong>Walk every clock style</strong><span class="ct-hint">On the clock page each style gets a turn of its own before the next page. Custom rotation is left out: it is a mode, not a look.</span></span>
           </label>
+          <div class="field" style="margin:16px 0 0">
+            <label class="field-label" for="pcOrder">Order of your screens</label>
+            <div class="select-wrap"><select id="pcOrder"><option value="name">By name, A to Z</option><option value="made">As they were made, a new one last</option></select></div>
+            <p class="field-hint">For the knob, the carousel and the list of effects. The clock, the boards and the other pages of the panel stand before them, in their own order.</p>
+          </div>
           <p class="field-hint" id="pcMsg"></p>
         </div>
       </section>

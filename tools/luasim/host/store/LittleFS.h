@@ -1,4 +1,5 @@
 #pragma once
+#include <time.h>
 #include <cstddef>
 #include <cstdint>
 struct File {
@@ -7,6 +8,7 @@ struct File {
   File openNextFile() { return File(); }
   const char *name() const { return ""; }
   size_t size() const { return 0; }
+  time_t getLastWrite() { return 0; }
   void close() {}
   size_t read(uint8_t*, size_t) { return 0; }
   size_t write(const uint8_t*, size_t) { return 0; }

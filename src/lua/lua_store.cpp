@@ -7,14 +7,13 @@
 #include <LittleFS.h>
 #include <esp_heap_caps.h>
 #include "../util/psram_state.h"
+#include "lua_order.h"
 
 namespace {
 
-struct Entry {
-  char     stem[25];
-  char     name[25];
-  uint32_t bytes;
-};
+typedef LuaOrderItem Entry;
+#define LUA_ORDER_FILE LUA_STORE_DIR "/order.txt"
+bool s_byName = true;                    // luaStoreOrder()
 
 PSRAM_ARRAY(Entry, s_list, [LUA_USER_MAX]);
 uint8_t s_count = 0;
@@ -91,8 +90,28 @@ void rescan() {
     e.stem[sizeof(e.stem) - 1] = '\0';
     displayName(e.stem, e.name, sizeof(e.name));
     e.bytes = (uint32_t)f.size();
+    e.time = (uint32_t)f.getLastWrite();
     kept++;
   }
+  dir.close();
+  // The list of when they came (lua_order.h) is kept in either order, or a screen made meanwhile would have no place in it.
+  static PSRAM_ARRAY(char, list, [LUA_USER_MAX * 26 + 1]);
+  static PSRAM_ARRAY(char, now, [LUA_USER_MAX * 26 + 1]);
+  size_t had = 0;
+  if (LittleFS.exists(LUA_ORDER_FILE)) {
+    File f = LittleFS.open(LUA_ORDER_FILE, "r");
+    if (f) { had = f.read((uint8_t *)&list[0], LUA_USER_MAX * 26); f.close(); }
+  }
+  list[had] = '\0';
+  luaOrderRank(&fresh[0], kept, &list[0]);
+  luaOrderSort(&fresh[0], kept, false);
+  size_t n = 0;
+  for (uint8_t i = 0; i < kept; i++) n += (size_t)snprintf(&now[n], 27, "%s\n", fresh[i].stem);
+  if (n != had || memcmp(&now[0], &list[0], n)) {
+    File f = LittleFS.open(LUA_ORDER_FILE, "w");
+    if (f) { f.write((const uint8_t *)&now[0], n); f.close(); }
+  }
+  if (s_byName) luaOrderSort(&fresh[0], kept, true);
   portENTER_CRITICAL(&s_mux);
   memcpy(s_list, fresh, sizeof(Entry) * kept);
   s_count = kept;
@@ -104,6 +123,13 @@ void pathOf(const char *stem, char *out, size_t cap) {
 }
 
 }  // namespace
+
+bool luaStoreOrder(bool byName) {
+  if (s_byName == byName) return false;
+  s_byName = byName;
+  if (s_usable) rescan();
+  return true;
+}
 
 void luaStoreInit() {
   // The animation store mounts the same filesystem; LittleFS.begin() is

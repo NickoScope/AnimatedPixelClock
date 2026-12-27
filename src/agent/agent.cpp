@@ -1376,7 +1376,7 @@ void reply(int code, JsonDocument &d) {
   String out;
   serializeJson(d, out);
   server.sendHeader("Cache-Control", "no-store");
-  server.send(code, "application/json", out);
+  sendJsonBytesGuarded(code, out.c_str(), out.length(), false);   // by pieces, minding the radio's memory
 }
 void refuse(int code, const char *why) { JsonDocument d(webJsonAllocator()); d["success"] = false; d["error"] = why; reply(code, d); }
 
@@ -1544,6 +1544,7 @@ void handlePost() {
     }
     d["total"] = total; d["card"] = albumOnCard();
   } else if (in["pic"].is<const char *>()) {
+    if (webBusyRefuse()) return;                 // the page asks again
     AlbumItem it;
     if (!albumRead(in["pic"], it)) return refuse(404, "такого рисунка нет");
     d["rgb"] = it.thumb;
@@ -1712,6 +1713,9 @@ void agentWebBegin() {
   // and the page asks how it goes. The answers here are a few hundred bytes.
   server.on("/api/agent", HTTP_GET, handleGet);
   server.on("/api/agent", HTTP_POST, handlePost);
+#if defined(AGENT_TEST_HOST)
+  server.on("/api/test/deaf", HTTP_POST, []() { extern void netTestDeafen(); netTestDeafen(); server.send(200, "text/plain", "deaf"); });
+#endif
   auto page = []() { if (!webHostForeign() && server.hostHeader().length() < 22) s_askedAs = server.hostHeader(); webSendPage(kAgentPage); };
   server.on("/agent", HTTP_GET, page);
   errandsWebBegin();

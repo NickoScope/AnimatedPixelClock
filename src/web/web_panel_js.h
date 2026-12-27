@@ -248,6 +248,7 @@ function renderCarousel(c) {
   if (!on) return;
   if (!focused(on)) on.checked = !!c.enabled;
   if (!focused(all)) all.checked = !!c.allStyles;
+  if ($('pcOrder') && c.order && !focused($('pcOrder'))) $('pcOrder').value = c.order;
   if (!focused(idle)) { if (c.idleS > +idle.max) idle.max = c.idleS; idle.value = c.idleS; setText('pcIdleV', c.idleS + ' s'); }
   if (!focused(slot)) { if (c.slotS > +slot.max) slot.max = c.slotS; slot.value = c.slotS; setText('pcSlotV', secs(c.slotS)); }
 }
@@ -258,6 +259,7 @@ function postCarousel(part) {
 if ($('pcOn')) {
   $('pcOn').addEventListener('change', function () { postCarousel({ enabled: this.checked }); });
   $('pcAll').addEventListener('change', function () { postCarousel({ allStyles: this.checked }); });
+  $('pcOrder').addEventListener('change', function () { this.blur(); postCarousel({ order: this.value }); });
   $('pcIdle').addEventListener('input', function () { setText('pcIdleV', this.value + ' s'); });
   $('pcIdle').addEventListener('change', function () { postCarousel({ idleS: +this.value }); this.blur(); });
   $('pcSlot').addEventListener('input', function () { setText('pcSlotV', secs(this.value)); });

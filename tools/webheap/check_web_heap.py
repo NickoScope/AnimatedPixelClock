@@ -6,6 +6,7 @@ SRC = r'''
 #include "web/web_heap_backoff.h"
 #include "net/net_reserve.h"
 #include "network/net_turns.h"
+#include "network/net_watch.h"
 #include <cstdio>
 static int failed = 0, checks = 0;
 static void is(bool got, bool want, const char *what) {
@@ -74,7 +75,37 @@ static void checkTooTight() {
   is(true, true, "broker up is never stricter than broker down, across the range");
 }
 
+// ---- net_watch.h: a radio that receives and sends nothing (2026-12-27) ----
+static void checkNetWatch() {
+  NetSuspect w;
+  is(w.active(5000), false, "nothing is suspected at the start");
+  w.raise(5000);
+  is(w.active(5001), true, "a shortage of memory raises suspicion");
+  is(w.round(false), false, "one silent round is a transient");
+  is(w.round(false), false, "two are not enough");
+  is(w.round(true), false, "an answer clears them");
+  is(w.round(false), false, "counted anew, one");
+  is(w.round(false), false, "two");
+  is(w.round(false), true, "three silent rounds in a row restart the radio");
+  is(w.active(5000 + NET_SUSPECT_MS * 5), true, "a silent link is not trusted because time has passed");
+  w.restarted();
+  is(w.active(5000 + NET_SUSPECT_MS + 1), false, "after the restart and the time the suspicion is over");
+  w.raise(0);
+  is(w.active(1), true, "raised at millis() 0 still counts");
+  NetSuspect q; q.raise(0xFFFFFF00u);
+  is(q.active(0x100), true, "across the wrap: still suspected");
+  is(q.active((uint32_t)(0xFFFFFF00u + NET_SUSPECT_MS + 1)), false, "across the wrap: over in time");
+  // Three rounds of three pings (300 ms apart, 1 s of waiting) and the pauses: under half a minute, it was 186 s.
+  is(NET_SUSPECT_ROUNDS * (3 * 1300UL + NET_SUSPECT_ROUND_MS) < 30000UL, true, "found in under half a minute");
+  is(netOffRestartDue(NET_OFF_RESTART_MS - 1, 0), false, "no access point: not yet");
+  is(netOffRestartDue(NET_OFF_RESTART_MS, 0), true, "no access point: a whole restart");
+  is(netOffRestartDue(10, (uint32_t)(10 - NET_OFF_RESTART_MS)), true, "across the wrap");
+  is(webPieceMayGo(16600, 0), true, "at rest a piece goes at once");
+  is(webPieceMayGo(WEB_PIECE_KEEP_DMA - 1, 0), false, "short of memory: it waits");
+  is(webPieceMayGo(1256, WEB_PIECE_WAIT_MS), true, "but no longer than a second");
+}
 int main() {
+  checkNetWatch();
   checkTooTight();
   checkTooTightDma();
   // The age arithmetic, including the millis() wrap - the half that lives on the

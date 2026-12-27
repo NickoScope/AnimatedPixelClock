@@ -67,6 +67,7 @@ static void handlePanelJs();
 #if defined(SYNC_EVENTS_ENABLED)
 #include "../sync/sync_events.h"
 #endif
+#include "../network/net_watch.h"
 #include "web_heap_backoff.h"
 #include "../network/net_lock.h"
 #include "../network/net_turns.h"
@@ -1506,6 +1507,10 @@ static bool writeAllGuarded(int sock, const char* data, size_t len, uint32_t tot
     // largest amount that can leave in one packet anyway, so nothing is lost by
     // offering only that much and waiting for it to drain.
     const size_t chunk = len < WEB_SEND_CHUNK ? len : WEB_SEND_CHUNK;
+    for (uint32_t w0 = millis(); !webPieceMayGo(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA | MALLOC_CAP_8BIT), millis() - w0); delay(10)) {
+      esp_task_wdt_reset();
+      idleDeadline = millis() + STREAM_IDLE_LIMIT_MS;
+    }
     int sent = send(sock, data, chunk, MSG_DONTWAIT);
     if (sent > 0) {
       data += sent;
