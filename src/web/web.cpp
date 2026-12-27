@@ -7,6 +7,7 @@
 
 #include "web.h"
 #include "upload_route.h"
+#include "../board/board_i2c.h"
 #include "../util/psram_state.h"
 
 #include "../net/net_broker.h"
@@ -645,6 +646,9 @@ void handleDeviceInfo() {
  doc["brightnessLastSave"] = lastBrightnessSave();
  doc["linkBlindS"] = netBlindSeconds();   // >0: it cannot even tell whether the link works
  doc["lastLinkRecovery"] = netLastRecoveryReason();
+#if defined(BOARD_WAVESHARE_RGB_MATRIX)
+ doc["i2c"] = boardI2cWho();
+#endif
  WeatherData weather = getWeather();
  doc["weatherValid"] = weather.valid;
  if (weather.valid) doc["weatherAgeSeconds"] = (millis() - weather.fetchedAt) / 1000;

@@ -74,4 +74,8 @@ bool boardI2cReady();
 // way itself (i2c.c:596).
 bool boardI2cLinesHigh();
 
+// Who answers on the bus, asked once, at the first call: "0x18 ES8311 (динамик), ...", in the order of addresses. loop()'s task;
+// some 30 ms. A chip asleep may keep silent, so what is missing here is not proof that it is not there.
+const char *boardI2cWho();
+
 #endif  // BOARD_WAVESHARE_RGB_MATRIX

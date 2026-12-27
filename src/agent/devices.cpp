@@ -5,6 +5,7 @@
 #include "errands.h"
 #include "links.h"
 #include "../sound/sound.h"
+#include "../board/board_i2c.h"
 #include "../rtc/board_rtc.h"
 #include "../climate/climate.h"
 #include "../clips/clip_sd.h"
@@ -85,6 +86,9 @@ void devicesJson(JsonObject o, bool full) {
 #endif
   if (!full) { String t; errandsBrief(t); if (t.length()) o["дела по расписанию"] = t; linksBrief(o); }
 #if defined(IR_RX_ENABLED)
+#if defined(BOARD_WAVESHARE_RGB_MATRIX)
+  o["микросхемы на плате"] = boardI2cWho();
+#endif
   o["ИК-приёмник"] = "для пульта";
 #endif
 }
