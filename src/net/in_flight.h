@@ -13,8 +13,6 @@ extern "C" {                               // its last declaration has no extern
 #include <lwip/api.h>
 #include <lwip/tcp.h>
 
-#define NET_IN_FLIGHT_MAX (2 * TCP_MSS)
-
 struct NetInFlight { struct tcpip_api_call_data call; int fd; uint32_t bytes; };
 static err_t netInFlightAsk(struct tcpip_api_call_data *c) {
   NetInFlight *q = reinterpret_cast<NetInFlight *>(c);

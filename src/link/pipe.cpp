@@ -9,6 +9,7 @@
 
 #include "../debug/dbg_log.h"
 #include "link.h"
+#include "../sound/sound.h"
 
 namespace {
 const uint32_t kIn = 32768, kOut = 16384;                // from the server; to it. Byte n lies at n % size
@@ -18,10 +19,11 @@ struct Pipe {
   char host[100], why[124];
   uint16_t port, local;
   uint8_t id, asked;
+  bool late;                                             // the last piece asked for has not come in time
   bool known, over, shut;                                // the Sense has spoken of it; the server is done; and our end was told so
   int listener, sock;
   uint32_t made, took, sent;                             // of ours: written, had by the Sense, sent to it
-  uint32_t to, at, gave;                                 // of the server's: the Sense has, come here, given to the local end
+  uint32_t to, at, gave, next;                           // of the server's: the Sense has, come here, given to the local end, asked for
   uint32_t setMs, sentMs, askMs;
 };
 Pipe *P = nullptr;                                       // PSRAM; loop()'s, but for host, port and why while FREE or FAILED
@@ -57,6 +59,22 @@ void say(bool on) {
 void fail(const char *why) { strlcpy(P->why, why, sizeof P->why); say(false); s_step = FAILED; }
 void hang() { if (P->sock >= 0) close(P->sock); P->sock = -1; }
 
+// The server's bytes: one piece on its way beside the radio's three, or the wire's ring overflows; three without a station.
+void askMore(uint32_t now) {
+  // Lost on the way, or late: one piece is asked for again, and one at a time until it has come. All three again would fill
+  // the wire with answers to questions already answered.
+  if (P->asked && now - P->askMs > 200) { P->asked = 0; P->next = P->at; P->late = true; }
+  const uint8_t most = P->late || soundFarBusy() ? 1 : linkFast() ? 3 : 2;
+  // More than one only where whole pieces are waiting: the end of what has come grows while it is asked for.
+  while (P->asked < most && (int32_t)(P->to - P->next) >= (int32_t)(P->asked ? lnk::kPiece : 1) && kIn - (P->next - P->gave) >= lnk::kPiece) {
+    const lnk::PipeAt a = {P->id, P->next};
+    linkSay(lnk::PIPE_ASK, &a, sizeof a);
+    P->next += least(lnk::kPiece, P->to - P->next);
+    P->asked++;
+    P->askMs = now;
+  }
+}
+
 void carry(uint32_t now) {
   if (P->sock < 0) {
     P->sock = accept(P->listener, nullptr, nullptr);
@@ -86,13 +104,7 @@ void carry(uint32_t now) {
     P->sent += n;
     P->sentMs = now;
   }
-  // From the server: one piece asked for at a time, the wire carries the radio too.
-  if (P->to != P->at && kIn - (P->at - P->gave) >= lnk::kPiece && (!P->asked || now - P->askMs > 150)) {
-    const lnk::PipeAt a = {P->id, P->at};
-    linkSay(lnk::PIPE_ASK, &a, sizeof a);
-    P->asked = 1;
-    P->askMs = now;
-  }
+  askMore(now);
   while (P->gave != P->at) {
     const uint32_t at = P->gave % kIn;
     const int n = send(P->sock, P->in + at, least(P->at - P->gave, kIn - at), MSG_DONTWAIT);
@@ -163,9 +175,9 @@ void pipeLoop() {
       if (!listenLocal()) { fail("нет памяти на соединение"); return; }
       for (int s; (s = accept(P->listener, nullptr, nullptr)) >= 0;) close(s);        // one left from before
       if (!++P->id) P->id = 1;
-      P->known = P->over = P->shut = false;
+      P->known = P->over = P->shut = P->late = false;
       P->asked = 0;
-      P->made = P->took = P->sent = P->to = P->at = P->gave = 0;
+      P->made = P->took = P->sent = P->to = P->at = P->gave = P->next = 0;
       say(true);
       s_step = CALLING;
       return;
@@ -185,13 +197,19 @@ void pipeTake(const lnk::Frame &f) {
     lnk::PipeAt a;
     if (f.n <= sizeof a) return;
     memcpy(&a, f.data, sizeof a);
-    const uint32_t n = f.n - sizeof a, at = P->at % kIn, one = least(n, kIn - at);
-    if (a.at != P->at || kIn - (P->at - P->gave) < n) return;
-    memcpy(P->in + at, f.data + sizeof a, one);
-    memcpy(P->in, f.data + sizeof a + one, n - one);
-    P->at += n;
+    if (P->asked) P->asked--;
+    const uint32_t whole = f.n - sizeof a, had = P->at - a.at;                    // its beginning may have come already
+    if (had < whole && kIn - (P->at - P->gave) >= whole - had) {
+      const uint8_t *from = f.data + sizeof a + had;
+      const uint32_t n = whole - had, at = P->at % kIn, one = least(n, kIn - at);
+      memcpy(P->in + at, from, one);
+      memcpy(P->in, from + one, n - one);
+      P->at += n;
+      P->late = false;
+    }
     if ((int32_t)(P->at - P->to) > 0) P->to = P->at;
-    P->asked = 0;
+    if ((int32_t)(P->next - P->at) < 0 || (!P->asked && P->next != P->at)) P->next = P->at;       // it gave more, or less, than was asked
+    askMore(millis());                                   // at once, not at the next turn of loop()
     return;
   }
   lnk::PipeSay r;

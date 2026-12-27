@@ -108,6 +108,8 @@ static void checkNetWatch() {
   is(webPieceMayGo(16600, 0), true, "at rest a piece goes at once");
   is(webPieceMayGo(WEB_PIECE_KEEP_DMA - 1, 0), false, "short of memory: it waits");
   is(webPieceMayGo(1256, WEB_PIECE_WAIT_MS), true, "but no longer than a second");
+  eq(webInFlightMost(19800, 1436, 5760), 5760, "memory enough: the whole buffer on its way");
+  eq(webInFlightMost(WEB_PLENTY_DMA - 1, 1436, 5760), 2872, "short of it: two packets");
 }
 int main() {
   checkNetWatch();

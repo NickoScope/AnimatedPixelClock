@@ -69,6 +69,7 @@ static void handlePanelJs();
 #endif
 #include "../network/net_watch.h"
 #include "../net/in_flight.h"
+#include "../health/black_box.h"
 #include "web_heap_backoff.h"
 #include "../network/net_lock.h"
 #include "../network/net_turns.h"
@@ -602,6 +603,7 @@ void handleDeviceInfo() {
    // The contiguous block held back for the radio's recovery (net_reserve.h).
    doc["netReserve"] = netReserveHeld();
    doc["netReserveDrops"] = netReserveDrops(); }
+  if (blackBoxSaid()[0]) doc["lastHang"] = blackBoxSaid();
  { // the remote log (src/debug/dbg_log.h): off by default, PSRAM when on
    doc["logOn"] = dbgLogEnabled();
    doc["logSeq"] = dbgLogSeq();
@@ -1512,7 +1514,7 @@ static bool writeAllGuarded(int sock, const char* data, size_t len, uint32_t tot
       esp_task_wdt_reset();
       idleDeadline = millis() + STREAM_IDLE_LIMIT_MS;
     }
-    if (netInFlight(sock) > NET_IN_FLIGHT_MAX) { delay(3); continue; }   // the deadlines above go on: a client that confirms nothing is dropped
+    if (netInFlight(sock) > webInFlightMost(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA | MALLOC_CAP_8BIT), TCP_MSS, TCP_SND_BUF)) { delay(2); continue; }   // the deadlines above go on: a client that confirms nothing is dropped
     int sent = send(sock, data, chunk, MSG_DONTWAIT);
     if (sent > 0) {
       data += sent;

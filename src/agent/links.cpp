@@ -112,9 +112,6 @@ bool request(const char *method, const char *url, const String &headers, const c
       TlsClient *t = new (std::nothrow) TlsClient;
       c.reset(t);
       if (t) { t->setCACertBundle(kRootsBundle); t->setHandshakeTimeout(15); }
-#if defined(AGENT_TEST_HOST)
-      if (t) t->senseFirst();                 // the twin tries the agent's way with a server that has a real certificate
-#endif
     } else c.reset(new (std::nothrow) WiFiClient);
     there = c && c->connect(u.host, u.port, 5000);
   }

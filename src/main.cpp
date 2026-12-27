@@ -183,6 +183,8 @@ int getOptimalRefreshRate();
 #include "mqtt/mqtt_bus.h"
 #include "cards/cards.h"
 #include "control/carousel.h"
+#include "health/black_box.h"
+#include "link/pipe.h"
 #include "panel/panel.h"
 #include "worldclock/worldclock.h"
 #include "lua/nslua_bench.h"
@@ -448,6 +450,7 @@ void cycleClockScreens() {
 static IRAM_ATTR void onAllocFailed(size_t size, uint32_t caps, const char *function_name);
 
 void setup() {
+  blackBoxBegin();
 #if defined(BOARD_HAS_PSRAM)
   tlsUsePsram();   // before anything opens TLS - see network/tls_psram.cpp
 #endif
@@ -1106,6 +1109,7 @@ uint32_t allocFailWifiAgeMs() {
 }
 
 static void loopMark(const char *tag) {
+  blackBoxLoop(tag);
   const uint32_t nowUs = micros();
   const uint32_t us = s_markUs ? nowUs - s_markUs : 0;
   s_markUs = nowUs;
@@ -1162,6 +1166,7 @@ static void journalState() {
     if (d["lastCrash"]["thisBoot"] | false) serializeJson(d["lastCrash"], crash);
     sdJournalNote((String("[start] firmware ") + FIRMWARE_VERSION + ", built " __DATE__ " " __TIME__ ", reset reason " + (int)esp_reset_reason() +
                    (crash.length() ? ", after a crash: " + crash : String(""))).c_str());
+    if (blackBoxSaid()[0]) sdJournalNote((String("[hang] ") + blackBoxSaid()).c_str());
     // Who fills the settings store: entries of 32 bytes by namespace.
     nvs_stats_t st;
     if (nvs_get_stats(nullptr, &st) == ESP_OK) {
@@ -1193,6 +1198,11 @@ static void journalState() {
 
 void loop() {
   loopMark("between passes");
+#if defined(AGENT_ENABLED)
+  blackBoxHeap(ctrlPageName(ctrlPage), agentOnScreen() ? "the agent's scene" : pipeCount() ? "the pipe has been used" : "");
+#else
+  blackBoxHeap(ctrlPageName(ctrlPage), "");
+#endif
   {
     const uint32_t nowUs = micros();
     if (s_loopPrevUs && nowUs - s_loopPrevUs > s_loopMaxUs) s_loopMaxUs = nowUs - s_loopPrevUs;

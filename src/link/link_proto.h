@@ -67,7 +67,7 @@ enum Type : uint8_t {
   NET = 26,       // Net: the home's Wi-Fi, before a RADIO_SET; the XIAO keeps it in RAM only
   PIPE_SET = 28,  // PipeSet, then the server's name: a connection for the panel. A state: said again every kOrderMs, or it is dropped
   PIPE_DATA = 29, // PipeAt, then up to kPiece bytes for the server
-  PIPE_ASK = 30,  // PipeAt: the server's bytes from there on, please; everything before has come
+  PIPE_ASK = 30,  // PipeAt: the server's bytes from there on, please. Up to three at once
   LIGHT_ENV = 23,  // LightEnv: what the strip may follow: the picture on the screen, the hour, the air
 };
 const uint32_t kOrderMs = 2000, kOrderLostMs = 7000;

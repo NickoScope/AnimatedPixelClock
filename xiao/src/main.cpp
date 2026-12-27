@@ -1,6 +1,7 @@
 // The XIAO ESP32S3 Sense behind the panel: it senses and counts, the panel shows (docs/46).
 // Every part is a file that puts itself into the list (module.h). This one only walks the list.
 #include <Arduino.h>
+#include <esp_system.h>
 #include "board.h"
 #include "module.h"
 #include "panel_wire.h"
@@ -39,6 +40,8 @@ void loop() {
   static bool was = false;
   static uint32_t allAt = 0;
   const bool up = wireUp();
+  static bool told = false;                  // why it started, for the panel's journal: on 2026-12-27 it did so by itself, and nobody knew why
+  if (up && !told) { told = true; char t[48]; snprintf(t, sizeof t, "started, reset reason %d", (int)esp_reset_reason()); wireTell(t); }
   if (!wireBusy()) {
     const bool all = up && (!was || now - allAt >= 10000);       // everything when the panel is met, and every 10 s
     if (all) allAt = now;

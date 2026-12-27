@@ -70,7 +70,9 @@ void *run(void *arg) {
   if (name.size() > 4 && name.compare(name.size() - 4, 4, ".lua") == 0) name.resize(name.size() - 4);
 
   static uint8_t canvasBytes[LUA_PX_BYTES];   // zeroed, like luasim's static fb
-  LuaPxCanvas canvas = {canvasBytes, {0.0, j.startMin / 60 % 24, j.startMin % 60, 56, j.yday, j.utcH * 60, j.year}, 0, {}, "", false};
+  LuaPxCanvas canvas = {};
+  canvas.rgb = canvasBytes;
+  canvas.clock = {0.0, j.startMin / 60 % 24, j.startMin % 60, 56, j.yday, j.utcH * 60, j.year};
   if (j.haveWeather) {   // the same sample luasim gives: T, T-4 .. T+3, 60 %, 10 km/h, code 1
     canvas.weather.valid = true;
     canvas.weather.tempC = j.weatherT; canvas.weather.minC = j.weatherT - 4; canvas.weather.maxC = j.weatherT + 3;

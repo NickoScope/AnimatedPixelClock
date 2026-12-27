@@ -201,7 +201,6 @@ struct Tls : Transport {
     if (!t) return false;
     t->setCACert(kAgentRootsPem);
     t->setHandshakeTimeout(ms / 1000 ? ms / 1000 : 1);
-    t->senseFirst();
     if (t->connect(host, port, (int32_t)ms)) { if (t->piped()) dbgLogf("[agent] %s: by the Sense\n", host); return true; }
     char why[80] = "";
     t->lastError(why, sizeof why);
@@ -1730,6 +1729,29 @@ void agentWebBegin() {
   server.on("/api/agent", HTTP_POST, handlePost);
 #if defined(AGENT_TEST_HOST)
   server.on("/api/test/away", HTTP_POST, []() { extern bool netTestAway; netTestAway = server.arg("on") != "0"; server.send(200, "text/plain", String(pipeCount()) + " " + pipeCan() + " " + pipeWhy()); });
+  // A server that does not answer, with the client's memory as the heap may give it: dirty. how=old is the library's own client.
+  server.on("/api/test/silent", HTTP_POST, []() {
+    const bool old = server.arg("how") == "old";
+    bool whole = true;
+    for (int i = 0; i < 5 && whole; i++) {
+      void *p[6];
+      for (void *&x : p) { x = malloc(sizeof(sslclient_context)); if (x) memset(x, 0xA5, sizeof(sslclient_context)); }
+      for (void *x : p) free(x);
+      WiFiClientSecure *c = old ? new WiFiClientSecure : new TlsClient(false);
+      c->setInsecure();
+      c->connect(IPAddress(10, 0, 2, 99), 443, 150);
+      delete c;
+      whole = heap_caps_check_integrity_all(true);
+    }
+    server.send(200, "text/plain", whole ? "whole" : "SPOILED");
+  });
+  server.on("/api/test/hang", HTTP_POST, []() {       // as the panel did: the core stands with its interrupts off
+    if (server.arg("how") == "panic") abort();
+    if (server.arg("how") == "spoil") { char *p = (char *)heap_caps_malloc(100, MALLOC_CAP_SPIRAM); memset(p, 7, 140); server.send(200, "text/plain", "spoiled"); return; }
+    static portMUX_TYPE m = portMUX_INITIALIZER_UNLOCKED;
+    portENTER_CRITICAL(&m);
+    for (;;) {}
+  });
   server.on("/api/test/deaf", HTTP_POST, []() { extern void netTestDeafen(bool); extern uint32_t netTestAnswers; netTestDeafen(server.arg("on") != "0"); server.send(200, "text/plain", String(netTestAnswers)); });
 #endif
   auto page = []() { if (!webHostForeign() && server.hostHeader().length() < 22) s_askedAs = server.hostHeader(); webSendPage(kAgentPage); };

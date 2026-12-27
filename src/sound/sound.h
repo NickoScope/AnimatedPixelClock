@@ -20,6 +20,7 @@ void soundBegin();
 void soundLoop();
 namespace lnk { struct Frame; }
 void soundFarTake(const lnk::Frame &f);              // the Sense about the station it holds: src/link
+bool soundFarBusy();                                 // a station or a track comes by the wire
 void soundWebBegin();
 
 bool soundUrl(const char *url, const char *name, SoundBy by, String &why);   // *  a station or a file

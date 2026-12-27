@@ -1678,8 +1678,10 @@ static const PxSndHost kLuaHost = {luaPlay, luaTone, luaStop, luaLevels, luaTap,
 // ============================================================ setup and loop
 #if defined(XIAO_LINK_ENABLED)
 void soundFarTake(const lnk::Frame &f) { if (S) s_far.take(f); }
+bool soundFarBusy() { return S && s_far.s; }
 #else
 void soundFarTake(const lnk::Frame &) {}
+bool soundFarBusy() { return false; }
 #endif
 void soundRoomAsk() {
   s_asked++;

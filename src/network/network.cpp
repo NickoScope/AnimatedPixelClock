@@ -348,18 +348,7 @@ void initNTP() {
 // WiFi.status() stays WL_CONNECTED even when the stack moves no traffic at all,
 // so the association record and a gateway ping decide instead.
 
-#define NET_IDLE_BEFORE_PROBE_MS 120000UL
 #define NET_PROBE_RETRY_MS 60000UL
-#define NET_PROBE_FAILS_BEFORE_RECOVERY 2
-// Consecutive probe ROUNDS in which not one ping left the board. One such round
-// is a transient - 2026-09-20 was exactly that, and restarting the radio over it
-// took down a working link. Two in a row, NET_PROBE_RETRY_MS apart, is not: on
-// 2026-09-22 a portal load starved the Wi-Fi task of its 1,626 B DMA buffer and
-// the transmit path stayed broken after the heap had recovered - 23:30:06 three
-// send errors, memory back at 25 KB free, still nothing leaving. Two rounds is
-// about three minutes after the last traffic; the blind timer would have taken
-// fifteen, and any stray inbound packet resets that.
-#define NET_UNSENT_ROUNDS_BEFORE_RECOVERY 2
 #define NET_REBOOT_AFTER_MS 360000UL
 
 // The blind timer: how long the panel may be unreachable AND unable to find out
@@ -377,8 +366,6 @@ static uint32_t netLastRecoverMs = 0;
 static uint32_t netNextProbeMs = 0;
 static uint32_t netHttpCount = 0;
 static uint32_t netRecoverCount = 0;
-static uint8_t netProbeFails = 0;
-static uint8_t netUnsentRounds = 0;   // consecutive rounds with nothing sent
 static const char* netRecoverReason = "";
 static int netPing = -1;                    // the socket of the round being asked
 static bool netPingReplied = false;
@@ -389,8 +376,6 @@ static void netMarkAlive() {
   netLastTrafficMs = millis();
   netBadSinceMs = 0;
   netBlindSinceMs = 0;
-  netProbeFails = 0;
-  netUnsentRounds = 0;
 }
 
 // Arm, or keep armed, the blind timer: we cannot say whether the link works,
@@ -534,7 +519,6 @@ static void netRecover(const char* why) {
   netStory((String("связь потеряна, Wi-Fi перезапускается: ") + why).c_str());
   netRecoverReason = why;
   netRecoverCount++;
-  netProbeFails = 0;
   netLastRecoverMs = now;
   netNextProbeMs = now + NET_PROBE_RETRY_MS;
   netLastTrafficMs = now;
@@ -580,7 +564,7 @@ static bool netSuspect(uint32_t now) {
 static void netHealthTick() {
   uint32_t now = millis();
   const bool suspect = netSuspect(now);
-  const uint32_t retryMs = suspect ? NET_SUSPECT_ROUND_MS : NET_PROBE_RETRY_MS;
+  const uint32_t retryMs = suspect ? NET_SUSPECT_ROUND_MS : NET_CALM_ROUND_MS;
   if (!netLastTrafficMs) netLastTrafficMs = now;
   bool cooling = netLastRecoverMs && (now - netLastRecoverMs) < NET_PROBE_RETRY_MS;   // 0: never yet
 
@@ -601,9 +585,10 @@ static void netHealthTick() {
     netPingRelease();
     netNextProbeMs = now + retryMs;
     const uint32_t sent = netPingSent;
-    if (sent) netUnsentRounds = 0;         // the transmit path works, whatever the reply
-    if (!sent && !replied) netSus.raise(now);
-    if (suspect && netSus.round(replied) && !cooling) { netRecover(sent ? "no answer after a shortage of memory" : "nothing leaves the board"); return; }
+    // On 2026-12-27 at 19:00 nothing had been refused memory, so nothing was suspected, and the panel was away for 100 s: the
+    // old rule asked the router only after two minutes of silence. A ping of 24 bytes is asked for all the time now.
+    if (!replied) netSus.raise(now);
+    if (netSus.round(replied) && !cooling) { netRecover(sent ? "no answer after a shortage of memory" : "nothing leaves the board"); return; }
     if (replied) {
       netMarkAlive();
     } else if (!sent) {
@@ -625,24 +610,11 @@ static void netHealthTick() {
       // makes no claim about the gateway.
       Serial.println("Link probe could not be sent (no buffer): not counted against the gateway");
       netBlind("probe not sent");
-      // What neither of the above reasoned about: the round REPEATING. A second
-      // round a minute later with nothing sent is not a buffer that was briefly
-      // short - it is a transmit path that has stopped. The gateway is still not
-      // blamed; the radio is restarted because the radio is what is broken, and
-      // restarting it frees and re-allocates exactly the buffers it could not get.
-      if (!suspect && ++netUnsentRounds >= NET_UNSENT_ROUNDS_BEFORE_RECOVERY && !cooling) {   // under suspicion netSus counts
-        Serial.printf("Link probe unsendable %u rounds running: the Wi-Fi transmit path is stuck\n",
-                      (unsigned)netUnsentRounds);
-        netUnsentRounds = 0;
-        netRecover("transmit path stuck");
-      }
-    } else if (!suspect && ++netProbeFails >= NET_PROBE_FAILS_BEFORE_RECOVERY && !cooling) {
-      netRecover("gateway unreachable");
+      // The round REPEATING is another matter: netSus counts those, above.
     }
     return;
   }
 
-  if (!suspect && now - netLastTrafficMs < NET_IDLE_BEFORE_PROBE_MS) return;   // what comes in proves nothing under suspicion
   if ((int32_t)(now - netNextProbeMs) < 0) return;
   netNextProbeMs = now + retryMs;
   // The other blind path: the question itself could not be asked. That says something of the memory and nothing of the link,

@@ -19,7 +19,7 @@ MODULE(pipe, lnk::CAN_PIPE, begin, tick, take);
 namespace {
 const uint32_t kIn = 65536, kOut = 16384;      // from the server; to it. PSRAM, byte n lies at n % size
 uint8_t *s_in = nullptr, *s_out = nullptr;
-std::atomic<uint32_t> s_to{0}, s_gave{0};      // come from the server; the panel has everything before s_gave
+std::atomic<uint32_t> s_to{0}, s_gave{0};      // come from the server; before s_gave the panel has everything, and it is let go
 std::atomic<uint32_t> s_took{0}, s_sent{0};    // come from the panel; gone to the server
 std::atomic<uint8_t>  s_id{0}, s_is{lnk::PIPE_CALLING};
 std::atomic<bool>     s_want{false}, s_busy{false}, s_news{false};
@@ -119,7 +119,9 @@ static void take(const lnk::Frame &f) {
   static uint8_t out[lnk::kMaxData];
   const uint32_t to = s_to;
   if (a.at > to || to - a.at > kIn || a.at < s_gave) return;
-  s_gave = a.at;
+  // The panel asks for up to three pieces at once, and any of them may be lost and asked for again: what lies less than four
+  // pieces back is kept.
+  if (a.at > s_gave + 4 * lnk::kPiece) s_gave = a.at - 4 * lnk::kPiece;
   const uint32_t n = min<uint32_t>(to - a.at, lnk::kPiece), k = min<uint32_t>(n, kIn - a.at % kIn);
   if (!n) return;
   memcpy(out, &a, sizeof a);
