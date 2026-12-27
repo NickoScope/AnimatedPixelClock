@@ -491,14 +491,25 @@ bool netTestAway = false;              // its own Wi-Fi is not to be used for wh
 uint32_t netTestAnswers = 0;
 void netTestDeafen(bool deaf) { netTestDeaf = deaf; netSus.raise(millis()); }
 #endif
+// Stopped and started, not unloaded. WiFi.mode(WIFI_OFF) gives Wi-Fi's buffers back and the next start asks for them again, 13 KB
+// in whole pieces; with a station playing they were not to be had, and the panel stayed off the network for good (2.21.3,
+// 2026-12-27, 21:20). A start that fails all the same leads to a restart of the panel: without it there is no way back.
 static void netRadioRestart() {
-  WiFi.disconnect(true);
-  WiFi.mode(WIFI_OFF);
+  esp_wifi_disconnect();
+  const esp_err_t stopped = esp_wifi_stop();
   delay(200);
-  netApplyHostname();
-  WiFi.mode(WIFI_STA);
+  const esp_err_t started = stopped == ESP_OK ? esp_wifi_start() : stopped;
+  if (started != ESP_OK) {
+    char t[64];
+    snprintf(t, sizeof t, "Wi-Fi не запускается, код %d: панель перезапускается", (int)started);
+    netStory(t);
+    Serial.println(t);
+    Serial.flush();
+    delay(500);
+    ESP.restart();
+  }
   WiFi.setSleep(false);
-  WiFi.begin();
+  esp_wifi_connect();
   netSus.restarted();
 #if defined(AGENT_TEST_HOST)
   netTestDeaf = false;

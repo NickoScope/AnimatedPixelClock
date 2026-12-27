@@ -469,6 +469,18 @@ void setupWebServer() {
  if (s_otaRefused) { Serial.println("Update: refused, from another origin"); return; }
  Serial.printf("Update: %s\n", upload.filename.c_str());
  s_otaSense = s_otaLooked = false;
+ // Whoever sends it may vanish without a word, and the library waits for the next byte for ever, the picture still: asked
+ // after 10 s of silence whether they are there, and given up 15 s later.
+ {
+   const int fd = server.client().fd();
+   int on = 1, idle = 10, gap = 5, times = 3;
+   if (fd >= 0) {
+     setsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, &on, sizeof on);
+     setsockopt(fd, IPPROTO_TCP, TCP_KEEPIDLE, &idle, sizeof idle);
+     setsockopt(fd, IPPROTO_TCP, TCP_KEEPINTVL, &gap, sizeof gap);
+     setsockopt(fd, IPPROTO_TCP, TCP_KEEPCNT, &times, sizeof times);
+   }
+ }
  if (!Update.begin(UPDATE_SIZE_UNKNOWN)) { // Start with max available size
  Update.printError(Serial);
  }
