@@ -500,21 +500,26 @@ Session *s_farNext = nullptr;                       // under s_lock: asked for b
 struct Far {
   Session *s = nullptr;
   Fetch *rec = nullptr;                             // while it is written down
-  uint32_t at = 0, askMs = 0, setMs = 0, goneMs = 0;
-  uint8_t id = 0, is = lnk::RADIO_CALLING;
+  uint32_t at = 0, next = 0, to = 0, lost = 0, askMs = 0, setMs = 0, goneMs = 0;
+  uint8_t id = 0, is = lnk::RADIO_CALLING, out = 0;
   bool known = false;                               // the Sense has spoken of this one
   void why(const char *t) { std::lock_guard<std::mutex> g(s_lock); strlcpy(s->why, t, sizeof s->why); }
   void end() {
     if (rec) { rec->keepEnd(); rec->~Fetch(); psFree(rec); rec = nullptr; }
     if (s) { const lnk::RadioSet off = {id, 0}; linkSay(lnk::RADIO_SET, &off, sizeof off); drop(s); s = nullptr; }
   }
+  // Two pieces are asked for ahead: one there and back takes 40 ms, and a good station wants 24 of them a second.
   void ask() {
     if (!known || is == lnk::RADIO_CALLING && !at) return;
-    if (s->ring.size() - s->ring.used() <= lnk::kPiece + 1) return;
-    const lnk::RadioAsk a = {id, at};
-    linkSay(lnk::RADIO_ASK, &a, sizeof a);
-    askMs = lnk::moment(millis());
+    while (out < 2) {
+      if (s->ring.size() - s->ring.used() <= (next - at) + lnk::kPiece + 1) return;
+      const lnk::RadioAsk a = {id, next};
+      linkSay(lnk::RADIO_ASK, &a, sizeof a);
+      next += lnk::kPiece; out++;
+      askMs = lnk::moment(millis());
+    }
   }
+  void anew() { next = at; out = 0; }
   void set() {
     if (!known) {                                   // the home's Wi-Fi, for its RAM only
       lnk::Net n = {};
@@ -533,7 +538,7 @@ struct Far {
   void loop() {
     Session *n;
     { std::lock_guard<std::mutex> g(s_lock); n = s_farNext; s_farNext = nullptr; }
-    if (n) { end(); s = n; if (!++id) id = 1; at = askMs = setMs = goneMs = 0; is = lnk::RADIO_CALLING; known = false; }
+    if (n) { end(); s = n; if (!++id) id = 1; at = next = askMs = setMs = goneMs = 0; out = 0; is = lnk::RADIO_CALLING; known = false; }
     if (!s) return;
     if (s->stop) { end(); return; }
     const uint32_t now = millis();
@@ -544,7 +549,7 @@ struct Far {
     }
     if (goneMs) { goneMs = 0; known = false; setMs = 0; }
     if (!setMs || now - setMs > (known ? lnk::kOrderMs : 200)) set();
-    if (!askMs || now - askMs > (at ? 120 : 60)) ask();      // an answer takes 10 to 30 ms
+    if (out ? now - askMs > 150 : !askMs || now - askMs > 40) { if (out) lost++; anew(); ask(); }      // lost on the way; or it had no more a moment ago
   }
   void take(const lnk::Frame &f) {
     if (!s || !f.n || f.data[0] != id) return;
@@ -553,12 +558,15 @@ struct Far {
       if (f.n < sizeof a) return;
       memcpy(&a, f.data, sizeof a);
       const size_t n = f.n - sizeof a;
-      if (a.at != at || !n || s->ring.size() - s->ring.used() <= n) return;
+      if (a.at != at) return;
+      if (!n || s->ring.size() - s->ring.used() <= n) { anew(); return; }
       const uint8_t *p = f.data + sizeof a;
       s->ring.write(p, n);
       s->got += n; at += n;
       if (s->keep && !rec) { void *m = psNew(sizeof(Fetch)); if (m) rec = new (m) Fetch(s); }
       if (rec) rec->keep(p, n);
+      if (n < lnk::kPiece) { anew(); return; }         // that was all it had
+      if (out) out--;
       ask();
       return;
     }
@@ -569,7 +577,9 @@ struct Far {
     const size_t n = f.n - sizeof r;
     memcpy(t, f.data + sizeof r, n); t[n] = 0;
     known = true;
-    if (r.to < at) at = 0;                          // it has started anew
+    to = r.to;
+    if (r.to < at) { at = 0; anew(); }              // it has started anew
+    if (r.from > at) { at = r.from; anew(); }       // or gone on without us
     {
       std::lock_guard<std::mutex> g(s_lock);
       if (r.text == lnk::RADIO_WHY) strlcpy(s->why, t, sizeof s->why);
@@ -1543,6 +1553,7 @@ void soundJson(JsonObject o) {
   o["signal"] = (bool)s_signalOn; o["speech"] = (bool)s_voiceOn;
 #if defined(XIAO_LINK_ENABLED)
   o["via"] = s_now && s_now->radio && s_far.s == s_now ? "sense" : "";
+  if (s_far.s) { o["ahead"] = (int32_t)(s_far.to - s_far.at); o["lost"] = s_far.lost; }       // what the Sense has for us; pieces asked for again
 #endif
   o["on"] = !s_gone; o["codecMissing"] = s_codecMissing; o["load"] = s_load / 10.0f; o["gaps"] = (uint32_t)s_gaps; o["shed"] = (uint32_t)s_shed; o["gave"] = (uint32_t)s_gave;
   o["stackAudio"] = s_stackAudio; o["stackNet"] = s_stackNet; o["internalCost"] = s_costInternal;

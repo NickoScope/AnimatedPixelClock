@@ -21,7 +21,7 @@
 namespace {
 const uart_port_t kPort = UART_NUM_1;
 const int kRx = 45, kTx = 46;
-const int kRing = 1024;
+const int kRing = 2304;                       // two pieces of a station on their way while loop() is busy elsewhere
 
 lnk::Reader *s_reader = nullptr;               // PSRAM
 bool     s_ready = false, s_up = false, s_counted = false;
@@ -347,7 +347,7 @@ void linkLoop() {
   if (!s_reader) return;
   if (s_ready) {
     uint8_t b[128];
-    for (int k = 0; k < 8; k++) {
+    for (int k = 0; k < 20; k++) {
       const int n = uart_read_bytes(kPort, b, sizeof b, 0);
       if (n <= 0) break;
       feed(b, (size_t)n);

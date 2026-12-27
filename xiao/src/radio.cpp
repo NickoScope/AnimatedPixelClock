@@ -54,12 +54,12 @@ struct Call {                                  // one station's connections
       if (c->available() > 0) return c->read(p, n);
       if (!c->connected()) return 0;
       if (millis() - t0 > ms) return -1;
-      delay(5);
+      delay(2);
     }
   }
   void keep(const uint8_t *p, size_t n) {
     while (n && ours(id)) {
-      const uint32_t to = s_to, room = kRing - (to - s_asked);
+      const uint32_t to = s_to, room = kRing - 8192 - min<uint32_t>(to - s_asked, kRing - 8192);      // the last pieces may be asked for again
       const uint32_t k = min<uint32_t>(min<uint32_t>(room, n), kRing - to % kRing);
       if (!k) { delay(20); continue; }
       memcpy(s_ring + to % kRing, p, k);
@@ -137,6 +137,9 @@ bool online() {
   WiFi.persistent(false);
   WiFi.mode(WIFI_STA);
   WiFi.setSleep(false);
+  // A home has several stations of one name, and the first one heard may be the farthest.
+  WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
+  WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);
   WiFi.begin(n.ssid, n.pass);
   for (const uint32_t t0 = millis(); s_want && millis() - t0 < 15000;) {
     if (WiFi.status() == WL_CONNECTED) return true;
@@ -241,6 +244,14 @@ static void tick(uint32_t now) {
   else if (WiFi.getMode() != WIFI_OFF && now - s_idleMs > 60000) { WiFi.disconnect(true); WiFi.mode(WIFI_OFF); }
   if (s_want && s_news.exchange(false)) { for (uint8_t k = 0; k < 3; k++) say(k); saidMs = now; }
   else if (s_want && now - saidMs >= 1000) { saidMs = now; turn = (turn + 1) % 3; say(turn); }
+  static uint32_t valMs = 0, valTo = 0;
+  if (s_want && now - valMs >= 5000) {                                   // how well it hears the home, and how fast the station comes
+    const uint32_t to = s_to;
+    const lnk::Value v[] = {value("wifi", (float)WiFi.RSSI(), "dBm"), value("chan", (float)WiFi.channel(), ""),
+                            value("in", to >= valTo && valMs ? (to - valTo) / (float)(now - valMs) : 0, "KB/s"), value("ahead", (to - s_asked) / 1024.0f, "KB")};
+    self.values(v, 4);
+    valMs = now; valTo = to;
+  }
   const uint8_t is = !s_want ? 3 : (uint8_t)s_is;
   if (is != was) { was = is; self.say(is == 3 ? "off" : is == lnk::RADIO_PLAYS ? "a station" : is == lnk::RADIO_OVER ? "over" : "calling"); }
 }
