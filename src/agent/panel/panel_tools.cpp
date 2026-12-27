@@ -315,10 +315,12 @@ const ToolDef TOOLS[] = {
       "\"required\":[\"action\"],\"additionalProperties\":false}", 6, true, t_panel, false },
     { "sound", "Динамик панели: радио, медиатека, синтезатор, сигналы, твой голос. Что звучит сейчас, сказано в «подключено», поле «звук». Поле action:\n"
       "play: включить. what: станция или песня по части названия (сначала ищи в медиатеке), путь на карте (/music/jazz), либо адрес потока радио http, "
-      "MP3 или AAC, который ты нашёл в поиске. Папка играет целиком, shuffle true вперемешку.\n"
+      "MP3 или AAC, который ты нашёл в поиске (станции идут через модуль Sense, https он не умеет: ищи адрес http). Папка играет целиком, shuffle true вперемешку.\n"
       "library: что есть: станции, мелодии и папка карты path (по умолчанию /music); query ищет по названиям.\n"
       "stop, pause, resume, next, prev. volume: value 0-100; обычно 30-50, ночью не выше 20.\n"
       "keep_station: в избранное, what: название, url.\n"
+      "look: вид экрана «Радио» (сам экран открывает panel show, имя RADIO), value: 0 Янтарь, 1 Неон, 2 Дека (стрелки VU), 3 Синий (голубые стрелки), "
+      "4 Тюнер, 5 NickoScope-XY-Hi-Fi (волна и фигуры Лиссажу). На самом экране вид меняет ручка: щелчок станции, ещё щелчок громкость, ещё вид.\n"
       "compose: сыграть твою музыку. notes: ноты языком MML, save: имя латиницей, чтобы она осталась в медиатеке, loop true по кругу. "
       "Прежде чем сочинять, прочти навык panel_music: там язык нот, гармония и форма. В ответе придёт длина каждой партии в долях: должны сходиться. "
       "read: ноты сохранённой мелодии name, чтобы доработать её. Ты здесь композитор: выбери настроение, лад, форму и инструменты сам и доведи до хорошего.\n"
@@ -327,7 +329,7 @@ const ToolDef TOOLS[] = {
       "say: произнести text вслух, если голос настроен. Обычный ответ хозяину панель озвучит сама, это не нужно.\n"
       "record: on true записать на карту то, что звучит, on false закончить.\n"
       "Включай звук, когда хозяин просит о музыке, звуке или голосе; без просьбы не шуми. Рисунок к ответу всё равно рисуй: музыка и картина вместе.",
-      "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"play\",\"library\",\"stop\",\"pause\",\"resume\",\"next\",\"prev\",\"volume\",\"keep_station\",\"compose\",\"read\",\"signal\",\"say\",\"record\"]},"
+      "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"play\",\"library\",\"stop\",\"pause\",\"resume\",\"next\",\"prev\",\"volume\",\"look\",\"keep_station\",\"compose\",\"read\",\"signal\",\"say\",\"record\"]},"
       "\"what\":{\"type\":\"string\"},\"url\":{\"type\":\"string\"},\"path\":{\"type\":\"string\"},\"query\":{\"type\":\"string\"},\"shuffle\":{\"type\":\"boolean\"},\"value\":{\"type\":\"integer\"},"
       "\"notes\":{\"type\":\"string\"},\"save\":{\"type\":\"string\"},\"name\":{\"type\":\"string\"},\"loop\":{\"type\":\"boolean\"},\"text\":{\"type\":\"string\"},\"on\":{\"type\":\"boolean\"}},"
       "\"required\":[\"action\"],\"additionalProperties\":false}", 8, true, t_sound, false },

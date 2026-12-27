@@ -26,7 +26,9 @@
 #include <string.h>
 
 namespace lnk {
-const uint32_t kBaud      = 921600;
+const uint32_t kBaud      = 921600;         // both begin with it, and come back to it when the other falls silent
+const uint32_t kFaster[]  = {3000000, 2000000, 1500000};       // tried in this order (FAST)
+const uint32_t kFastLostMs = 2500;         // so long without a good frame at such a speed: back to kBaud
 const uint8_t  kProto     = 1;
 const size_t   kMaxData   = 1032;           // a piece of firmware and its place; big things are asked for piece by piece
 const size_t   kMaxSmall  = 192;            // of every other frame
@@ -47,6 +49,7 @@ enum Type : uint8_t {
   PIECE  = 9,     // Ask, then up to kPiece bytes from there
   SOUND  = 10,    // the visualizer's packet: "FFT1", 32 bands, 128 points of the wave (src/audio/audio_dsp.h)
   RADIO = 11,     // RadioSay, then a text: how the station is; at every change and once a second while it is wanted
+  FASTER = 13,    // Fast: the answer to FAST, the last word at the old speed
   RADIO_PIECE = 12,  // RadioAsk, then up to kPiece bytes of the station from there; none: they have not come yet
   // panel -> XIAO
   WELCOME = 16,   // Welcome: the answer to each HELLO
@@ -58,12 +61,13 @@ enum Type : uint8_t {
   LIGHT_CODE = 22, // LightCode: a piece of the text of an effect of the owner's own (light_code.h), before the LIGHT that starts it
   RADIO_SET = 24, // RadioSet, then the address of a station. A state like an ORDER: said again every kOrderMs, or it stops
   RADIO_ASK = 25, // RadioAsk: the bytes from there on, please
+  FAST = 27,      // Fast: let us speak so fast from the next word on
   NET = 26,       // Net: the home's Wi-Fi, before a RADIO_SET; the XIAO keeps it in RAM only
   LIGHT_ENV = 23,  // LightEnv: what the strip may follow: the picture on the screen, the hour, the air
 };
 const uint32_t kOrderMs = 2000, kOrderLostMs = 7000;
-inline size_t maxOf(uint8_t type) { return type == FW_DATA || type == PIECE || type == RADIO_PIECE || type == RADIO_SET ? kMaxData : kMaxSmall; }
-enum Can : uint16_t { CAN_KNOB = 1, CAN_CAMERA = 2, CAN_MIC = 4, CAN_RADAR = 8, CAN_UPDATE = 16, CAN_LEDS = 32, CAN_RADIO = 64 };
+inline size_t maxOf(uint8_t type) { return type == FW_DATA || type == PIECE || type == RADIO_PIECE || type == RADIO_SET || type == RADIO ? kMaxData : kMaxSmall; }
+enum Can : uint16_t { CAN_KNOB = 1, CAN_CAMERA = 2, CAN_MIC = 4, CAN_RADAR = 8, CAN_UPDATE = 16, CAN_LEDS = 32, CAN_RADIO = 64, CAN_FAST = 128, CAN_FETCH = 256 };      // FETCH: a RADIO_SET with on = 2
 
 #pragma pack(push, 1)
 struct Hello   { uint8_t proto; uint16_t can; uint32_t upS; uint16_t rttUs; uint16_t bad; char fw[16]; uint8_t build[8]; };   // build: the first bytes of its ELF's SHA-256
@@ -81,8 +85,12 @@ struct Shot    { uint8_t kind, id; uint32_t size; uint16_t w, h; };
 struct Ask     { uint8_t kind, id; uint32_t at; };
 // The station's sound as it came, without the titles put in between. id: of the session, a new one with every station.
 enum RadioIs : uint8_t { RADIO_CALLING = 0, RADIO_PLAYS = 1, RADIO_OVER = 2 };          // over: refused, or the address is no good
-enum RadioText : uint8_t { RADIO_WHY = 0, RADIO_NAME = 1, RADIO_TITLE = 2 };
+enum RadioText : uint8_t { RADIO_WHY = 0, RADIO_NAME = 1, RADIO_TITLE = 2, RADIO_HEAD = 3 };      // HEAD: of the HTTP answer, for a fetch
+// on: 0 let it go; 1 a station, its address follows; 2 a fetch: RadioTo, then the request as it is to be sent. A fetch has
+// an end and is not called again.
 struct RadioSet { uint8_t id, on; };
+struct RadioTo  { uint8_t ip[4]; uint16_t port; };
+struct Fast     { uint32_t baud; };
 struct RadioAsk { uint8_t id; uint32_t at; };
 struct RadioSay { uint8_t id, is, codec, text; uint16_t kbps; uint32_t from, to; };      // the bytes it has: from..to; codec: ns32_radio::Codec
 struct Net      { char ssid[33], pass[65]; };

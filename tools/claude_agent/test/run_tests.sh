@@ -11,3 +11,6 @@ $C -std=c++17 -g -O1 -Wall -Wextra -fsanitize=address,undefined -I../../src/agen
 $C -std=c++17 -g -O1 -Wall -Wextra -fsanitize=address,undefined -I../../src/agent/panel -I../../src/agent/core test/links_test.cpp ../../src/agent/panel/links.cpp ../../src/agent/core/orc_json.cpp ../../src/agent/core/orc_mem.cpp ../../src/agent/core/orc_stream.cpp -o "$B/l" && "$B/l"
 [ -x ../luasim/fxhost ] || python3 host/scene_try.py --build >/dev/null
 python3 test/sdk_check.py
+python3 test/guide_check.py
+python3 test/functions_check.py
+$C -std=c++11 -g -Wall -Wextra -fsanitize=address,undefined test/guide_merge_test.cpp -o "$B/g" && "$B/g"

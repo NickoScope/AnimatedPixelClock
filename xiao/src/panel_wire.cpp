@@ -49,7 +49,7 @@ void wireTell(const char *text) { wireSend(lnk::TEXT, text, strlen(text)); say(t
 static void hello() {
   lnk::Hello h = {};
   h.proto = lnk::kProto;
-  h.can = lnk::CAN_UPDATE;
+  h.can = lnk::CAN_UPDATE | lnk::CAN_FAST;
   for (Module *m = modules(); m; m = m->next) if (m->state == lnk::WORKING) h.can |= m->can;
   h.upS = millis() / 1000;
   h.rttUs = s_rtt;
@@ -154,6 +154,25 @@ static void take(const lnk::Frame &f) {
 
 bool wireBusy() { return fw.on; }
 
+// The panel asks for a higher speed (FAST); this side answers at the old one and changes. No good word for a while: back.
+static uint32_t s_baud = lnk::kBaud, s_goodMs = 0;
+static void speed(uint32_t b) {
+  uart_wait_tx_done(PORT, pdMS_TO_TICKS(100));
+  uart_set_baudrate(PORT, b);
+  uart_flush_input(PORT);
+  s_baud = b;
+  s_goodMs = millis();
+}
+static void faster(const lnk::Frame &f) {
+  lnk::Fast a;
+  memcpy(&a, f.data, sizeof a);
+  bool known = a.baud == lnk::kBaud;
+  for (const uint32_t b : lnk::kFaster) known = known || b == a.baud;
+  if (!known || a.baud == s_baud) return;
+  wireSend(lnk::FASTER, &a, sizeof a);
+  speed(a.baud);
+}
+
 void wireBegin() {
   static const uint8_t PINS[] = {pin::WIRE_TX, pin::WIRE_RX};
   pin::take("wire", PINS, 2);
@@ -176,8 +195,9 @@ void wireLoop() {
   int n;
   lnk::Frame f;
   while ((n = uart_read_bytes(PORT, b, sizeof b, 0)) > 0)
-    for (int i = 0; i < n; i++) { if (reader.feed(b[i], f)) take(f); byteMs = millis(); }
+    for (int i = 0; i < n; i++) { if (reader.feed(b[i], f)) { s_goodMs = millis(); if (f.type == lnk::FAST && f.n >= sizeof(lnk::Fast)) { faster(f); break; } take(f); } byteMs = millis(); }
   while (Serial.available() > 0) { usbByteMs = millis(); if (usbReader.feed((uint8_t)Serial.read(), f)) { s_usbMs = lnk::moment(millis()); take(f); } }
+  if (s_baud != lnk::kBaud && millis() - s_goodMs > lnk::kFastLostMs) speed(lnk::kBaud);
   if (millis() - byteMs > lnk::kQuietMs) while (reader.idle(f)) take(f);
   if (millis() - usbByteMs > lnk::kQuietMs) while (usbReader.idle(f)) { s_usbMs = lnk::moment(millis()); take(f); }
   if (s_up && millis() - s_welcomeMs > (fw.on ? 20000 : lnk::kLostMs)) { s_up = false; say("the panel is silent"); }

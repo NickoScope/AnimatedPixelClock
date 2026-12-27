@@ -215,6 +215,7 @@ String backup() {
     if (b && o.read(b, k) == k) put(strrchr(f, '/') + 1, b, k);
     heap_caps_free(b); o.close();
   }
+  { String s; if (linksSkill("panel_guide", s)) put("PANEL.md", (const uint8_t *)s.c_str(), s.length()); }      // the agent's guide, for the owner to read
   // What was made here and is nowhere else: the lights, the owner's screens, the composed music.
   for (const char *folder : {"/lights", "/lua", "/music"}) {
     File d = LittleFS.open(folder);

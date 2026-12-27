@@ -51,6 +51,7 @@ One line each: mood, what it is for, key and mode, tempo, metre, form in bars, w
 Sea: slow 6/8, pad and harp-like @47 arpeggios. Night: Dorian, e-piano, long rests. Rain: marimba or @109 in sixteenths, irregular rests. Snow: bells @15, @11, high and few. Space: pads in open fifths, no thirds, no drums. City: @34 bass, hats, e-piano sevenths. Festive: brass, claps, I-IV-V. Match the scene's period: seconds = beats * 60 / tempo.
 
 ## Working with the library
+Pieces the owner already has, by file name: fifth_orbit.mid "Пятая орбита", rock; tchaikovsky_february.mid Чайковский, Февраль; vivaldi_spring_1.mid, vivaldi_winter_1.mid, vivaldi_summer_3_storm.mid Вивальди, Весна, Зима, Гроза. scope_*.flac, if they are on the card, are oscilloscope music: the sound draws a picture on the last face of the RADIO screen (action look, value 5); play them quietly, about 30.
 Save under a clear Latin name, tell the owner its name. To change a piece: read it, change what was asked, keep the rest, save under the same name; a new version that is an experiment gets `_2`. After playing, say in one sentence what the music does. Do not copy a melody still in copyright; folk tunes and classics are free.
 
 ## Two examples

@@ -30,6 +30,7 @@ bool linkValue(const char *part, const char *key, float &v, uint32_t mostAgeMs);
 // then tells the temperature inside the case. false: there is no such sensor, or it is silent.
 bool linkRoom(float &tempC, float &humidity);
 void linkSay(uint8_t type, const void *data, size_t n);
+bool linkFast();                       // the wire runs above its first speed
 bool linkCan(uint16_t what);            // lnk::Can: it is there, says it can, and is not being updated
 void linkInfoJson(JsonObject o);        // "link" of /api/info
 void linkSenseJson(JsonObject o);       // GET /api/sense: its parts and what they measure

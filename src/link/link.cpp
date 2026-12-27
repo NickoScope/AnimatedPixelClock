@@ -21,7 +21,7 @@
 namespace {
 const uart_port_t kPort = UART_NUM_1;
 const int kRx = 45, kTx = 46;
-const int kRing = 2304;                       // two pieces of a station on their way while loop() is busy elsewhere
+const int kRing = 4608;                       // four pieces of music on their way while loop() is busy elsewhere
 
 lnk::Reader *s_reader = nullptr;               // PSRAM
 bool     s_ready = false, s_up = false, s_counted = false;
@@ -194,6 +194,36 @@ void fwLoop() {
   put(s_piece, len);       // waits for the hardware's queue: 10 ms
 }
 
+// ---- a higher speed: asked for once the Sense has settled, one step lower after every one that failed. The answer comes at the
+// old speed, then both change; no good word for kFastLostMs and each goes back to kBaud by itself.
+uint32_t s_baud = lnk::kBaud, s_fastMs = 0, s_badWas = 0, s_badMs = 0;
+uint8_t  s_fastTry = 0;
+void speed(uint32_t b) {
+  uart_wait_tx_done(kPort, pdMS_TO_TICKS(100));
+  uart_set_baudrate(kPort, b);
+  uart_flush_input(kPort);
+  dbgLogf("[link] %u baud\n", (unsigned)b);
+  s_baud = b;
+  s_helloMs = s_badMs = millis();
+  s_badWas = s_reader->bad;
+}
+void slower() { if (s_baud == lnk::kBaud) return; speed(lnk::kBaud); s_fastTry++; s_fastMs = millis(); }
+void fastLoop() {
+  const uint8_t steps = sizeof lnk::kFaster / sizeof lnk::kFaster[0];
+  const uint32_t now = millis();
+  if (s_baud != lnk::kBaud) {
+    if (now - s_helloMs > lnk::kFastLostMs) { slower(); return; }        // a HELLO comes every second
+    if (now - s_badMs > 10000) {                                         // more than a broken word a second: this wire is not for it
+      if (s_reader->bad - s_badWas > 10) { slower(); return; }
+      s_badWas = s_reader->bad; s_badMs = now;
+    }
+  } else if (s_up && !s_fw && (s_hello.can & lnk::CAN_FAST) && s_fastTry < steps && now - s_upMs > 8000 && now - s_fastMs > 5000) {
+    s_fastMs = now;
+    const lnk::Fast f = {lnk::kFaster[s_fastTry]};
+    say(lnk::FAST, &f, sizeof f);
+  }
+}
+
 // ---- the parts of the Sense: each says what it is, the panel knows none of them by name
 const uint8_t kParts = 16, kKeys = 12;
 struct Part { lnk::Module m; uint32_t ms; uint8_t n; lnk::Value v[kKeys]; uint32_t vMs[kKeys]; };
@@ -301,6 +331,7 @@ void take(const lnk::Frame &f) {
 #if defined(SOUND_ENABLED)
   case lnk::RADIO: case lnk::RADIO_PIECE: if (s_up) soundFarTake(f); break;
 #endif
+  case lnk::FASTER: { lnk::Fast a; if (s_up && f.n >= sizeof a) { memcpy(&a, f.data, sizeof a); if (a.baud != s_baud) speed(a.baud); } break; }
   case lnk::TEXT: {
     char line[121];
     const size_t n = f.n < sizeof line - 1 ? f.n : sizeof line - 1;
@@ -347,7 +378,7 @@ void linkLoop() {
   if (!s_reader) return;
   if (s_ready) {
     uint8_t b[128];
-    for (int k = 0; k < 20; k++) {
+    for (int k = 0; k < 40; k++) {
       const int n = uart_read_bytes(kPort, b, sizeof b, 0);
       if (n <= 0) break;
       feed(b, (size_t)n);
@@ -356,6 +387,7 @@ void linkLoop() {
   }
   if (millis() - s_byteMs > lnk::kQuietMs) { lnk::Frame f; while (s_reader->idle(f)) take(f); }
   fwLoop();
+  fastLoop();
   senseLoop();
   if (s_hellos && millis() - s_helloMs > (s_fw ? 15000 : lnk::kLostMs)) {      // it may be erasing its flash
     s_hellos = 0;
@@ -378,6 +410,7 @@ void linkLoop() {
 bool linkUp() { return s_up; }
 bool linkCan(uint16_t what) { return s_up && !s_fw && (s_hello.can & what); }
 bool linkExpected() { return s_knobOff; }
+bool linkFast() { return s_baud != lnk::kBaud; }
 void linkSay(uint8_t type, const void *data, size_t n) { if (s_up && !s_fw) say(type, data, n); }
 bool linkPart(const char *name) {
   for (uint8_t i = 0; s_up && !s_fw && s_parts && i < kParts; i++)
@@ -388,6 +421,7 @@ bool linkPart(const char *name) {
 void linkInfoJson(JsonObject o) {
   o["up"] = s_up;
   if (!s_reader) return;
+  o["baud"] = s_baud;
   o["frames"] = s_reader->good; o["bad"] = s_reader->bad; o["noise"] = s_reader->noise; o["downs"] = s_downs;
   if (s_fwNote[0]) o["update"] = (const char *)s_fwNote;
   if (s_fw) { o["updateAt"] = s_fwAt; o["updateOf"] = s_fwSize; }

@@ -511,7 +511,7 @@ struct Far {
   // Two pieces are asked for ahead: one there and back takes 40 ms, and a good station wants 24 of them a second.
   void ask() {
     if (!known || is == lnk::RADIO_CALLING && !at) return;
-    while (out < 2) {
+    while (out < (linkFast() ? 4 : 2)) {
       if (s->ring.size() - s->ring.used() <= (next - at) + lnk::kPiece + 1) return;
       const lnk::RadioAsk a = {id, next};
       linkSay(lnk::RADIO_ASK, &a, sizeof a);
@@ -526,14 +526,24 @@ struct Far {
       strlcpy(n.ssid, WiFi.SSID().c_str(), sizeof n.ssid); strlcpy(n.pass, WiFi.psk().c_str(), sizeof n.pass);
       linkSay(lnk::NET, &n, sizeof n);
     }
-    const size_t k = strlen(s->url);
-    uint8_t *b = (uint8_t *)psNew(k + sizeof(lnk::RadioSet));
+    const char *text = s->slim ? s->request : s->url;
+    const lnk::RadioSet on = {id, (uint8_t)(s->slim ? 2 : 1)};
+    const lnk::RadioTo to = {{(uint8_t)(s->ip >> 24), (uint8_t)(s->ip >> 16), (uint8_t)(s->ip >> 8), (uint8_t)s->ip}, s->port};
+    const size_t k = strlen(text), h = sizeof on + (s->slim ? sizeof to : 0);
+    uint8_t *b = (uint8_t *)psNew(k + h);
     if (!b) return;
-    const lnk::RadioSet on = {id, 1};
-    memcpy(b, &on, sizeof on); memcpy(b + sizeof on, s->url, k);
-    linkSay(lnk::RADIO_SET, b, k + sizeof on);
+    memcpy(b, &on, sizeof on);
+    if (s->slim) memcpy(b + sizeof on, &to, sizeof to);
+    memcpy(b + h, text, k);
+    linkSay(lnk::RADIO_SET, b, k + h);
     psFree(b);
     setMs = lnk::moment(millis());
+  }
+  void over() {                                     // read to its end, or refused
+    const bool whole = at > 0;
+    s->eof = true;
+    if (s->slim && !s->stop) report(whole ? EV_DECODED : EV_FAILED);
+    end();
   }
   void loop() {
     Session *n;
@@ -547,7 +557,8 @@ struct Far {
       if (now - goneMs > 1500) why(linkUp() ? "модуль Sense обновляется, радио пойдёт через него" : "нет модуля Sense, радио играет через него");
       return;
     }
-    if (goneMs) { goneMs = 0; known = false; setMs = 0; }
+    if (goneMs) { goneMs = 0; if (s->slim && at) { over(); return; } known = false; setMs = 0; }      // a track is not begun in the middle
+    if (known && is == lnk::RADIO_OVER && at >= to) { over(); return; }
     if (!setMs || now - setMs > (known ? lnk::kOrderMs : 200)) set();
     if (out ? now - askMs > 150 : !askMs || now - askMs > 40) { if (out) lost++; anew(); ask(); }      // lost on the way; or it had no more a moment ago
   }
@@ -573,8 +584,20 @@ struct Far {
     lnk::RadioSay r;
     if (f.n < sizeof r) return;
     memcpy(&r, f.data, sizeof r);
-    char t[lnk::kMaxSmall];
     const size_t n = f.n - sizeof r;
+    if (r.text == lnk::RADIO_HEAD) {
+      if (n && !s->head) {
+        char *h = (char *)psNew(n + 1);
+        if (!h) return;
+        memcpy(h, f.data + sizeof r, n);
+        { std::lock_guard<std::mutex> g(s_lock); s->head = h; }
+        report(EV_LINK); report(EV_HEAD);
+      }
+      known = true; to = r.to; is = r.is;
+      return;
+    }
+    char t[lnk::kMaxSmall];
+    if (n >= sizeof t) return;
     memcpy(t, f.data + sizeof r, n); t[n] = 0;
     known = true;
     to = r.to;
@@ -587,7 +610,7 @@ struct Far {
       if (r.text == lnk::RADIO_TITLE && n && strcmp(s->title, t)) { strlcpy(s->title, t, sizeof s->title); if (rec && rec->rec) rec->keepTitle(t); }
     }
     is = r.is;
-    if (is == lnk::RADIO_PLAYS && !s->live) {
+    if (is == lnk::RADIO_PLAYS && !s->live && !s->slim) {
       s->fmt = r.codec == ns32_radio::CODEC_AAC ? SND_AAC : r.codec == ns32_radio::CODEC_MP3 ? SND_MP3 : SND_AUTO;
       if (r.kbps) s->enough = r.kbps * 1000 / 8 * 3 / 2;          // a second and a half
       if (s->enough > s->ring.size() / 2) s->enough = s->ring.size() / 2;
@@ -595,7 +618,6 @@ struct Far {
       s->live = true;
       if (!post({STREAM, s, 0, 0, {}})) { drop(s); s->live = false; }
     }
-    if (is == lnk::RADIO_OVER) s->eof = true;
   }
 } s_far;
 // true: it goes by the Sense, and the session is taken care of.
@@ -603,7 +625,8 @@ bool startFar(Session *s) {
 #if defined(AGENT_TEST_HOST)
   if (!linkCan(lnk::CAN_RADIO)) return false;       // most tests of the twin have no Sense
 #endif
-  if (!s->radio || !linkExpected()) return false;   // a panel that never had one calls by itself
+  if (s->slim) { if (s->tls || !linkCan(lnk::CAN_FETCH)) return false; }
+  else if (!s->radio || !linkExpected()) return false;   // a panel that never had one calls by itself
   s->refs++;
   std::lock_guard<std::mutex> g(s_lock);
   if (s_farNext) drop(s_farNext);
@@ -1377,6 +1400,7 @@ void soundVolume(int v) {
   s_volume = v; C.volume = v; s_saveMs = millis(); s_saveConfig = true;
   if (!s_gone) post({VOLUME, nullptr, 0, v, {}});
 }
+void soundLook(int n) { C.look = constrain(n, 0, 5); s_saveConfig = true; s_saveMs = millis(); }
 int soundVolumeNow() { return s_volume; }
 
 bool soundSave(const char *name, const char *notes, String &why) {
@@ -1552,7 +1576,7 @@ void soundJson(JsonObject o) {
   o["rec"] = R.on || (s_now && s_now->keep); if (R.on) o["recSeconds"] = (uint32_t)R.seconds;
   o["signal"] = (bool)s_signalOn; o["speech"] = (bool)s_voiceOn;
 #if defined(XIAO_LINK_ENABLED)
-  o["via"] = s_now && s_now->radio && s_far.s == s_now ? "sense" : "";
+  o["via"] = s_now && s_far.s == s_now ? "sense" : "";
   if (s_far.s) { o["ahead"] = (int32_t)(s_far.to - s_far.at); o["lost"] = s_far.lost; }       // what the Sense has for us; pieces asked for again
 #endif
   o["on"] = !s_gone; o["codecMissing"] = s_codecMissing; o["load"] = s_load / 10.0f; o["gaps"] = (uint32_t)s_gaps; o["shed"] = (uint32_t)s_shed; o["gave"] = (uint32_t)s_gave;

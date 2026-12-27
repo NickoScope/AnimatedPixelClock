@@ -10,7 +10,7 @@ OUT = {
                               ("kHomeLua", A / "panel/home.lua"), ("kListenLua", A / "panel/listen.lua"), ("kNoticeLua", A / "panel/notice.lua"),
                               ("kBriefLua", A / "panel/brief.lua"), ("kClimateLua", A / "panel/climate.lua"),
                               ("kSkillLua", A / "panel/skill_lua.md"), ("kSkillDesign", A / "panel/skill_design.md"),
-                              ("kSkillMusic", A / "panel/skill_music.md")],
+                              ("kSkillMusic", A / "panel/skill_music.md"), ("kSkillGuide", A / "panel/PANEL.md")],
     A / "tasks_page.h": [("kTasksPage", A / "tasks.html")],
     A / "links_page.h": [("kLinksPage", A / "links.html")],
     A / "agent_page.h": [("kAgentPage", A / "page.html")],

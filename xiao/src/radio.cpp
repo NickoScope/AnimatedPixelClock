@@ -16,7 +16,7 @@
 static bool begin();
 static void tick(uint32_t now);
 static void take(const lnk::Frame &f);
-MODULE(radio, lnk::CAN_RADIO, begin, tick, take);
+MODULE(radio, lnk::CAN_RADIO | lnk::CAN_FETCH, begin, tick, take);
 
 namespace {
 const uint32_t kRing = 524288;                 // half a minute of a good station
@@ -26,7 +26,8 @@ std::atomic<uint8_t>  s_id{0}, s_is{lnk::RADIO_CALLING}, s_codec{0};
 std::atomic<uint16_t> s_kbps{0};
 std::atomic<bool>     s_want{false}, s_busy{false}, s_news{false};
 std::mutex s_lock;                             // the texts, the address, the net
-std::string s_url, s_text[3];                  // by lnk::RadioText
+std::string s_url, s_text[4];                  // by lnk::RadioText; of a fetch s_url is the request itself
+lnk::RadioTo s_fetch = {};                     // port 0: a station
 lnk::Net s_net = {};
 uint32_t s_setMs = 0, s_idleMs = 0;
 
@@ -128,6 +129,31 @@ End play(Call &f, ns32_radio::Url u, uint8_t *buf) {
   return OVER;
 }
 
+// Music Assistant's track: its own request, sent as it is; the answer's head goes to the panel, then the bytes to their end.
+void fetch(Call &f, uint8_t *buf) {
+  lnk::RadioTo to;
+  std::string q;
+  { std::lock_guard<std::mutex> g(s_lock); to = s_fetch; q = s_url; }
+  f.shut();
+  f.c = new WiFiClient;
+  if (!f.c->connect(IPAddress(to.ip[0], to.ip[1], to.ip[2], to.ip[3]), to.port, 8000)) { text(lnk::RADIO_WHY, "сервер не отвечает"); return; }
+  if (f.c->write((const uint8_t *)q.data(), q.size()) != q.size()) { text(lnk::RADIO_WHY, "связь оборвалась"); return; }
+  size_t have = 0, head = 0;
+  while (!head) {
+    if (have >= ns32_radio::MAX_HEAD) { text(lnk::RADIO_WHY, "непонятный ответ"); return; }
+    const int n = f.read(buf + have, ns32_radio::MAX_HEAD - have, 15000);
+    if (n <= 0) { if (n != -2) text(lnk::RADIO_WHY, "сервер молчит"); return; }
+    const size_t from = have > 3 ? have - 3 : 0;
+    have += n;
+    for (size_t i = from; i + 4 <= have && !head; i++) if (!memcmp(buf + i, "\r\n\r\n", 4)) head = i + 4;
+  }
+  text(lnk::RADIO_HEAD, std::string((const char *)buf, min<size_t>(head, 900)));
+  s_is = lnk::RADIO_PLAYS;
+  s_news = true;
+  f.keep(buf + head, have - head);
+  for (int n; (n = f.read(buf, 4096, 60000)) > 0;) f.keep(buf, n);       // a paused queue may be silent for long
+}
+
 bool online() {
   if (WiFi.status() == WL_CONNECTED) return true;
   lnk::Net n;
@@ -155,8 +181,14 @@ void work(void *) {
   while (buf && s_want) {
     const uint8_t id = s_id;
     ns32_radio::Url u;
-    { std::lock_guard<std::mutex> g(s_lock); if (!ns32_radio::parse_url(s_url, u)) u.host.clear(); }
-    if (u.host.empty()) { text(lnk::RADIO_WHY, "адрес не подходит"); s_is = lnk::RADIO_OVER; s_news = true; }
+    bool one;
+    { std::lock_guard<std::mutex> g(s_lock); one = s_fetch.port; if (one || !ns32_radio::parse_url(s_url, u)) u.host.clear(); }
+    if (one) {
+      Call f(id);
+      if (online()) fetch(f, buf);
+      f.shut();
+      if (ours(id)) { s_is = lnk::RADIO_OVER; s_news = true; }
+    } else if (u.host.empty()) { text(lnk::RADIO_WHY, "адрес не подходит"); s_is = lnk::RADIO_OVER; s_news = true; }
     else {
       Call f(id);
       for (int tries = 0; ours(id); tries++) {
@@ -178,12 +210,13 @@ void work(void *) {
 }
 
 void say(uint8_t k) {
-  uint8_t f[lnk::kMaxSmall];
+  static uint8_t f[lnk::kMaxData];              // loop()'s alone
+  const size_t most = k == lnk::RADIO_HEAD ? sizeof f : lnk::kMaxSmall;
   lnk::RadioSay r = {s_id, s_is, s_codec, k, s_kbps, 0, s_to};
   r.from = r.to > kRing ? r.to - kRing : 0;
   std::string t;
   { std::lock_guard<std::mutex> g(s_lock); t = s_text[k]; }
-  size_t n = min(t.size(), sizeof f - sizeof r);
+  size_t n = min(t.size(), most - sizeof r);
   while (n < t.size() && n && ((uint8_t)t[n] & 0xC0) == 0x80) n--;       // not half a letter
   memcpy(f, &r, sizeof r);
   memcpy(f + sizeof r, t.data(), n);
@@ -210,7 +243,13 @@ static void take(const lnk::Frame &f) {
     // Another station. The task leaves the old one within a few ms and must be out of the ring before it is begun anew.
     s_want = false;
     if (s_busy) return;                        // the next RADIO_SET, 0.2 s later, finds it gone
-    { std::lock_guard<std::mutex> g(s_lock); s_url.assign((const char *)f.data + sizeof s, f.n - sizeof s); for (std::string &t : s_text) t.clear(); }
+    { std::lock_guard<std::mutex> g(s_lock); {
+      const size_t skip = s.on == 2 ? sizeof s_fetch : 0;
+      if (f.n < sizeof s + skip) return;
+      s_fetch = {};
+      if (skip) memcpy(&s_fetch, f.data + sizeof s, skip);
+      s_url.assign((const char *)f.data + sizeof s + skip, f.n - sizeof s - skip);
+    } for (std::string &t : s_text) t.clear(); }
     s_is = lnk::RADIO_CALLING; s_codec = 0; s_kbps = 0;
     s_to = 0; s_asked = 0;
     s_id = s.id;
@@ -242,8 +281,8 @@ static void tick(uint32_t now) {
   }
   if (s_want || s_busy) s_idleMs = now;
   else if (WiFi.getMode() != WIFI_OFF && now - s_idleMs > 60000) { WiFi.disconnect(true); WiFi.mode(WIFI_OFF); }
-  if (s_want && s_news.exchange(false)) { for (uint8_t k = 0; k < 3; k++) say(k); saidMs = now; }
-  else if (s_want && now - saidMs >= 1000) { saidMs = now; turn = (turn + 1) % 3; say(turn); }
+  if (s_want && s_news.exchange(false)) { if (s_fetch.port) { say(lnk::RADIO_HEAD); say(lnk::RADIO_WHY); } else for (uint8_t k = 0; k < 3; k++) say(k); saidMs = now; }
+  else if (s_want && now - saidMs >= 1000) { saidMs = now; turn = (turn + 1) % 3; say(s_fetch.port ? turn ? lnk::RADIO_WHY : lnk::RADIO_HEAD : turn); }
   static uint32_t valMs = 0, valTo = 0;
   if (s_want && now - valMs >= 5000) {                                   // how well it hears the home, and how fast the station comes
     const uint32_t to = s_to;

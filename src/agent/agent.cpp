@@ -728,6 +728,7 @@ struct PanelWorld : World, Card, Photos, Device {
     else if (!strcmp(op, "resume")) soundPause(false);
     else if (!strcmp(op, "next") || !strcmp(op, "prev")) { ok = soundSkip(op[0] == 'n' ? 1 : -1); why = "дальше ничего нет"; }
     else if (!strcmp(op, "volume")) { soundVolume(json_int(json_get(in, "value"), soundVolumeNow())); said = String("громкость ") + soundVolumeNow(); }
+    else if (!strcmp(op, "look")) { const int n = json_int(json_get(in, "value"), 0); soundLook(n); said = String("вид радио ") + constrain(n, 0, 5); }
     else if (!strcmp(op, "keep_station")) { take("url"); json_str(json_get(in, "what"), more); ok = soundKeep(what.c_str(), more.c_str(), why); }
     else if (!strcmp(op, "compose")) {
       take("notes"); json_str(json_get(in, "save"), more);

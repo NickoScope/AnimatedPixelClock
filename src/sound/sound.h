@@ -41,6 +41,7 @@ void soundStop();                                                            // 
 void soundQuiet();                                                           // *  the signals and the speech only
 void soundPause(bool on);                                                    // *
 void soundVolume(int percent);                                               // *  0..100, kept
+void soundLook(int n);                                                        // *  which face the radio on the screen wears, kept
 int  soundVolumeNow();                                                       // *
 bool soundSave(const char *name, const char *notes, String &said);           // *  a melody into the library: the card, or the flash. said: where, or why not
 bool soundRead(const char *name, String &notes);                             // *  and back

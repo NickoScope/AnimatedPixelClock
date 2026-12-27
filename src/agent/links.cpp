@@ -1,5 +1,6 @@
 // See links.h.
 #include "links.h"
+#include "guide_merge.h"
 #if defined(AGENT_ENABLED)
 #include <Arduino.h>
 #include <LittleFS.h>
@@ -49,11 +50,37 @@ Span row(const char *key, const char *name) {
 }
 
 struct Skill { char name[25], about[220]; };
+// The guide (panel/PANEL.md) lies whole in the panel's memory: the agent reads this file and the owner edits it. A new
+// firmware puts what is new in it among the owner's lines (guide_merge.h); .sum remembers which lines were the firmware's.
+const char *const kGuide = "/agent/PANEL.md", *const kGuideSum = "/agent/PANEL.sum";
+const size_t kGuideMax = 16000;
+String guide() {
+  File o = LittleFS.exists(kGuide) ? LittleFS.open(kGuide, "r") : File();
+  const String t = o ? o.readString() : String();
+  return t.length() ? t : String(kSkillGuide);
+}
+bool put(const char *path, const void *p, size_t n) {
+  LittleFS.mkdir("/agent");
+  File o = LittleFS.open("/agent/guide.tmp", "w");
+  const bool ok = o && o.write((const uint8_t *)p, n) == n;
+  if (o) o.close();
+  return ok && LittleFS.rename("/agent/guide.tmp", path);
+}
+bool guideWrite(const std::string &t) { return put(kGuide, t.data(), t.size()); }
+void guideBegin() {
+  const std::vector<uint32_t> now = guide_sums(kSkillGuide);
+  std::vector<uint32_t> was;
+  if (File o = LittleFS.exists(kGuideSum) ? LittleFS.open(kGuideSum, "r") : File()) { was.resize(o.size() / 4); o.read((uint8_t *)was.data(), was.size() * 4); }
+  const bool there = LittleFS.exists(kGuide);
+  if (there && was == now) return;
+  const std::string t = guide_merge(there ? std::string(guide().c_str()) : std::string(), kSkillGuide, was);
+  if (guideWrite(t) && put(kGuideSum, now.data(), now.size() * 4)) dbgLogf("[links] the agent's guide: %u B%s\n", (unsigned)t.size(), there ? ", this firmware's news put in" : "");
+}
 const int kSkills = 16;
 #if defined(SOUND_ENABLED)
-const char *const kOurs[] = {kSkillLua, kSkillDesign, kSkillMusic};   // built in, first in the list
+const char *const kOurs[] = {kSkillGuide, kSkillLua, kSkillDesign, kSkillMusic};   // built in, first in the list
 #else
-const char *const kOurs[] = {kSkillLua, kSkillDesign};
+const char *const kOurs[] = {kSkillGuide, kSkillLua, kSkillDesign};
 #endif
 const int kNOurs = sizeof kOurs / sizeof kOurs[0];
 Skill *s_skills = nullptr; int s_nskills = 0; bool s_scanned = false;
@@ -315,7 +342,7 @@ const char *entry(JsonObjectConst in, JsonObject o, bool mcp) {
 void handle() {
   if (webOriginForeign() || webHostForeign()) return refuse(403, "refused: this request came from another origin");
   if (!server.header("Content-Type").startsWith("application/json")) return refuse(415, "Content-Type must be application/json");
-  if (server.clientContentLength() > 16384) return refuse(413, "body too large");
+  if (server.clientContentLength() > 49152) return refuse(413, "body too large");
   JsonDocument in(webJsonAllocator()), d(webJsonAllocator()), all(webJsonAllocator());
   if (deserializeJson(in, server.arg("plain")) || !in.is<JsonObject>()) return refuse(400, "invalid JSON");
   if (!agentPinOk(in["pin"] | (const char *)nullptr)) return;
@@ -369,7 +396,11 @@ void handle() {
     if (!linksSkill(name.c_str(), s)) return refuse(404, "такого навыка нет");
     d["text"] = s;
     return reply(200, d);
-  } else if (op != "list") return refuse(400, "one of list, api, mcp, skill, read, remove, try, tools, got");
+  } else if (op == "guide") {                                // the agent's one guide, whole; an empty text: the firmware's again
+    const char *text = in["text"] | "";
+    if (strlen(text) > kGuideMax) return refuse(400, "руководство длиннее 16000 байт: агент читает его целиком");
+    if (!guideWrite(text[0] ? std::string(text) : std::string(kSkillGuide))) return refuse(500, "не записалось");
+  } else if (op != "list") return refuse(400, "one of list, api, mcp, skill, guide, read, remove, try, tools, got");
   for (const char *k : {"apis", "mcp"}) {
     JsonArray l = d[k].to<JsonArray>();
     for (JsonObjectConst x : all[k].as<JsonArrayConst>()) {
@@ -383,6 +414,7 @@ void handle() {
   for (int i = 0; i < s_nskills; i++) { JsonObject o = l.add<JsonObject>(); o["name"] = s_skills[i].name; o["about"] = s_skills[i].about; o["own"] = i >= kNOurs; }
   { std::lock_guard<std::mutex> g(s_lock); d["mcpNote"] = String(s_mcpNote); }
   d["card"] = sdCardIn();
+  d["guide"] = guide();
   reply(200, d);
 }
 }  // namespace
@@ -399,6 +431,7 @@ void linksLoop() {
       if (b && o.read((uint8_t *)b, n) == n && json_valid(b, n)) { b[n] = 0; std::lock_guard<std::mutex> g(s_lock); s_text = b; b = nullptr; } else dbgLogf("[links] %s is not readable\n", kFile);
       heap_caps_free(b); o.close();
     }
+    guideBegin();
     skillsRead();
   }
   const uint32_t now = millis();
@@ -467,7 +500,10 @@ void linksBrief(JsonObject o) {
 }
 bool linksSkill(const char *name, String &out) {
   if (!link_name_ok(name)) return false;
-  for (int i = 0; i < kNOurs && i < s_nskills; i++) if (!strcmp(name, s_skills[i].name)) { out = kOurs[i]; return true; }
+  for (int i = 0; i < kNOurs && i < s_nskills; i++) if (!strcmp(name, s_skills[i].name)) {
+    out = kOurs[i] == kSkillGuide ? guide() : String(kOurs[i]);
+    return true;
+  }
   size_t n = 0; char *b = sdFileRead((String("/skills/") + name + "/SKILL.md").c_str(), 64 * 1024, n);
   if (!b) return false;
   b[utf8_cut(b, n, kSkillMax)] = 0;

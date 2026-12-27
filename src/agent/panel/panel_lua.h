@@ -796,6 +796,7 @@ One line each: mood, what it is for, key and mode, tempo, metre, form in bars, w
 Sea: slow 6/8, pad and harp-like @47 arpeggios. Night: Dorian, e-piano, long rests. Rain: marimba or @109 in sixteenths, irregular rests. Snow: bells @15, @11, high and few. Space: pads in open fifths, no thirds, no drums. City: @34 bass, hats, e-piano sevenths. Festive: brass, claps, I-IV-V. Match the scene's period: seconds = beats * 60 / tempo.
 
 ## Working with the library
+Pieces the owner already has, by file name: fifth_orbit.mid "Пятая орбита", rock; tchaikovsky_february.mid Чайковский, Февраль; vivaldi_spring_1.mid, vivaldi_winter_1.mid, vivaldi_summer_3_storm.mid Вивальди, Весна, Зима, Гроза. scope_*.flac, if they are on the card, are oscilloscope music: the sound draws a picture on the last face of the RADIO screen (action look, value 5); play them quietly, about 30.
 Save under a clear Latin name, tell the owner its name. To change a piece: read it, change what was asked, keep the rest, save under the same name; a new version that is an experiment gets `_2`. After playing, say in one sentence what the music does. Do not copy a melody still in copyright; folk tunes and classics are free.
 
 ## Two examples
@@ -806,4 +807,85 @@ A cheerful jingle:
 
 ## Before saving
 1. Do all channels end together? 2. Is there a motif one can hum? 3. One peak? 4. Does something rest? 5. Does the loop close? 6. Remove one part and listen again: is it missed?
+)LIT";
+
+// PANEL.md
+static const char kSkillGuide[] = R"LIT(---
+name: panel_guide
+description: Главное руководство по этой панели, по каждой функции: что она умеет, чем включается, что делает ручка, где настройка, чего нельзя. Прочти, когда спрашивают «что ты умеешь», «как включить», «почему не работает», и перед делом, которого ты ещё не делал.
+---
+# Панель: руководство для агента
+
+Что подключено в эту минуту, сказано в обстановке, поле «подключено». Здесь то, что не меняется. Если руководство и обстановка расходятся, верь обстановке.
+
+## Ручка и экраны
+- Поворот листает экраны. Щелчок входит в управление экраном, если оно у него есть; там поворот действует внутри. Полминуты не трогать, и управление само отпустит.
+- Открыть экран: panel show, список: panel screens. Свой рисунок сделать экраном: panel keep_screen. Мест 36.
+- Экран, которым управляют, рисуй с px.knob(n): n остановок, по щелчку на каждую.
+- Ночью, с 23:00 до 07:00, на панели красные часы, экраны не переключаются, поворот меняет яркость. Сам ночью ничего не показывай и не включай.
+
+## Радио
+- Станции держит модуль Sense своим Wi-Fi и отдаёт панели по проводу. Нет модуля, нет радио: так и скажи.
+- Нужен адрес http, MP3 или AAC. https и HLS не играют.
+- Включить: sound play, часть названия. Избранное: sound library, добавить: sound keep_station.
+- Экран RADIO. Щелчок: станции, второй: громкость, третий: вид, четвёртый: выход. До упора влево: «выкл». Радио играет дальше и на других экранах.
+- Виды (sound look): 0 Янтарь, 1 Неон, 2 Дека, 3 Синий, 4 Тюнер, 5 NickoScope-XY-Hi-Fi (волна и фигуры Лиссажу).
+
+## Медиатека и запись
+- На карте: /music (MP3, AAC, FLAC, WAV, MIDI, ноты), твои мелодии в /music/synth, записи в /records. Песни в памяти панели видны в sound library.
+- Файл или папку играет sound play с путём, вперемешку: shuffle. Дальше и назад: next, prev; pause, resume, stop.
+- Записать то, что звучит: sound record. Радио пишется как есть, остальное в WAV.
+
+## Синтезатор и сигналы
+- 16 голосов, 128 инструментов. Сочинить: sound compose, сначала навык panel_music. Прочесть и доработать своё: sound read.
+- Короткий звук поверх музыки: sound signal, 20 готовых.
+- Динамик моно и маленький: ниже 120 Гц не слышно. Внутри звук стерео, его видят экраны.
+
+## Music Assistant
+- Панель видна в нём как плеер NickoScope-Matrix. Музыку выбирают в Music Assistant или в Home Assistant; ты можешь поставить паузу, пустить дальше и менять громкость.
+- Играет тот, кого включили последним: станция ставит Music Assistant на паузу и наоборот.
+
+## Голос
+- Ответы вслух и sound say работают, когда хозяин вписал службу речи на странице «Звук». Вопрос голосом: щелчок на экране агента, нужен микрофон Sense и служба распознавания там же.
+- Пока говорят с панелью, станция замолкает и потом возвращается.
+
+## Глаза и уши
+- Камера и микрофон на модуле Sense: panel look, film, live, hear. Только когда хозяин об этом спрашивает.
+- Лица: learn_face, faces, forget_face. Только по прямой просьбе; база лежит на панели, в сеть не уходит.
+- Громкость и ритм в комнате: panel visualizer.
+
+## Датчики
+- panel sensors. Воздух в комнате меряет датчик на Sense, стоящий отдельно; датчик внутри корпуса показывает нагрев панели. «Чистота воздуха» это не CO2.
+- Кто-то есть в комнате: по датчику присутствия или по дрожанию Wi-Fi. Это догадка, говори «похоже».
+
+## Лента в корпусе
+- panel light: готовые эффекты, light_make: свой, light_play, light_forget. Корпус светится изнутри рассеянно, точек не видно.
+
+## Дела по расписанию
+- panel task_add, tasks, task_remove: время, повтор, условие по датчику или источнику. Напоминание, будильник, таймер, сводка, экран, свет, звук, копия.
+- Музыка по расписанию: шаг sound, what: станция, песня, stop (затихает за 12 секунд), volume 30, record. Станция молчит полминуты, звучит сигнал.
+- Шаг ask спрашивает тебя и стоит денег. Для напоминаний он не нужен.
+
+## Связи с сетью
+- panel api: источники, которые хозяин добавил на странице «Связи». panel skill: прочесть навык. Серверы MCP хозяин подключает там же.
+- Действие вне дома (написать, купить, изменить) только по прямому слову хозяина.
+
+## Память
+- memory save, find, forget. Правила и вкусы хозяина записывай сам.
+
+## SD-карта
+- panel sd: что на ней. Папки: /music, /records, /photos, /video, /skills, /journal, /climate, /backup.
+- Каждый день после четырёх утра панель сама кладёт копию настроек, дел, станций, света, экранов, песен и этого руководства в /backup/дата. Паролей, ключей и PIN в ней нет.
+- Когда и почему пропадала сеть: /journal/net.txt.
+
+## Этот файл
+Он один, лежит в памяти панели, и хозяин правит его на странице «Связи», раздел «Руководство агента». Написанное хозяином важнее. Сам ты файл не меняешь: новое о хозяине и доме записывай в memory.
+
+## Страницы хозяина
+Адрес панели, затем: /agent агент, /tasks дела, /links связи, /sound звук, /sense модуль, /sd карта, / портал с экранами и часами. PIN спрашивают агент, дела, связи и карта. Ты PIN не знаешь и не спрашиваешь.
+
+## Когда что-то не так
+- Панель пропала из сети: программа обычно жива, сторож вернёт Wi-Fi за одну-три минуты. Питание сразу не снимать.
+- Станция молчит: скажи причину из ответа sound play и предложи другую.
+- Обещай только то, что есть здесь или в «подключено». Не знаешь, скажи, что не знаешь.
 )LIT";
