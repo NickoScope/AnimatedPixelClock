@@ -125,9 +125,12 @@ static inline uint32_t webHeapStreakNow(uint32_t streak, uint32_t sinceLastRefus
 // the radio's receive buffers come from; a response has to fit in the second
 // with the radio's buffer still left over. `brokerUp` says whether anything can
 // still ask for a task-sized contiguous block.
-static inline bool webHeapTooTight(uint32_t largestFreeBlock, uint32_t largestDmaBlock, bool brokerUp) {
+// 2026-12-27: the DMA line is of what is free in all, and only one packet of it has to be in one piece. After a restart of
+// Wi-Fi the panel had 13,464 B free, the largest piece 4,596 B, and refused every page until it was switched off. A page
+// keeps two packets on their way now (src/net/in_flight.h), each with a buffer of its own.
+static inline bool webHeapTooTight(uint32_t largestFreeBlock, uint32_t largestDmaBlock, bool brokerUp, uint32_t freeDma) {
   const uint32_t keep = brokerUp ? WEB_HEAP_KEEP_FOR_RADIO : WEB_HEAP_KEEP_FOR_OTHERS;
-  return largestFreeBlock < keep || largestDmaBlock < WEB_HEAP_KEEP_DMA;
+  return largestFreeBlock < keep || largestDmaBlock < WEB_HEAP_KEEP_FOR_RADIO || freeDma < WEB_HEAP_KEEP_DMA;
 }
 
 // True while the portal should refuse large responses: the radio failed

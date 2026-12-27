@@ -187,10 +187,11 @@ struct Tls : Transport {
 #if defined(AGENT_TEST_HOST)
     if (!strcmp(host, "api.anthropic.com")) {
       c = new (std::nothrow) WiFiClient;
-      if (c && !netLinkGood() && pipeCan()) {
+      if (c && pipeCan()) {
         const uint16_t local = pipeOpen(AGENT_TEST_HOST, AGENT_TEST_PORT, ms);
         testPiped = local != 0;
-        return local && c->connect(IPAddress(127, 0, 0, 1), local, (int32_t)ms);
+        if (local && c->connect(IPAddress(127, 0, 0, 1), local, (int32_t)ms)) return true;
+        if (testPiped) { testPiped = false; pipeClose(); }
       }
       return c && c->connect(AGENT_TEST_HOST, AGENT_TEST_PORT, (int32_t)ms);
     }
@@ -200,6 +201,7 @@ struct Tls : Transport {
     if (!t) return false;
     t->setCACert(kAgentRootsPem);
     t->setHandshakeTimeout(ms / 1000 ? ms / 1000 : 1);
+    t->senseFirst();
     if (t->connect(host, port, (int32_t)ms)) { if (t->piped()) dbgLogf("[agent] %s: by the Sense\n", host); return true; }
     char why[80] = "";
     t->lastError(why, sizeof why);

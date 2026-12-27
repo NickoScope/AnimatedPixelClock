@@ -301,7 +301,10 @@ static bool begin() {
   if (!pin::take("camera", PINS, sizeof PINS)) return false;
   // The first word to it after a start is often not answered (2026-12-27), the next one is.
   bool there = false;
-  for (int i = 0; i < 3 && !there; i++) { if (i) delay(200); there = power(true); }
+  // Asked again every 30 s by main.cpp, once then: each try holds loop(), and with it the wire, the radio and the pipe.
+  static bool again = false;
+  for (int i = 0; i < (again ? 1 : 3) && !there; i++) { if (i) delay(200); there = power(true); }
+  again = true;
   if (!there) { self.say(s_trouble); return false; }
   char name[24];
   const uint16_t id = esp_camera_sensor_get()->id.PID;

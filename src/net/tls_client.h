@@ -38,13 +38,16 @@ public:
   // The base's connect() with a time calls the one without, which is virtual: calling the former from here goes round for ever.
   int connect(const char *host, uint16_t port) override { return connect(host, port, _timeout > 0 ? _timeout : 10000); }
   int connect(const char *host, uint16_t port, int32_t ms) override {
-    if (netLinkGood() || !pipeCan()) {
+    if (senseFirst_ && pipeCan() && bySense(host, port, ms)) return 1;
+    if (netLinkGood() || !pipeCan() || senseFirst_) {
       { const Room r(ask_); _timeout = ms; if (WiFiClientSecure::connect(host, port)) return 1; }
-      if (!pipeCan()) return 0;
+      if (!pipeCan() || senseFirst_) return 0;
     }
     return bySense(host, port, ms);
   }
   bool piped() const { return piped_; }
+  // For what is big: 80 KB of a question by the panel's Wi-Fi took the memory its radio needs, and the link with it.
+  void senseFirst() { senseFirst_ = true; }
   TlsClient(const TlsClient &) = delete;
   TlsClient &operator=(const TlsClient &) = delete;
   ~TlsClient() { stop(); }                 // then the base's own stop() finds -1
@@ -62,7 +65,7 @@ private:
     Room(const Room &) = delete;
   };
   const bool ask_;
-  bool piped_ = false;
+  bool piped_ = false, senseFirst_ = false;
   int bySense(const char *host, uint16_t port, int32_t ms) {
     if (xTaskGetCurrentTaskHandle() == loopTaskHandle) return 0;       // loop() is what carries it
     const uint16_t local = pipeOpen(host, port, ms < 5000 ? 5000 : ms);

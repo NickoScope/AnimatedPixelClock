@@ -1766,7 +1766,7 @@ static bool webRefuseBig() {
   // come back yet. Both mean the same thing to a big response: wait your turn.
   if (netLockBusy() || webHeapTooTight(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
                       heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA | MALLOC_CAP_8BIT),
-                      nbAllMigrated())) {
+                      nbAllMigrated(), heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA | MALLOC_CAP_8BIT))) {
     s_webRefused++;
     netMarkHttp();
     server.sendHeader("Retry-After", "1");
