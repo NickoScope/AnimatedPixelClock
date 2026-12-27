@@ -8,8 +8,12 @@ import glob, pathlib, struct, sys
 from cryptography import x509
 from cryptography.hazmat.primitives import serialization as S
 
+# Google Trust Services and Cloudflare send their GTS Root R4 signed by GlobalSign's first root, and ESP-IDF looks for the
+# issuer of the last certificate sent, not for R4 itself. certifi has dropped that root (good until 2028-01-28): without it
+# every address behind Cloudflare was "no connection" (2026-12-27). SHA-256 EB:D4:10:40:E4:BB:3E:C7:42:C9:E3:81:D3:1E:F2:A4...
+EXTRA = pathlib.Path(__file__).with_name("globalsign_r1.pem")
 src = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else sorted(glob.glob(str(pathlib.Path.home() / ".platformio/penv/lib/python*/site-packages/certifi/cacert.pem")))[-1])
-certs = sorted((c.subject.public_bytes(), c.public_key().public_bytes(S.Encoding.DER, S.PublicFormat.SubjectPublicKeyInfo)) for c in x509.load_pem_x509_certificates(src.read_bytes()))
+certs = sorted((c.subject.public_bytes(), c.public_key().public_bytes(S.Encoding.DER, S.PublicFormat.SubjectPublicKeyInfo)) for c in x509.load_pem_x509_certificates(src.read_bytes() + b"\n" + EXTRA.read_bytes()))
 b = struct.pack(">H", len(certs)) + b"".join(struct.pack(">HH", len(n), len(k)) + n + k for n, k in certs)
 rows = "\n".join(",".join(map(str, b[i:i + 40])) + "," for i in range(0, len(b), 40))
 dst = pathlib.Path(__file__).resolve().parents[2] / "src/agent/roots_bundle.h"

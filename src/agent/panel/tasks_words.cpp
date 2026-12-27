@@ -243,6 +243,13 @@ void task_phrase(MemPool &m, const char *text, time_t now, const char *screens, 
         else if (x->is(v, "спроси спрашивай")) { const int u = x->is(v + 1, "у") ? 1 : 0; if (!x->is(v + 1 + u, "claude клода клод")) return; kind = ASK; x->use(v, v + 1 + u); }
         else { kind = SHOW; x->use(v, v); }
     }
+    // Two errands in one breath, "напомни про пирог и буди по будням": one task cannot be both, and half of it must not be lost.
+    // Claude makes two of them.
+    for (int k = i + 1; k < n; k++) {
+        if (x->t[k].used) continue;
+        if (x->is(k, "напомни напоминай разбуди буди")) return;
+        if (x->is(k - 1, "и а потом затем") && x->is(k, "включи выключи поставь заведи покажи показывай спроси сделай сыграй скажи запиши погаси зажги")) return;
+    }
     // the first words after it that say nothing: "мне", "нам", "меня", ", что", "чтобы"
     for (int k = 0; k < n; k++) { if (x->t[k].used) continue; if (x->is(k, "мне нам меня нас")) { x->use(k, k); continue; } break; }
 

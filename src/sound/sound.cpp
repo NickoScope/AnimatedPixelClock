@@ -1018,7 +1018,8 @@ void analyse() {
     s_tapSeen += audiodsp::kHop;
     audiodsp::Frame &f = S->frame;
     if (!S->dsp.processHop(S->hop, f)) continue;
-    if (f.packets != s_packets) { s_packets = f.packets; vizIngestMic(f.packet, audiodsp::kPacketLen); }
+    audioOwnFrame(f, f.packets != s_packets);
+    s_packets = f.packets;
     std::lock_guard<std::mutex> g(s_lock);
     s_levels.bass = f.bass; s_levels.mid = f.mid; s_levels.treble = f.treble;
     s_levels.level = (f.bass + f.mid + f.treble) / 3;

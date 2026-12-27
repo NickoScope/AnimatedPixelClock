@@ -58,6 +58,9 @@ bool audioI2sBusy();
 bool audioRemote(bool there);
 void audioRemotePacket(const uint8_t *p, int n);   // its "FFT1" packet
 
+// The panel's own loudspeaker (src/sound): each frame of what it plays, for the visualizer. loop() only.
+void audioOwnFrame(const audiodsp::Frame &a, bool newPacket);
+
 // network.cpp, for each "FFT1" packet from the PC: false when it must be dropped.
 bool audioAcceptPcPacket();
 

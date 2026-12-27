@@ -433,6 +433,15 @@ static bool s_remote = false;                 // the Sense's microphone is there
 bool audioRemote(bool there) { s_remote = there; return micFeedsViz(); }
 void audioRemotePacket(const uint8_t *p, int n) { if (s_remote && micFeedsViz()) vizIngest(p, n); }
 
+void audioOwnFrame(const audiodsp::Frame &a, bool newPacket) {
+  if (newPacket) vizIngestMic(a.packet, audiodsp::kPacketLen);
+#if defined(VIZ_WOW_ENABLED)
+  wow::VizFrame v;                            // styles 7-14 live on whole frames: from packets alone they stayed black
+  toVizFrame(a, v);
+  vizWowFeed(v);
+#endif
+}
+
 bool audioI2sBusy() { return s_task != nullptr; }
 
 void audioPoll(bool vizShown, bool vizSelected) {
