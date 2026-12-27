@@ -8,7 +8,8 @@ the SHA-256. FAKE_FACES="1,2" are the people in every photo, by number.
 
 It says HELLO with the build that is inside the panel's firmware, so that no update begins, names its parts, and
 answers the orders for a photo with PHOTO.jpg, and for a film with a few bytes and a clip of its small copies
-(SMALL.jpg beside it, 128 x 64, if there is one). No camera and no microphone are behind it."""
+(SMALL.jpg beside it, 128 x 64, if there is one). A recording (rec) is the file FAKE_WAV, 16 kHz mono, given back after its own length.
+No camera and no microphone are behind it."""
 import hashlib, os, pathlib, random, struct, sys, time, urllib.request
 
 def crc(b, c=0xFFFF):
@@ -65,6 +66,8 @@ while time.time() - t0 < secs:
             if t == 19:
                 p, w, arg, i = struct.unpack("<12s12sHB", d); p, w = p.split(b"\0")[0].decode(), w.split(b"\0")[0].decode()
                 if (p, w, arg) != (orders[-1] if orders else None): orders.append((p, w, arg)); print(f"{now - t0:6.1f} order {p} {w} {arg}", flush=True)
+                if w == "rec" and i not in done and os.environ.get("FAKE_WAV"):
+                    done.add(i); wav = pathlib.Path(os.environ["FAKE_WAV"]).read_bytes(); queue.append((now + len(wav) / 32000 + 1.2, 3, i, wav))
                 if w in ("photo", "film") and i not in done:
                     done.add(i)
                     if w == "photo": queue += [(now, 2, i, photo), (now + 1, 6, i, faces())]

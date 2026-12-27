@@ -712,7 +712,7 @@ void senseLoop() {
     else if (now - rx.askMs > 200 && now - rx.askMs < 6000) { const uint32_t was = rx.askMs; ask(); rx.askMs = was + 200; }   // lost: again, and the clock of patience runs on
   }
   see(s_photo, "camera", 15000);
-  see(s_rec, "sound", s_rec.arg * 1000u + 10000);
+  see(s_rec, "sound", (s_rec.arg & 0xFF) * 1000u + 10000);
   see(s_film, "camera", (s_film.arg >> 1) * 1000u + 15000);
   see(s_clip, "camera", 300000);
   see(s_faces, "camera", 25000);
@@ -746,6 +746,20 @@ void senseRender() {
   display.print(t);
 }
 
+bool senseSay(int most, const char *&why) {
+  if (!linkPart("sound")) { why = "микрофон не на связи"; return false; }
+  if (s_rec.step == ASKED || s_rec.step == COMING) { why = "запись уже идёт"; return false; }
+  if (filmBusy()) { why = "сейчас пишется видео"; return false; }
+  want(s_rec, "rec", lnk::RECORDING, (uint16_t)(constrain(most, 2, 20) | 0x100), false);
+  return true;
+}
+int  senseSayStep() { const uint8_t s = s_rec.step; return s == READY ? 1 : s == ASKED || s == COMING ? 0 : -1; }
+bool senseSayTake(uint8_t *&p, uint32_t &n) {
+  if (s_rec.step != READY || !s_rec.p) return false;
+  p = s_rec.p; n = s_rec.n;
+  s_rec.p = nullptr; s_rec.n = 0; s_rec.step = 0;      // a question is not a recording to keep
+  return true;
+}
 bool sensePhoto(bool flash, const char *&why) {
   if (!linkPart("camera")) { why = "камера не на связи"; return false; }
   if (s_photo.step == ASKED || s_photo.step == COMING) { why = "снимок уже делается"; return false; }
@@ -970,7 +984,7 @@ void senseWebBegin() {
   s_film.what = "film"; s_film.kind = lnk::VIDEO;
   s_clip.what = "clip"; s_clip.kind = lnk::CLIP;
   s_faces.what = "faces"; s_faces.kind = lnk::FACES;
-  server.on("/sense", HTTP_GET, []() { server.send_P(200, "text/html; charset=utf-8", kSensePage); });
+  server.on("/sense", HTTP_GET, []() { webSendPage(kSensePage); });
   server.on("/api/sense", HTTP_GET, handleGet);
   server.on("/api/sense", HTTP_POST, handlePost);
   server.on("/api/sense/shot", HTTP_GET, handleShot);

@@ -194,6 +194,11 @@ static UriRecorder s_uriRecorder;
 const char *webLastUri() { return s_uriRecorder.last; }
 uint32_t webRequestCount() { return s_uriRecorder.count; }
 
+void webSendPage(const char *page) {
+  for (const uint32_t t0 = millis(); heap_caps_get_free_size(MALLOC_CAP_INTERNAL) < 20000 && millis() - t0 < 300;) delay(5);
+  server.send_P(200, "text/html; charset=utf-8", page);
+}
+
 void setupWebServer() {
  server.addHandler(&s_uriRecorder);   // first, so it sees every request
  // WebServer keeps only the request headers it is told to collect, in one list

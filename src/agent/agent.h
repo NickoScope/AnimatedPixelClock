@@ -27,6 +27,7 @@ void agentLoop();
 // The answer has the screen: main.cpp shows LUA_FX_RAM instead of the page.
 bool agentOnScreen();
 bool agentPhotoOnScreen();             // and its picture is a photograph the knob can zoom
+bool agentThinking();                  // a question is with Claude now
 bool agentAnswering();                 // thinking, or its answer is on the screen; not the mirror of its page
 void agentDismiss();                   // the knob or the remote was touched
 
@@ -41,6 +42,10 @@ bool agentPinOk(const char *given);
 bool agentKeySave(const char *v);      // nullptr removes it
 bool agentKeyStored();
 void agentForget();                    // the factory reset: PIN, key, facts
+
+// A question asked aloud (src/sound/voice_in.cpp): what to show meanwhile, or why it came to nothing; then the question.
+void agentHeard(const char *now, const char *why);
+uint16_t agentAskAloud(const char *text);                     // its number, 0: refused
 
 void agentWebBegin();                  // /agent and /api/agent
 #endif

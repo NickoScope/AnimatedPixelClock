@@ -326,7 +326,7 @@ const char *sdFileWrite(const char *path, const uint8_t *p, size_t n) {
 }
 
 void sdFilesWebBegin() {
-  auto page = []() { server.send_P(200, "text/html; charset=utf-8", kSdPage); };
+  auto page = []() { webSendPage(kSdPage); };
   server.on("/sd", HTTP_GET, page);
   server.on("/api/sd", HTTP_POST, handleOps);
   server.on("/api/sd/file", HTTP_GET, handleGet);

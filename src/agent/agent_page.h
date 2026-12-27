@@ -37,7 +37,7 @@ li{margin:6px 0}li button{min-height:36px;padding:5px 12px;margin-left:6px}ul{pa
 <form id="fKey"><label for="key">Ключ, начинается с sk-ant-</label><input id="key" type="password" autocomplete="off" maxlength="159">
 <div class="row"><button class="go">Сохранить ключ</button><span class="err" id="keyE" role="status"></span></div></form></section>
 <section id="sAsk" hidden><form id="fAsk"><label for="q">Вопрос</label><textarea id="q" maxlength="500" placeholder="Что летит надо мной? Нарисуй маяк в шторм."></textarea>
-<div class="row"><button class="go" id="go">Спросить</button><button type="button" id="stop" hidden>Отменить</button><button type="button" class="keep" id="save" hidden>Сохранить</button><button type="button" id="mk" hidden>Сделать экраном</button><button type="button" id="off" hidden>Убрать с экрана</button>
+<div class="row"><button class="go" id="go">Спросить</button><button type="button" id="mic">Спросить голосом</button><button type="button" id="stop" hidden>Отменить</button><button type="button" class="keep" id="save" hidden>Сохранить</button><button type="button" id="mk" hidden>Сделать экраном</button><button type="button" id="off" hidden>Убрать с экрана</button>
 <label class="chk"><input type="checkbox" id="scr" checked>Показывать на панели</label><span class="dim" id="st" role="status"></span></div></form></section>
 <section id="sLog" hidden><h2>Ответы</h2><div id="log" aria-live="polite"></div></section>
 <section id="sAlb" hidden><h2>Альбом <span class="dim" id="albN"></span></h2><div id="alb"></div><p class="dim" id="albE">Пусто. Нажмите «Сохранить» после ответа с рисунком, и он останется здесь.</p><div class="row"><button type="button" id="albM" hidden>Показать ещё</button><span class="err" id="albS" role="status"></span></div></section>
@@ -95,6 +95,11 @@ $('save').onclick=async()=>{const b=$('save');b.disabled=true;try{await api({sav
 const ST={accepted:'Принято',thinking:'Думаю…',search:'Ищу в интернете…',answer:'Готово'},TL={get_aircraft:'Смотрю самолёты…',get_ships:'Смотрю яхты…',get_air_quality:'Смотрю воздух…',draw_scene:'Рисую…',show_photo:'Ищу фото…',sd_card:'Смотрю SD-карту…',remember:'Запоминаю…',forget:'Забываю…'};
 $('q').onkeydown=e=>{if(e.key=='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('fAsk').requestSubmit()}};
 $('fAsk').onsubmit=async e=>{e.preventDefault();const q=$('q').value.trim();if(!q||busy)return;busy=-1;try{busy=(await api({ask:q,screen:$('scr').checked,session:sess})).id}catch(x){busy=0;$('st').textContent=x.message;return}
+await follow(q)};
+$('mic').onclick=async()=>{if(busy)return;busy=-1;$('mic').disabled=true;let q='';try{let h=(await api({listen:true})).heard;$('st').textContent='Говорите…';
+for(let n=0;n<80&&(h.state=='hearing'||h.state=='reading');n++){await wait(700);h=(await api({heard:true})).heard;$('st').textContent=h.state=='reading'?'Разбираю…':'Говорите…'}
+if(h.state!='done'||!h.id)throw Error(h.why||'Не расслышал');q=h.text;busy=h.id}catch(x){busy=0;$('mic').disabled=false;$('st').textContent=x.message;return}$('mic').disabled=false;await follow(q)};
+async function follow(q){
 document.body.classList.add('busy');show('save',false);$('go').disabled=true;show('stop',true);$('st').textContent='Принято';let miss=0,first=1;
 while(busy){await wait(first?120:1000);first=0;let s;try{s=await api({state:busy});miss=0}catch(x){if(++miss>8){$('st').textContent='Связь потеряна';break}continue}
 $('st').textContent=s.state=='tool'?TL[s.tool]||'Работаю…':ST[s.state]||'';if(s.done){if(s.code!=8){const d=document.createElement('div'),a=document.createElement('div'),b=document.createElement('div');a.className='q';b.className='a';a.textContent=q;b.textContent=s.text=='.'?'Ответ нарисован на экране.':s.text;d.append(a,b);$('log').prepend(d);show('sLog',true);$('q').value=''}$('st').textContent='';break}}

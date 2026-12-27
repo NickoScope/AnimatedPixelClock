@@ -10,6 +10,7 @@
 #include "blob.h"
 #include "board.h"
 #include "module.h"
+#include "phrase.h"
 #include "sound.h"
 
 static bool begin();
@@ -23,6 +24,7 @@ const int kMostS = 20;
 volatile bool     s_listen = false;
 volatile uint32_t s_orderMs = 0;
 volatile uint8_t  s_rec = 0, s_recS = 0;
+volatile bool     s_phrase = false;                        // the recording ends when the speaker does (the order's 0x100)
 uint8_t  s_recDone = 0;
 const char *volatile s_trouble = nullptr;
 portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
@@ -71,6 +73,7 @@ void work(void *) {
   size_t wavAt = 0, wavOf = 0;
   float dc = 0;
   uint32_t openedMs = 0;
+  static Phrase phrase;
   // Three samples into one for the recording: a low-pass under 8 kHz, then every third.
   static float tail[24];
   float fir[24], sum = 0;
@@ -113,9 +116,12 @@ void work(void *) {
           wav = (uint8_t *)ps(wavOf);
           if (!wav) { s_trouble = "no memory for the recording"; s_rec = 0; break; }
           wavHead(wav, wavOf - 44, 16000);
+          phrase = Phrase();
         }
         memcpy(wav + wavAt, &s, 2);
-        if ((wavAt += 2) >= wavOf) {
+        wavAt += 2;
+        if (s_phrase && phrase.feed(s)) { wavOf = wavAt; wavHead(wav, wavOf - 44, 16000); }
+        if (wavAt >= wavOf) {
           soundLoud((int16_t *)(wav + 44), (wavOf - 44) / 2);
           if (!s_blob.offer(lnk::RECORDING, id, wav, wavOf, 0, 0, 15000)) heap_caps_free(wav);
           wav = nullptr;
@@ -166,7 +172,7 @@ static void take(const lnk::Frame &f) {
   lnk::Order o;
   if (!orderFor("sound", f, o)) return;
   if (!strcmp(o.what, "rec")) {
-    if (o.id && o.id != s_recDone && !s_rec) { s_recDone = o.id; s_recS = (uint8_t)constrain((int)o.arg, 1, kMostS); s_rec = o.id; }
+    if (o.id && o.id != s_recDone && !s_rec) { s_recDone = o.id; s_phrase = o.arg & 0x100; s_recS = (uint8_t)constrain((int)(o.arg & 0xFF), 1, kMostS); s_rec = o.id; }
     return;
   }
   s_listen = !strcmp(o.what, "listen");

@@ -208,7 +208,7 @@ String backup() {
   auto put = [&](const String &name, const uint8_t *p, size_t k) { if (const char *e = sdFileReplace((String(dir) + "/" + name).c_str(), p, k)) bad = e; else n++; };
   { const String s = exportConfigJson(false); put("settings.json", (const uint8_t *)s.c_str(), s.length()); }
   // No PIN, no key and no source with its secret: whoever takes the card out would have them.
-  for (const char *f : {"/agent/tasks.json", "/agent/oracle_facts.json"}) {
+  for (const char *f : {"/agent/tasks.json", "/agent/oracle_facts.json", "/sound/stations.tsv"}) {
     File o = LittleFS.exists(f) ? LittleFS.open(f, "r") : File();
     if (!o) continue;
     const size_t k = o.size(); uint8_t *b = (uint8_t *)psNew(k + 1);
@@ -241,10 +241,7 @@ struct Runner : TaskRunner {
       case Act::Timer: notice("timer", s.text, late); x = "таймер"; ring("timer", s.text, SOUND_OWNER); break;
       case Act::Sound: {
 #if defined(SOUND_ENABLED)
-        String why;
-        if (!strcmp(s.name, "stop")) soundStop();
-        else if (s.name[0] == '/' ? soundFolder(s.name, false, SOUND_OWNER, why) : soundFind(s.name, SOUND_OWNER, why) || soundSignal(s.name, SOUND_OWNER, why)) x = String("играет ") + s.name;
-        else x = "не заиграло: " + why;
+        soundTask(s.name, x);
 #else
         x = "звука нет";
 #endif
@@ -577,6 +574,6 @@ bool errandsAct(const char *a, Span in, String &said) {
 }
 void errandsWebBegin() {
   server.on("/api/tasks", HTTP_POST, handle);
-  server.on("/tasks", HTTP_GET, []() { server.send_P(200, "text/html; charset=utf-8", kTasksPage); });
+  server.on("/tasks", HTTP_GET, []() { webSendPage(kTasksPage); });
 }
 #endif

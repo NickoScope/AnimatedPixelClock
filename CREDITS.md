@@ -178,3 +178,12 @@ FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
 COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
 IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+## Sound (src/sound, lib/)
+
+- **lib/micro_mp3** and **lib/micro_flac**: microMP3 0.2.3 and microFLAC 0.2.0 by Kevin Ahrendt, https://github.com/esphome-libs,
+  Apache-2.0. microMP3 wraps the OpenCORE MP3 decoder, (C) PacketVideo, from Android. ARM assembly and Ogg are left out.
+- **lib/pvaac**: the AAC and HE-AAC decoder of PacketVideo from the Android Open Source Project, Apache-2.0, with repairs listed in its NOTICE.
+- **src/sound/es8311.cpp**: the register sequence follows Espressif's esp-bsp component es8311, Apache-2.0.
+- **src/sound/slim.cpp**: written from the SlimProto protocol as music-assistant/aioslimproto (Apache-2.0) speaks it.
+- **lib/ns32_synth**, `radio_proto`, `station_list`: from the owner's NickoScope32.

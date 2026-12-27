@@ -77,6 +77,7 @@ class SndCore {
   void stopSignals();                                 // the jingle and the tones
   void volume(int percent);                           // 0..100, evenly loud to the ear
   void streamGain(float g) { streamGain_ = g; }
+  void hush(bool v) { hush_ = v; }                    // somebody speaks to the panel: the music all but gone
   void shed() { engine_.shedVoice(); }                // too slow: the quietest voice goes
   int voices() const { return engine_.activeVoices(); }
 
@@ -102,6 +103,7 @@ class SndCore {
   bool von_ = false, vfill_ = false, vlast_ = false;
   float vpeak_ = .05f;
   int vtail_ = 0;
+  bool hush_ = false;
   Tone tone_[TONES] = {};
   int tones_ = 0;
   uint32_t rng_ = 0x2545F491;

@@ -23,6 +23,9 @@ extern WebServer server;
 void setupWebServer();
 
 // Web handlers
+// A page of a module, 15-25 KB out of flash. Each closed connection keeps up to 5.7 KB of internal RAM until the browser has
+// taken its last bytes, so five pages asked for in a row left 4.3 KB (panel, 2.15.0): the next one waits for them a little.
+void webSendPage(const char *page);
 void handleRoot();
 void handlePortalCss();
 void handlePortalJs();

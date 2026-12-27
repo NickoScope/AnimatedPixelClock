@@ -190,6 +190,7 @@ int getOptimalRefreshRate();
 #include "media/media.h"
 #include "agent/agent.h"
 #include "sound/sound.h"
+#include "sound/voice_in.h"
 #include "agent/photo_view.h"
 #include "debug/sd_journal.h"
 #include "radio/radio_sense.h"
@@ -923,6 +924,9 @@ static void ctrlBrowse(int8_t d) {
   ctrlPage = ctrlNextVisited(ctrlPage, d);
   if (ctrlPage == PAGE_CLOCK) clockStyleBrowseEnter(d);
   else ctrlToast(ctrlPageName(ctrlPage));
+#if defined(SOUND_ENABLED)
+  soundScreen(ctrlPageName(ctrlPage));
+#endif
 }
 
 #if defined(FLIGHTBOARD_ENABLED)
@@ -1234,7 +1238,20 @@ void loop() {
       if (photoViewIsOpen()) { ctrlPage = PAGE_PHOTO; ctrlEntered = true; ctrlToast("TURN: ZOOM"); }
       continue;
     }
-    if (agentOnScreen()) { agentDismiss(); continue; }   // the first touch gives the page back
+    if (agentOnScreen()) {                                // the first touch gives the page back
+#if defined(VOICE_IN_ENABLED)
+      voiceInStop();
+#endif
+      agentDismiss();
+      continue;
+    }
+#if defined(VOICE_IN_ENABLED)
+    if (ctrlPage == PAGE_AGENT && (e == CTRL_PRESS || e == CTRL_LONG)) {   // a click on the agent's own page: speak
+      String why;
+      if (!voiceInStart(why)) agentHeard(nullptr, why.c_str());
+      continue;
+    }
+#endif
 #endif
 #if defined(NIGHT_CLOCK_ENABLED)
     if (nightEvent(e)) continue;                          // by night a turn is its brightness, a press the panel back

@@ -120,6 +120,20 @@ def special(req):
         if results:
             return 200, say(str(results[-1]["content"])[:300])
         return 200, message([dict(tool(1, "panel"), input={"action": m[1], "name": m[2], "query": m[3]})], "tool_use")
+    m = re.match(r"sound (\w+) ?(.*)", q)
+    if m:                                 # sound library, sound play radio x, sound volume 30, sound {"action":...}
+        if results:
+            return 200, say(str(results[-1]["content"])[:900])
+        extra = {"value": int(m[2])} if m[2].isdigit() else {"what": m[2], "name": m[2], "text": m[2]} if m[2] else {}
+        return 200, message([dict(tool(1, "sound"), input=dict(extra, action=m[1]))], "tool_use")
+    if q.startswith("compose"):           # the skill is read, a piece played and saved, read back
+        steps = [("panel", {"action": "skill", "name": "panel_music"}),
+                 ("sound", {"action": "compose", "notes": "t84 #1 @5 o4 v64 [l8 d a >d f< a >d< a f]2 #3 @34 o2 l4 v84 [d d a a]2 #4 @74 o5 l2 v80 a f", "save": "evening_sea"}),
+                 ("sound", {"action": "compose", "notes": "t84 c d x"}), ("sound", {"action": "read", "name": "evening_sea"}), ("sound", {"action": "library"})]
+        if len(results) < len(steps):
+            return 200, message([dict(tool(20 + len(results), steps[len(results)][0]), input=steps[len(results)][1])], "tool_use")
+        assert "Composing for this panel" in str(results[0]["content"]), results[0]
+        return 200, say(" | ".join(str(r["content"])[:160] for r in results[1:]))
     m = re.match(r"device (\w+) ?(.*)", q)
     if m:                                 # device live, device film 5, device show las vegas
         if results:

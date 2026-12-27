@@ -506,6 +506,6 @@ void linksMcpEnd(bool ok, const char *detail) {
 }
 void linksWebBegin() {
   server.on("/api/links", HTTP_POST, handle);
-  server.on("/links", HTTP_GET, []() { server.send_P(200, "text/html; charset=utf-8", kLinksPage); });
+  server.on("/links", HTTP_GET, []() { webSendPage(kLinksPage); });
 }
 #endif

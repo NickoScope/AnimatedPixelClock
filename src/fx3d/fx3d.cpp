@@ -522,7 +522,7 @@ void fx3dBegin() {
   }
   profileLoad();
   server.on("/api/fx3d", HTTP_GET, handleApi);
-  server.on("/fx3d", HTTP_GET, []() { server.send_P(200, "text/html; charset=utf-8", kFx3dPage); });
+  server.on("/fx3d", HTTP_GET, []() { webSendPage(kFx3dPage); });
   Serial.printf("[fx3d] %d scenes, %d looks, %u B of frame buffers in PSRAM, internal free %u -> %u B\n",
                 kCatalogCount, LOOK_COUNT - 1, (unsigned)(kFrameBytes + sizeof(Encoder)), (unsigned)before,
                 (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));

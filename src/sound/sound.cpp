@@ -18,11 +18,13 @@
 #include <sys/stat.h>
 #include <dirent.h>
 #include "es8311.h"
+#include "motif.h"
 #include "radio_proto.h"
 #include "signals.h"
 #include "slim.h"
 #include "sound_page.h"
 #include "station_list.h"
+#include "voice_in.h"
 #include "../audio/audio_dsp.h"
 #include "../audio/audio_mic.h"
 #include "../debug/dbg_log.h"
@@ -34,8 +36,11 @@
 #include "../lua/px_sound_host.h"
 #include "../viz/visualizer.h"
 #include "../web/web.h"
+#include "../weather/weather.h"
 #if defined(AGENT_ENABLED)
 #include "../agent/links.h"
+#include "../agent/agent.h"
+#include "orc_mem.h"
 #endif
 
 extern WebServer server;
@@ -45,8 +50,8 @@ namespace {
 // ------------------------------------------------------------ the board (docs/02 of the knowledge base)
 const i2s_port_t kPort = I2S_NUM_0;                 // shared with the microphones' ES7210: one of them at a time
 const int kMclk = 12, kBclk = 43, kWs = 38, kDout = 21, kAmp = 11;
-const int kDmaBufs = 6, kDmaFrames = 256;           // 6 KB of internal RAM, 32 ms
-const uint32_t kIdleMs = 4000, kAudioStack = 4608, kNetStack = 3840, kTlsStack = 9216;   // used at the most: 2.4, 2.3 KB (twin, 2026-12-27)
+const int kDmaBufs = 5, kDmaFrames = 240;           // 4.8 KB of internal RAM, 25 ms: a frame of AAC+ takes 18
+const uint32_t kIdleMs = 4000, kAudioStack = 3328, kNetStack = 3328, kTlsStack = 9216;   // used at the most: 1.6, 2.3 KB (twin, 2026-12-27)
 const int kVoices = 16;
 
 const uint32_t kTap = 65536;                        // frames of stereo kept: 1.4 s, so a slow card loses nothing of a recording
@@ -70,6 +75,7 @@ struct Session {
   char kept[96] = "";                                         // where; the net task's
   std::atomic<uint32_t> got{0};
   std::atomic<int> refs{1};
+  uint32_t id = 0;
 };
 void drop(Session *s) {
   if (!s || --s->refs) return;
@@ -84,13 +90,15 @@ Session *newSession(size_t bytes) {
   s->mem = (uint8_t *)psNew(bytes);
   if (!s->mem) { drop(s); return nullptr; }
   s->ring.init(s->mem, bytes);
+  static std::atomic<uint32_t> ids{0};
+  s->id = ++ids;
   return s;
 }
 
 // ------------------------------------------------------------ orders for the audio task, and what it reports
-enum Op : uint8_t { STREAM, STREAM_NEXT, STREAM_STOP, VOICE, SONG, SONG_STOP, JINGLE, TONE, QUIET, PAUSE, VOLUME };
+enum Op : uint8_t { STREAM, STREAM_NEXT, STREAM_STOP, VOICE, SONG, SONG_STOP, JINGLE, TONE, QUIET, PAUSE, VOLUME, HUSH };
 struct Cmd { Op op; void *p; size_t n; int a; SndTone t; };
-enum Event : uint8_t { EV_HEAD, EV_LINK, EV_STARTED, EV_DECODED, EV_ENDED, EV_STARVED, EV_FAILED, EV_READ, EV_DONE };   // the last two: of a file
+enum Event : uint8_t { EV_HEAD, EV_LINK, EV_STARTED, EV_DECODED, EV_ENDED, EV_STARVED, EV_FAILED, EV_READ, EV_NEXT, EV_DONE };   // the last three: of a file
 const int kCmds = 32, kEvents = 32;
 
 struct State {
@@ -104,6 +112,8 @@ struct State {
 State *S = nullptr;
 std::mutex s_lock;                                  // orders, events, names; held for a few copies
 SndCore *s_core = nullptr;                          // the audio task's while it lives
+std::atomic<bool> s_listening{false}, s_fresh{false};       // s_fresh: something was started since the fade began
+char *s_backUrl = nullptr; char s_backName[64] = "";  // under s_lock: a station that made room for speech and comes back
 std::atomic<int> s_nets{0};                         // net tasks alive
 Session *s_start = nullptr;                         // under s_lock: waits for the one before it to be gone
 Session *s_now = nullptr, *s_then = nullptr, *s_say = nullptr;   // under s_lock: what is asked for (each a reference)
@@ -122,7 +132,7 @@ bool s_codecMissing = false;
 struct Config {
   int volume = 40;
   bool screens = false, night = false, ma = true, hourly = false, speak = true;   // speak: once there is a voice
-  String maHost, name = "NickoScope-Matrix", sayUrl, sayVoice, sayHeader, saySecret;
+  String maHost, name = "NickoScope-Matrix", sayUrl, sayVoice, sayHeader, saySecret, hearUrl, hearHeader, hearSecret;
 } C;
 std::atomic<int> s_volume{40};
 const char *kDir = "/sound", *kConfig = "/sound/config.json", *kStations = "/sound/stations.tsv", *kMusic = "/music";
@@ -134,6 +144,7 @@ bool post(const Cmd &c) {
   std::lock_guard<std::mutex> g(s_lock);
   if ((S->cmdIn + 1) % kCmds == S->cmdOut) return false;
   S->cmd[S->cmdIn] = c;
+  if (c.op == STREAM || c.op == SONG) s_fresh = true;
   S->cmdIn = (S->cmdIn + 1) % kCmds;
   s_wanted = true;
   return true;
@@ -158,33 +169,64 @@ bool allowed(SoundBy by, String &why) {
 // ------------------------------------------------------------ the net task
 struct Fetch {
   Session *s;
-  WiFiClient *c = nullptr;
+  TlsClient *c = nullptr;                          // https; a plain address has the bare socket: WiFiClient keeps 1.4 KB of internal RAM to itself
+  int fd = -1;
   uint8_t *buf = nullptr;
   explicit Fetch(Session *to) : s(to) {}
   ~Fetch() { shut(); keepEnd(); }
-  void shut() { if (c) { c->stop(); delete c; c = nullptr; } }
+  void shut() { if (c) { c->stop(); delete c; c = nullptr; } if (fd >= 0) { ::close(fd); fd = -1; } }
   bool say(const char *why) { std::lock_guard<std::mutex> g(s_lock); strlcpy(s->why, why, sizeof s->why); return false; }
   bool open(const ns32_radio::Url &u) {
     shut();
+    IPAddress a(s->ip >> 24, s->ip >> 16, s->ip >> 8, s->ip);
     if (u.tls) {
-      TlsClient *t = new (std::nothrow) TlsClient;
+      c = new (std::nothrow) TlsClient;
+      if (!c) return say("не хватило памяти");
 #if defined(AGENT_ENABLED)
-      if (t) { t->setCACertBundle(linksRoots()); t->setHandshakeTimeout(15); }
+      c->setCACertBundle(linksRoots());
 #endif
-      c = t;
-    } else c = new (std::nothrow) WiFiClient;
-    if (!c) return say("не хватило памяти");
-    const int ok = s->ip ? c->connect(IPAddress(s->ip >> 24, s->ip >> 16, s->ip >> 8, s->ip), u.port, 8000) : c->connect(u.host.c_str(), u.port, 8000);
-    return ok ? true : say("станция не отвечает");
+      c->setHandshakeTimeout(15);
+      return (s->ip ? c->connect(a, u.port, 8000) : c->connect(u.host.c_str(), u.port, 8000)) ? true : say("станция не отвечает");
+    }
+    if (!s->ip && !WiFi.hostByName(u.host.c_str(), a)) return say("адрес станции не находится");
+    fd = ::socket(AF_INET, SOCK_STREAM, 0);
+    if (fd < 0) return say("не хватило памяти");
+    ::fcntl(fd, F_SETFL, ::fcntl(fd, F_GETFL, 0) | O_NONBLOCK);
+    sockaddr_in to = {};
+    to.sin_family = AF_INET; to.sin_port = htons(u.port); to.sin_addr.s_addr = (uint32_t)a;
+    if (::connect(fd, (sockaddr *)&to, sizeof to) != 0 && errno != EINPROGRESS) return say("станция не отвечает");
+    for (const uint32_t t0 = millis(); !s->stop && millis() - t0 < 8000;) {
+      fd_set w; FD_ZERO(&w); FD_SET(fd, &w);
+      timeval t = {0, 200000};
+      if (::select(fd + 1, nullptr, &w, nullptr, &t) <= 0) continue;
+      int e = 0; socklen_t l = sizeof e;
+      ::getsockopt(fd, SOL_SOCKET, SO_ERROR, &e, &l);
+      return e ? say("станция не отвечает") : true;
+    }
+    return say("станция не отвечает");
+  }
+  bool send(const std::string &t) {
+    if (c) return c->write((const uint8_t *)t.data(), t.size()) == t.size();
+    size_t at = 0;
+    for (const uint32_t t0 = millis(); at < t.size() && !s->stop && millis() - t0 < 8000;) {
+      const int k = ::send(fd, t.data() + at, t.size() - at, 0);
+      if (k > 0) at += k; else if (errno == EAGAIN || errno == EWOULDBLOCK) vTaskDelay(pdMS_TO_TICKS(10)); else return false;
+    }
+    return at == t.size();
   }
   // up to n bytes; 0: closed; -1: silent for `ms`; -2: told to stop
   int read(uint8_t *p, size_t n, uint32_t ms) {
     const uint32_t t0 = millis();
     for (;;) {
       if (s->stop) return -2;
-      const int have = c->available();
-      if (have > 0) return c->read(p, n);
-      if (!c->connected()) return 0;
+      if (c) {
+        if (c->available() > 0) return c->read(p, n);
+        if (!c->connected()) return 0;
+      } else {
+        const int k = ::recv(fd, p, n, 0);
+        if (k >= 0) return k;
+        if (errno != EAGAIN && errno != EWOULDBLOCK) return 0;
+      }
       if (millis() - t0 > ms) return -1;
       vTaskDelay(pdMS_TO_TICKS(8));
     }
@@ -210,9 +252,8 @@ bool recordName(char *to, size_t n, const char *name, const char *ext) {
   mkdir((String(sdRoot()) + "/records").c_str(), 0755);
   char plain[40]; int k = 0;
   for (const char *c = name; *c && k < 38; c++) { const uint8_t u = *c; plain[k++] = u < 0x20 || strchr(" \\/:*?\"<>|.,", u) ? '_' : u; }
-  while (k && ((uint8_t)plain[k - 1] & 0xC0) == 0x80) k--;       // not half a letter
-  if (k && (uint8_t)plain[k - 1] >= 0xC0) k--;
   plain[k] = 0;
+  plain[orc::utf8_cut(plain, k, 37)] = 0;                          // not half a letter
   struct tm t = {};
   getLocalTime(&t, 0);
   char when[20]; strftime(when, sizeof when, "%Y-%m-%d_%H%M%S", &t);
@@ -245,7 +286,7 @@ Result fetchOnce(Fetch &f, ns32_radio::Url u) {
     if (!f.open(u)) return BROKEN;
     if (s->slim) report(EV_LINK);
     const std::string req = s->request ? std::string(s->request) : ns32_radio::request_text(u);
-    if (f.c->write((const uint8_t *)req.data(), req.size()) != req.size()) { f.say("связь оборвалась"); return BROKEN; }
+    if (!f.send(req)) { f.say("связь оборвалась"); return BROKEN; }
     size_t have = 0, head = 0;
     ns32_radio::Head h;
     const uint32_t patience = s->voice ? 60000 : 15000;   // a speech service may have to wake up first
@@ -325,7 +366,7 @@ void playFile(Fetch &f) {
   if (!in) { f.say("файл не открывается"); return; }
   setvbuf(in, nullptr, _IONBF, 0);
   for (;;) {
-    const size_t n = s->stop ? 0 : fread(f.buf, 1, 4096, in);
+    const size_t n = s->stop ? 0 : fread(f.buf, 1, ns32_radio::MAX_HEAD, in);
     if (!n) break;
     s->got += n;
     f.into(f.buf, n);
@@ -346,7 +387,7 @@ bool startNet(Session *s, bool tls, bool now = false) {
     return true;
   }
   s_nets++;
-  if (xTaskCreatePinnedToCore(netTask, "sndnet", tls ? kTlsStack : s->path || s->radio ? kNetStack + 1024 : kNetStack, s, 3, nullptr, 0) == pdPASS) return true;
+  if (xTaskCreatePinnedToCore(netTask, "sndnet", tls ? kTlsStack : s->path || s->radio ? kNetStack + 1024 : kNetStack   /* FAT keeps a long name on the stack */, s, 3, nullptr, 0) == pdPASS) return true;
   s->refs--;
   s_nets--;
   std::lock_guard<std::mutex> g(s_lock);
@@ -444,6 +485,7 @@ struct Audio {                                      // what only the task touche
       case QUIET: s_core->stopSignals(); s_core->voiceStop(); end(say); break;
       case PAUSE: s_core->streamPause(c.a != 0); s_core->songPause(c.a != 0); s_paused = c.a != 0; break;
       case VOLUME: s_core->volume(c.a); break;
+      case HUSH: s_core->hush(c.a != 0); break;
     }
   }
   void watch() {                                    // after each block
@@ -459,6 +501,7 @@ struct Audio {                                      // what only the task touche
           now = then; then = nullptr;
           begin();
           s_core->streamNext(&now->ring);
+          if (now->path) report(EV_NEXT);
         } else { stopStream(); if (slim) report(bad ? EV_FAILED : EV_ENDED); if (file) report(EV_DONE); }
       }
     }
@@ -529,8 +572,9 @@ void audioTask(void *) {
 
 // ------------------------------------------------------------ what is asked for
 // The queue: files of a folder, in PSRAM, as they will be played. Under s_lock.
-struct Queue { char *name[500]; int n = 0, at = -1; bool shuffle = false; } *Q = nullptr;
-void queueClear() { if (Q) { for (int i = 0; i < Q->n; i++) psFree(Q->name[i]); Q->n = 0; Q->at = -1; } }
+struct Queue { char *name[500]; int n = 0, at = -1; bool shuffle = false, ahead = false; }   // ahead: `at` is the one prepared, the one before it still plays
+ *Q = nullptr;
+void queueClear() { if (Q) { for (int i = 0; i < Q->n; i++) psFree(Q->name[i]); Q->n = 0; Q->at = -1; Q->ahead = false; } }
 
 bool isAudio(const char *n) {
   const char *e = strrchr(n, '.');
@@ -780,6 +824,7 @@ void loadConfig() {
       C.screens = d["screens"] | C.screens; C.night = d["night"] | C.night; C.ma = d["ma"] | C.ma; C.hourly = d["hourly"] | C.hourly; C.speak = d["speak"] | C.speak;
       C.maHost = d["maHost"] | ""; C.name = d["name"] | C.name.c_str();
       C.sayUrl = d["sayUrl"] | ""; C.sayVoice = d["sayVoice"] | ""; C.sayHeader = d["sayHeader"] | ""; C.saySecret = d["saySecret"] | "";
+      C.hearUrl = d["hearUrl"] | ""; C.hearHeader = d["hearHeader"] | ""; C.hearSecret = d["hearSecret"] | "";
     }
     psFree(t);
   }
@@ -791,6 +836,7 @@ void saveConfig() {
   JsonDocument d(psramJson());
   d["volume"] = C.volume; d["screens"] = C.screens; d["night"] = C.night; d["ma"] = C.ma; d["hourly"] = C.hourly; d["speak"] = C.speak; d["maHost"] = C.maHost; d["name"] = C.name;
   d["sayUrl"] = C.sayUrl; d["sayVoice"] = C.sayVoice; d["sayHeader"] = C.sayHeader; d["saySecret"] = C.saySecret;
+  d["hearUrl"] = C.hearUrl; d["hearHeader"] = C.hearHeader; d["hearSecret"] = C.hearSecret;
   String s; serializeJson(d, s);
   if (!writeFile(kConfig, (const uint8_t *)s.c_str(), s.length())) dbgLogf("[sound] settings not saved\n");
 }
@@ -800,7 +846,7 @@ bool saveStations() { std::string t; { std::lock_guard<std::mutex> g(s_lock); t 
 unsigned low(const char *&p) {
   unsigned c = (uint8_t)*p++;
   if (c >= 0xC0 && (*p & 0xC0) == 0x80) { c = (c & 0x1F) << 6 | (*p++ & 0x3F); if (c >= 0x410 && c <= 0x42F) c += 32; if (c == 0x401 || c == 0x451) c = 0x435; return c; }
-  return c >= 'A' && c <= 'Z' ? c + 32 : c;
+  return c >= 'A' && c <= 'Z' ? c + 32 : c == '_' ? ' ' : c;
 }
 bool has(const char *text, const char *part) {
   if (!*part) return false;
@@ -867,6 +913,31 @@ bool soundSignal(const char *what, SoundBy by, String &why) {
   return false;
 }
 
+// The page's own few notes, coloured by the sky and the hour (motif.h).
+static char s_page[32] = ""; static uint32_t s_pageMs = 0;
+void soundScreen(const char *page) {
+  if (!C.screens || !page) return;
+  strlcpy(s_page, page, sizeof s_page); s_pageMs = millis();
+}
+static void screenLoop() {
+  if (!s_page[0] || millis() - s_pageMs < 450) return;          // a knob still turning passes pages in silence
+  struct tm t;
+  const int hour = getLocalTime(&t, 0) ? t.tm_hour : 12;
+  MotifSky sky = MOTIF_CLOUD;
+  const WeatherData w = getWeather();
+  if (w.valid) switch (weatherIconFromCode(w.weatherCode)) {
+    case WICON_SUN: case WICON_PARTCLOUD: sky = MOTIF_SUN; break;
+    case WICON_RAIN: sky = MOTIF_RAIN; break;
+    case WICON_STORM: sky = MOTIF_STORM; break;
+    case WICON_SNOW: sky = MOTIF_SNOW; break;
+    default: break;
+  }
+  char notes[400]; String why;
+  motifNotes(s_page, hour, sky, notes, sizeof notes);
+  s_page[0] = 0;
+  if (!soundSignal(notes, SOUND_SCREEN, why)) dbgLogf("[sound] signature: %s\n", why.c_str());
+}
+
 bool soundTone(const SndTone &t) {
   String why;
   static std::atomic<uint32_t> from{0}, many{0};     // a script in a hurry: 30 a second at the most
@@ -874,6 +945,14 @@ bool soundTone(const SndTone &t) {
   if (millis() - from > 1000) { from = millis(); many = 0; }
   if (++many > 30) return false;
   return post({TONE, nullptr, 0, 0, t});
+}
+
+// The station gives its connection up for a while; soundLoop() calls it again.
+static void stepAside() {
+  { std::lock_guard<std::mutex> g(s_lock);
+    if (!(s_now && s_now->radio && s_now->url)) return;
+    psFree(s_backUrl); s_backUrl = psCopy(s_now->url); strlcpy(s_backName, s_now->name, sizeof s_backName); letGo(s_now); }
+  post({STREAM_STOP, nullptr, 0, 0, {}});
 }
 
 bool soundSay(const char *text, SoundBy by, String &why) {
@@ -891,6 +970,10 @@ bool soundSay(const char *text, SoundBy by, String &why) {
   Session *s = newSession(262144);
   if (!s) { why = "не хватило памяти"; return false; }
   s->voice = true; s->url = psCopy(C.sayUrl.c_str()); s->request = psCopy(r.c_str());
+  // A second connection takes about 8 KB of internal RAM. Where that is not to be had, the station waits outside.
+  if (heap_caps_get_free_size(MALLOC_CAP_INTERNAL) < 20000) {
+    stepAside();
+  }
   { std::lock_guard<std::mutex> g(s_lock); letGo(s_say); s_say = s; }
   if (startNet(s, u.tls, s_nets < 2)) return true;
   why = "не хватило памяти";
@@ -961,11 +1044,13 @@ static bool queueStep(int by, bool next, String &why) {
   for (int tries = 0; tries < 20; tries++) {           // a file that is not there any more is stepped over
     char rel[204];
     { std::lock_guard<std::mutex> g(s_lock);
-      if (!Q || !Q->n || Q->at + by < 0 || Q->at + by >= Q->n) return false;
-      Q->at += by;
+      if (!Q || !Q->n) return false;
+      const int to = Q->at - (Q->ahead ? 1 : 0) + by;
+      if (to < 0 || to >= Q->n) return false;
+      Q->at = to; Q->ahead = next;
       strlcpy(rel, Q->name[Q->at], sizeof rel); }
     if (playPath(rel, next, why)) return true;
-    if (next) { std::lock_guard<std::mutex> g(s_lock); Q->at -= by; return false; }
+    if (next) { std::lock_guard<std::mutex> g(s_lock); Q->at -= by; Q->ahead = false; return false; }
   }
   return false;
 }
@@ -1023,7 +1108,7 @@ bool soundRecord(bool on, bool mix, String &why) {
   }
 #if defined(AGENT_ENABLED)
   if (!S || !sdCardIn()) { why = "нет SD-карты"; return false; }
-  if (s_gone) { why = "сейчас ничего не звучит"; return false; }
+  if (!(s_streaming || s_songOn || s_signalOn || s_voiceOn)) { why = "сейчас ничего не звучит"; return false; }
   char name[64] = "";
   { std::lock_guard<std::mutex> g(s_lock);
     if (s_now && s_now->radio && !mix && (s_now->fmt == SND_MP3 || s_now->fmt == SND_AAC)) { s_now->keep = true; return true; }
@@ -1042,14 +1127,54 @@ bool soundRecord(bool on, bool mix, String &why) {
 
 void soundStop() {
   if (s_ma) s_ma->yield();
-  { std::lock_guard<std::mutex> g(s_lock); forgetAll(); letGo(s_say); queueClear(); }
+  { std::lock_guard<std::mutex> g(s_lock); forgetAll(); letGo(s_say); queueClear(); psFree(s_backUrl); s_backUrl = nullptr; }
   if (s_gone) return;
   post({STREAM_STOP, nullptr, 0, 0, {}}); post({SONG_STOP, nullptr, 0, 0, {}}); post({QUIET, nullptr, 0, 0, {}});
 }
 void soundQuiet() { { std::lock_guard<std::mutex> g(s_lock); letGo(s_say); } if (!s_gone) post({QUIET, nullptr, 0, 0, {}}); }
 void soundPause(bool on) { if (!s_gone) post({PAUSE, nullptr, 0, on, {}}); }
+struct Fade { uint32_t from = 0, ms = 0; bool out = false; } s_fade;      // loop() only
+uint32_t s_wakeId = 0, s_wakeMs = 0;                                                    // a station the schedule started must be heard by then
+static void fade(bool out, uint32_t ms) { s_fresh = false; s_fade.from = millis(); s_fade.ms = ms; s_fade.out = out; if (!out && !s_gone) post({VOLUME, nullptr, 0, 0, {}}); }
+static void fadeLoop() {
+  if (s_wakeMs) {
+    std::lock_guard<std::mutex> g(s_lock);
+    if ((s_streaming && !s_filling) || !s_now || s_now->id != s_wakeId) s_wakeMs = 0;       // it is heard, or something else was asked for
+  }
+  if (s_fade.ms && s_fade.out && s_fresh) { s_fade.ms = 0; if (!s_gone) post({VOLUME, nullptr, 0, s_volume, {}}); }
+  if (s_wakeMs && (int32_t)(millis() - s_wakeMs) > 0) {
+    String why; s_wakeMs = 0; s_fade.ms = 0;
+    dbgLogf("[sound] the station did not come: the signal instead\n");
+    soundStop(); post({VOLUME, nullptr, 0, s_volume, {}}); soundSignal("morning", SOUND_OWNER, why);
+  }
+  if (!s_fade.ms) return;
+  if (!s_fade.out && s_wakeMs) { s_fade.from = millis(); return; }        // it rises from the first sound, not from the asking
+  static uint32_t last = 0;
+  if (millis() - last < 100) return;
+  last = millis();
+  const uint32_t t = millis() - s_fade.from;
+  if (t >= s_fade.ms) { s_fade.ms = 0; if (s_fade.out) soundStop(); if (!s_gone) post({VOLUME, nullptr, 0, s_volume, {}}); return; }
+  const int v = s_volume, k = (int)(v * (s_fade.out ? s_fade.ms - t : t) / s_fade.ms);
+  if (!s_gone) post({VOLUME, nullptr, 0, k, {}});
+}
+bool soundTask(const char *what, String &said) {
+  String why; bool ok;
+  if (!strcmp(what, "stop")) { if (!s_gone) fade(true, 12000); said = "затихает"; return true; }
+  if (!strncmp(what, "volume ", 7)) { soundVolume(atoi(what + 7)); said = String("громкость ") + s_volume; return true; }
+  if (!strcmp(what, "record") || !strcmp(what, "record stop")) { ok = soundRecord(!what[6], false, why); said = ok ? what[6] ? "запись окончена" : "запись идёт" : "запись: " + why; return ok; }
+  if (what[0] == '/') { const char *dot = strrchr(what, '.'); ok = dot && !strchr(dot, '/') ? soundFile(what, SOUND_OWNER, why) : soundFolder(what, false, SOUND_OWNER, why); }
+  else ok = soundFind(what, SOUND_OWNER, why);
+  if (ok) {
+    s_wakeMs = 0;
+    { std::lock_guard<std::mutex> g(s_lock); if (s_now && s_now->radio) { s_wakeId = s_now->id; s_wakeMs = (millis() + 30000) | 1; } }
+    fade(false, 20000);
+  } else ok = soundSignal(what, SOUND_OWNER, why);
+  said = ok ? String("играет ") + what : "не заиграло: " + why;
+  return ok;
+}
 void soundVolume(int v) {
   v = constrain(v, 0, 100);
+  s_fade.ms = 0;
   s_volume = v; C.volume = v; s_saveMs = millis(); s_saveConfig = true;
   if (!s_gone) post({VOLUME, nullptr, 0, v, {}});
 }
@@ -1134,6 +1259,14 @@ bool soundKeep(const char *url, const char *name, String &why) {
   if (!ok) why = "станция не подходит или список полон";
   return ok;
 }
+// Somebody speaks to the panel: a song goes quiet, a station leaves altogether. It would be in the recording, and the
+// recording, the recogniser and the spoken answer need the internal RAM it holds (7 KB were left with all of them at once).
+void soundHush(bool on) {
+  s_listening = on;
+  if (on) stepAside();
+  if (!s_gone) post({HUSH, nullptr, 0, on, {}});
+}
+bool soundHearing(String &u, String &h, String &s) { u = C.hearUrl; h = C.hearHeader; s = C.hearSecret; return u.length() > 0; }
 bool soundHasVoice() { return C.sayUrl.length() > 0; }
 void soundAnswer(const char *text) {
   if (!C.speak || !soundHasVoice() || !text[0] || !strcmp(text, ".")) return;
@@ -1216,7 +1349,7 @@ void soundJson(JsonObject o) {
     o["name"] = s_now->name; o["title"] = s_now->title; o["why"] = s_now->why; o["wait"] = !s_streaming || s_filling;
     o["codec"] = s_codecName; o["rate"] = (uint32_t)s_rate; o["kbps"] = (uint32_t)s_kbps; o["at"] = s_playedMs / 1000; o["buffer"] = s_now->ring.used();
   } else if (s_songOn) { o["name"] = s_song; o["at"] = s_songAt / 1000; o["length"] = s_songLen / 1000; }
-  if (Q && Q->n) { o["track"] = Q->at + 1; o["tracks"] = Q->n; }
+  if (Q && Q->n) { o["track"] = Q->at + (Q->ahead ? 0 : 1); o["tracks"] = Q->n; }
   o["rec"] = R.on || (s_now && s_now->keep); if (R.on) o["recSeconds"] = (uint32_t)R.seconds;
   o["signal"] = (bool)s_signalOn; o["speech"] = (bool)s_voiceOn;
   o["on"] = !s_gone; o["codecMissing"] = s_codecMissing; o["load"] = s_load / 10.0f; o["gaps"] = (uint32_t)s_gaps; o["shed"] = (uint32_t)s_shed;
@@ -1225,6 +1358,7 @@ void soundJson(JsonObject o) {
   m["on"] = C.ma; m["up"] = s_ma && s_ma->up; m["host"] = s_ma ? s_ma->host : ""; m["set"] = C.maHost; m["name"] = C.name;
   o["screens"] = C.screens; o["night"] = C.night; o["hourly"] = C.hourly; o["speak"] = C.speak;
   o["sayUrl"] = C.sayUrl; o["sayVoice"] = C.sayVoice; o["sayHeader"] = C.sayHeader; o["sayKey"] = C.saySecret.length() > 0;
+  o["hearUrl"] = C.hearUrl; o["hearHeader"] = C.hearHeader; o["hearKey"] = C.hearSecret.length() > 0;
 }
 void soundNames(JsonObject o) {
   JsonArray st = o["stations"].to<JsonArray>();
@@ -1292,7 +1426,7 @@ void soundLoop() {
     { std::lock_guard<std::mutex> g(s_lock); s = s_start; s_start = nullptr; }
     if (s) {
       ns32_radio::Url u;
-      const bool tls = s->ip ? s->tls : ns32_radio::parse_url(s->url, u) && u.tls;
+      const bool tls = s->ip || s->path ? s->tls : ns32_radio::parse_url(s->url, u) && u.tls;
       if (!s->stop) startNet(s, tls, true);
       drop(s);
     }
@@ -1303,6 +1437,7 @@ void soundLoop() {
     uint8_t e;
     { std::lock_guard<std::mutex> g(s_lock); if (S->evOut == S->evIn) break; e = S->ev[S->evOut]; S->evOut = (S->evOut + 1) % kEvents; }
     if (e == EV_READ) { String why; queueStep(1, true, why); }                       // the next file, before this one is out
+    else if (e == EV_NEXT) { std::lock_guard<std::mutex> g(s_lock); if (Q) Q->ahead = false; if (s_then) { drop(s_now); s_now = s_then; s_then = nullptr; } }
     else if (e == EV_DONE) {
       bool more;
       { std::lock_guard<std::mutex> g(s_lock); more = Q && Q->at + 1 < Q->n; if (!more) { letGo(s_now); s_song[0] = 0; } }
@@ -1310,8 +1445,24 @@ void soundLoop() {
     } else s_ma->event((Event)e);
   }
   { std::lock_guard<std::mutex> g(s_lock); if (s_say && s_say->eof && !s_voiceOn) letGo(s_say); }
+  static uint32_t busyMs = 0;
+  bool busy = s_listening || s_voiceOn;
+#if defined(AGENT_ENABLED)
+  busy = busy || agentThinking();
+#endif
+  if (busy) busyMs = millis();
+  if (s_backUrl && millis() - busyMs > 1500) {
+    char *url = nullptr, name[64] = "";
+    { std::lock_guard<std::mutex> g(s_lock); if (!s_say) { url = s_backUrl; s_backUrl = nullptr; strlcpy(name, s_backName, sizeof name); if (s_now || s_songOn) { psFree(url); url = nullptr; } } }
+    if (url) { String why; soundUrl(url, name, SOUND_OWNER, why); psFree(url); }
+  }
   analyse();
+#if defined(VOICE_IN_ENABLED)
+  voiceInLoop();
+#endif
   if (s_saveConfig && millis() - s_saveMs > 3000) { s_saveConfig = false; saveConfig(); }
+  screenLoop();
+  fadeLoop();
   if (C.hourly) {                                    // the hour struck, as many times as it is
     static int last = -1;
     struct tm t;
@@ -1398,6 +1549,10 @@ static void handle() {
     if (d["sayVoice"].is<const char *>()) C.sayVoice = d["sayVoice"].as<const char *>();
     if (d["sayHeader"].is<const char *>()) C.sayHeader = d["sayHeader"].as<const char *>();
     if (d["saySecret"].is<const char *>() && strlen(d["saySecret"])) C.saySecret = d["saySecret"].as<const char *>();
+    if (d["hearUrl"].is<const char *>()) { const String u = d["hearUrl"].as<const char *>(); if (u != C.hearUrl) C.hearSecret = ""; C.hearUrl = u; }
+    if (d["hearHeader"].is<const char *>()) C.hearHeader = d["hearHeader"].as<const char *>();
+    if (d["hearSecret"].is<const char *>() && strlen(d["hearSecret"])) C.hearSecret = d["hearSecret"].as<const char *>();
+    for (String *x : {&C.hearHeader, &C.hearSecret}) if (x->indexOf('\n') >= 0 || x->indexOf('\r') >= 0) *x = "";
     if (C.sayHeader.indexOf('\n') >= 0 || C.sayHeader.indexOf('\r') >= 0 || C.saySecret.indexOf('\n') >= 0 || C.saySecret.indexOf('\r') >= 0) { C.sayHeader = C.saySecret = ""; ok = false; why = "в ключе перевод строки"; }
     s_saveConfig = true; s_saveMs = millis();
   }
@@ -1431,7 +1586,7 @@ static void upload() {
   }
 }
 void soundWebBegin() {
-  server.on("/sound", HTTP_GET, []() { server.send_P(200, "text/html; charset=utf-8", kSoundPage); });
+  server.on("/sound", HTTP_GET, []() { webSendPage(kSoundPage); });
   server.on("/api/sound", HTTP_GET, []() { if (S) answer(true); else server.send(503, "application/json", "{\"success\":false,\"error\":\"no sound\"}"); });
   server.on("/api/sound", HTTP_POST, handle);
   server.on("/api/sound/upload", HTTP_POST, []() { answer(!s_upWhy.length(), s_upWhy); }, upload);

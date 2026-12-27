@@ -35,6 +35,9 @@ bool senseFlash();                                // the whole screen white, now
 bool sensePhoto(bool flash, const char *&why);    // 1024 x 768
 int  sensePhotoStep();                            // 0 on its way, 1 there, -1 it failed; any task
 bool sensePhotoCopy(uint8_t *&p, uint32_t &n);    // free() it
+bool senseSay(int most, const char *&why);        // one phrase, 16 kHz WAV: it stops by itself when the speaker does
+int  senseSayStep();                              // as sensePhotoStep
+bool senseSayTake(uint8_t *&p, uint32_t &n);      // once: free() it, no copy stays here
 bool senseFilm(int seconds, const char *&why);    // and shows it when it is there
 bool senseLive(const char *&why);                 // the page CAMERA, until it is left
 void senseHear(uint32_t ms);                      // the microphone listens that long

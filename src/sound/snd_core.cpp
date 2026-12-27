@@ -216,12 +216,12 @@ void SndCore::render(int16_t *speaker, int16_t *tap, int n) {
   for (int i = 0; i < 2 * n; i++) { synGain_ += (loud - synGain_) * .002f; syn_[i] *= synGain_; }
   tones(syn_, n);
   speech(say_, n);
-  const float want = von_ && !vfill_ ? .1f : jingleOn() ? .22f : 1.f, dk = want < duck_ ? 1.f / (.05f * RATE) : 1.f / (.7f * RATE);
+  const float want = hush_ ? .02f : von_ && !vfill_ ? .1f : jingleOn() ? .22f : 1.f, dk = want < duck_ ? 1.f / (.05f * RATE) : 1.f / (.7f * RATE);
   float top = 0;
   for (int i = 0; i < n; i++) {
     duck_ += duck_ < want ? (want - duck_ < dk ? want - duck_ : dk) : (duck_ - want < dk ? want - duck_ : -dk);
     for (int c = 0; c < 2; c++) {
-      float x = (mix_[2 * i + c] + (von_ && !vfill_ ? syn_[2 * i + c] : 0)) * duck_ + (von_ && !vfill_ ? 0 : syn_[2 * i + c]) + say_[2 * i + c];
+      float x = (mix_[2 * i + c] + (hush_ || (von_ && !vfill_) ? syn_[2 * i + c] : 0)) * duck_ + (hush_ || (von_ && !vfill_) ? 0 : syn_[2 * i + c]) + say_[2 * i + c];
       const float a = fabsf(x);
       if (a > top) top = a;
       x = x > 1 ? 1 : x < -1 ? -1 : x;

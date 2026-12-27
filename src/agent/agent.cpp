@@ -46,6 +46,7 @@
 #include "devices.h"
 #include "links.h"
 #include "../sound/sound.h"
+#include "../sound/voice_in.h"
 #include "mcp_send.h"
 #include "panel/links.h"
 #include "image_send.h"
@@ -1164,9 +1165,6 @@ void keepLast(uint16_t id, const char *scene, size_t n, const char *answer) {
   s_last.lua[n] = 0;
   s_last.len = n;
   s_last.answer = answer;
-#if defined(SOUND_ENABLED)
-  soundAnswer(answer);                         // aloud, if the owner wants it so
-#endif
   s_last.question = "";
   for (const Asked &a : s_asked) if (a.id == id) s_last.question = a.text;
   s_last.pictured = s_last.saved = false;
@@ -1300,6 +1298,9 @@ void showAnswer(uint16_t id) {
     sdJournalPrivate(line.c_str());
   }
   keepLast(id, scene, n, have ? row->text : "");
+#if defined(SOUND_ENABLED)
+  if (have && id != s_dismissed && row->code == Code::Ok) soundAnswer(row->text);      // aloud, if the owner wants it so
+#endif
 #if defined(XIAO_LINK_ENABLED)
   if (have && row->code != Code::Ok) senseSignal(SIGNAL_ERROR);
 #endif
@@ -1451,6 +1452,14 @@ void handlePost() {
     String v = "q";
     for (const char *c = in["text"] | ""; *c; c++) v += (uint8_t)*c < 0x20 ? ' ' : *c;
     listen(v.c_str(), in["fresh"] | false);
+#if defined(VOICE_IN_ENABLED)
+  } else if (in["listen"].is<bool>()) {
+    String why;
+    if (!in["listen"].as<bool>()) voiceInStop(); else if (!voiceInStart(why)) return refuse(409, why.c_str());
+    voiceInJson(d["heard"].to<JsonObject>());
+  } else if (in["heard"] | false) {
+    voiceInJson(d["heard"].to<JsonObject>());
+#endif
   } else if (in["ask"].is<const char *>()) {
     const char *q = in["ask"];
     if (strlen(q) > sizeof(AskRequest::text) - 1) return refuse(400, "the question is too long");
@@ -1612,6 +1621,14 @@ void agentLoop() {
 }
 
 
+void agentHeard(const char *now, const char *why) {
+  if (!S) return;
+  if (why) dbgLogf("[agent] not heard: %s\n", why);
+  const String v = String("q") + (why ? why : now);
+  if (v.length() == 1) { if (s_stage == LISTEN) stage(OFF, 0); return; }
+  listen(v.c_str(), true);
+}
+uint16_t agentAskAloud(const char *text) { return S ? ask(text, true, 77) : 0; }      // a conversation of its own, so that "and tomorrow?" is understood
 bool agentPinOk(const char *given) { return S && !pinCheck(given); }
 bool agentKeySave(const char *v) { return secretSet("key", v); }
 bool agentKeyStored() { return keyStored(); }
@@ -1660,6 +1677,7 @@ bool agentShow(char *lua, size_t n, uint32_t ms) {
 uint16_t agentAskFor(const char *text) { return S ? ask(text, true, esp_random() | 1, true) : 0; }
 
 bool agentOnScreen() { return s_stage != OFF; }
+bool agentThinking() { return S && S->sink.working.load() != 0; }
 bool agentAnswering() { return s_stage == THINKING || s_stage == SCENE || s_stage == CARD; }
 bool agentPhotoOnScreen() { return s_photoAnswer && (s_stage == SCENE || s_stage == CARD) && photoViewReady(); }
 void agentDismiss() {
@@ -1674,7 +1692,7 @@ void agentWebBegin() {
   // and the page asks how it goes. The answers here are a few hundred bytes.
   server.on("/api/agent", HTTP_GET, handleGet);
   server.on("/api/agent", HTTP_POST, handlePost);
-  auto page = []() { if (!webHostForeign() && server.hostHeader().length() < 22) s_askedAs = server.hostHeader(); server.send_P(200, "text/html; charset=utf-8", kAgentPage); };
+  auto page = []() { if (!webHostForeign() && server.hostHeader().length() < 22) s_askedAs = server.hostHeader(); webSendPage(kAgentPage); };
   server.on("/agent", HTTP_GET, page);
   errandsWebBegin();
   linksWebBegin();
