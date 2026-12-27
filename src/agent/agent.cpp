@@ -45,6 +45,7 @@
 #include "photo_view.h"
 #include "devices.h"
 #include "links.h"
+#include "../sound/sound.h"
 #include "mcp_send.h"
 #include "panel/links.h"
 #include "image_send.h"
@@ -1634,6 +1635,9 @@ void agentWebBegin() {
   server.on("/agent", HTTP_GET, page);
   errandsWebBegin();
   linksWebBegin();
+#if defined(SOUND_ENABLED)
+  soundWebBegin();
+#endif
   server.on("/A", HTTP_GET, page);             // as the QR code spells it
 }
 

@@ -14,6 +14,7 @@ OUT = {
     A / "links_page.h": [("kLinksPage", A / "links.html")],
     A / "agent_page.h": [("kAgentPage", A / "page.html")],
     A.parent / "link/sense_page.h": [("kSensePage", A.parent / "link/sense.html")],
+    A.parent / "sound/sound_page.h": [("kSoundPage", A.parent / "sound/sound.html")],
     A.parent / "sdfiles/sd_page.h": [("kSdPage", A.parent / "sdfiles/sd.html")],
 }
 bad = 0

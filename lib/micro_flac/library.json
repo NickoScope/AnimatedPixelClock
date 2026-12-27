@@ -1,0 +1,9 @@
+{
+  "name": "micro_flac",
+  "version": "0.2.0",
+  "description": "esphome-libs/micro-flac 387cbfd: a streaming FLAC decoder, Apache-2.0 (Ogg left out)",
+  "build": {
+    "flags": ["-O2", "-w", "-std=gnu++17", "-DNDEBUG", "-DMICRO_FLAC_DISABLE_OGG", "-DMICRO_FLAC_MEMORY_PREFER_PSRAM", "-Iinclude"],
+    "includeDir": "include"
+  }
+}

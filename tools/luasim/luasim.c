@@ -284,6 +284,18 @@ static int l_terrain(lua_State *L) { unsigned long work; return px_terrain_lua(L
 #include "../../src/lua/px_stamp.h"    /* px.stamp, px.mask */
 static int l_stamp(lua_State *L)   { return px_stamp_lua(L, fb, W, H, g_add, NULL); }
 static int l_mask(lua_State *L)    { return px_mask_lua(L, fb, W, H, NULL); }
+#include "../../src/lua/px_sound.h"    /* snd.*: silent here */
+static int l_sndPlay(lua_State *L)  { return px_snd_play_lua(L, NULL); }
+static int l_sndTone(lua_State *L)  { return px_snd_tone_lua(L, NULL); }
+static int l_sndNoise(lua_State *L) { return px_snd_noise_lua(L, NULL); }
+static int l_sndStop(lua_State *L)  { (void)L; return 0; }
+static int l_sndLevel(lua_State *L) { return px_snd_level_lua(L, NULL); }
+static int l_sndBand(lua_State *L)  { return px_snd_band_lua(L, NULL); }
+static int l_sndScope(lua_State *L) { return px_snd_scope_lua(L, fb, W, H, g_add, NULL, NULL); }
+static const luaL_Reg snd_lib[] = {
+  {"play", l_sndPlay}, {"tone", l_sndTone}, {"noise", l_sndNoise}, {"stop", l_sndStop},
+  {"level", l_sndLevel}, {"band", l_sndBand}, {"scope", l_sndScope}, {NULL, NULL}
+};
 static int l_grab(lua_State *L)    { unsigned long work; return px_grab_lua(L, fb, W, H, &work); }
 static int l_blit(lua_State *L)    { unsigned long work; return px_blit_lua(L, fb, W, H, &work); }
 /* px.weather and px.city: nil unless --weather T / --city NAME give the same
@@ -357,6 +369,7 @@ int main(int argc, char **argv) {
   luaL_requiref(L, LUA_MATHLIBNAME,luaopen_math,  1); lua_pop(L, 1);
   luaL_requiref(L, LUA_COLIBNAME, luaopen_coroutine, 1); lua_pop(L, 1);
   luaL_newlib(L, px_lib); lua_setglobal(L, "px");
+  luaL_newlib(L, snd_lib); lua_setglobal(L, "snd");
 
   if (luaL_dofile(L, argv[1]) != LUA_OK) {
     fprintf(stderr, "script error: %s\n", lua_tostring(L, -1)); return 1;

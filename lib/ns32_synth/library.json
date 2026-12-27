@@ -1,0 +1,6 @@
+{
+  "name": "ns32_synth",
+  "version": "1.0.0",
+  "description": "NickoScope32's synthesizer (ADD-99): GM engine, MIDI files, MML and RTTTL",
+  "build": { "flags": ["-O2","-fwrapv","-w","-std=gnu++17"], "libArchive": true }
+}

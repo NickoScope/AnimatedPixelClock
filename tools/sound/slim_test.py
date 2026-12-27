@@ -1,0 +1,34 @@
+#!/usr/bin/env python3
+"""The panel's player against a real SlimProto server (pip install aioslimproto): slim_test.py dir_with_files
+A track, a second one straight after it, pause and on, volume, stop. The files: a.flac a.mp3 a.wav, any length over 6 s."""
+import asyncio, pathlib, subprocess, sys, functools, http.server, threading
+from aioslimproto import SlimServer
+from aioslimproto.models import EventType
+D = pathlib.Path(sys.argv[1]); HERE = pathlib.Path(__file__).resolve().parent
+class Q(http.server.SimpleHTTPRequestHandler):
+    extensions_map = {".flac": "audio/flac", ".mp3": "audio/mpeg", ".wav": "audio/wav;rate=44100;bitrate=16;channels=2", "": "x/y"}
+    def log_message(self, *a): pass
+web = http.server.ThreadingHTTPServer(("127.0.0.1", 8787), functools.partial(Q, directory=str(D)))
+threading.Thread(target=web.serve_forever, daemon=True).start()
+bad = []
+def ok(c, what): print(("ok   " if c else "FAIL ") + what); c or bad.append(what)
+async def main():
+    s = SlimServer(ip_address="127.0.0.1", cli_port=None, cli_port_json=None); await s.start(); ev = []
+    s.subscribe(lambda e: ev.append((e.type, e.data)))
+    p = await asyncio.create_subprocess_exec(str(HERE / "slim_host"), "127.0.0.1", "31", str(D / "slim.wav"))
+    await asyncio.sleep(1.5); c = s.players[0]
+    ok(c.name == "NickoScope-Test", "the name " + c.name); ok(set(c.supported_codecs) >= {"flc", "pcm", "mp3", "aac"}, "codecs " + ",".join(c.supported_codecs)); ok(int(c.max_sample_rate) == 48000, "48 kHz at the most")
+    u = "http://127.0.0.1:8787/"
+    async def until(f, t=6):
+        for _ in range(int(t * 20)):
+            if f(): return True
+            await asyncio.sleep(.05)
+        return False
+    await c.play_url(u + "a.flac", "audio/flac", stream_threshold=64); ok(await until(lambda: c.state.value == "playing"), "FLAC plays"); await asyncio.sleep(2.2); e = c.elapsed_seconds; ok(1.4 < e < 3.4, f"position {e:.1f} s")
+    await c.play_url(u + "a.mp3", "audio/mpeg", enqueue=True); await c.volume_set(60)
+    await c.pause(); ok(await until(lambda: c.state.value == "paused"), "paused"); a = c.elapsed_seconds; await asyncio.sleep(1.2); ok(abs(c.elapsed_seconds - a) < .3, "stands still"); await c.play(); ok(await until(lambda: c.state.value == "playing"), "goes on")
+    ok(await until(lambda: c.current_url.endswith("a.mp3") and c.state.value == "playing", 14), "the next track by itself, MP3"); await asyncio.sleep(1.5)
+    await c.stop(); ok(await until(lambda: c.state.value == "stopped"), "stopped"); await asyncio.sleep(.5)
+    await c.play_url(u + "a.wav", "audio/wav;rate=44100;bitrate=16;channels=2", stream_threshold=64); ok(await until(lambda: c.state.value == "playing"), "PCM plays"); ok(await until(lambda: c.state.value == "stopped", 14), "and ends by itself")
+    await p.wait(); await s.stop()
+asyncio.run(main()); print("slim_test:", "failed" if bad else "all well"); sys.exit(bool(bad))

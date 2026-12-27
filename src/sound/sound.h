@@ -1,0 +1,45 @@
+#pragma once
+// ============================================================
+// sound.h - the panel's loudspeaker: radio, Music Assistant, songs, signals, speech
+// ============================================================
+// Sound is made by snd_core.h in a task of its own, which exists, with the I2S driver, only while something sounds: the
+// internal RAM they take (about 14 KB) is needed elsewhere. The codec is set up on the loop task, which owns the I2C bus.
+// What was started last plays: a station stops a song and Music Assistant, and the other way round. Signals and speech
+// are laid over it. At night (src/night) only what the owner asks for himself is heard.
+//
+// Functions marked * may be called from any task; the rest belong to loop(). /sound is the page, /api/sound the calls.
+#include <stdint.h>
+#include <stddef.h>
+#include <ArduinoJson.h>
+#include "snd_core.h"
+#if defined(SOUND_ENABLED)
+
+enum SoundBy : uint8_t { SOUND_OWNER, SOUND_TIMER, SOUND_SCREEN };   // asked for now; by a schedule; by a picture on the screen
+
+void soundBegin();
+void soundLoop();
+void soundWebBegin();
+
+bool soundUrl(const char *url, const char *name, SoundBy by, String &why);   // *  a station or a file
+bool soundFind(const char *what, SoundBy by, String &why);                   // *  a favourite station or a song by a part of its name
+bool soundSong(const char *file, bool loop, SoundBy by, String &why);        // *
+bool soundNotes(const char *text, bool loop, SoundBy by, String &why);       // *  MML or RTTTL, as a song
+bool soundSignal(const char *nameOrNotes, SoundBy by, String &why);          // *  over whatever plays
+bool soundTone(const SndTone &t);                                            // *  a picture's own; false: not now
+bool soundSay(const char *text, SoundBy by, String &why);                    // *  by the speech service
+void soundStop();                                                            // *  everything
+void soundQuiet();                                                           // *  the signals and the speech only
+void soundPause(bool on);                                                    // *
+void soundVolume(int percent);                                               // *  0..100, kept
+int  soundVolumeNow();                                                       // *
+bool soundSave(const char *name, const char *notes, String &why);            // *  a melody among the songs
+void soundBrief(String &out);                                                // *  one line for the agent
+void soundJson(JsonObject o);
+void soundNames(JsonObject o);                                               // stations, songs, signals
+
+bool soundHoldsI2s();                                                        // the microphones must wait
+// The stereo that plays now, for pictures: the newest n frames, L R; false when nothing does.
+bool soundTap(int16_t *lr, int n);                                           // *
+struct SoundLevels { float bass, mid, treble, level, beat; float band[32]; };
+bool soundLevels(SoundLevels &out);                                          // *  0..1; asking keeps the analysis on
+#endif

@@ -52,6 +52,8 @@ struct LuaPxCanvas {
 
 // Set the global table `px` in L, bound to canvas. The canvas must outlive L.
 void luaPxOpen(lua_State *L, LuaPxCanvas *canvas);
+// A PxSndHost (px_sound.h) behind snd.*, or null: a computer, a build without sound.
+extern const void *luaSndHost;
 
 // Copy a canvas onto anything with drawPixelRGB888(x, y, r, g, b): the panel
 // in the firmware, a byte array on the host. Every pixel is written, so the

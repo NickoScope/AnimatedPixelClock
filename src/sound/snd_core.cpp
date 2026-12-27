@@ -1,0 +1,244 @@
+#include "snd_core.h"
+#if defined(SOUND_ENABLED) || !defined(ARDUINO)
+#include <math.h>
+#include <string.h>
+#include <new>
+
+using ns32_synth::SmfPlayer;
+
+bool SndCore::begin(int voices) {
+  if (!engine_.begin(RATE, voices)) return false;
+  fx_.begin(RATE);                                    // without its memory: no reverb, the rest works
+  fx_.setReverb(.22f);
+  return true;
+}
+SndCore::~SndCore() { delete song_; delete jingle_; }
+
+void SndCore::volume(int p) {
+  p = p < 0 ? 0 : p > 100 ? 100 : p;
+  vol_ = p ? powf(10.f, (p - 100) * (45.f / 100) / 20) : 0;   // 45 dB over the whole range
+}
+
+void SndCore::streamStop() {
+  stream.close();
+  on_ = filling_ = last_ = done_ = hold_ = false;
+  fade_ = 0;
+  ring_ = nullptr;
+}
+
+static SmfPlayer *loadMid(uint8_t *mid, size_t len, const char **why) {
+  SmfPlayer *p = new (std::nothrow) SmfPlayer();
+  if (!p) { ns32_synth::mem_free(mid); *why = "no memory"; return nullptr; }
+  if (p->load(mid, len, SndCore::RATE, true)) return p;
+  static char err[64];
+  strncpy(err, p->error(), sizeof err - 1);
+  *why = err;
+  delete p;
+  return nullptr;
+}
+
+bool SndCore::song(uint8_t *mid, size_t len, bool loop, const char **why) {
+  SmfPlayer *p = loadMid(mid, len, why);
+  if (!p) return false;
+  delete song_;
+  song_ = p; loop_ = loop; songHold_ = false; waiting_ = jingle_ != nullptr;
+  if (!jingle_) engine_.silence();
+  return true;
+}
+void SndCore::songStop() {
+  if (!song_) return;
+  delete song_;
+  song_ = nullptr; waiting_ = false;
+  if (!jingle_) for (int c = 0; c < 16; c++) engine_.midi(0xB0 | c, 123, 0);   // the notes are let go, not cut
+}
+bool SndCore::jingle(uint8_t *mid, size_t len, const char **why) {
+  SmfPlayer *p = loadMid(mid, len, why);
+  if (!p) return false;
+  delete jingle_;
+  jingle_ = p;
+  if (song_) waiting_ = true;
+  engine_.silence();
+  return true;
+}
+void SndCore::stopSignals() {
+  for (int i = 0; i < TONES; i++) if (tone_[i].on && tone_[i].ek > .995f) tone_[i].ek = .995f;   // out in a few ms
+  if (!jingle_) return;
+  delete jingle_;
+  jingle_ = nullptr;
+  for (int c = 0; c < 16; c++) engine_.midi(0xB0 | c, 123, 0);
+  tail_ = RATE / 4;
+}
+
+void SndCore::tone(const SndTone &t) {
+  int k = 0;
+  float least = 1e9f;
+  for (int i = 0; i < TONES; i++) {
+    const float e = tone_[i].on ? tone_[i].env * tone_[i].vol : -1;
+    if (e < least) { least = e; k = i; }
+  }
+  Tone &v = tone_[k];
+  const float len = !(t.seconds > .01f) ? .01f : t.seconds > 20 ? 20 : t.seconds;
+  const float a = !(t.f0 > 20) ? 20 : t.f0 > 16000 ? 16000 : t.f0, b = !(t.f1 > 20) ? a : t.f1 > 16000 ? 16000 : t.f1;
+  const float pan = !(t.pan == t.pan) ? 0 : t.pan < -1 ? -1 : t.pan > 1 ? 1 : t.pan;
+  v.wave = t.wave; v.on = true; v.ph = 0; v.lp = 0; v.up = 0;
+  v.f = a / RATE; v.fk = powf(b / a, 1 / (len * RATE));
+  v.env = 1; v.ek = powf(.001f, 1 / (len * RATE));    // 60 dB down at the end
+  v.vol = !(t.vol > 0) ? 0 : t.vol > 1 ? 1 : t.vol;
+  v.l = sqrtf((1 - pan) * .5f); v.r = sqrtf((1 + pan) * .5f);
+}
+
+void SndCore::tones(float *mix, int n) {
+  tones_ = 0;
+  for (int k = 0; k < TONES; k++) {
+    Tone &v = tone_[k];
+    if (!v.on) continue;
+    tones_++;
+    for (int i = 0; i < n; i++) {
+      float s;
+      if (v.wave == SND_NOISE) {
+        rng_ ^= rng_ << 13; rng_ ^= rng_ >> 17; rng_ ^= rng_ << 5;
+        const float c = v.f * 6.2f > 1 ? 1 : v.f * 6.2f;
+        v.lp += ((int32_t)rng_ * (1.f / 2147483648.f) - v.lp) * c;
+        s = v.lp;
+      } else {
+        const float p = v.ph;
+        const float tri = p < .5f ? 4 * p - 1 : 3 - 4 * p;
+        if (v.wave == SND_TRIANGLE) s = tri;
+        else if (v.wave == SND_SQUARE) s = tri * 8 > 1 ? .6f : tri * 8 < -1 ? -.6f : tri * 4.8f;   // its edges leaned: less whistle
+        else s = tri * (1.5f - .5f * tri * tri);      // a sine near enough: 1 % third harmonic
+        v.ph += v.f; if (v.ph >= 1) v.ph -= 1;
+      }
+      v.f *= v.fk; v.env *= v.ek;
+      if (v.up < 1) v.up += 1 / (.002f * RATE);
+      s *= v.env * v.vol * (v.up < 1 ? v.up : 1) * .7f;
+      mix[2 * i] += s * v.l; mix[2 * i + 1] += s * v.r;
+    }
+    if (v.env < .0012f) v.on = false;
+  }
+}
+
+bool SndCore::feed(SmfPlayer *p, ns32_synth::GmEngine &e, float *mix, int n) {
+  for (int i = 0; i < n;) {
+    p->fire(e);
+    const int k = p->framesToNext(n - i);
+    e.render(mix + 2 * i, k);
+    p->advance(k);
+    i += k;
+  }
+  return !p->finished();
+}
+
+void SndCore::synth(float *mix, int n) {
+  if (jingle_) {
+    if (!feed(jingle_, engine_, mix, n)) {
+      delete jingle_;
+      jingle_ = nullptr;
+      for (int c = 0; c < 16; c++) engine_.midi(0xB0 | c, 123, 0);
+      tail_ = RATE;                                   // its last note rings on for a second at most
+    }
+    return;
+  }
+  if (waiting_) {                                     // the song comes back where it stopped
+    engine_.render(mix, n);
+    tail_ -= n;
+    if (tail_ > 0 && engine_.activeVoices()) return;
+    waiting_ = false;
+    engine_.silence();
+    song_->seek(song_->position(), engine_);
+    return;
+  }
+  if (song_ && !songHold_) {
+    if (!feed(song_, engine_, mix, n)) {
+      if (loop_ && song_->duration() > .5f) song_->rewind();
+      else songStop();
+    }
+    return;
+  }
+  if (tail_ > 0) tail_ -= n;
+  if (engine_.activeVoices()) engine_.render(mix, n);
+}
+
+// Speech: brought to one loudness by its own peaks, whatever the service sends.
+void SndCore::speech(float *mix, int n) {
+  if (!von_) return;
+  if (vfill_ && (vring_->used() >= 12000 || vlast_)) vfill_ = false;
+  int got = 0;
+  if (!vfill_) {
+    got = voice.pull(mix, n, vlast_);
+    if (got < n) {
+      if (vlast_ || voice.bad()) { if ((vtail_ += n) > RATE / 3) { voiceStop(); return; } }   // the music waits a moment before it returns
+      else vfill_ = true;
+    }
+  }
+  for (int i = 0; i < got; i++) {
+    const float a = fabsf(mix[2 * i]);
+    if (a > vpeak_) vpeak_ += (a - vpeak_) * .02f; else vpeak_ += (.03f - vpeak_) * 4e-6f;
+    const float g = .75f / vpeak_;
+    mix[2 * i] *= g; mix[2 * i + 1] *= g;
+  }
+}
+
+void SndCore::render(int16_t *speaker, int16_t *tap, int n) {
+  if (n > BLOCK) n = BLOCK;
+  memset(mix_, 0, sizeof mix_);
+  memset(syn_, 0, sizeof syn_);
+  memset(say_, 0, sizeof say_);
+  // ---- the stream ----
+  if (on_ && !hold_) {
+    if (filling_ && (ring_->used() >= enough_ || last_)) filling_ = false;
+    int got = 0;
+    if (!filling_) {
+      got = stream.pull(mix_, n, last_);
+      if (got < n) {
+        if (last_ || stream.bad()) done_ = true;
+        else { filling_ = true; gaps_++; }
+      }
+    }
+    for (int i = 0; i < got; i++) {
+      if (fade_ < 1) fade_ += 1.f / (RATE / 50);      // 20 ms in, so nothing clicks
+      const float g = streamGain_ * (fade_ < 1 ? fade_ : 1);
+      ends_[0] = mix_[2 * i] *= g; ends_[1] = mix_[2 * i + 1] *= g;
+    }
+    if (got < n) fade_ = 0;
+    for (int i = got; i < n; i++) for (int c = 0; c < 2; c++) mix_[2 * i + c] = ends_[c] *= .99f;   // the wave's end let down softly
+  } else {
+    fade_ = 0;
+    for (int i = 0; i < n; i++) for (int c = 0; c < 2; c++) mix_[2 * i + c] = ends_[c] *= .99f;
+  }
+  // ---- the synthesizer and the tones, over it ----
+  synth(syn_, n);
+  if (engine_.activeVoices() || quiet_ < (uint32_t)RATE * 2) fx_.process(syn_, n);
+  const float loud = jingle_ || tail_ > 0 ? 3.f : 1.7f;   // the engine leaves room for an orchestra; a signal is one voice
+  for (int i = 0; i < 2 * n; i++) { synGain_ += (loud - synGain_) * .002f; syn_[i] *= synGain_; }
+  tones(syn_, n);
+  speech(say_, n);
+  const float want = von_ && !vfill_ ? .1f : jingleOn() ? .22f : 1.f, dk = want < duck_ ? 1.f / (.05f * RATE) : 1.f / (.7f * RATE);
+  float top = 0;
+  for (int i = 0; i < n; i++) {
+    duck_ += duck_ < want ? (want - duck_ < dk ? want - duck_ : dk) : (duck_ - want < dk ? want - duck_ : -dk);
+    for (int c = 0; c < 2; c++) {
+      float x = (mix_[2 * i + c] + (von_ && !vfill_ ? syn_[2 * i + c] : 0)) * duck_ + (von_ && !vfill_ ? 0 : syn_[2 * i + c]) + say_[2 * i + c];
+      const float a = fabsf(x);
+      if (a > top) top = a;
+      x = x > 1 ? 1 : x < -1 ? -1 : x;
+      mix_[2 * i + c] = x;
+      if (tap) tap[2 * i + c] = (int16_t)(x * 32767);
+    }
+  }
+  quiet_ = top > 1e-4f || (on_ && !hold_) || (song_ && !songHold_) || jingle_ || von_ ? 0 : quiet_ + n;
+  // ---- one loudspeaker: 120 Hz high-pass, volume, soft limit ----
+  static const float b0 = .98895f, a1 = -1.97778f, a2 = .97803f;   // Butterworth, 120 Hz at 48 kHz
+  const float dv = (vol_ - volNow_) / n;
+  for (int i = 0; i < n; i++) {
+    const float x = (mix_[2 * i] + mix_[2 * i + 1]) * .5f + 1e-15f;
+    float y = b0 * (x - 2 * hx_[0] + hx_[1]) - a1 * hy_[0] - a2 * hy_[1];
+    hx_[1] = hx_[0]; hx_[0] = x; hy_[1] = hy_[0]; hy_[0] = y;
+    volNow_ += dv;
+    y *= volNow_ * 1.3f;                              // mono sums are quieter than their halves
+    const float m = fabsf(y);
+    if (m > .7f) y = (y < 0 ? -1 : 1) * (.7f + .3f * (1 - 1 / (1 + (m - .7f) / .3f)));
+    const int16_t s = (int16_t)(y * 32000);
+    speaker[2 * i] = speaker[2 * i + 1] = s;
+  }
+}
+#endif

@@ -47,6 +47,7 @@ extern "C" {
 #include "px_remap.h"              // px.uvmap, px.remap (after px_snapshot.h, px_field.h)
 #include "px_path.h"               // px.path, stroke, fill, morph, big (after px_draw.h)
 #include "px_stamp.h"              // px.stamp, px.mask (after px_path.h)
+#include "px_sound.h"              // snd.* (after px_draw.h, px_path.h)
 #include "lua_fx.h"                // LuaFx::charge
 
 #define W LUA_PX_W
@@ -464,6 +465,21 @@ static int l_bigwidth(lua_State *L) { return px_bigwidth_lua(L); }
 static int l_stamp(lua_State *L) { return px_stamp_lua(L, canvasOf(L)->rgb, W, H, s_add, pathCharge); }
 static int l_mask(lua_State *L) { return px_mask_lua(L, canvasOf(L)->rgb, W, H, pathCharge); }
 
+// snd.*: the panel's loudspeaker behind it, or nothing (px_sound.h).
+const void *luaSndHost = nullptr;
+#define SND static_cast<const PxSndHost *>(luaSndHost)
+static int l_sndPlay(lua_State *L) { LuaFx::charge(L, 2000); return px_snd_play_lua(L, SND); }
+static int l_sndTone(lua_State *L) { LuaFx::charge(L, 50); return px_snd_tone_lua(L, SND); }
+static int l_sndNoise(lua_State *L) { LuaFx::charge(L, 50); return px_snd_noise_lua(L, SND); }
+static int l_sndStop(lua_State *) { if (SND) SND->stop(); return 0; }
+static int l_sndLevel(lua_State *L) { return px_snd_level_lua(L, SND); }
+static int l_sndBand(lua_State *L) { return px_snd_band_lua(L, SND); }
+static int l_sndScope(lua_State *L) { return px_snd_scope_lua(L, canvasOf(L)->rgb, W, H, s_add, SND, pathCharge); }
+static const luaL_Reg kSndLib[] = {
+  {"play", l_sndPlay}, {"tone", l_sndTone}, {"noise", l_sndNoise}, {"stop", l_sndStop},
+  {"level", l_sndLevel}, {"band", l_sndBand}, {"scope", l_sndScope}, {NULL, NULL}
+};
+
 static const luaL_Reg kPxLib[] = {
   {"get", l_get}, {"blend", l_blend}, {"glow", l_glow},
   {"size", l_size}, {"t", l_t}, {"now", l_now}, {"clear", l_clear},
@@ -489,6 +505,11 @@ void luaPxOpen(lua_State *L, LuaPxCanvas *canvas) {
   lua_pushlightuserdata(L, canvas);
   luaL_setfuncs(L, kPxLib, 1);           // every function gets the canvas as upvalue 1
   lua_setglobal(L, "px");
+  pxs2_clock = 0;
+  lua_createtable(L, 0, (int)(sizeof(kSndLib) / sizeof(kSndLib[0]) - 1));
+  lua_pushlightuserdata(L, canvas);
+  luaL_setfuncs(L, kSndLib, 1);
+  lua_setglobal(L, "snd");
 }
 
 #endif  // LUA_EFFECTS_ENABLED || host

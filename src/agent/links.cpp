@@ -383,6 +383,7 @@ void handle() {
 }
 }  // namespace
 
+const uint8_t *linksRoots() { return kRootsBundle; }
 void linksBegin() {}
 void linksLoop() {
   static bool loaded = false;

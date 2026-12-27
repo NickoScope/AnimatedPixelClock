@@ -1,0 +1,6 @@
+{
+  "name": "pvaac",
+  "version": "1.0.0",
+  "description": "PacketVideo AAC / HE-AAC decoder from Android, Apache-2.0, repaired for NickoScope32 (ADD-100)",
+  "build": { "flags": ["-O2","-fwrapv","-w","-std=gnu++17"], "libArchive": true }
+}

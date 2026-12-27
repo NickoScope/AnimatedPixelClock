@@ -1,0 +1,133 @@
+// ============================================================
+// px_sound.h - snd.*: a script makes sounds, and sees what plays
+// ============================================================
+//   snd.play(s) -> true or false     a signal by its name ("ding", "message", "done",
+//       "win", "coin", ...) or notes: "t140 @12 o5 l16 c e g >c4" (MML)
+//   snd.tone(hz, seconds, volume [, hz_to [, wave [, pan]]])
+//       wave "sine" (default), "triangle", "square"; hz_to: it slides there
+//   snd.noise(seconds, volume [, hz [, hz_to [, pan]]])   hz: how bright, 200 a
+//       thud, 2000 surf, 12000 a hiss
+//   snd.stop()                       the signals
+//   snd.level() -> level, bass, mid, treble, beat   each 0..1, of what plays; beat
+//       jumps to 1 on a beat and falls
+//   snd.band(i) -> 0..1              one of 32, 1 the lowest
+//   snd.scope(r, g, b [, {mode="xy"|"wave", x=, y=, w=, h=, n=, a=}])
+//       the sound itself as a beam: "xy" the left channel across and the right
+//       up - oscilloscope music draws its pictures so; "wave" both mixed, along
+//       time. Slow strokes glow brighter, as on a tube. Follows px.mode.
+//
+// Whether a script is heard at all is the owner's setting and the hour's; the
+// calls never wait and never fail for it. On a computer nothing sounds, and
+// level, band and scope see a made-up tune, the same in luasim and fxhost.
+// px_draw.h and px_path.h must be included first.
+// ============================================================
+#ifndef PX_SOUND_H
+#define PX_SOUND_H
+
+#include <stdint.h>
+#include <string.h>
+
+#include "px_sound_host.h"
+
+static const char *const pxs2_waves[] = {"sine", "triangle", "square", NULL};
+
+static int px_snd_play_lua(lua_State *L, const PxSndHost *host) {
+  size_t n = 0;
+  const char *s = luaL_checklstring(L, 1, &n);
+  luaL_argcheck(L, n > 0 && n <= 2000, 1, "notes of up to 2000 characters");
+  lua_pushboolean(L, host ? host->play(s) : 1);
+  return 1;
+}
+static float pxs2_num(lua_State *L, int i, lua_Number def, lua_Number lo, lua_Number hi) {
+  lua_Number v = luaL_optnumber(L, i, def);
+  if (!(v == v)) v = def;
+  return (float)(v < lo ? lo : v > hi ? hi : v);
+}
+static int px_snd_tone_lua(lua_State *L, const PxSndHost *host) {
+  luaL_checknumber(L, 1);
+  const float f0 = pxs2_num(L, 1, 440, 20, 16000), sec = pxs2_num(L, 2, .2, .01, 10), vol = pxs2_num(L, 3, .5, 0, 1), f1 = pxs2_num(L, 4, f0, 20, 16000);
+  const int wave = luaL_checkoption(L, 5, "sine", pxs2_waves);
+  lua_pushboolean(L, host ? host->tone(wave, f0, f1, sec, vol, pxs2_num(L, 6, 0, -1, 1)) : 1);
+  return 1;
+}
+static int px_snd_noise_lua(lua_State *L, const PxSndHost *host) {
+  const float sec = pxs2_num(L, 1, .3, .01, 10), vol = pxs2_num(L, 2, .5, 0, 1), f0 = pxs2_num(L, 3, 6000, 40, 16000), f1 = pxs2_num(L, 4, f0, 40, 16000);
+  lua_pushboolean(L, host ? host->tone(3, f0, f1, sec, vol, pxs2_num(L, 5, 0, -1, 1)) : 1);
+  return 1;
+}
+
+// A made-up tune for the computer: a beat twice a second at 20 frames, a rose for the beam.
+static unsigned pxs2_clock;
+static int pxs2_levels(const PxSndHost *host, float o[5], float band[32]) {
+  if (host) return host->levels(o, band);
+  const unsigned t = pxs2_clock++ / 2;
+  const float beat = (float)(10 - t % 10) / 10;
+  o[1] = beat; o[2] = .5f; o[3] = (float)(t % 5) / 5; o[4] = beat; o[0] = (o[1] + o[2] + o[3]) / 3;
+  for (int i = 0; i < 32; i++) band[i] = (float)((i * 7 + t * 3) % 16) / 16 * (i < 8 ? beat : .7f);
+  return 1;
+}
+static int px_snd_level_lua(lua_State *L, const PxSndHost *host) {
+  float o[5] = {0, 0, 0, 0, 0}, band[32];
+  if (!pxs2_levels(host, o, band)) memset(o, 0, sizeof o);
+  for (int i = 0; i < 5; i++) lua_pushnumber(L, (lua_Number)o[i]);
+  return 5;
+}
+static int px_snd_band_lua(lua_State *L, const PxSndHost *host) {
+  const lua_Integer i = luaL_checkinteger(L, 1);
+  luaL_argcheck(L, i >= 1 && i <= 32, 1, "a band is 1 to 32");
+  float o[5], band[32];
+  const int on = pxs2_levels(host, o, band);
+  if (!host) pxs2_clock--;                                    // looking at 32 of them is one look
+  lua_pushnumber(L, on ? (lua_Number)band[i - 1] : 0);
+  return 1;
+}
+
+static const char *const pxs2_modes[] = {"xy", "wave", NULL};
+static int px_snd_scope_lua(lua_State *L, unsigned char *fb, int w, int h, int add, const PxSndHost *host, PxdCharge charge) {
+  static const char who[] = "snd.scope";
+  const int r = pxd_colour(L, 1), g = pxd_colour(L, 2), b = pxd_colour(L, 3);
+  const int t = pxo_table(L, 4);
+  int mode = 0;
+  if (t) {
+    lua_pushliteral(L, "mode");
+    lua_rawget(L, t);
+    if (!lua_isnil(L, -1)) {
+      const char *s = lua_tostring(L, -1);
+      for (mode = 0; s && pxs2_modes[mode] && strcmp(pxs2_modes[mode], s) != 0; mode++) {}
+      if (!s || !pxs2_modes[mode]) return luaL_error(L, "snd.scope: mode is \"xy\" or \"wave\"");
+    }
+    lua_pop(L, 1);
+  }
+  const int32_t cx = pxd_q8(pxo_num(L, who, t, "x", (lua_Number)w / 2, -1000, 1000)), cy = pxd_q8(pxo_num(L, who, t, "y", (lua_Number)h / 2, -1000, 1000));
+  const int32_t sw = pxd_q8(pxo_num(L, who, t, "w", mode ? (lua_Number)w : (lua_Number)h, 1, 512)), sh = pxd_q8(pxo_num(L, who, t, "h", (lua_Number)h, 1, 512));
+  const int a = pxr_q8(pxo_num(L, who, t, "a", 1, 0, 1));
+  const int n = (int)pxo_num(L, who, t, "n", mode ? 512 : 1600, 16, 2400);
+  if (charge) charge(L, (unsigned long)n * 6);
+  int16_t *lr = (int16_t *)pxv_buf(L, 0, (size_t)n * 4);
+  if (host) { if (!host->tap(lr, n)) { lua_pushboolean(L, 0); return 1; } }
+  else for (int i = 0; i < n; i++) {
+    const unsigned ph = (unsigned)(i * 65536 / n), m = (unsigned)pxl_cosq((ph * 5 + pxs2_clock * 700) & 0xFFFF);
+    lr[2 * i] = (int16_t)((pxl_cosq(ph) * (int)(int32_t)m >> 15) * 3 / 4); lr[2 * i + 1] = (int16_t)((pxl_cosq((ph - 16384u) & 0xFFFF) * (int)(int32_t)m >> 15) * 3 / 4);
+  }
+  int32_t px = 0, py = 0;
+  for (int i = 0; i < n; i++) {
+    int32_t x, y;
+    if (mode) {                                            // a point a column's quarter, not a point a sample
+      x = cx - sw / 2 + (int32_t)((int64_t)sw * i / (n - 1));
+      y = cy - (int32_t)((int64_t)(lr[2 * i] + lr[2 * i + 1]) * sh >> 17);
+    } else {
+      x = cx + (int32_t)((int64_t)lr[2 * i] * sw >> 16);
+      y = cy - (int32_t)((int64_t)lr[2 * i + 1] * sh >> 16);
+    }
+    if (i) {
+      const int32_t dx = x > px ? x - px : px - x, dy = y > py ? y - py : py - y, d = dx > dy ? dx : dy;   // Q8 px
+      const int k = mode ? a : (int)((int64_t)a * 90 / (d + 90));                                      // the faster, the fainter
+      if (d < 64) pxd_dot(fb, w, h, x - 128, y - 128, r, g, b, k / 2, add);
+      else if (k > 2) pxd_aline(fb, w, h, px - 128, py - 128, x - 128, y - 128, r, g, b, k, add);
+    }
+    px = x; py = y;
+  }
+  lua_pushboolean(L, 1);
+  return 1;
+}
+#endif

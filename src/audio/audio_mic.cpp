@@ -15,6 +15,7 @@
 #endif
 
 #include "audio_mic.h"
+#include "../sound/sound.h"
 
 #include <driver/i2s.h>
 #include <esp_heap_caps.h>
@@ -432,8 +433,16 @@ static bool s_remote = false;                 // the Sense's microphone is there
 bool audioRemote(bool there) { s_remote = there; return micFeedsViz(); }
 void audioRemotePacket(const uint8_t *p, int n) { if (s_remote && micFeedsViz()) vizIngest(p, n); }
 
+bool audioI2sBusy() { return s_task != nullptr; }
+
 void audioPoll(bool vizShown, bool vizSelected) {
   if (s_remote) vizShown = vizSelected = false;
+#if defined(SOUND_ENABLED)
+  if (soundHoldsI2s()) {                 // the loudspeaker has the port, and its own sound feeds the visualizer
+    vizShown = vizSelected = false;
+    if (s_task) s_stopReq = true;
+  }
+#endif
   const unsigned long now = millis();
   // Two questions, not one. `wanted` is "keep going", and it is what stops the
   // task - fold anything else into it and a task that came up useless is never

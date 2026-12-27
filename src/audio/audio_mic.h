@@ -50,6 +50,9 @@ void audioPoll(bool vizShown, bool vizSelected);
 // own retry came round.
 bool audioStartPending();
 
+// The capture task holds I2S0, which the loudspeaker (src/sound) needs too: one of the two at a time.
+bool audioI2sBusy();
+
 // The microphone of the XIAO Sense (src/link/sense.cpp) stands in for the panel's own two: while it is there they
 // are not started. The answer: a microphone is what the visualizer should hear now, not the PC.
 bool audioRemote(bool there);

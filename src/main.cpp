@@ -189,6 +189,7 @@ int getOptimalRefreshRate();
 #include "railboard/railboard.h"
 #include "media/media.h"
 #include "agent/agent.h"
+#include "sound/sound.h"
 #include "agent/photo_view.h"
 #include "debug/sd_journal.h"
 #include "radio/radio_sense.h"
@@ -667,6 +668,9 @@ void setup() {
   // Background weather fetcher (idles cheaply while weather is disabled)
   MEMTRACE("weather");
 #if defined(CLIMATE_ENABLED)
+#if defined(SOUND_ENABLED)
+  soundBegin();     // the amplifier off first of all; the codec waits for the first sound: src/sound
+#endif
   climateBegin();   // the board's SHTC3 on I2C; found and read from loop(): src/climate
   MEMTRACE("climate");
 #endif
@@ -1326,6 +1330,10 @@ void loop() {
   }
 #if defined(AGENT_ENABLED)
   journalState();
+#if defined(SOUND_ENABLED)
+  soundLoop();
+  loopMark("sound");
+#endif
   agentLoop();               // before the carousel: an answer on the screen holds it
 #if defined(CAROUSEL_ENABLED)
 #if defined(BOOT_SCREEN_ENABLED)

@@ -1,0 +1,9 @@
+{
+  "name": "micro_mp3",
+  "version": "0.2.3",
+  "description": "esphome-libs/micro-mp3 e5c051f: the OpenCore MP3 decoder, Apache-2.0 (asm/ and make/ left out)",
+  "build": {
+    "flags": ["-O2", "-w", "-std=gnu++17", "-DMP3_DECODER_PREFER_PSRAM", "-Isrc/opencore-mp3dec", "-Isrc/opencore-mp3dec/oscl", "-Iinclude"],
+    "includeDir": "include"
+  }
+}

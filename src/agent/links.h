@@ -13,6 +13,7 @@
 #include "orc_mem.h"
 #if defined(AGENT_ENABLED)
 void linksBegin();
+const uint8_t *linksRoots();                                                   // the certificate authorities, for whoever else speaks TLS
 void linksLoop();
 void linksWebBegin();
 void linksForget();                                                           // everything connected, with its secrets
