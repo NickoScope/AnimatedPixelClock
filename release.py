@@ -310,6 +310,8 @@ def main():
     pio = locate_pio()
     print(f"PlatformIO: {pio}")
     if not args.skip_build:
+        # The memory guard measures the build without the agent (tools/ram_budget.json): it is built too, and not published.
+        run([pio, "run", "-e", "matrix-waveshare-rgb"])
         build_envs(pio)
     else:
         print("Skipping build (--skip-build)")

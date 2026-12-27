@@ -1,5 +1,6 @@
 // The board's shared I2C bus: see board_i2c.h.
 
+#include "../util/psram_state.h"
 #include "board_i2c.h"
 
 #if defined(BOARD_WAVESHARE_RGB_MATRIX)
@@ -29,7 +30,7 @@ bool boardI2cLinesHigh() {
 }
 
 const char *boardI2cWho() {
-  static char said[320] = "";
+  static PSRAM_ARRAY(char, said, [320]);
   if (said[0]) return said;
   if (!s_ready || !boardI2cLinesHigh()) return "шина занята или не начата";       // not kept: asked again next time
   static const struct { uint8_t at; const char *who; } known[] = {

@@ -1,4 +1,5 @@
 #include "black_box.h"
+#include "../util/psram_state.h"
 
 #include <esp_freertos_hooks.h>
 #include <esp_heap_caps.h>
@@ -9,7 +10,7 @@ const uint32_t kMagic = 0xB1ACB0C5;
 struct Core { uint32_t ticks, at, pc[4]; char task[16]; };
 struct Box { uint32_t magic; Core core[2]; char loop[20]; uint32_t loopMs; char note[200]; };
 RTC_NOINIT_ATTR Box s_box;
-char s_said[330] = "";
+PSRAM_ARRAY(char, s_said, [330]);              // read by loop() only; the box itself stays in RTC memory
 
 // The first word of a task's control block is where its registers lie since the interrupt began; the second of those is its PC.
 void IRAM_ATTR note(int c) {

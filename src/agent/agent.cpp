@@ -44,6 +44,7 @@
 #include "screen_edit.h"
 #include "photo.h"
 #include "photo_view.h"
+#include "../night/night_clock.h"
 #include "devices.h"
 #include "settings_tool.h"
 #include "panel_book.h"
@@ -733,6 +734,11 @@ struct PanelWorld : World, Card, Photos, Device {
         }
       });
       if (ok && show && all != "@") { out.put("такого экрана нет, есть: "); out.put(all.c_str()); return false; }
+#if defined(NIGHT_CLOCK_ENABLED)
+      bool night = false;
+      if (ok && show) job([&] { night = nightHolds(); });
+      if (night) { out.put("страница выбрана, но её не видно: ночь, поверх стоят ночные часы. Появится утром или когда хозяин тронет ручку"); return true; }
+#endif
       if (ok && show) { out.put("экран переключён"); yields.store(onScreen = true); }
       else if (ok) out.put(all.c_str());
     } else why = "такого действия у этой панели нет";
