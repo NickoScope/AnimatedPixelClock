@@ -1714,7 +1714,7 @@ void agentWebBegin() {
   server.on("/api/agent", HTTP_GET, handleGet);
   server.on("/api/agent", HTTP_POST, handlePost);
 #if defined(AGENT_TEST_HOST)
-  server.on("/api/test/deaf", HTTP_POST, []() { extern void netTestDeafen(); netTestDeafen(); server.send(200, "text/plain", "deaf"); });
+  server.on("/api/test/deaf", HTTP_POST, []() { extern void netTestDeafen(bool); extern uint32_t netTestAnswers; netTestDeafen(server.arg("on") != "0"); server.send(200, "text/plain", String(netTestAnswers)); });
 #endif
   auto page = []() { if (!webHostForeign() && server.hostHeader().length() < 22) s_askedAs = server.hostHeader(); webSendPage(kAgentPage); };
   server.on("/agent", HTTP_GET, page);

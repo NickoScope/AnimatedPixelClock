@@ -8,7 +8,7 @@
 
 #define NET_SUSPECT_MS 120000UL          // how long the link is looked at closely after the radio went short of memory
 #define NET_SUSPECT_ROUND_MS 4000UL      // from the end of one round of three pings to the next
-#define NET_SUSPECT_ROUNDS 3             // rounds in a row without one answer, nine pings: the radio is restarted
+#define NET_SUSPECT_ROUNDS 4             // rounds in a row without one answer, twelve pings: the radio is restarted
 #define NET_OFF_RESTART_MS 90000UL       // no access point at all for this long: a whole restart, WiFi.reconnect() is not enough
 
 struct NetSuspect {
@@ -20,7 +20,7 @@ struct NetSuspect {
     if (sinceMs && !silent && now - sinceMs > NET_SUSPECT_MS) sinceMs = 0;
     return sinceMs != 0;
   }
-  // A round is over, or could not even be started (answered = false). True: restart the radio.
+  // A round is over. One that could not be started is no round: 2.20.2 counted those and cut a living link. True: restart.
   bool round(bool answered) {
     if (answered) { silent = 0; return false; }
     if (silent < 255) silent++;

@@ -6,6 +6,7 @@
 
 #include "network.h"
 #include "net_watch.h"
+#include <lwip/sockets.h>
 #include "../util/psram_state.h"
 #include "../display/display.h"
 #include "../utils/utils.h"
@@ -22,7 +23,6 @@
 #endif
 #include <esp_wifi.h>
 #include <esp_netif.h>
-#include "ping/ping_sock.h"
 
 #if QR_SETUP_ENABLED
 #include "qrcode.h"
@@ -379,10 +379,10 @@ static uint32_t netRecoverCount = 0;
 static uint8_t netProbeFails = 0;
 static uint8_t netUnsentRounds = 0;   // consecutive rounds with nothing sent
 static const char* netRecoverReason = "";
-static esp_ping_handle_t netPing = nullptr;
-static volatile bool netPingReplied = false;
-static volatile bool netPingDone = false;
-static volatile uint32_t netPingSent = 0;   // requests the socket actually took
+static int netPing = -1;                    // the socket of the round being asked
+static bool netPingReplied = false;
+static bool netPingDone = false;
+static uint32_t netPingSent = 0;            // requests the socket actually took
 
 static void netMarkAlive() {
   netLastTrafficMs = millis();
@@ -444,54 +444,55 @@ uint32_t netSecsSinceTraffic() { return (millis() - netLastTrafficMs) / 1000; }
 uint32_t netRecoveryCount() { return netRecoverCount; }
 const char* netLastRecoveryReason() { return netRecoverReason; }
 
-static void netPingSuccess(esp_ping_handle_t, void*) { netPingReplied = true; }
-static void netPingEnd(esp_ping_handle_t hdl, void*) {
-  // How many of the three actually left the board. ESP-IDF only counts a
-  // request once the socket has taken it (ping_sock.c: `transmitted++` sits in
-  // the else of the send-failure branch), so zero here means nothing was sent
-  // and the silence that follows says nothing whatever about the gateway.
-  uint32_t sent = 0;
-  esp_ping_get_profile(hdl, ESP_PING_PROF_REQUEST, &sent, sizeof(sent));
-  netPingSent = sent;
-  netPingDone = true;
-}
-
+// Three pings of the router from loop(), without a task. ESP-IDF's esp_ping makes a task with 3 KB of stack for every round, in
+// the memory that is short at that very moment: on 2026-12-27 it could not be made while the agent was talking to Claude, and
+// the watchdog of 2.20.2 took that for a dead link and cut the talk off.
+static uint16_t netPingSeq = 0;
+static uint8_t netPingAsked = 0;            // of this round
+static uint32_t netPingAtMs = 0;            // the last one
 static void netPingRelease() {
-  if (!netPing) return;
-  esp_ping_stop(netPing);
-  esp_ping_delete_session(netPing);
-  netPing = nullptr;
+  if (netPing >= 0) close(netPing);
+  netPing = -1;
 }
-
-static bool netStartProbe() {
-  if (netPing) return false;
-  uint32_t gw = (uint32_t)WiFi.gatewayIP();
-  if (!gw) return false;
-
-  esp_ping_config_t cfg;
-  memset(&cfg, 0, sizeof(cfg));
-  cfg.count = 3;
-  cfg.interval_ms = 300;
-  cfg.timeout_ms = 1000;
-  cfg.data_size = 16;
-  cfg.ttl = 64;
-  cfg.task_stack_size = 3072;
-  cfg.task_prio = 2;
-  cfg.target_addr.type = IPADDR_TYPE_V4;
-  cfg.target_addr.u_addr.ip4.addr = gw;
-
-  esp_ping_callbacks_t cb;
-  memset(&cb, 0, sizeof(cb));
-  cb.on_ping_success = netPingSuccess;
-  cb.on_ping_end = netPingEnd;
-
-  netPingReplied = false;
-  netPingDone = false;
-  if (esp_ping_new_session(&cfg, &cb, &netPing) != ESP_OK) {
-    netPing = nullptr;
-    return false;
+static uint16_t netPingSum(const uint8_t *p, size_t n) {
+  uint32_t sum = 0;
+  for (size_t i = 0; i + 1 < n; i += 2) sum += (uint32_t)p[i] << 8 | p[i + 1];
+  while (sum >> 16) sum = (sum & 0xFFFF) + (sum >> 16);
+  return (uint16_t)~sum;
+}
+static void netPingTick() {
+  if (netPing < 0 || netPingDone) return;
+  uint8_t in[64];
+  int n;
+  while ((n = recv(netPing, in, sizeof in, MSG_DONTWAIT)) > 0) {      // the IP header, then an echo reply with our number
+    const int h = (in[0] & 15) * 4;
+    if (n >= h + 8 && in[h] == 0 && in[h + 4] == 0x4E && in[h + 5] == 0x53 && (uint16_t)(netPingSeq - (uint16_t)(in[h + 6] << 8 | in[h + 7])) < 3) {
+      netPingReplied = netPingDone = true;
+      return;
+    }
   }
-  esp_ping_start(netPing);
+  const uint32_t now = millis();
+  if (netPingAsked == 3) { if (now - netPingAtMs > 1000) netPingDone = true; return; }
+  if (netPingAsked && now - netPingAtMs < 300) return;
+  uint8_t out[24] = {8, 0, 0, 0, 0x4E, 0x53};
+  netPingSeq++;
+  out[6] = (uint8_t)(netPingSeq >> 8); out[7] = (uint8_t)netPingSeq;
+  const uint16_t sum = netPingSum(out, sizeof out);
+  out[2] = (uint8_t)(sum >> 8); out[3] = (uint8_t)sum;
+  struct sockaddr_in to = {};
+  to.sin_family = AF_INET;
+  to.sin_addr.s_addr = (uint32_t)WiFi.gatewayIP();
+  if (sendto(netPing, out, sizeof out, MSG_DONTWAIT, (struct sockaddr *)&to, sizeof to) == (int)sizeof out) netPingSent++;
+  netPingAsked++;
+  netPingAtMs = now;
+}
+static bool netStartProbe() {
+  if (netPing >= 0 || !(uint32_t)WiFi.gatewayIP()) return false;
+  netPing = socket(AF_INET, SOCK_RAW, IPPROTO_ICMP);
+  if (netPing < 0) return false;
+  netPingReplied = netPingDone = false;
+  netPingSent = 0;
+  netPingAsked = 0;
   return true;
 }
 
@@ -500,7 +501,8 @@ static NetSuspect netSus;                // net_watch.h
 #if defined(AGENT_TEST_HOST)
 // The twin's fault of 2026-12-27: requests come in, the router's answers do not. Cured by a restart of the radio.
 static bool netTestDeaf = false;
-void netTestDeafen() { netTestDeaf = true; netSus.raise(millis()); }
+uint32_t netTestAnswers = 0;
+void netTestDeafen(bool deaf) { netTestDeaf = deaf; netSus.raise(millis()); }
 #endif
 static void netRadioRestart() {
   WiFi.disconnect(true);
@@ -586,10 +588,12 @@ static void netHealthTick() {
     return;
   }
 
-  if (netPing) {
+  if (netPing >= 0) {
+    netPingTick();
     if (!netPingDone) return;
     bool replied = netPingReplied;
 #if defined(AGENT_TEST_HOST)
+    if (replied) netTestAnswers++;
     if (netTestDeaf) replied = false;
 #endif
     netPingRelease();
@@ -624,13 +628,13 @@ static void netHealthTick() {
       // short - it is a transmit path that has stopped. The gateway is still not
       // blamed; the radio is restarted because the radio is what is broken, and
       // restarting it frees and re-allocates exactly the buffers it could not get.
-      if (++netUnsentRounds >= NET_UNSENT_ROUNDS_BEFORE_RECOVERY && !cooling) {
+      if (!suspect && ++netUnsentRounds >= NET_UNSENT_ROUNDS_BEFORE_RECOVERY && !cooling) {   // under suspicion netSus counts
         Serial.printf("Link probe unsendable %u rounds running: the Wi-Fi transmit path is stuck\n",
                       (unsigned)netUnsentRounds);
         netUnsentRounds = 0;
         netRecover("transmit path stuck");
       }
-    } else if (++netProbeFails >= NET_PROBE_FAILS_BEFORE_RECOVERY && !cooling) {
+    } else if (!suspect && ++netProbeFails >= NET_PROBE_FAILS_BEFORE_RECOVERY && !cooling) {
       netRecover("gateway unreachable");
     }
     return;
@@ -639,13 +643,10 @@ static void netHealthTick() {
   if (!suspect && now - netLastTrafficMs < NET_IDLE_BEFORE_PROBE_MS) return;   // what comes in proves nothing under suspicion
   if ((int32_t)(now - netNextProbeMs) < 0) return;
   netNextProbeMs = now + retryMs;
-  // The other blind path, and the quieter one: the session itself could not be
-  // created. It wants a 3 KB task stack, which is exactly what a board short of
-  // internal RAM cannot spare - so the watchdog goes deaf at the moment it is
-  // most needed, and until now it did so silently.
+  // The other blind path: the question itself could not be asked. That says something of the memory and nothing of the link,
+  // so it is never counted for a restart; the blind timer has the last word.
   if (!netStartProbe()) {
     netBlind("probe session not created");
-    if (suspect && netSus.round(false) && !cooling) netRecover("no memory to send");
   }
 }
 

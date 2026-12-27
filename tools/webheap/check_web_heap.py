@@ -83,10 +83,12 @@ static void checkNetWatch() {
   is(w.active(5001), true, "a shortage of memory raises suspicion");
   is(w.round(false), false, "one silent round is a transient");
   is(w.round(false), false, "two are not enough");
+  is(w.round(false), false, "nor three");
   is(w.round(true), false, "an answer clears them");
   is(w.round(false), false, "counted anew, one");
   is(w.round(false), false, "two");
-  is(w.round(false), true, "three silent rounds in a row restart the radio");
+  is(w.round(false), false, "three");
+  is(w.round(false), true, "four silent rounds in a row restart the radio");
   is(w.active(5000 + NET_SUSPECT_MS * 5), true, "a silent link is not trusted because time has passed");
   w.restarted();
   is(w.active(5000 + NET_SUSPECT_MS + 1), false, "after the restart and the time the suspicion is over");
@@ -95,8 +97,8 @@ static void checkNetWatch() {
   NetSuspect q; q.raise(0xFFFFFF00u);
   is(q.active(0x100), true, "across the wrap: still suspected");
   is(q.active((uint32_t)(0xFFFFFF00u + NET_SUSPECT_MS + 1)), false, "across the wrap: over in time");
-  // Three rounds of three pings (300 ms apart, 1 s of waiting) and the pauses: under half a minute, it was 186 s.
-  is(NET_SUSPECT_ROUNDS * (3 * 1300UL + NET_SUSPECT_ROUND_MS) < 30000UL, true, "found in under half a minute");
+  // Four rounds of three pings (300 ms apart, 1 s of waiting) and the pauses: under half a minute, it was 186 s.
+  is(NET_SUSPECT_ROUNDS * (2 * 300UL + 1000UL + NET_SUSPECT_ROUND_MS) < 30000UL, true, "found in under half a minute");
   is(netOffRestartDue(NET_OFF_RESTART_MS - 1, 0), false, "no access point: not yet");
   is(netOffRestartDue(NET_OFF_RESTART_MS, 0), true, "no access point: a whole restart");
   is(netOffRestartDue(10, (uint32_t)(10 - NET_OFF_RESTART_MS)), true, "across the wrap");

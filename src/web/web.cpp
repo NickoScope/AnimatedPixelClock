@@ -68,6 +68,7 @@ static void handlePanelJs();
 #include "../sync/sync_events.h"
 #endif
 #include "../network/net_watch.h"
+#include "../net/in_flight.h"
 #include "web_heap_backoff.h"
 #include "../network/net_lock.h"
 #include "../network/net_turns.h"
@@ -1511,6 +1512,7 @@ static bool writeAllGuarded(int sock, const char* data, size_t len, uint32_t tot
       esp_task_wdt_reset();
       idleDeadline = millis() + STREAM_IDLE_LIMIT_MS;
     }
+    if (netInFlight(sock) > NET_IN_FLIGHT_MAX) { delay(3); continue; }   // the deadlines above go on: a client that confirms nothing is dropped
     int sent = send(sock, data, chunk, MSG_DONTWAIT);
     if (sent > 0) {
       data += sent;
