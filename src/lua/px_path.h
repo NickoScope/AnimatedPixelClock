@@ -246,12 +246,17 @@ static void pxv_close(PxvSrc *q, PxvPen *k) {
 static void pxv_cubic(PxvSrc *q, PxvPen *k, int32_t x1, int32_t y1, int32_t x2, int32_t y2, int32_t x3, int32_t y3) {
   const int64_t x0 = k->x, y0 = k->y;
   // how far the curve bends off its chord sets the number of pieces: within
-  // about 0.04 of a unit
+  // about 0.04 of a unit, and within 1/250 of the curve's own size, so that a
+  // small shape drawn at a big scale stays round
   int64_t d = 0;
   const int64_t e[4] = {x0 - 2 * (int64_t)x1 + x2, y0 - 2 * (int64_t)y1 + y2,
                         x1 - 2 * (int64_t)x2 + x3, y1 - 2 * (int64_t)y2 + y3};
   for (int i = 0; i < 4; i++) { const int64_t a = e[i] < 0 ? -e[i] : e[i]; if (a > d) d = a; }
-  d = d * 3 / 4 / 164;
+  int64_t size = 0;
+  const int64_t c[4] = {x3 - x0, y3 - y0, x2 - x0, y2 - y0};
+  for (int i = 0; i < 4; i++) { const int64_t a = c[i] < 0 ? -c[i] : c[i]; if (a > size) size = a; }
+  size /= 250;
+  d = d * 3 / 4 / (size < 1 ? 1 : size > 164 ? 164 : size);
   int n = (int)pxr_isqrt((unsigned)(d > 1000000 ? 1000000 : d)) + 1;
   if (n > 48) n = 48;
   for (int i = 1; i < n; i++) {
@@ -776,7 +781,7 @@ static int px_stroke_lua(lua_State *L, unsigned char *fb, int w, int h, int add,
 }
 
 // ---- px.morph(A, B, u [, Q]) ----
-#define PXV_MORPH 64          // points a line, evenly along it
+#define PXV_MORPH 128         // points a line, evenly along it
 static void pxv_even(const PxPath *p, int k, int32_t *x, int32_t *y) {
   const int i0 = p->sub[k], i1 = p->sub[k + 1];
   const int64_t s0 = p->s[i0], L = p->s[i1 - 1] - s0;
@@ -833,9 +838,9 @@ static int px_morph_lua(lua_State *L, PxdCharge charge) {
       int64_t acx = 0, acy = 0, bcx = 0, bcy = 0, best = -1;
       for (int i = 0; i < PXV_MORPH; i++) { acx += ax[i]; acy += ay[i]; bcx += bx[i]; bcy += by[i]; }
       acx /= PXV_MORPH; acy /= PXV_MORPH; bcx /= PXV_MORPH; bcy /= PXV_MORPH;
-      for (int o = 0; o < PXV_MORPH; o += 2) {
+      for (int o = 0; o < PXV_MORPH; o += 4) {
         int64_t d = 0;
-        for (int i = 0; i < PXV_MORPH; i += 4) {
+        for (int i = 0; i < PXV_MORPH; i += 8) {
           const int j = (o + dir * i + 4 * PXV_MORPH) % PXV_MORPH;
           const int64_t ex = (ax[i] - acx - bx[j] + bcx) >> 4, ey = (ay[i] - acy - by[j] + bcy) >> 4;
           d += ex * ex + ey * ey;
