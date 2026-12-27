@@ -614,6 +614,7 @@ void handlePost() {
     if (s_photo.step == ASKED || s_photo.step == COMING) return refuse(409, "снимок уже делается");
     photoStart(0, in["flash"] | false);
   }
+  if (in["stand"] | false) order("camera", "stand");      // its task stands still on purpose: does the watch see it (cam_watch.h)
   if (in["rec"].is<int>()) {
     if (!linkPart("sound")) return refuse(503, "микрофон не на связи");
     if (s_rec.step == ASKED || s_rec.step == COMING) return refuse(409, "запись уже идёт");

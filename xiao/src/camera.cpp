@@ -9,8 +9,13 @@
 #include <esp_heap_caps.h>
 #include <esp_jpg_decode.h>
 #include <img_converters.h>
+#include <esp_attr.h>
+#include <esp_debug_helpers.h>
+#include <esp_system.h>
+#include <soc/soc_memory_types.h>
 #include "blob.h"
 #include "board.h"
+#include "cam_watch.h"
 #include "film.h"
 #include "faces.h"
 #include "module.h"
@@ -38,6 +43,11 @@ volatile bool     s_on = false, s_measured = false;
 volatile float    s_motion = 0, s_light = 0, s_fps = 0;
 const char *volatile s_trouble = nullptr;
 Blob s_blob;
+RTC_NOINIT_ATTR CamKeep s_keep;
+CamWatch s_watch;
+TaskHandle_t s_task = nullptr;
+volatile bool s_stand = false, s_fine = false;              // stand still on purpose, to try the watch; a good picture has come
+void at(const char *what, uint32_t most = 15000) { s_watch.mark(what, most, millis()); }
 uint8_t *s_rgb = nullptr, *s_small = nullptr, *s_copy = nullptr;   // PSRAM: the frame, the screen's, a copy of it
 uint8_t  s_now[MW * MH], s_was[MW * MH];
 bool     s_haveWas = false;
@@ -171,6 +181,7 @@ void screen() {
 bool waitBlob(uint32_t ms) { for (const uint32_t t = millis(); s_blob.busy(); delay(10)) if (millis() - t > ms) return false; return true; }
 
 void photo(uint8_t id) {
+  at("photo: the start", 40000);
   if (!power(true)) return;
   turn();
   sensor_t *s = esp_camera_sensor_get();
@@ -180,6 +191,7 @@ void photo(uint8_t id) {
   camera_fb_t *fb = nullptr;
   // The exposure settles, on the panel's flash too, and the frames of the old size run out.
   for (;;) {
+    at("photo: a picture");
     fb = esp_camera_fb_get();
     if (fb && fb->width == (small ? 1024u : 1600u) && millis() - t0 > 900) break;
     if (fb) esp_camera_fb_return(fb);
@@ -199,8 +211,10 @@ void photo(uint8_t id) {
     }
     esp_camera_fb_return(fb);
   }
+  at("photo: the size back");
   s->set_framesize(s, FRAMESIZE_QVGA);
   if (faces) {
+    at("faces", 120000);
     size_t len = 0;
     int found = 0;
     uint32_t ms = 0;
@@ -215,11 +229,14 @@ void photo(uint8_t id) {
 
 void film(uint8_t id, int seconds) {
   Film f;
+  at("film", 120000u + (uint32_t)seconds * 5000u);
   const char *why = power(true, true) ? nullptr : "the camera does not start";
   s_filming = true;
   if (!why) { turn(); why = filmTake(seconds, f); }
+  at("film: the end");
   power(false);
   s_filming = false;
+  at("film: on its way", 400000);
   snprintf(s_filmNote, sizeof s_filmNote, why ? "film: %s" : "film: %s%u pictures in %u ms, encoder %u ms each, %u B", why ? why : "", (unsigned)f.pics,
            (unsigned)f.ms, f.pics ? (unsigned)(f.encUs / f.pics / 1000) : 0, (unsigned)f.movN);
   s_filmSaid = false;
@@ -260,25 +277,31 @@ void work(void *) {
   uint32_t idle = millis(), frames = 0, fpsAt = millis();
   uint8_t liveId = 0;
   for (;;) {
+    if (s_stand) { at("a trial"); for (;;) delay(1000); }
     if (s_film) { film(s_film, s_filmS); s_film = 0; idle = millis(); continue; }
     if (s_photo) { const uint8_t id = s_photo; photo(id); s_photo = 0; idle = millis(); continue; }
     const uint8_t mode = millis() - s_orderMs > lnk::kOrderLostMs ? (uint8_t)OFF : (uint8_t)s_mode;
     if (mode == OFF) {
+      at("waiting");
       if (s_on && millis() - idle > 3000) power(false);
       s_fps = 0;
       delay(50);
       continue;
     }
     idle = millis();
+    at("the start", 40000);
     if (!power(true)) { delay(3000); continue; }
+    at("a picture");
     turn();
     camera_fb_t *fb = esp_camera_fb_get();
     if (!fb) { s_trouble = "no picture from the camera"; delay(500); continue; }
     s_trouble = nullptr;
+    at("unpacking");
     In in = {fb->buf, fb->len};
     const bool ok = fb->width == SW && esp_jpg_decode(fb->len, JPG_SCALE_NONE, feed, store, &in) == ESP_OK;
     esp_camera_fb_return(fb);
     if (!ok) { delay(5); continue; }
+    s_fine = true;
     measure();
     if (mode == LIVE) {
       screen();
@@ -294,9 +317,56 @@ void work(void *) {
     } else delay(450);
   }
 }
+
+// Where the task stands: the places in the code it was called from, the innermost first. For xtensa-esp32s3-elf-addr2line
+// with the .elf of this very firmware. The first word of a task's control block is where its registers lie (xtensa_context.h).
+int places(char *to, size_t room) {
+  vTaskSuspend(s_task);
+  delay(20);                                                // it has left its core, its registers are in memory
+  const uint32_t *r = *reinterpret_cast<uint32_t *const *>(s_task);
+  if (!esp_stack_ptr_is_sane(reinterpret_cast<uint32_t>(r))) return 0;
+  esp_backtrace_frame_t f = {};
+  f.pc = r[1];
+  if (r[0]) { f.next_pc = r[3]; f.sp = r[4]; }              // it was interrupted
+  else      { f.next_pc = r[4]; f.sp = r[5]; }              // it waits for something
+  int n = 0;
+  for (int k = 0; k < 7 && n < (int)room - 10; k++) {
+    n += snprintf(to + n, room - n, " %08x", (unsigned)esp_cpu_process_stack_pc(f.pc));
+    if (!f.next_pc || !esp_stack_ptr_is_sane(f.sp) || !esp_backtrace_get_next_frame(&f)) break;
+  }
+  return n;
+}
+
+// Of the time before this start. From begin() too: the camera may not be found again.
+void tellPast() {
+  if (!s_keep.said[0] || !wireUp()) return;
+  wireTell(s_keep.said);
+  s_keep.said[0] = 0;
+  s_keep.seal();
+}
+
+// The driver cannot be asked to let go of a camera it stands in, so the whole Sense starts anew: 15 s without the radio.
+void look(uint32_t now) {
+  if (s_fine) { s_fine = false; if (s_keep.tries) { s_keep.tries = 0; s_keep.seal(); } }
+  const uint32_t ms = s_watch.late(now);
+  if (!ms) return;
+  int n = snprintf(s_keep.said, sizeof s_keep.said, "camera: stood %u s at %s,", (unsigned)(ms / 1000), s_watch.what());
+  if (n > 0 && n < (int)sizeof s_keep.said - 10) places(s_keep.said + n, sizeof s_keep.said - n);
+  if (!s_keep.mayRestart()) {
+    wireTell(s_keep.said);
+    s_keep.said[0] = 0; s_keep.seal();
+    self.fault("it stands still, 3 restarts did not help");
+    return;
+  }
+  s_keep.tries++;
+  s_keep.seal();                                            // said after the restart, when the panel hears it for certain
+  esp_restart();
+}
 }  // namespace
 
 static bool begin() {
+  s_keep.wake();
+  tellPast();
   static const uint8_t PINS[] = {pin::CAM_XCLK, pin::CAM_SDA, pin::CAM_SCL, 48, 11, 12, 14, 16, 18, 17, 15, 38, 47, 13};
   if (!pin::take("camera", PINS, sizeof PINS)) return false;
   // The first word to it after a start is often not answered (2026-12-27), the next one is.
@@ -317,13 +387,14 @@ static bool begin() {
     s_copy = (uint8_t *)heap_caps_malloc(W * H * 3, MALLOC_CAP_SPIRAM);
   }
   if (!s_rgb || !s_small || !s_copy) { self.fault("no memory"); return false; }
-  return xTaskCreatePinnedToCore(work, "camera", 32 * 1024, nullptr, 2, nullptr, 0) == pdPASS;
+  return xTaskCreatePinnedToCore(work, "camera", 32 * 1024, nullptr, 2, &s_task, 0) == pdPASS;
 }
 
 static void take(const lnk::Frame &f) {
   s_blob.take(f);
   lnk::Order o;
   if (!orderFor("camera", f, o)) return;
+  if (!strcmp(o.what, "stand")) { s_stand = true; return; }
   s_turn = o.arg & 1;
   if (!strcmp(o.what, "film")) {                            // arg: the seconds above bit 0
     if (o.id && o.id != s_filmDone && !s_film) { s_filmDone = o.id; s_filmS = (uint8_t)constrain(o.arg >> 1, 1, 30); s_film = o.id; }
@@ -339,6 +410,7 @@ static void take(const lnk::Frame &f) {
 
 static void tick(uint32_t now) {
   if (!wireUp()) { s_orderMs = now - lnk::kOrderLostMs - 1; s_photoDone = s_filmDone = 0; }   // no panel, no camera
+  if (s_task) look(now);
   s_blob.tick(now);
   static uint32_t at = 0;
   if (s_measured && now - at >= 1000) {
@@ -348,6 +420,7 @@ static void tick(uint32_t now) {
     self.values(v, 3);
   }
   if (!s_filmSaid) { s_filmSaid = true; wireTell(s_filmNote); }
+  tellPast();
   static const char *was = nullptr;
   const char *t = s_trouble;
   if (t != was) { was = t; if (t) wireTell(t); }

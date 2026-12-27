@@ -9,6 +9,7 @@
 #include <esp32s3/rom/miniz.h>
 #include "../control/control.h"
 #include "../debug/dbg_log.h"
+#include "../debug/sd_journal.h"
 #include "link_proto.h"
 #include "pipe.h"
 #include "sense_image.h"
@@ -343,7 +344,11 @@ void take(const lnk::Frame &f) {
     const size_t n = f.n < sizeof line - 1 ? f.n : sizeof line - 1;
     for (size_t i = 0; i < n; i++) line[i] = f.data[i] < 0x20 ? ' ' : (char)f.data[i];
     line[n] = 0;
-    if (s_up) dbgLogf("[xiao] %s\n", line);
+    if (!s_up) break;
+    dbgLogf("[xiao] %s\n", line);
+#if defined(SD_JOURNAL_ENABLED)
+    if (!strncmp(line, "camera:", 7) || !strncmp(line, "started,", 8)) sdJournalNote((String("[xiao] ") + line).c_str());   // on the card with the log off too
+#endif
     break;
   }
   default: break;                              // a newer XIAO may say more
