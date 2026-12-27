@@ -35,7 +35,7 @@ not at the wall clock's. Claude is told to draw for every question; when the
 picture says it all the text is a lone full stop and no card follows. An error
 goes away after 20 s.
 
-**What it can draw.** Everything a gallery effect can: `panel/panel_sdk.h` tells
+**What it can draw.** Everything a gallery effect can: chapters 11.1-11.4 of `panel/PANEL.md` tells
 Claude all 46 `px` functions, what each costs and how good scenes are made, with
 one example. `tools/claude_agent/test/sdk_check.py` fails if a function is added
 to `lua_px.cpp` and not told. The SDK is cached by Anthropic for five minutes.

@@ -44,6 +44,7 @@ inline std::vector<uint32_t> guide_sums(const char *t) {     // at every start: 
 inline std::vector<uint32_t> guide_sums(const std::string &t) { return guide_sums(t.c_str()); }
 inline std::string guide_merge(const std::string &own, const std::string &made, const std::vector<uint32_t> &was) {
   if (own.empty()) return made;
+  { std::vector<uint32_t> a = guide_sums(own), b = was; std::sort(a.begin(), a.end()); std::sort(b.begin(), b.end()); if (a == b) return made; }   // the owner has not touched it
   const auto has = [](const std::vector<uint32_t> &v, uint32_t s) { return std::find(v.begin(), v.end(), s) != v.end(); };
   const auto head = [](const std::string &l) { return l.compare(0, 3, "## ") == 0; };
   const std::vector<uint32_t> now = guide_sums(made);

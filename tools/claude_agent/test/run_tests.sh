@@ -14,4 +14,5 @@ $C -std=c++11 -Wall -Wextra -fsanitize=address,undefined ../link/ap_choice_test.
 python3 test/sdk_check.py
 python3 test/guide_check.py
 python3 test/functions_check.py
+$C -std=c++11 -g -Wall -Wextra -fsanitize=address,undefined -I../../src/agent/panel test/guide_book_test.cpp ../../src/agent/panel/panel_guide.cpp -o "$B/b" && "$B/b"
 $C -std=c++11 -g -Wall -Wextra -fsanitize=address,undefined test/guide_merge_test.cpp -o "$B/g" && "$B/g"

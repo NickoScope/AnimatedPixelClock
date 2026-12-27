@@ -45,6 +45,7 @@
 #include "photo_view.h"
 #include "devices.h"
 #include "settings_tool.h"
+#include "panel_book.h"
 #include "links.h"
 #include "../sound/sound.h"
 #include "../sound/voice_in.h"
@@ -661,7 +662,9 @@ struct PanelWorld : World, Card, Photos, Device {
       Buf name(pool);
       json_str(json_get(in, "name"), name);
       String text;
-      if (!job([&] { ok = linksSkill(name.c_str(), text); })) { out.put(why); return false; }
+      Buf query(pool);
+      json_str(json_get(in, "query"), query);
+      if (!job([&] { ok = !strcmp(name.c_str(), "panel_guide") ? linksGuide(query.c_str(), text) : linksSkill(name.c_str(), text); })) { out.put(why); return false; }
       out.put(ok ? text.c_str() : "такого навыка нет: имена в поле «навыки»");
       return ok;
     }
@@ -748,7 +751,9 @@ struct PanelWorld : World, Card, Photos, Device {
       if (what.bad()) { out.put("не хватило памяти"); return false; }
       ok = soundReport(what.c_str(), said, why) && soundNotes(what.c_str(), yes("loop"), SOUND_OWNER, why);
       if (ok && more.size()) { String at; ok = soundSave(more.c_str(), what.c_str(), at); if (ok) said += ". Сохранено: " + at; else why = at; }
-    } else if (!strcmp(op, "read")) { take("name"); if (!what.size()) take("what"); ok = soundRead(what.c_str(), said); why = "такой мелодии нет, посмотри library"; }
+    } else if (!strcmp(op, "read")) { take("name"); if (!what.size()) take("what"); ok = soundRead(what.c_str(), said); why = "такой мелодии нет, посмотри library";
+      const int most = 5600, len = said.length(), parts = (len + most - 1) / most, k = constrain(json_int(json_get(in, "value"), 1), 1, max(parts, 1));      // an answer holds 6 KB
+      if (ok && parts > 1) said = String("часть ") + k + " из " + parts + ": " + said.substring((k - 1) * most, min(k * most, len)); }
     else if (!strcmp(op, "signal")) { take("what"); if (!what.size()) take("notes"); ok = soundSignal(what.c_str(), SOUND_OWNER, why); }
     else if (!strcmp(op, "say")) { take("text"); ok = soundSay(what.c_str(), SOUND_OWNER, why); }
     else if (!strcmp(op, "record")) { ok = soundRecord(!json_get(in, "on").ok() || yes("on"), false, why); said = yes("on") ? "запись идёт" : "запись закончена"; }
@@ -931,6 +936,7 @@ void conversation(void *) {                    // on the broker's task
   if (r && S->queue.next(*r)) { S->world.yields.store(false); S->world.pictured.store(false);
     g_foreign = false;
     S_mcp = r->kind == AskKind::Question && linksMcp(r->text, r->session, !strncmp(r->text, kByClock, strlen(kByClock)), S->net.servers, S->net.tools) > 0;
+    { String g; bool fresh = false; S->world.job([&] { fresh = linksGuideNew(g); }); if (fresh) panel_book(g.c_str()); }
     S->agent.run(*r); S->net.forget(); S_mcp = false; S->queue.finish(); s_again.store(true); }
   psFree(r);
   memset(S->cfg.api_key, 0, sizeof S->cfg.api_key);

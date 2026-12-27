@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""The SDK the agent is told about (src/agent/panel/panel_sdk.h) against the one the firmware has
+"""The SDK the agent is told about (chapters 11.1-11.4 of src/agent/panel/PANEL.md) against the one the firmware has
 (src/lua/lua_px.cpp): no function missing, none invented. And its example runs, whole, on the
 firmware's own Lua under the panel's limits. An optional argument is a PNG to draw the example to."""
 import pathlib, re, subprocess, sys, tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
-text = (ROOT / "src/agent/panel/panel_sdk.h").read_text(encoding="utf-8")
-sdk = text[text.index('R"SDK(') + 6:text.index(')SDK"')]
+text = (ROOT / "src/agent/panel/PANEL.md").read_text(encoding="utf-8")
+sdk = text[text.index("## 11.1 "):text.index("## 11.5 ")]
 cpp = (ROOT / "src/lua/lua_px.cpp").read_text(encoding="utf-8")
 has = {"px." + n for n in re.findall(r'\{"(\w+)", l_(?!snd)\w+\}', cpp)} | {"snd." + n for n in re.findall(r'\{"(\w+)", l_snd\w+\}', cpp)}
 told = set(re.findall(r"\b((?:px|snd)\.\w+)", sdk))

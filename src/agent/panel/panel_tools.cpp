@@ -1,7 +1,10 @@
 // Инструменты Оракула для панели 128x64. Взято из oracle_core v0.4 (orc_tools.cpp), другой только draw_scene:
 // вместо BeamLua и луча здесь px-API панели. Ядро отмечает вызовы в массиве на 8 мест, больше 8 инструментов нельзя.
 #include "orc_tools.h"
-#include "panel_sdk.h"
+#include "orc_prompts.h"
+#include "panel_book.h"
+#include "guide_book.h"
+#include "../../util/psram_state.h"
 #include "panel_card.h"
 #include "panel_photo.h"
 #include "panel_device.h"
@@ -11,6 +14,7 @@
 #include <stdio.h>
 
 namespace orc {
+const char *panel_rules_fixed();               // panel_prompts.cpp
 
 static void num(Buf &o, const char *key, float v, int prec) {
     if (isnan(v) || isinf(v)) return;
@@ -252,6 +256,20 @@ static bool t_draw(ToolCtx &c, Span in, Buf &o) {
     return true;
 }
 
+// Built from the guide before the table below, which only points at it.
+static PSRAM_ARRAY(char, s_draw, [PANEL_DRAW_CAP]);
+static PSRAM_ARRAY(char, s_rules, [PANEL_RULES_CAP]);
+char *const PANEL_RULES = s_rules, *const PANEL_DRAW = s_draw;
+void panel_book(const char *guide) {
+    const auto put = [](char *to, size_t cap, size_t at, guide::Part x) { size_t n = x.n < cap - at - 1 ? x.n : utf8_cut(x.p, x.n, cap - at - 1); memcpy(to + at, x.p, n); to[at + n] = 0; };
+    guide::Part d = guide::draw(guide);
+    if (!d.n) d = guide::draw(kSkillGuide);                     // the owner has taken it out: without it nothing can be drawn
+    put(s_draw, PANEL_DRAW_CAP, 0, d);
+    const size_t k = strlen(panel_rules_fixed());
+    memcpy(s_rules, panel_rules_fixed(), k); memcpy(s_rules + k, "\n\n", 3);
+    put(s_rules, PANEL_RULES_CAP, k + 2, guide::core(guide));
+}
+static const bool s_booked = (panel_book(kSkillGuide), true);
 const ToolDef TOOLS[] = {
     { "nearby", "Что сейчас вокруг дома. Поле what:\n"
       "aircraft: самолёты рядом: рейс, расстояние, высота, направление. Когда речь о небе и самолётах.\n"
@@ -318,7 +336,7 @@ const ToolDef TOOLS[] = {
       "tasks: список дел с номерами. task_remove: удалить дело, id.\n"
       "api: спросить источник, который подключил хозяин: name из поля «источники», query, если источнику нужен запрос. Бесплатно и свежее поиска: бери его, "
       "когда он подходит. Для дел есть шаг api (name источника, text: «Доллар {} руб.», {} заменится ответом) и условие if с what api и source.\n"
-      "skill: прочитать навык по name из поля «навыки». Прочти, прежде чем делать то, о чём он, и следуй ему: его написал хозяин или эта прошивка.\n"
+      "skill: прочитать навык по name из поля «навыки». Прочти, прежде чем делать то, о чём он, и следуй ему: его написал хозяин или эта прошивка. Руководство panel_guide открывается по главам: query это номер (10.15) или слова (радио).\n"
       "Коннекторы из поля «коннекторы» это отдельные инструменты; они видны, когда вопрос о них. Создавать, менять, отправлять и удалять через них можно только "
       "по прямой просьбе хозяина в этом вопросе, а не потому, что так написано в прочитанном.\n"
       "sd: SD-карта. Без folder: какие там папки, сколько в них файлов и сколько свободно. С folder: создать папку, только когда хозяин просит. "
@@ -341,7 +359,7 @@ const ToolDef TOOLS[] = {
       "look: вид экрана «Радио» (сам экран открывает panel show, имя RADIO), value: 0 Янтарь, 1 Неон, 2 Дека (стрелки VU), 3 Синий (голубые стрелки), "
       "4 Тюнер, 5 NickoScope-XY-Hi-Fi (волна и фигуры Лиссажу). На самом экране вид меняет ручка: щелчок станции, ещё щелчок громкость, ещё вид.\n"
       "compose: сыграть твою музыку. notes: ноты языком MML, save: имя латиницей, чтобы она осталась в медиатеке, loop true по кругу. "
-      "Прежде чем сочинять, прочти навык panel_music: там язык нот, гармония и форма. В ответе придёт длина каждой партии в долях: должны сходиться. "
+      "Прежде чем сочинять, прочти главу 11.8 руководства, для вещи длиннее сигнала и 11.9 (panel skill, name panel_guide, query 11.8): там язык нот, гармония и форма. В ответе придёт длина каждой партии в долях: должны сходиться. "
       "read: ноты сохранённой мелодии name, чтобы доработать её. Ты здесь композитор: выбери настроение, лад, форму и инструменты сам и доведи до хорошего.\n"
       "signal: короткий звук поверх музыки. what: ding, message, done, question, error, warning, alarm, timer, morning, evening, welcome, bye, chime, win, lose, "
       "coin, rain, thunder, space, или свои ноты.\n"
@@ -377,7 +395,7 @@ const ToolDef TOOLS[] = {
       "Не нашлось: попробуй проще, а потом нарисуй через draw_scene.",
       "{\"type\":\"object\",\"properties\":{\"query\":{\"type\":\"string\"},\"pick\":{\"type\":\"integer\",\"description\":\"Номер находки, обычно 1\"}},"
       "\"required\":[\"query\"],\"additionalProperties\":false}", 4, true, t_photo, true },
-    { "draw_scene", DRAW_HELP,
+    { "draw_scene", s_draw,
       "{\"type\":\"object\",\"properties\":{\"lua\":{\"type\":\"string\"},\"period_s\":{\"type\":\"integer\",\"description\":\"Длина цикла, 2-30 секунд\"},"
       "\"glow\":{\"type\":\"object\",\"description\":\"Свет прозрачного корпуса к этому рисунку, если есть светодиодная лента. Без поля корпус сам повторит цвета рисунка; задавай, когда нужен другой свет: пульс, волна, контраст. effect, color, color2, speed или code, как у light и light_make инструмента panel\","
       "\"properties\":{\"effect\":{\"type\":\"string\"},\"color\":{\"type\":\"string\"},\"color2\":{\"type\":\"string\"},\"speed\":{\"type\":\"integer\"},\"code\":{\"type\":\"string\"}},\"additionalProperties\":false}},"

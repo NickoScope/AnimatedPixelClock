@@ -1,6 +1,8 @@
 // See links.h.
 #include "links.h"
 #include "guide_merge.h"
+#include "panel_book.h"
+#include "guide_book.h"
 #if defined(AGENT_ENABLED)
 #include <Arduino.h>
 #include <LittleFS.h>
@@ -29,7 +31,7 @@ extern WebServer server;
 
 namespace {
 const char *kFile = "/agent/links.json";
-const size_t kAnswer = 48 * 1024, kTold = 3000, kSkillMax = 8000;
+const size_t kAnswer = 48 * 1024, kTold = 3000, kSkillMax = 6000;      // an answer of a tool holds 6144 B, a longer one is thrown away whole
 const uint32_t kPoll = 300000, kStale = 1200000;
 void *psNew(size_t n) { return heap_caps_malloc(n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT); }
 void *psGrow(void *p, size_t n) { return heap_caps_realloc(p, n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT); }
@@ -53,10 +55,17 @@ struct Skill { char name[25], about[220]; };
 // The guide (panel/PANEL.md) lies whole in the panel's memory: the agent reads this file and the owner edits it. A new
 // firmware puts what is new in it among the owner's lines (guide_merge.h); .sum remembers which lines were the firmware's.
 const char *const kGuide = "/agent/PANEL.md", *const kGuideSum = "/agent/PANEL.sum";
-const size_t kGuideMax = 16000;
-String guide() {
+const size_t kGuideMax = 96000;
+std::atomic<bool> s_guideNew{true};                        // the next question takes it anew
+String guideText() {
   File o = LittleFS.exists(kGuide) ? LittleFS.open(kGuide, "r") : File();
-  const String t = o ? o.readString() : String();
+  const size_t n = o ? o.size() : 0;                         // by blocks: readString() takes a byte at a time
+  char *b = n && n <= kGuideMax ? (char *)psNew(n + 1) : nullptr;
+  String t;
+  size_t at = 0;
+  for (int k = 1; b && at < n && k > 0; at += k) if ((k = (int)o.read((uint8_t *)b + at, min(n - at, (size_t)8192))) <= 0) break;
+  if (b && at == n) { b[n] = 0; t = b; }
+  heap_caps_free(b);
   return t.length() ? t : String(kSkillGuide);
 }
 bool put(const char *path, const void *p, size_t n) {
@@ -66,22 +75,18 @@ bool put(const char *path, const void *p, size_t n) {
   if (o) o.close();
   return ok && LittleFS.rename("/agent/guide.tmp", path);
 }
-bool guideWrite(const std::string &t) { return put(kGuide, t.data(), t.size()); }
+bool guideWrite(const std::string &t) { const bool ok = put(kGuide, t.data(), t.size()); s_guideNew.store(true); return ok; }
 void guideBegin() {
   const std::vector<uint32_t> now = guide_sums(kSkillGuide);
   std::vector<uint32_t> was;
   if (File o = LittleFS.exists(kGuideSum) ? LittleFS.open(kGuideSum, "r") : File()) { was.resize(o.size() / 4); o.read((uint8_t *)was.data(), was.size() * 4); }
   const bool there = LittleFS.exists(kGuide);
   if (there && was == now) return;
-  const std::string t = guide_merge(there ? std::string(guide().c_str()) : std::string(), kSkillGuide, was);
+  const std::string t = guide_merge(there ? std::string(guideText().c_str()) : std::string(), kSkillGuide, was);
   if (guideWrite(t) && put(kGuideSum, now.data(), now.size() * 4)) dbgLogf("[links] the agent's guide: %u B%s\n", (unsigned)t.size(), there ? ", this firmware's news put in" : "");
 }
 const int kSkills = 16;
-#if defined(SOUND_ENABLED)
-const char *const kOurs[] = {kSkillGuide, kSkillLua, kSkillDesign, kSkillMusic};   // built in, first in the list
-#else
-const char *const kOurs[] = {kSkillGuide, kSkillLua, kSkillDesign};
-#endif
+const char *const kOurs[] = {kSkillGuide};                 // built in, first in the list
 const int kNOurs = sizeof kOurs / sizeof kOurs[0];
 Skill *s_skills = nullptr; int s_nskills = 0; bool s_scanned = false;
 
@@ -309,7 +314,15 @@ bool save(JsonDocument &d) {
   heap_caps_free(s_text); s_text = p;
   return true;
 }
-void reply(int code, JsonDocument &d) { String s; serializeJson(d, s); server.sendHeader("Cache-Control", "no-store"); server.send(code, "application/json", s); }
+// Not by a String: one that grows past 64 KB writes over its own beginning (WString.cpp keeps its length in 16 bits), and the guide is longer.
+void reply(int code, JsonDocument &d) {
+  const size_t n = measureJson(d);
+  char *b = (char *)psNew(n + 1);
+  server.sendHeader("Cache-Control", "no-store");
+  if (b) { serializeJson(d, b, n + 1); server.send_P(code, "application/json", b, n); }
+  else server.send(503, "application/json", "{\"success\":false,\"error\":\"не хватило памяти\"}");
+  heap_caps_free(b);
+}
 void refuse(int code, const char *why) { JsonDocument d(webJsonAllocator()); d["success"] = false; d["error"] = why; reply(code, d); }
 bool plain(const char *s, size_t most) { size_t n = 0; for (; s && s[n]; n++) if ((uint8_t)s[n] < 0x20 || s[n] == 0x7F) return false; return n <= most; }
 // nullptr, or what is wrong with the owner's entry; o: where it goes, with its old secret in it.
@@ -342,7 +355,7 @@ const char *entry(JsonObjectConst in, JsonObject o, bool mcp) {
 void handle() {
   if (webOriginForeign() || webHostForeign()) return refuse(403, "refused: this request came from another origin");
   if (!server.header("Content-Type").startsWith("application/json")) return refuse(415, "Content-Type must be application/json");
-  if (server.clientContentLength() > 49152) return refuse(413, "body too large");
+  if (server.clientContentLength() > 220000) return refuse(413, "body too large");
   JsonDocument in(webJsonAllocator()), d(webJsonAllocator()), all(webJsonAllocator());
   if (deserializeJson(in, server.arg("plain")) || !in.is<JsonObject>()) return refuse(400, "invalid JSON");
   if (!agentPinOk(in["pin"] | (const char *)nullptr)) return;
@@ -387,7 +400,7 @@ void handle() {
     const char *text = in["text"] | "";
     const size_t n = strlen(text);
     Pool pool; Buf a(pool), b(pool); size_t body;
-    if (n > kSkillMax) return refuse(400, "навык длиннее 8000 байт: Claude читает его целиком, короткий лучше");
+    if (n > kSkillMax) return refuse(400, "навык длиннее 6000 байт: столько помещается в один ответ инструмента");
     if (!skill_head(text, n, a, b, body)) return refuse(400, "навык начинается так: ---, name: имя латиницей, description: когда он нужен, ---, а дальше текст");
     if (const char *e = sdFileReplace((String("/skills/") + a.c_str() + "/SKILL.md").c_str(), (const uint8_t *)text, n)) return refuse(400, e);
     skillsRead();
@@ -398,7 +411,7 @@ void handle() {
     return reply(200, d);
   } else if (op == "guide") {                                // the agent's one guide, whole; an empty text: the firmware's again
     const char *text = in["text"] | "";
-    if (strlen(text) > kGuideMax) return refuse(400, "руководство длиннее 16000 байт: агент читает его целиком");
+    if (strlen(text) > kGuideMax) return refuse(400, "руководство длиннее 96000 байт");
     if (!guideWrite(text[0] ? std::string(text) : std::string(kSkillGuide))) return refuse(500, "не записалось");
   } else if (op != "list") return refuse(400, "one of list, api, mcp, skill, guide, read, remove, try, tools, got");
   for (const char *k : {"apis", "mcp"}) {
@@ -414,7 +427,7 @@ void handle() {
   for (int i = 0; i < s_nskills; i++) { JsonObject o = l.add<JsonObject>(); o["name"] = s_skills[i].name; o["about"] = s_skills[i].about; o["own"] = i >= kNOurs; }
   { std::lock_guard<std::mutex> g(s_lock); d["mcpNote"] = String(s_mcpNote); }
   d["card"] = sdCardIn();
-  d["guide"] = guide();
+  d["guide"] = guideText();
   reply(200, d);
 }
 }  // namespace
@@ -501,7 +514,7 @@ void linksBrief(JsonObject o) {
 bool linksSkill(const char *name, String &out) {
   if (!link_name_ok(name)) return false;
   for (int i = 0; i < kNOurs && i < s_nskills; i++) if (!strcmp(name, s_skills[i].name)) {
-    out = kOurs[i] == kSkillGuide ? guide() : String(kOurs[i]);
+    out = kOurs[i] == kSkillGuide ? guideText() : String(kOurs[i]);
     return true;
   }
   size_t n = 0; char *b = sdFileRead((String("/skills/") + name + "/SKILL.md").c_str(), 64 * 1024, n);
@@ -511,6 +524,8 @@ bool linksSkill(const char *name, String &out) {
   heap_caps_free(b);
   return true;
 }
+bool linksGuide(const char *query, String &out) { const String t = guideText(); out = guide::find(t.c_str(), query).c_str(); return out.length() > 0; }
+bool linksGuideNew(String &out) { if (!s_guideNew.exchange(false)) return false; out = guideText(); return true; }
 bool linksApi(const char *name, const char *query, Buf &out, uint32_t ms) {
   char *line;
   { std::lock_guard<std::mutex> g(s_lock); const Span s = row("apis", name); line = s.ok() ? copy(s.p, s.n) : nullptr; }

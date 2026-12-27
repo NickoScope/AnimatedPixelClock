@@ -19,6 +19,8 @@ void linksWebBegin();
 void linksForget();                                                           // everything connected, with its secrets
 void linksBrief(JsonObject o);                                                // for the surroundings of a question
 bool linksSkill(const char *name, String &out);                               // its text
+bool linksGuide(const char *query, String &out);                              // a chapter of PANEL.md, by its number or words
+bool linksGuideNew(String &out);                                              // the whole of it, once after every change
 bool linksKnown(const char *source);
 void linksNames(JsonArray to);                                                // the sources that need no query
 
