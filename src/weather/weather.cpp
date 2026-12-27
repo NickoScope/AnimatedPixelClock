@@ -256,7 +256,7 @@ void weatherLoop() {
   lastCheckMs = now;
   // Not the moment to fetch at all: forget any standing aside, or the deadline
   // is already spent when the page comes back.
-  if (!weatherConfigured() || !weatherOnScreen() || WiFi.status() != WL_CONNECTED) { s_weatherYieldingSince = 0; return; }
+  if (!weatherConfigured() || !weatherOnScreen() || !netWayOut()) { s_weatherYieldingSince = 0; return; }
   // A settings change (new location, toggle) fetches now instead of waiting.
   if (!fetchKick && nextFetchMs && (long)(now - nextFetchMs) < 0) return;
   // A person at the portal beats a refresh that can wait (net_turns.h). The

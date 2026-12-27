@@ -54,6 +54,8 @@ void handleWiFiReconnection();
 void netMarkHttp();
 void netMarkInbound();
 void netMarkOutboundOk();
+bool netLinkGood();                     // the panel's own Wi-Fi is up and answered when last asked. Any task
+bool netWayOut();                       // that, or the Sense can carry (src/link/pipe.h)
 uint32_t netHttpServed();
 uint32_t netSecsSinceHttp();
 #include "net_turns.h"   // NET_HTTP_NEVER

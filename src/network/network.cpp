@@ -6,6 +6,7 @@
 
 #include "network.h"
 #include "net_watch.h"
+#include "../link/pipe.h"
 #include <lwip/sockets.h>
 #include "../util/psram_state.h"
 #include "../display/display.h"
@@ -501,6 +502,7 @@ static NetSuspect netSus;                // net_watch.h
 #if defined(AGENT_TEST_HOST)
 // The twin's fault of 2026-12-27: requests come in, the router's answers do not. Cured by a restart of the radio.
 static bool netTestDeaf = false;
+bool netTestAway = false;              // its own Wi-Fi is not to be used for what goes out
 uint32_t netTestAnswers = 0;
 void netTestDeafen(bool deaf) { netTestDeaf = deaf; netSus.raise(millis()); }
 #endif
@@ -649,6 +651,14 @@ static void netHealthTick() {
     netBlind("probe session not created");
   }
 }
+
+bool netLinkGood() {
+#if defined(AGENT_TEST_HOST)
+  if (netTestAway) return false;
+#endif
+  return WiFi.status() == WL_CONNECTED && !netSus.silent;
+}
+bool netWayOut() { return WiFi.status() == WL_CONNECTED || pipeCan(); }
 
 // ========== WiFi Reconnection Handling ==========
 // Reconnection interval in milliseconds (try every 30 seconds)

@@ -707,7 +707,7 @@ void aeroDirectLoop(const AeroWant &w) {
   if (running) return;
   if (s_started && nowMs - s_lastStartMs < fbs::kCallSpacingS * 1000UL) return;
   if (held(s_holdUntilMs, nowMs)) return;
-  if (WiFi.status() != WL_CONNECTED) { s_blocked = ST_NOWIFI; s_aeroYieldingSince = 0; return; }
+  if (!netWayOut()) { s_blocked = ST_NOWIFI; s_aeroYieldingSince = 0; return; }
   if (!clockSet()) { s_blocked = ST_NOCLOCK; s_aeroYieldingSince = 0; return; }   // certificates, windows and caps need the date
   // A person at the portal beats a refresh that can wait (net_turns.h). The
   // deadline stops a browser left open from starving this for ever - counted in

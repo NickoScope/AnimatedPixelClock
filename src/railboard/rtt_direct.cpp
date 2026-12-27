@@ -858,7 +858,7 @@ bool rttDirectLoop(const char *crs, rtt::Lists *out, int64_t *fetchedAt) {
 
   if (!s_onScreen) return handed;                                           // off screen nothing is fetched
   if ((int32_t)(nowMs - s_nextAtMs) < 0) return handed;
-  if (WiFi.status() != WL_CONNECTED) { s_blocked = ST_NOWIFI; return handed; }
+  if (!netWayOut()) { s_blocked = ST_NOWIFI; return handed; }
   if (time(nullptr) < 1700000000) { s_blocked = ST_NOCLOCK; return handed; }   // certificates need the date
   // A person at the portal beats a refresh that can wait (net_turns.h). The
   // deadline stops a browser left open from starving this for ever - counted in

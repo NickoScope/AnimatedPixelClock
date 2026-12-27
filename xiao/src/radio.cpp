@@ -1,15 +1,14 @@
 // Internet radio for the panel: the Sense's own Wi-Fi holds the station, the panel asks for its bytes by the wire and
 // plays them. The panel's Wi-Fi has no memory for it (2026-12-27: a station took it off the air), this one has 230 KB.
 //
-// The panel says RADIO_SET every two seconds; without it the station is let go, and a minute later the Wi-Fi too.
-// The home's Wi-Fi comes from the panel (NET) and is kept in RAM only.
+// The panel says RADIO_SET every two seconds; without it the station is let go. The home's Wi-Fi is home.h's.
 // The work is a task on core 0; loop() answers the panel out of the ring.
 #include <Arduino.h>
 #include <WiFi.h>
 #include <atomic>
 #include <mutex>
 #include <string>
-#include "ap_choice.h"
+#include "home.h"
 #include "module.h"
 #include "panel_wire.h"
 #include "../../src/sound/radio_proto.h"
@@ -26,12 +25,10 @@ std::atomic<uint32_t> s_to{0}, s_asked{0};     // written so far; the panel has 
 std::atomic<uint8_t>  s_id{0}, s_is{lnk::RADIO_CALLING}, s_codec{0};
 std::atomic<uint16_t> s_kbps{0};
 std::atomic<bool>     s_want{false}, s_busy{false}, s_news{false};
-std::mutex s_lock;                             // the texts, the address, the net
+std::mutex s_lock;                             // the texts, the address
 std::string s_url, s_text[4];                  // by lnk::RadioText; of a fetch s_url is the request itself
 lnk::RadioTo s_fetch = {};                     // port 0: a station
-lnk::Net s_net = {};
-uint32_t s_setMs = 0, s_idleMs = 0;
-std::atomic<uint8_t> s_reason{0};              // why the Wi-Fi let go last (wifi_err_reason_t)
+uint32_t s_setMs = 0;
 
 void text(lnk::RadioText k, const std::string &t) {
   { std::lock_guard<std::mutex> g(s_lock); if (s_text[k] == t) return; s_text[k] = t; }
@@ -157,43 +154,9 @@ void fetch(Call &f, uint8_t *buf) {
 }
 
 bool online() {
-  if (WiFi.status() == WL_CONNECTED) return true;
-  lnk::Net n;
-  { std::lock_guard<std::mutex> g(s_lock); n = s_net; }
-  if (!n.ssid[0]) { text(lnk::RADIO_WHY, "Sense ждёт имя сети"); return false; }
-  text(lnk::RADIO_WHY, "Sense входит в Wi-Fi");
-  WiFi.persistent(false);
-  WiFi.mode(WIFI_STA);
-  WiFi.setSleep(false);
-  static bool told = false;
-  if (!told) { told = true; WiFi.onEvent([](arduino_event_id_t, arduino_event_info_t i) { s_reason = i.wifi_sta_disconnected.reason; }, ARDUINO_EVENT_WIFI_STA_DISCONNECTED); }
-  // A home has several points of one name: the strongest first, but one that has just refused goes behind the others.
-  static ApChoice points;
-  const int found = WiFi.scanNetworks();
-  int best = -1, most = -1000;
-  for (int i = 0; i < found; i++) {
-    if (WiFi.SSID(i) != n.ssid) continue;
-    const int k = points.worth(WiFi.BSSID(i), WiFi.RSSI(i));
-    if (k > most) { most = k; best = i; }
-  }
-  if (best < 0) { WiFi.scanDelete(); text(lnk::RADIO_WHY, "Sense не слышит домашний Wi-Fi"); WiFi.disconnect(true); return false; }
-  uint8_t mac[6];
-  memcpy(mac, WiFi.BSSID(best), 6);
-  const int ch = WiFi.channel(best), db = WiFi.RSSI(best);
-  WiFi.scanDelete();
-  s_reason = 0;
-  WiFi.begin(n.ssid, n.pass, ch, mac);
-  for (const uint32_t t0 = millis(); s_want && millis() - t0 < 10000;) {
-    if (WiFi.status() == WL_CONNECTED) { points.joined(mac); return true; }
-    delay(100);
-  }
-  if (s_want) {
-    points.refused(mac);
-    char w[90];
-    snprintf(w, sizeof w, "Wi-Fi не пускает: канал %d, %d дБм, код %u", ch, db, (unsigned)s_reason);
-    text(lnk::RADIO_WHY, w);
-  }
-  WiFi.disconnect(true);
+  std::string why;
+  if (homeOnline([] { return (bool)s_want; }, why)) return true;
+  text(lnk::RADIO_WHY, why);
   return false;
 }
 
@@ -251,11 +214,8 @@ static bool begin() {
 }
 
 static void take(const lnk::Frame &f) {
-  if (f.type == lnk::NET && f.n >= sizeof(lnk::Net)) {
-    std::lock_guard<std::mutex> g(s_lock);
-    memcpy(&s_net, f.data, sizeof s_net);
-    s_net.ssid[sizeof s_net.ssid - 1] = s_net.pass[sizeof s_net.pass - 1] = 0;
-  } else if (f.type == lnk::RADIO_SET && f.n >= sizeof(lnk::RadioSet)) {
+  if (f.type == lnk::NET) homeTake(f);
+  else if (f.type == lnk::RADIO_SET && f.n >= sizeof(lnk::RadioSet)) {
     lnk::RadioSet s;
     memcpy(&s, f.data, sizeof s);
     s_setMs = lnk::moment(millis());
@@ -300,8 +260,6 @@ static void tick(uint32_t now) {
     s_busy = true;
     if (xTaskCreatePinnedToCore(work, "radio", 12288, nullptr, 2, nullptr, 0) != pdPASS) { s_busy = false; self.fault("no memory for the station"); return; }
   }
-  if (s_want || s_busy) s_idleMs = now;
-  else if (WiFi.getMode() != WIFI_OFF && now - s_idleMs > 60000) { WiFi.disconnect(true); WiFi.mode(WIFI_OFF); }
   if (s_want && s_news.exchange(false)) { if (s_fetch.port) { say(lnk::RADIO_HEAD); say(lnk::RADIO_WHY); } else for (uint8_t k = 0; k < 3; k++) say(k); saidMs = now; }
   else if (s_want && now - saidMs >= 1000) { saidMs = now; turn = (turn + 1) % 3; say(s_fetch.port ? turn ? lnk::RADIO_WHY : lnk::RADIO_HEAD : turn); }
   static uint32_t valMs = 0, valTo = 0;

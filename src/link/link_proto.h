@@ -50,6 +50,8 @@ enum Type : uint8_t {
   SOUND  = 10,    // the visualizer's packet: "FFT1", 32 bands, 128 points of the wave (src/audio/audio_dsp.h)
   RADIO = 11,     // RadioSay, then a text: how the station is; at every change and once a second while it is wanted
   FASTER = 13,    // Fast: the answer to FAST, the last word at the old speed
+  PIPE = 14,      // PipeSay, then why it is over: how the connection is, at every change and twice a second
+  PIPE_PIECE = 15, // PipeAt, then up to kPiece bytes of the server from there
   RADIO_PIECE = 12,  // RadioAsk, then up to kPiece bytes of the station from there; none: they have not come yet
   // panel -> XIAO
   WELCOME = 16,   // Welcome: the answer to each HELLO
@@ -63,11 +65,14 @@ enum Type : uint8_t {
   RADIO_ASK = 25, // RadioAsk: the bytes from there on, please
   FAST = 27,      // Fast: let us speak so fast from the next word on
   NET = 26,       // Net: the home's Wi-Fi, before a RADIO_SET; the XIAO keeps it in RAM only
+  PIPE_SET = 28,  // PipeSet, then the server's name: a connection for the panel. A state: said again every kOrderMs, or it is dropped
+  PIPE_DATA = 29, // PipeAt, then up to kPiece bytes for the server
+  PIPE_ASK = 30,  // PipeAt: the server's bytes from there on, please; everything before has come
   LIGHT_ENV = 23,  // LightEnv: what the strip may follow: the picture on the screen, the hour, the air
 };
 const uint32_t kOrderMs = 2000, kOrderLostMs = 7000;
-inline size_t maxOf(uint8_t type) { return type == FW_DATA || type == PIECE || type == RADIO_PIECE || type == RADIO_SET || type == RADIO ? kMaxData : kMaxSmall; }
-enum Can : uint16_t { CAN_KNOB = 1, CAN_CAMERA = 2, CAN_MIC = 4, CAN_RADAR = 8, CAN_UPDATE = 16, CAN_LEDS = 32, CAN_RADIO = 64, CAN_FAST = 128, CAN_FETCH = 256 };      // FETCH: a RADIO_SET with on = 2
+inline size_t maxOf(uint8_t type) { return type == FW_DATA || type == PIECE || type == RADIO_PIECE || type == RADIO_SET || type == RADIO || type == PIPE_PIECE || type == PIPE_DATA ? kMaxData : kMaxSmall; }
+enum Can : uint16_t { CAN_KNOB = 1, CAN_CAMERA = 2, CAN_MIC = 4, CAN_RADAR = 8, CAN_UPDATE = 16, CAN_LEDS = 32, CAN_RADIO = 64, CAN_FAST = 128, CAN_FETCH = 256, CAN_PIPE = 512 };      // FETCH: a RADIO_SET with on = 2
 
 #pragma pack(push, 1)
 struct Hello   { uint8_t proto; uint16_t can; uint32_t upS; uint16_t rttUs; uint16_t bad; char fw[16]; uint8_t build[8]; };   // build: the first bytes of its ELF's SHA-256
@@ -90,6 +95,10 @@ enum RadioText : uint8_t { RADIO_WHY = 0, RADIO_NAME = 1, RADIO_TITLE = 2, RADIO
 // an end and is not called again.
 struct RadioSet { uint8_t id, on; };
 struct RadioTo  { uint8_t ip[4]; uint16_t port; };
+enum PipeIs : uint8_t { PIPE_CALLING = 0, PIPE_OPEN = 1, PIPE_OVER = 2 };
+struct PipeSet { uint8_t id, on; uint16_t port; };
+struct PipeAt  { uint8_t id; uint32_t at; };
+struct PipeSay { uint8_t id, is; uint32_t took, to; };         // of the panel's bytes it has so many, of the server's so many have come
 struct Fast     { uint32_t baud; };
 struct RadioAsk { uint8_t id; uint32_t at; };
 struct RadioSay { uint8_t id, is, codec, text; uint16_t kbps; uint32_t from, to; };      // the bytes it has: from..to; codec: ns32_radio::Codec

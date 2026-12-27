@@ -10,7 +10,7 @@ It says HELLO with the build that is inside the panel's firmware, so that no upd
 answers the orders for a photo with PHOTO.jpg, and for a film with a few bytes and a clip of its small copies
 (SMALL.jpg beside it, 128 x 64, if there is one). A recording (rec) is the file FAKE_WAV, 16 kHz mono, given back after its own length.
 No camera and no microphone are behind it. With FAKE_RADIO=1 it holds a station as xiao/src/radio.cpp does; FAKE_RADIO=0.02
-loses that part of the pieces on the way."""
+loses that part of the pieces on the way. With FAKE_PIPE=1 it carries a connection as xiao/src/pipe.cpp does; a part of 1 loses frames too."""
 import hashlib, os, pathlib, random, socket, struct, sys, threading, time, urllib.request
 
 def crc(b, c=0xFFFF):
@@ -62,6 +62,22 @@ class Station:                                   # the address is called, the ti
                 left = every
                 if (n := r.read(1)[0] * 16): self.text[2], self.said = r.read(n).split(b"StreamTitle='")[1].split(b"';")[0].decode(), 0
     def say(self, k): return pack(11, struct.pack("<BBBBHII", self.id, self.state, self.codec, k, 128, 0, len(self.b)) + self.text[k].encode()[:900 if k == 3 else 170])
+pipes, pipe = os.environ.get("FAKE_PIPE"), None
+class Pipe:                                      # one connection, both ways
+    def __init__(self, i, host, port):
+        self.id, self.state, self.why, self.got, self.took, self.on, self.said, self.c = i, 0, "", bytearray(), 0, True, 0, None
+        threading.Thread(target=self.run, args=(host, port), daemon=True).start()
+    def run(self, host, port):
+        try: self.c = socket.create_connection((host, port), 8); self.c.settimeout(None)
+        except OSError as e: self.why, self.state = str(e), 2; return
+        self.state = 1
+        try:
+            while self.on and (d := self.c.recv(4096)): self.got += d
+        except OSError: pass
+        self.state = 2
+    def drop(self): self.on = False; self.c and self.c.close()
+    def say(self): return pack(14, struct.pack("<BBII", self.id, self.state, self.took, len(self.got)) + self.why.encode()[:120])
+def gone(): return random.random() < (float(pipes) if float(pipes) < 1 else 0)
 old, fw = os.environ.get("FAKE_OLD"), None
 if old: build = b"another!"
 def faces():
@@ -73,15 +89,17 @@ def faces():
     return out
 light = code = had = b""
 envs = 0
+seen = bytearray()                              # what went to servers: FAKE_SEEN keeps it, to look for a key in it
 t0, said, told, shot, orders = time.time(), 0, 0, None, []
 while time.time() - t0 < secs:
     out, now = b"", time.time()
-    if now - said > 1: said = now; out += pack(1, struct.pack("<BHIHH", 1, 0x17 | (0x140 if lose else 0), int(now - t0) + 5, 1000, 0) + b"fake".ljust(16, b"\0") + build)
+    if now - said > 1: said = now; out += pack(1, struct.pack("<BHIHH", 1, 0x17 | (0x140 if lose else 0) | (0x200 if pipes else 0), int(now - t0) + 5, 1000, 0) + b"fake".ljust(16, b"\0") + build)
     if now - told > 2:
         told = now
         out += part(1, "camera", "OV3660") + part(2, "i2c", "77 bme688") + part(3, "knob") + part(4, "sense", "slowest: knob, 0 ms") + part(5, "sound", "listening") + part(6, "leds", "off")
         out += values(2, ("temp", 23.4, "C"), ("hum", 41, "%"), ("press", 1025, "hPa"), ("gas", 50, "kOhm"), ("air", 88, "%")) + values(5, ("level", -52.5, "dB"), ("bpm", 0, "")) + values(4, ("chip", 44, "C"))
     if air and air.on and now - air.said > (.3 if air.to else 1): air.said = now; out += air.say(3) + air.say(0) if air.to else air.say(0) + air.say(1) + air.say(2)
+    if pipe and pipe.on and now - pipe.said > .05: pipe.said = now; out += pipe.say()
     if not shot and queue and now > queue[0][0]: _, k, i, b = queue.pop(0); shot = [i, 0, k, b]
     if shot and now - shot[1] > .3: shot[1] = now; out += pack(8, struct.pack("<BBIHH", shot[2], shot[0], len(shot[3]), 1024, 768))
     try: back = bytes.fromhex(urllib.request.urlopen(urllib.request.Request(url + "/api/link/test", data=("hex=" + out.hex()).encode()), timeout=20).read().decode())
@@ -124,6 +142,17 @@ while time.time() - t0 < secs:
                 if not on: air and setattr(air, "on", False)
                 elif not air or air.id != i or not air.on:
                     air and setattr(air, "on", False); air = Station(i, d[8:], (".".join(map(str, d[2:6])), d[6] | d[7] << 8)) if on == 2 else Station(i, d[2:].decode()); print(f"{now - t0:6.1f} station {i}: {air.url}", flush=True); more += air.say(0)
+            elif t == 28 and pipes:
+                i, on, port = struct.unpack("<BBH", d[:4])
+                if not on: pipe and pipe.id == i and pipe.drop()
+                elif not pipe or pipe.id != i or not pipe.on: pipe and pipe.drop(); pipe = Pipe(i, d[4:].decode(), port); print(f"{now - t0:6.1f} pipe {i} to {d[4:].decode()}:{port}", flush=True)
+            elif t == 29 and pipe and d[0] == pipe.id and pipe.c and not gone():
+                at = struct.unpack("<I", d[1:5])[0]
+                if at == pipe.took: pipe.took += len(d) - 5; seen += d[5:]; pipe.c.sendall(d[5:])
+                more += pipe.say()
+            elif t == 30 and pipe and d[0] == pipe.id and not gone():
+                at = struct.unpack("<I", d[1:5])[0]
+                if at < len(pipe.got): more += pack(15, d + bytes(pipe.got[at:at + 1024]))
             elif t == 26 and lose: print(f"{now - t0:6.1f} the home's Wi-Fi: a name of {len(d[:33].split(bytes(1))[0])} letters", flush=True)
             elif t == 25 and air and d[0] == air.id:
                 at = struct.unpack("<I", d[1:5])[0]
@@ -134,4 +163,5 @@ while time.time() - t0 < secs:
                     if at >= len(shot[3]): print(f"{time.time() - t0:6.1f} kind {k} is over", flush=True); shot = None; break
                     shot[1] = time.time() + 1; more += pack(9, d + shot[3][at:at + 1024])
         if more: todo.append(bytes.fromhex(urllib.request.urlopen(urllib.request.Request(url + "/api/link/test", data=("hex=" + more.hex()).encode()), timeout=20).read().decode()))
-    time.sleep(.01 if air and air.on else .1)
+    if os.environ.get("FAKE_SEEN"): pathlib.Path(os.environ["FAKE_SEEN"]).write_bytes(seen)
+    time.sleep(.01 if air and air.on or pipe and pipe.on else .1)

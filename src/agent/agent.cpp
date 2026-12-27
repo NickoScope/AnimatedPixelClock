@@ -175,15 +175,23 @@ struct Tls : Transport {
   // The owner's connectors, if the question is about one (links.h).
   McpSend mcp{[](void *me, const char *p, size_t n) { return static_cast<Tls *>(me)->with.write(p, n); }, this};
   McpRecv back; char *servers = nullptr, *tools = nullptr; bool talks = false, over = false;
+#if defined(AGENT_TEST_HOST)
+  bool testPiped = false;
+#endif
   bool fresh = false;                          // nothing has been written on this connection yet
   void forget() { while (npics) { npics--; heap_caps_free(const_cast<uint8_t *>(pics[npics].p)); heap_caps_free(const_cast<char *>(pics[npics].words)); } psFree(servers); psFree(tools); servers = tools = nullptr; }
-  bool online() override { return WiFi.status() == WL_CONNECTED; }
+  bool online() override { return netWayOut(); }
   bool open(const char *host, uint16_t port, uint32_t ms) override {
     close();
     fresh = true;
 #if defined(AGENT_TEST_HOST)
     if (!strcmp(host, "api.anthropic.com")) {
       c = new (std::nothrow) WiFiClient;
+      if (c && !netLinkGood() && pipeCan()) {
+        const uint16_t local = pipeOpen(AGENT_TEST_HOST, AGENT_TEST_PORT, ms);
+        testPiped = local != 0;
+        return local && c->connect(IPAddress(127, 0, 0, 1), local, (int32_t)ms);
+      }
       return c && c->connect(AGENT_TEST_HOST, AGENT_TEST_PORT, (int32_t)ms);
     }
 #endif
@@ -192,7 +200,7 @@ struct Tls : Transport {
     if (!t) return false;
     t->setCACert(kAgentRootsPem);
     t->setHandshakeTimeout(ms / 1000 ? ms / 1000 : 1);
-    if (t->connect(host, port, (int32_t)ms)) return true;
+    if (t->connect(host, port, (int32_t)ms)) { if (t->piped()) dbgLogf("[agent] %s: by the Sense\n", host); return true; }
     char why[80] = "";
     t->lastError(why, sizeof why);
     dbgLogf("[agent] %s: no connection: %s\n", host, why);
@@ -244,7 +252,12 @@ struct Tls : Transport {
       vTaskDelay(pdMS_TO_TICKS(5));
     }
   }
-  void close() override { if (c) { c->stop(); delete c; c = nullptr; } }
+  void close() override {
+    if (c) { c->stop(); delete c; c = nullptr; }
+#if defined(AGENT_TEST_HOST)
+    if (testPiped) { testPiped = false; pipeClose(); }
+#endif
+  }
 };
 
 // What loop() knows, copied when a question is asked.
@@ -1714,6 +1727,7 @@ void agentWebBegin() {
   server.on("/api/agent", HTTP_GET, handleGet);
   server.on("/api/agent", HTTP_POST, handlePost);
 #if defined(AGENT_TEST_HOST)
+  server.on("/api/test/away", HTTP_POST, []() { extern bool netTestAway; netTestAway = server.arg("on") != "0"; server.send(200, "text/plain", String(pipeCount()) + " " + pipeCan() + " " + pipeWhy()); });
   server.on("/api/test/deaf", HTTP_POST, []() { extern void netTestDeafen(bool); extern uint32_t netTestAnswers; netTestDeafen(server.arg("on") != "0"); server.send(200, "text/plain", String(netTestAnswers)); });
 #endif
   auto page = []() { if (!webHostForeign() && server.hostHeader().length() < 22) s_askedAs = server.hostHeader(); webSendPage(kAgentPage); };

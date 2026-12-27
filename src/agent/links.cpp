@@ -1,4 +1,5 @@
 // See links.h.
+#include "../network/network.h"
 #include "links.h"
 #include "guide_merge.h"
 #include "panel_book.h"
@@ -102,7 +103,7 @@ bool request(const char *method, const char *url, const String &headers, const c
   Url u;
   if (!url_read(url, u)) { why = "адрес не подходит"; return false; }
   if (!u.tls && !host_home(u.host)) { why = "без https можно только в домашней сети"; return false; }
-  if (WiFi.status() != WL_CONNECTED) { why = "нет Wi-Fi"; return false; }
+  if (!netWayOut()) { why = "нет Wi-Fi"; return false; }
   const uint32_t t0 = millis();
   std::unique_ptr<WiFiClient> c;
   bool there = false;
@@ -456,7 +457,7 @@ void linksLoop() {
   const uint8_t st = s_job.state.load();
   if (st == DONE) return finish();
   static uint32_t turnMs = 0;
-  if (st != IDLE || now - turnMs < 1000 || WiFi.status() != WL_CONNECTED) return;
+  if (st != IDLE || now - turnMs < 1000 || !netWayOut()) return;
   turnMs = now;
   for (int i = 0; i < 4; i++) if (s_asked[i].name[0]) { start(ERRAND, i, "apis", s_asked[i].name, ""); return; }
   for (int i = 0; i < 8; i++) { const Value &v = s_values[i]; if (v.name[0] && now - v.wantedMs < 60000 && (!v.triedMs || now - v.triedMs > kPoll)) { start(POLL, i, "apis", v.name, ""); return; } }

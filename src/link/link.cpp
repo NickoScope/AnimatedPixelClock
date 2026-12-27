@@ -10,6 +10,7 @@
 #include "../control/control.h"
 #include "../debug/dbg_log.h"
 #include "link_proto.h"
+#include "pipe.h"
 #include "sense_image.h"
 #include "sense.h"
 #include "../sound/sound.h"
@@ -335,6 +336,7 @@ void take(const lnk::Frame &f) {
 #if defined(SOUND_ENABLED)
   case lnk::RADIO: case lnk::RADIO_PIECE: if (s_up) soundFarTake(f); break;
 #endif
+  case lnk::PIPE: case lnk::PIPE_PIECE: if (s_up) pipeTake(f); break;
   case lnk::FASTER: { lnk::Fast a; if (s_up && f.n >= sizeof a) { memcpy(&a, f.data, sizeof a); if (a.baud != s_baud) speed(a.baud); } break; }
   case lnk::TEXT: {
     char line[121];
@@ -393,6 +395,7 @@ void linkLoop() {
   fwLoop();
   fastLoop();
   senseLoop();
+  pipeLoop();
   if (s_hellos && millis() - s_helloMs > (s_fw ? 15000 : lnk::kLostMs)) {      // it may be erasing its flash
     s_hellos = 0;
     if (s_up) {
@@ -431,6 +434,7 @@ void linkInfoJson(JsonObject o) {
   if (s_fw) { o["updateAt"] = s_fwAt; o["updateOf"] = s_fwSize; }
   if (!s_up) return;
   o["fw"] = (const char *)s_hello.fw; o["can"] = s_hello.can; o["xiaoUpS"] = s_hello.upS; o["rttUs"] = s_hello.rttUs;
+  o["pipes"] = pipeCount();
   o["badThere"] = s_hello.bad; o["upS"] = (millis() - s_upMs) / 1000; o["clicks"] = s_clicks;
 }
 

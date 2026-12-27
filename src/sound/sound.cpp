@@ -37,6 +37,7 @@
 #include "../lua/lua_effects.h"
 #if defined(XIAO_LINK_ENABLED)
 #include "../link/link.h"
+#include "../link/pipe.h"
 #include "../link/link_proto.h"
 #endif
 #include "../viz/visualizer.h"
@@ -525,8 +526,7 @@ struct Far {
   void set() {
     if (!known) {                                   // the home's Wi-Fi, for its RAM only
       lnk::Net n = {};
-      strlcpy(n.ssid, WiFi.SSID().c_str(), sizeof n.ssid); strlcpy(n.pass, WiFi.psk().c_str(), sizeof n.pass);
-      linkSay(lnk::NET, &n, sizeof n);
+      if (homeNet(n)) linkSay(lnk::NET, &n, sizeof n);
     }
     const char *text = s->slim ? s->request : s->url;
     const lnk::RadioSet on = {id, (uint8_t)(s->slim ? 2 : 1)};
