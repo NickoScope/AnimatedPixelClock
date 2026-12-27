@@ -5,7 +5,6 @@
 #include <WiFi.h>
 #include <atomic>
 #include <esp_wifi.h>
-#include <lwip/sockets.h>
 
 #include "../debug/dbg_log.h"
 #include "link.h"
@@ -17,13 +16,15 @@ enum Step : uint8_t { FREE, ASKED, CALLING, OPEN, FAILED, LEAVE };
 struct Pipe {
   uint8_t in[kIn], out[kOut];
   char host[100], why[124];
-  uint16_t port, local;
+  uint16_t port;
   uint8_t id, asked;
   bool late;                                             // the last piece asked for has not come in time
-  bool known, over, shut;                                // the Sense has spoken of it; the server is done; and our end was told so
-  int listener, sock;
-  uint32_t made, took, sent;                             // of ours: written, had by the Sense, sent to it
-  uint32_t to, at, gave, next;                           // of the server's: the Sense has, come here, given to the local end, asked for
+  bool known;                                            // the Sense has spoken of it
+  std::atomic<bool> over;                                // the server is done
+  std::atomic<uint32_t> made;                            // of ours: written, by who opened it
+  uint32_t took, sent;                                   // of ours: had by the Sense, sent to it
+  std::atomic<uint32_t> at, gave;                        // of the server's: come here, by loop(); read by who opened it
+  uint32_t to, next;                                     // the Sense has; asked for
   uint32_t setMs, sentMs, askMs;
 };
 Pipe *P = nullptr;                                       // PSRAM; loop()'s, but for host, port and why while FREE or FAILED
@@ -33,20 +34,6 @@ std::atomic<uint32_t> s_count{0};
 lnk::Net s_net = {};
 
 uint32_t least(uint32_t a, uint32_t b) { return a < b ? a : b; }
-bool listenLocal() {
-  if (P->listener >= 0) return true;
-  const int l = socket(AF_INET, SOCK_STREAM, 0);
-  if (l < 0) return false;
-  struct sockaddr_in a = {};
-  a.sin_family = AF_INET;
-  a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);            // this board only: nobody on the network can come in by it
-  socklen_t n = sizeof a;
-  if (bind(l, (struct sockaddr *)&a, sizeof a) || listen(l, 1) || getsockname(l, (struct sockaddr *)&a, &n)) { close(l); return false; }
-  fcntl(l, F_SETFL, fcntl(l, F_GETFL, 0) | O_NONBLOCK);
-  P->listener = l;
-  P->local = ntohs(a.sin_port);
-  return true;
-}
 void say(bool on) {
   uint8_t b[sizeof(lnk::PipeSet) + sizeof P->host];
   const lnk::PipeSet s = {P->id, on, P->port};
@@ -57,7 +44,6 @@ void say(bool on) {
   P->setMs = lnk::moment(millis());
 }
 void fail(const char *why) { strlcpy(P->why, why, sizeof P->why); say(false); s_step = FAILED; }
-void hang() { if (P->sock >= 0) close(P->sock); P->sock = -1; }
 
 // The server's bytes: one piece on its way beside the radio's three, or the wire's ring overflows; three without a station.
 void askMore(uint32_t now) {
@@ -76,19 +62,7 @@ void askMore(uint32_t now) {
 }
 
 void carry(uint32_t now) {
-  if (P->sock < 0) {
-    P->sock = accept(P->listener, nullptr, nullptr);
-    if (P->sock < 0) return;
-    int yes = 1;
-    setsockopt(P->sock, IPPROTO_TCP, TCP_NODELAY, &yes, sizeof yes);
-  }
-  // From the local end to the Sense: two pieces on their way, again from the last one it had if nothing is heard.
-  while (kOut - (P->made - P->took)) {
-    const uint32_t at = P->made % kOut;
-    const int n = recv(P->sock, P->out + at, least(kOut - (P->made - P->took), kOut - at), MSG_DONTWAIT);
-    if (n <= 0) break;                                   // a close is seen by pipeClose()
-    P->made += n;
-  }
+  // To the Sense: three pieces on their way, again from the last one it had if nothing is heard.
   if (P->sent != P->took && now - P->sentMs > 300) P->sent = P->took;
   for (int k = 0; k < 2 && P->sent != P->made && P->sent - P->took < 3 * lnk::kPiece; k++) {
     uint8_t b[sizeof(lnk::PipeAt)];
@@ -105,13 +79,6 @@ void carry(uint32_t now) {
     P->sentMs = now;
   }
   askMore(now);
-  while (P->gave != P->at) {
-    const uint32_t at = P->gave % kIn;
-    const int n = send(P->sock, P->in + at, least(P->at - P->gave, kIn - at), MSG_DONTWAIT);
-    if (n <= 0) break;
-    P->gave += n;
-  }
-  if (P->over && P->gave == P->to && !P->shut) { P->shut = true; shutdown(P->sock, SHUT_WR); }
 }
 }  // namespace
 
@@ -124,19 +91,39 @@ bool homeNet(lnk::Net &n) {
   return true;
 }
 
-uint16_t pipeOpen(const char *host, uint16_t port, uint32_t ms) {
-  if (!s_one || !P || !pipeCan() || strlen(host) >= sizeof P->host) return 0;
+bool pipeOpen(const char *host, uint16_t port, uint32_t ms) {
+  if (!s_one || !P || !pipeCan() || strlen(host) >= sizeof P->host) return false;
   const uint32_t t0 = millis();
-  if (xSemaphoreTake(s_one, pdMS_TO_TICKS(ms)) != pdTRUE) return 0;
+  if (xSemaphoreTake(s_one, pdMS_TO_TICKS(ms)) != pdTRUE) return false;
   strlcpy(P->host, host, sizeof P->host);
   P->port = port;
   P->why[0] = 0;
   s_step = ASKED;
   while (millis() - t0 < ms && (s_step == ASKED || s_step == CALLING)) vTaskDelay(pdMS_TO_TICKS(10));
-  if (s_step == OPEN) { s_count++; return P->local; }
+  if (s_step == OPEN) { s_count++; return true; }
   if (s_step != FAILED) strlcpy(P->why, "Sense не ответил вовремя", sizeof P->why);
   pipeClose();
-  return 0;
+  return false;
+}
+int pipeSend(const uint8_t *p, size_t n) {
+  if (s_step != OPEN) return -1;
+  const uint32_t made = P->made, room = kOut - (made - P->took);
+  const uint32_t k = least(n, room), one = least(k, kOut - made % kOut);
+  if (!k) return 0;
+  memcpy(P->out + made % kOut, p, one);
+  memcpy(P->out, p + one, k - one);
+  P->made = made + k;                                    // the bytes first, then that they are there
+  return (int)k;
+}
+int pipeRecv(uint8_t *p, size_t n) {
+  const uint32_t gave = P->gave;
+  const bool over = P->over || s_step != OPEN;           // before what has come is looked at
+  const uint32_t k = least(n, P->at - gave), one = least(k, kIn - gave % kIn);
+  if (!k) return over && P->at == gave && P->to == gave ? -1 : 0;
+  memcpy(p, P->in + gave % kIn, one);
+  memcpy(p + one, P->in, k - one);
+  P->gave = gave + k;
+  return (int)k;
 }
 void pipeClose() {
   s_step = LEAVE;
@@ -150,7 +137,6 @@ void pipeLoop() {
   if (!P) {
     P = (Pipe *)heap_caps_calloc(1, sizeof(Pipe), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (!P) return;
-    P->listener = P->sock = -1;
     s_one = xSemaphoreCreateMutex();
   }
   // The home's Wi-Fi is told to the Sense at once and every half a minute: it stays on the network, ready.
@@ -169,21 +155,20 @@ void pipeLoop() {
   }
   switch ((Step)s_step.load()) {
     case FREE: case FAILED: return;
-    case LEAVE: hang(); if (pipeCan()) say(false); s_step = FREE; return;
+    case LEAVE: if (pipeCan()) say(false); s_step = FREE; return;
     case ASKED:
-      hang();
-      if (!listenLocal()) { fail("нет памяти на соединение"); return; }
-      for (int s; (s = accept(P->listener, nullptr, nullptr)) >= 0;) close(s);        // one left from before
       if (!++P->id) P->id = 1;
-      P->known = P->over = P->shut = P->late = false;
+      P->known = P->late = false;
+      P->over = false;
       P->asked = 0;
-      P->made = P->took = P->sent = P->to = P->at = P->gave = P->next = 0;
+      P->made = 0; P->at = 0; P->gave = 0;
+      P->took = P->sent = P->to = P->next = 0;
       say(true);
       s_step = CALLING;
       return;
     case CALLING: if (now - P->setMs > (P->known ? lnk::kOrderMs : 250)) say(true); if (!pipeCan()) fail("нет модуля Sense"); return;
     case OPEN:
-      if (!pipeCan()) { hang(); s_step = FAILED; return; }
+      if (!pipeCan()) { s_step = FAILED; return; }
       if (now - P->setMs > lnk::kOrderMs) say(true);
       carry(now);
       return;

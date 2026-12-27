@@ -21,6 +21,9 @@
 // same TLS, the same check of the server's certificate, other air. Why the Sense first, seen on the panel on 2026-12-27: a
 // rail board of London, a question of 80 KB, each took the memory the panel's radio needs, and the link went with it.
 #include <WiFiClientSecure.h>
+#include <esp_crt_bundle.h>
+#include <esp_heap_caps.h>
+#include <mbedtls/net_sockets.h>
 #include "../link/pipe.h"
 #include "../network/network.h"
 extern TaskHandle_t loopTaskHandle;        // Arduino's
@@ -34,7 +37,15 @@ inline void soundRoomDone() {}
 
 class TlsClient : public WiFiClientSecure {
 public:
-  explicit TlsClient(bool askForRoom = true) : ask_(askForRoom) { clean(); }
+  // The context, 3 KB of it, in PSRAM: the library's constructor has taken it from the internal memory.
+  explicit TlsClient(bool askForRoom = true) : ask_(askForRoom) {
+    if (void *p = heap_caps_malloc(sizeof(sslclient_context), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)) {
+      memcpy(p, sslclient, sizeof(sslclient_context));
+      delete sslclient;                      // the library's destructor deletes this one: free() takes both kinds
+      sslclient = static_cast<sslclient_context *>(p);
+    }
+    clean();
+  }
   int connect(IPAddress ip, uint16_t port) override { const Room r(ask_); return WiFiClientSecure::connect(ip, port); }
   int connect(IPAddress ip, uint16_t port, int32_t ms) override { const Room r(ask_); return WiFiClientSecure::connect(ip, port, ms); }
   // The base's connect() with a time calls the one without, which is virtual: calling the former from here goes round for ever.
@@ -52,7 +63,7 @@ public:
   void stop() override {
     WiFiClientSecure::stop();
     sslclient->socket = -1;
-    if (piped_) { piped_ = false; pipeClose(); }
+    if (piped_) { piped_ = false; _connected = false; _peek = -1; pipeClose(); }
   }
 
 private:
@@ -70,13 +81,42 @@ private:
   };
   const bool ask_;
   bool piped_ = false;
+  // What start_ssl_client() of the library does, but the bytes go to the pipe and there is no socket.
+  bool begin(const char *host) {
+    sslclient_context &c = *sslclient;
+    clean();
+    c.socket_timeout = _timeout;
+    mbedtls_ssl_init(&c.ssl_ctx);
+    mbedtls_ssl_config_init(&c.ssl_conf);
+    mbedtls_entropy_init(&c.entropy_ctx);
+    mbedtls_ctr_drbg_init(&c.drbg_ctx);
+    int e = mbedtls_ctr_drbg_seed(&c.drbg_ctx, mbedtls_entropy_func, &c.entropy_ctx, (const unsigned char *)"panel", 5);
+    if (!e) e = mbedtls_ssl_config_defaults(&c.ssl_conf, MBEDTLS_SSL_IS_CLIENT, MBEDTLS_SSL_TRANSPORT_STREAM, MBEDTLS_SSL_PRESET_DEFAULT);
+    if (e) return false;
+    if (_use_insecure) mbedtls_ssl_conf_authmode(&c.ssl_conf, MBEDTLS_SSL_VERIFY_NONE);
+    else if (_CA_cert) {
+      mbedtls_x509_crt_init(&c.ca_cert);
+      mbedtls_ssl_conf_ca_chain(&c.ssl_conf, &c.ca_cert, nullptr);       // stop() frees it by this
+      mbedtls_ssl_conf_authmode(&c.ssl_conf, MBEDTLS_SSL_VERIFY_REQUIRED);
+      if (mbedtls_x509_crt_parse(&c.ca_cert, (const unsigned char *)_CA_cert, strlen(_CA_cert) + 1) < 0) return false;
+    } else if (!_use_ca_bundle || arduino_esp_crt_bundle_attach(&c.ssl_conf) < 0) return false;      // nothing to check the server by
+    mbedtls_ssl_conf_rng(&c.ssl_conf, mbedtls_ctr_drbg_random, &c.drbg_ctx);
+    if (mbedtls_ssl_set_hostname(&c.ssl_ctx, host) || mbedtls_ssl_setup(&c.ssl_ctx, &c.ssl_conf)) return false;
+    mbedtls_ssl_set_bio(&c.ssl_ctx, nullptr, give, take, nullptr);
+    for (const uint32_t t0 = millis(); (e = mbedtls_ssl_handshake(&c.ssl_ctx)) != 0; vTaskDelay(2)) {
+      if (e != MBEDTLS_ERR_SSL_WANT_READ && e != MBEDTLS_ERR_SSL_WANT_WRITE) { _lastError = e; return false; }
+      if (millis() - t0 > c.handshake_timeout) return false;
+    }
+    return _use_insecure || !mbedtls_ssl_get_verify_result(&c.ssl_ctx);
+  }
+  static int give(void *, const unsigned char *p, size_t n) { const int k = pipeSend(p, n); return k > 0 ? k : k ? MBEDTLS_ERR_NET_CONN_RESET : MBEDTLS_ERR_SSL_WANT_WRITE; }
+  static int take(void *, unsigned char *p, size_t n) { const int k = pipeRecv(p, n); return k > 0 ? k : k ? 0 : MBEDTLS_ERR_SSL_WANT_READ; }
   int bySense(const char *host, uint16_t port, int32_t ms) {
     if (xTaskGetCurrentTaskHandle() == loopTaskHandle) return 0;       // loop() is what carries it
-    const uint16_t local = pipeOpen(host, port, ms < 5000 ? 5000 : ms);
-    if (!local) return 0;
+    if (!pipeOpen(host, port, ms < 5000 ? 5000 : ms)) return 0;
     piped_ = true;
     _timeout = ms;
-    if (WiFiClientSecure::connect(IPAddress(127, 0, 0, 1), local, host, _CA_cert, _cert, _private_key)) return 1;
+    if (begin(host)) { _connected = true; return 1; }
     stop();
     return 0;
   }

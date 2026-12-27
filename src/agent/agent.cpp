@@ -170,6 +170,19 @@ void secretsFromNvs() {                                // once a boot: what an o
   memset(v, 0, sizeof v);
 }
 
+#if defined(AGENT_TEST_HOST)
+struct PlainPipe : WiFiClient {              // the stand-in for Claude speaks no TLS
+  bool open = true;
+  size_t write(const uint8_t *p, size_t n) override { size_t at = 0; for (const uint32_t t0 = millis(); at < n && millis() - t0 < 15000;) { const int k = pipeSend(p + at, n - at); if (k < 0) { open = false; break; } if (k) at += k; else vTaskDelay(2); } return at; }
+  int available() override { return ready() ? (int)(have - used) : 0; }
+  int read(uint8_t *p, size_t n) override { if (!ready()) return -1; const size_t k = n < have - used ? n : have - used; memcpy(p, b + used, k); used += k; return (int)k; }
+  uint8_t connected() override { ready(); return open || used < have; }
+  void stop() override { open = false; }
+  uint8_t b[512]; size_t have = 0, used = 0;
+  bool ready() { if (used < have) return true; const int k = pipeRecv(b, sizeof b); used = 0; have = k > 0 ? k : 0; if (k < 0) open = false; return k > 0; }
+};
+#endif
+
 // One connection at a time, on the broker's task.
 struct Tls : Transport {
   WiFiClient *c = nullptr;
@@ -191,12 +204,7 @@ struct Tls : Transport {
 #if defined(AGENT_TEST_HOST)
     if (!strcmp(host, "api.anthropic.com")) {
       c = new (std::nothrow) WiFiClient;
-      if (c && pipeCan()) {
-        const uint16_t local = pipeOpen(AGENT_TEST_HOST, AGENT_TEST_PORT, ms);
-        testPiped = local != 0;
-        if (local && c->connect(IPAddress(127, 0, 0, 1), local, (int32_t)ms)) return true;
-        if (testPiped) { testPiped = false; pipeClose(); }
-      }
+      if (c && pipeCan() && pipeOpen(AGENT_TEST_HOST, AGENT_TEST_PORT, ms)) { delete c; c = new (std::nothrow) PlainPipe; testPiped = true; return c != nullptr; }
       return c && c->connect(AGENT_TEST_HOST, AGENT_TEST_PORT, (int32_t)ms);
     }
 #endif
