@@ -8,12 +8,12 @@
 // once, px.save()s it, and every later frame px.restore()s it and draws only
 // what moves: the canvas is copied, 24 KB, in a fraction of a millisecond.
 //
-// Since 2.7.5 there are four of them, and they can be mixed back in - which is
+// Since 2.7.5 there are four of them (eight since 2.18), and they can be mixed back in - which is
 // how one scene flows into the next instead of cutting or going through black:
 // keep the last frame of the old scene, draw the new one, and mix the old one
 // over it by a share that falls from 1 to 0.
 //
-//   px.save([n])            -- the canvas as it is now, kept in slot n (1..4, default 1)
+//   px.save([n])            -- the canvas as it is now, kept in slot n (1..8, default 1)
 //   px.restore([n])         -- -> true, slot n back on the canvas; false if it is empty
 //   px.mix(n, a [, x, y, w, h])
 //                           -- -> true: slot n over the canvas by a (0..1), in the box
@@ -31,7 +31,7 @@
 
 #include <string.h>
 
-#define PXS_SLOTS 4
+#define PXS_SLOTS 8
 
 // Their addresses are the registry keys. Include this header in one file of a
 // program only: a second file would have its own keys, and its own snapshots.
@@ -39,7 +39,7 @@ static char pxs_key[PXS_SLOTS];
 
 static int pxs_slot(lua_State *L, int arg, int optional) {
   const lua_Integer n = optional ? luaL_optinteger(L, arg, 1) : luaL_checkinteger(L, arg);
-  luaL_argcheck(L, n >= 1 && n <= PXS_SLOTS, arg, "a snapshot slot is 1 to 4");
+  luaL_argcheck(L, n >= 1 && n <= PXS_SLOTS, arg, "a snapshot slot is 1 to 8");
   return (int)n - 1;
 }
 

@@ -46,6 +46,8 @@ enum Type : uint8_t {
   SHOT   = 8,     // Shot: a picture or a recording is ready to be fetched; said again until it is asked for
   PIECE  = 9,     // Ask, then up to kPiece bytes from there
   SOUND  = 10,    // the visualizer's packet: "FFT1", 32 bands, 128 points of the wave (src/audio/audio_dsp.h)
+  RADIO = 11,     // RadioSay, then a text: how the station is; at every change and once a second while it is wanted
+  RADIO_PIECE = 12,  // RadioAsk, then up to kPiece bytes of the station from there; none: they have not come yet
   // panel -> XIAO
   WELCOME = 16,   // Welcome: the answer to each HELLO
   FW_OFFER = 17,  // FwOffer: there is firmware for you
@@ -54,11 +56,14 @@ enum Type : uint8_t {
   ASK      = 20,  // Ask: a piece of a Shot; at == its size: got it all, thank you
   LIGHT    = 21,  // Light: what the LED strip shows, when it changes and every few seconds; kept until the next one
   LIGHT_CODE = 22, // LightCode: a piece of the text of an effect of the owner's own (light_code.h), before the LIGHT that starts it
+  RADIO_SET = 24, // RadioSet, then the address of a station. A state like an ORDER: said again every kOrderMs, or it stops
+  RADIO_ASK = 25, // RadioAsk: the bytes from there on, please
+  NET = 26,       // Net: the home's Wi-Fi, before a RADIO_SET; the XIAO keeps it in RAM only
   LIGHT_ENV = 23,  // LightEnv: what the strip may follow: the picture on the screen, the hour, the air
 };
 const uint32_t kOrderMs = 2000, kOrderLostMs = 7000;
-inline size_t maxOf(uint8_t type) { return type == FW_DATA || type == PIECE ? kMaxData : kMaxSmall; }
-enum Can : uint16_t { CAN_KNOB = 1, CAN_CAMERA = 2, CAN_MIC = 4, CAN_RADAR = 8, CAN_UPDATE = 16, CAN_LEDS = 32 };
+inline size_t maxOf(uint8_t type) { return type == FW_DATA || type == PIECE || type == RADIO_PIECE || type == RADIO_SET ? kMaxData : kMaxSmall; }
+enum Can : uint16_t { CAN_KNOB = 1, CAN_CAMERA = 2, CAN_MIC = 4, CAN_RADAR = 8, CAN_UPDATE = 16, CAN_LEDS = 32, CAN_RADIO = 64 };
 
 #pragma pack(push, 1)
 struct Hello   { uint8_t proto; uint16_t can; uint32_t upS; uint16_t rttUs; uint16_t bad; char fw[16]; uint8_t build[8]; };   // build: the first bytes of its ELF's SHA-256
@@ -74,6 +79,13 @@ enum What : uint8_t { LIVE = 1, PHOTO = 2, RECORDING = 3, VIDEO = 4, CLIP = 5, F
 struct Order   { char part[12]; char what[12]; uint16_t arg; uint8_t id; };     // id: of a photo or a recording, its Shot carries it
 struct Shot    { uint8_t kind, id; uint32_t size; uint16_t w, h; };
 struct Ask     { uint8_t kind, id; uint32_t at; };
+// The station's sound as it came, without the titles put in between. id: of the session, a new one with every station.
+enum RadioIs : uint8_t { RADIO_CALLING = 0, RADIO_PLAYS = 1, RADIO_OVER = 2 };          // over: refused, or the address is no good
+enum RadioText : uint8_t { RADIO_WHY = 0, RADIO_NAME = 1, RADIO_TITLE = 2 };
+struct RadioSet { uint8_t id, on; };
+struct RadioAsk { uint8_t id; uint32_t at; };
+struct RadioSay { uint8_t id, is, codec, text; uint16_t kbps; uint32_t from, to; };      // the bytes it has: from..to; codec: ns32_radio::Codec
+struct Net      { char ssid[33], pass[65]; };
 struct FwOffer { uint32_t size; uint8_t sha256[32]; };
 struct FwAsk   { uint32_t at; };
 struct FwEnd   { uint8_t ok; char why[40]; };

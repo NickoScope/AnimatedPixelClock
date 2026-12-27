@@ -12,6 +12,7 @@
 #include "link_proto.h"
 #include "sense_image.h"
 #include "sense.h"
+#include "../sound/sound.h"
 
 #if !defined(BOARD_WAVESHARE_RGB_MATRIX) || !defined(CONTROL_ENCODER_ENABLED)
 #error "XIAO_LINK_ENABLED is the header U8 of the Waveshare ESP32-S3-RGB-Matrix, and its knob's module"
@@ -61,6 +62,13 @@ void drive(bool on) {
 }
 
 void say(uint8_t type, const void *data, size_t n) {
+  if (n > lnk::kMaxSmall) {                    // an address of a station: seldom, 5 ms at the most
+    uint8_t *b = static_cast<uint8_t *>(heap_caps_malloc(n + 8, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+    const size_t len = b ? lnk::pack(b, n + 8, type, s_seq++, data, n) : 0;
+    if (len) put(b, len);
+    heap_caps_free(b);
+    return;
+  }
   uint8_t f[lnk::kMaxSmall + 8];
   const size_t len = lnk::pack(f, sizeof f, type, s_seq++, data, n);
   if (len) put(f, len);    // most are under the 128 bytes of the hardware's own queue and do not wait; the longest waits 1 ms
@@ -290,6 +298,9 @@ void take(const lnk::Frame &f) {
   case lnk::MODULE: takeModule(f); break;
   case lnk::VALUES: takeValues(f); break;
   case lnk::SHOT: case lnk::PIECE: case lnk::SOUND: if (s_up) senseTake(f); break;
+#if defined(SOUND_ENABLED)
+  case lnk::RADIO: case lnk::RADIO_PIECE: if (s_up) soundFarTake(f); break;
+#endif
   case lnk::TEXT: {
     char line[121];
     const size_t n = f.n < sizeof line - 1 ? f.n : sizeof line - 1;
@@ -365,6 +376,7 @@ void linkLoop() {
 }
 
 bool linkUp() { return s_up; }
+bool linkCan(uint16_t what) { return s_up && !s_fw && (s_hello.can & what); }
 bool linkExpected() { return s_knobOff; }
 void linkSay(uint8_t type, const void *data, size_t n) { if (s_up && !s_fw) say(type, data, n); }
 bool linkPart(const char *name) {

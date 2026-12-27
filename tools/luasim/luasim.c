@@ -296,10 +296,13 @@ static int l_sndRadio(lua_State *L)   { return px_snd_radio_lua(L, NULL); }
 static int l_sndStation(lua_State *L) { return px_snd_station_lua(L, NULL); }
 static int l_sndTune(lua_State *L)    { return px_snd_tune_lua(L, NULL); }
 static int l_sndVolume(lua_State *L)  { return px_snd_volume_lua(L, NULL); }
+static int l_sndLook(lua_State *L)    { return px_snd_look_lua(L, NULL); }
+static int l_sndVu(lua_State *L)      { return px_snd_vu_lua(L, NULL); }
 static const luaL_Reg snd_lib[] = {
   {"play", l_sndPlay}, {"tone", l_sndTone}, {"noise", l_sndNoise}, {"stop", l_sndStop},
   {"level", l_sndLevel}, {"band", l_sndBand}, {"scope", l_sndScope},
-  {"radio", l_sndRadio}, {"station", l_sndStation}, {"tune", l_sndTune}, {"volume", l_sndVolume}, {NULL, NULL}
+  {"radio", l_sndRadio}, {"station", l_sndStation}, {"tune", l_sndTune}, {"volume", l_sndVolume},
+  {"look", l_sndLook}, {"vu", l_sndVu}, {NULL, NULL}
 };
 static int l_grab(lua_State *L)    { unsigned long work; return px_grab_lua(L, fb, W, H, &work); }
 static int l_blit(lua_State *L)    { unsigned long work; return px_blit_lua(L, fb, W, H, &work); }

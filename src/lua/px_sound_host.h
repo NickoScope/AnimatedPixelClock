@@ -3,6 +3,7 @@
 #define PX_SOUND_HOST_H
 #include <stdint.h>
 typedef struct {                                          // the radio, as a picture of it needs it
+  int look;                                               // which of its views the owner chose, kept: snd.look
   int stations, now;                                      // how many favourites; the one that plays, 1.., 0: none of them
   int on, wait, paused, volume, kbps, at;                 // on: a station plays or is being called; wait: not heard yet
   float buffer;                                           // 0..1 of what is stored ahead
@@ -18,5 +19,6 @@ typedef struct {
   int (*station)(int i, char *name, int n);               // the name of a favourite, 1..
   int (*tune)(int i);                                     // 0 stops; only while a hand is at the knob
   int (*volume)(int v);
+  int (*look)(int n);
 } PxSndHost;
 #endif

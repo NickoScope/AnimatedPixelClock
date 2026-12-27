@@ -9,8 +9,9 @@ the SHA-256. FAKE_FACES="1,2" are the people in every photo, by number.
 It says HELLO with the build that is inside the panel's firmware, so that no update begins, names its parts, and
 answers the orders for a photo with PHOTO.jpg, and for a film with a few bytes and a clip of its small copies
 (SMALL.jpg beside it, 128 x 64, if there is one). A recording (rec) is the file FAKE_WAV, 16 kHz mono, given back after its own length.
-No camera and no microphone are behind it."""
-import hashlib, os, pathlib, random, struct, sys, time, urllib.request
+No camera and no microphone are behind it. With FAKE_RADIO=1 it holds a station as xiao/src/radio.cpp does; FAKE_RADIO=0.02
+loses that part of the pieces on the way."""
+import hashlib, os, pathlib, random, struct, sys, threading, time, urllib.request
 
 def crc(b, c=0xFFFF):
     for x in b:
@@ -36,6 +37,22 @@ if small.exists():
     j = small.read_bytes()
     clip = b"SCL1" + struct.pack("<HH", 4, 0) + b"".join(struct.pack("<II", len(j), k * 250) for k in range(4)) + j * 4
 queue, done = [], set()
+lose, air = os.environ.get("FAKE_RADIO"), None
+class Station:                                   # the address is called, the titles are taken out, the bytes are kept
+    def __init__(self, i, url):
+        self.id, self.url, self.b, self.on, self.state, self.codec, self.said, self.text = i, url, bytearray(), True, 0, 0, 0, ["", "", ""]
+        threading.Thread(target=self.run, daemon=True).start()
+    def run(self):
+        try: r = urllib.request.urlopen(urllib.request.Request(self.url, headers={"Icy-MetaData": "1"}), timeout=8)
+        except OSError as e: self.text[0], self.state, self.said = f"станция ответила {getattr(e, 'code', '?')}", 2, 0; return
+        self.codec, every = {"audio/mpeg": 2, "audio/aac": 1, "audio/aacp": 1}.get(r.headers["Content-Type"], 0), int(r.headers.get("icy-metaint") or 0)
+        self.text[1], self.state, self.said, left = r.headers.get("icy-name") or "", 1, 0, every
+        while self.on and (d := r.read(min(1024, left) if every else 1024)):
+            self.b += d; left -= len(d)
+            if every and not left:
+                left = every
+                if (n := r.read(1)[0] * 16): self.text[2], self.said = r.read(n).split(b"StreamTitle='")[1].split(b"';")[0].decode(), 0
+    def say(self, k): return pack(11, struct.pack("<BBBBHII", self.id, self.state, self.codec, k, 128, 0, len(self.b)) + self.text[k].encode()[:170])
 old, fw = os.environ.get("FAKE_OLD"), None
 if old: build = b"another!"
 def faces():
@@ -50,11 +67,12 @@ envs = 0
 t0, said, told, shot, orders = time.time(), 0, 0, None, []
 while time.time() - t0 < secs:
     out, now = b"", time.time()
-    if now - said > 1: said = now; out += pack(1, struct.pack("<BHIHH", 1, 0x17, int(now - t0) + 5, 1000, 0) + b"fake".ljust(16, b"\0") + build)
+    if now - said > 1: said = now; out += pack(1, struct.pack("<BHIHH", 1, 0x17 | (0x40 if lose else 0), int(now - t0) + 5, 1000, 0) + b"fake".ljust(16, b"\0") + build)
     if now - told > 2:
         told = now
         out += part(1, "camera", "OV3660") + part(2, "i2c", "77 bme688") + part(3, "knob") + part(4, "sense", "slowest: knob, 0 ms") + part(5, "sound", "listening") + part(6, "leds", "off")
         out += values(2, ("temp", 23.4, "C"), ("hum", 41, "%"), ("press", 1025, "hPa"), ("gas", 50, "kOhm"), ("air", 88, "%")) + values(5, ("level", -52.5, "dB"), ("bpm", 0, "")) + values(4, ("chip", 44, "C"))
+    if air and air.on and now - air.said > 1: air.said = now; out += air.say(0) + air.say(1) + air.say(2)
     if not shot and queue and now > queue[0][0]: _, k, i, b = queue.pop(0); shot = [i, 0, k, b]
     if shot and now - shot[1] > .3: shot[1] = now; out += pack(8, struct.pack("<BBIHH", shot[2], shot[0], len(shot[3]), 1024, 768))
     try: back = bytes.fromhex(urllib.request.urlopen(urllib.request.Request(url + "/api/link/test", data=("hex=" + out.hex()).encode()), timeout=20).read().decode())
@@ -92,10 +110,19 @@ while time.time() - t0 < secs:
                 code += d[4:]
                 if d[2] + 1 == d[3] and code != had: had = code; print(f"{now - t0:6.1f} the strip's program: {code.decode()!r}", flush=True)
             elif t == 21: light != d and print(f"{now - t0:6.1f} the strip: {struct.unpack('<11B', d)}", flush=True); light = d
+            elif t == 24 and lose:
+                i, on = d[0], d[1]
+                if not on: air and setattr(air, "on", False)
+                elif not air or air.id != i or not air.on:
+                    air and setattr(air, "on", False); air = Station(i, d[2:].decode()); print(f"{now - t0:6.1f} station {i}: {air.url}", flush=True); more += air.say(0)
+            elif t == 26 and lose: print(f"{now - t0:6.1f} the home's Wi-Fi: a name of {len(d[:33].split(bytes(1))[0])} letters", flush=True)
+            elif t == 25 and air and d[0] == air.id:
+                at = struct.unpack("<I", d[1:5])[0]
+                if at <= len(air.b) and random.random() >= (float(lose) if float(lose) < 1 else 0): more += pack(12, d + bytes(air.b[at:at + 1024]))
             elif t == 20 and shot:
                 k, i, at = struct.unpack("<BBI", d)
                 if i == shot[0] and k == shot[2]:
                     if at >= len(shot[3]): print(f"{time.time() - t0:6.1f} kind {k} is over", flush=True); shot = None; break
                     shot[1] = time.time() + 1; more += pack(9, d + shot[3][at:at + 1024])
         if more: todo.append(bytes.fromhex(urllib.request.urlopen(urllib.request.Request(url + "/api/link/test", data=("hex=" + more.hex()).encode()), timeout=20).read().decode()))
-    time.sleep(.1)
+    time.sleep(.01 if air and air.on else .1)

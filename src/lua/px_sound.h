@@ -11,6 +11,8 @@
 //   snd.level() -> level, bass, mid, treble, beat   each 0..1, of what plays; beat
 //       jumps to 1 on a beat and falls
 //   snd.band(i) -> 0..1              one of 32, 1 the lowest
+//   snd.vu() -> left, right          in VU, -40..+6: 0 is a loud place of a loud record. As it is now; the
+//       needle's weight (some 0.3 s) is the picture's affair
 //   snd.scope(r, g, b [, {mode="xy"|"wave", x=, y=, w=, h=, n=, a=}])
 //       the sound itself as a beam: "xy" the left channel across and the right
 //       up - oscilloscope music draws its pictures so; "wave" both mixed, along
@@ -21,6 +23,7 @@
 //   snd.station(i) -> name           of the owner's favourites, 1..r.stations
 //   snd.tune(i), snd.volume(0..100) -> true or false   i=0 stops. They work while a
 //       hand is at the knob inside this screen (px.knob), never by themselves
+//   snd.look(n)                      keeps r.look, 0..9, which view the owner chose; by the same rule
 //
 // Whether a script is heard at all is the owner's setting and the hour's; the
 // calls never wait and never fail for it. On a computer nothing sounds, and
@@ -32,6 +35,7 @@
 
 #include <stdint.h>
 #include <string.h>
+#include <math.h>
 
 #include "px_sound_host.h"
 
@@ -89,26 +93,50 @@ static int px_snd_band_lua(lua_State *L, const PxSndHost *host) {
 }
 
 // A made-up radio for the computer: eight stations, tuned as the script asks.
-static int pxs2_tuned = 2, pxs2_vol = 45;
+static int pxs2_tuned = 2, pxs2_vol = 45, pxs2_look = 0;
 static const char *const pxs2_names[] = {"FIP Jazz", "NPO Klassiek", "Наше Радио", "Радио JAZZ", "FIP", "France Musique", "Chillout Lounge", "Шансон"};
 static int px_snd_radio_lua(lua_State *L, const PxSndHost *host) {
   PxSndRadio *r = (PxSndRadio *)lua_newuserdatauv(L, sizeof(PxSndRadio), 0);   // not on the task's stack
   memset(r, 0, sizeof *r);
   if (host) host->radio(r);
   else {
-    r->stations = 8; r->now = pxs2_tuned; r->on = pxs2_tuned > 0; r->volume = pxs2_vol; r->kbps = 192; r->at = (int)(pxs2_clock / 40); r->buffer = r->on ? .8f : 0;
+    r->look = pxs2_look; r->stations = 8; r->now = pxs2_tuned; r->on = pxs2_tuned > 0; r->volume = pxs2_vol; r->kbps = 192; r->at = (int)(pxs2_clock / 40); r->buffer = r->on ? .8f : 0;
     if (r->on) { strcpy(r->name, pxs2_names[pxs2_tuned - 1]); strcpy(r->title, "Бетховен - Соната 14, Лунная"); }
   }
-  lua_createtable(L, 0, 11);
+  lua_createtable(L, 0, 12);
 #define PXS2_I(k) lua_pushinteger(L, r->k); lua_setfield(L, -2, #k)
 #define PXS2_B(k) lua_pushboolean(L, r->k); lua_setfield(L, -2, #k)
-  PXS2_I(stations); PXS2_I(now); PXS2_I(volume); PXS2_I(kbps); PXS2_I(at); PXS2_B(on); PXS2_B(wait); PXS2_B(paused);
+  PXS2_I(look); PXS2_I(stations); PXS2_I(now); PXS2_I(volume); PXS2_I(kbps); PXS2_I(at); PXS2_B(on); PXS2_B(wait); PXS2_B(paused);
 #undef PXS2_I
 #undef PXS2_B
   lua_pushnumber(L, (lua_Number)r->buffer); lua_setfield(L, -2, "buffer");
   lua_pushstring(L, r->name); lua_setfield(L, -2, "name");
   lua_pushstring(L, r->title); lua_setfield(L, -2, "title");
   return 1;
+}
+static int px_snd_look_lua(lua_State *L, const PxSndHost *host) {
+  const int n = (int)pxs2_num(L, 1, 0, 0, 9);
+  if (!host) pxs2_look = n;
+  lua_pushboolean(L, host ? host->look(n) : 1);
+  return 1;
+}
+static int px_snd_vu_lua(lua_State *L, const PxSndHost *host) {
+  const int n = 1024;
+  float v[2] = {-40, -40};
+  if (host) {
+    int16_t *lr = (int16_t *)pxv_buf(L, 0, (size_t)n * 4);
+    if (host->tap(lr, n)) for (int c = 0; c < 2; c++) {
+      float s = 0;
+      for (int i = c; i < 2 * n; i += 2) s += (float)lr[i] * lr[i];
+      v[c] = 10 * log10f(s / n / (32768.f * 32768.f) + 1e-9f) + 15;          // 0 VU at -15 dB of full scale
+      v[c] = v[c] < -40 ? -40 : v[c] > 6 ? 6 : v[c];
+    }
+  } else if (pxs2_tuned) {
+    const float t = (float)pxs2_clock++ * .11f;
+    v[0] = -6 + 5 * sinf(t) + 3 * sinf(t * 2.7f); v[1] = -6 + 5 * sinf(t + .5f) + 3 * sinf(t * 2.3f + 1);
+  }
+  lua_pushnumber(L, v[0]); lua_pushnumber(L, v[1]);
+  return 2;
 }
 static int px_snd_station_lua(lua_State *L, const PxSndHost *host) {
   const lua_Integer i = luaL_checkinteger(L, 1);

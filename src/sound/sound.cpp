@@ -35,6 +35,10 @@
 #include "../lua/lua_px.h"
 #include "../lua/px_sound_host.h"
 #include "../lua/lua_effects.h"
+#if defined(XIAO_LINK_ENABLED)
+#include "../link/link.h"
+#include "../link/link_proto.h"
+#endif
 #include "../viz/visualizer.h"
 #include "../web/web.h"
 #include "../weather/weather.h"
@@ -132,6 +136,7 @@ bool s_codecMissing = false;
 // ------------------------------------------------------------ settings, /sound/config.json; the secrets are never served
 struct Config {
   int volume = 40;
+  uint8_t look = 0;                                 // of the radio on the screen
   bool screens = false, night = false, ma = true, hourly = false, speak = true;   // speak: once there is a voice
   String maHost, name = "NickoScope-Matrix", sayUrl, sayVoice, sayHeader, saySecret, hearUrl, hearHeader, hearSecret;
 } C;
@@ -423,7 +428,11 @@ struct Parked {
 } s_netHome, s_audioHome;
 bool atHome() { return s_netHome.h && xTaskGetCurrentTaskHandle() == s_netHome.h; }
 const uint32_t kNetHome = 4096;                     // the two together just fit; 2.3 KB used at the most
+bool startFar(Session *s);
 bool startNet(Session *s, bool tls, bool now = false) {
+#if defined(XIAO_LINK_ENABLED)
+  if (startFar(s)) return true;
+#endif
   s->refs++;
   // Two at once cost twice the internal RAM: a stopped one leaves within a few
   // ms, so the next waits for that in soundLoop(). Speech and the next track
@@ -482,6 +491,116 @@ void netRun(void *arg) {
   if (atHome()) s_netHome.busy = false;       // a job given from here on waits for this one's last line
   s_nets--;
 }
+
+#if defined(XIAO_LINK_ENABLED)
+// ------------------------------------------------------------ a station by way of the Sense
+// Its Wi-Fi holds the station, this side asks for the bytes by the wire, piece after piece, and plays them. The panel's own
+// Wi-Fi has no memory to spare for a station. No task and no socket here: loop() does it, some 25 pieces a second.
+Session *s_farNext = nullptr;                       // under s_lock: asked for by any task
+struct Far {
+  Session *s = nullptr;
+  Fetch *rec = nullptr;                             // while it is written down
+  uint32_t at = 0, askMs = 0, setMs = 0, goneMs = 0;
+  uint8_t id = 0, is = lnk::RADIO_CALLING;
+  bool known = false;                               // the Sense has spoken of this one
+  void why(const char *t) { std::lock_guard<std::mutex> g(s_lock); strlcpy(s->why, t, sizeof s->why); }
+  void end() {
+    if (rec) { rec->keepEnd(); rec->~Fetch(); psFree(rec); rec = nullptr; }
+    if (s) { const lnk::RadioSet off = {id, 0}; linkSay(lnk::RADIO_SET, &off, sizeof off); drop(s); s = nullptr; }
+  }
+  void ask() {
+    if (!known || is == lnk::RADIO_CALLING && !at) return;
+    if (s->ring.size() - s->ring.used() <= lnk::kPiece + 1) return;
+    const lnk::RadioAsk a = {id, at};
+    linkSay(lnk::RADIO_ASK, &a, sizeof a);
+    askMs = lnk::moment(millis());
+  }
+  void set() {
+    if (!known) {                                   // the home's Wi-Fi, for its RAM only
+      lnk::Net n = {};
+      strlcpy(n.ssid, WiFi.SSID().c_str(), sizeof n.ssid); strlcpy(n.pass, WiFi.psk().c_str(), sizeof n.pass);
+      linkSay(lnk::NET, &n, sizeof n);
+    }
+    const size_t k = strlen(s->url);
+    uint8_t *b = (uint8_t *)psNew(k + sizeof(lnk::RadioSet));
+    if (!b) return;
+    const lnk::RadioSet on = {id, 1};
+    memcpy(b, &on, sizeof on); memcpy(b + sizeof on, s->url, k);
+    linkSay(lnk::RADIO_SET, b, k + sizeof on);
+    psFree(b);
+    setMs = lnk::moment(millis());
+  }
+  void loop() {
+    Session *n;
+    { std::lock_guard<std::mutex> g(s_lock); n = s_farNext; s_farNext = nullptr; }
+    if (n) { end(); s = n; if (!++id) id = 1; at = askMs = setMs = goneMs = 0; is = lnk::RADIO_CALLING; known = false; }
+    if (!s) return;
+    if (s->stop) { end(); return; }
+    const uint32_t now = millis();
+    if (!linkCan(lnk::CAN_RADIO)) {
+      if (!goneMs) goneMs = lnk::moment(now);
+      if (now - goneMs > 1500) why(linkUp() ? "модуль Sense обновляется, радио пойдёт через него" : "нет модуля Sense, радио играет через него");
+      return;
+    }
+    if (goneMs) { goneMs = 0; known = false; setMs = 0; }
+    if (!setMs || now - setMs > (known ? lnk::kOrderMs : 200)) set();
+    if (!askMs || now - askMs > (at ? 120 : 60)) ask();      // an answer takes 10 to 30 ms
+  }
+  void take(const lnk::Frame &f) {
+    if (!s || !f.n || f.data[0] != id) return;
+    if (f.type == lnk::RADIO_PIECE) {
+      lnk::RadioAsk a;
+      if (f.n < sizeof a) return;
+      memcpy(&a, f.data, sizeof a);
+      const size_t n = f.n - sizeof a;
+      if (a.at != at || !n || s->ring.size() - s->ring.used() <= n) return;
+      const uint8_t *p = f.data + sizeof a;
+      s->ring.write(p, n);
+      s->got += n; at += n;
+      if (s->keep && !rec) { void *m = psNew(sizeof(Fetch)); if (m) rec = new (m) Fetch(s); }
+      if (rec) rec->keep(p, n);
+      ask();
+      return;
+    }
+    lnk::RadioSay r;
+    if (f.n < sizeof r) return;
+    memcpy(&r, f.data, sizeof r);
+    char t[lnk::kMaxSmall];
+    const size_t n = f.n - sizeof r;
+    memcpy(t, f.data + sizeof r, n); t[n] = 0;
+    known = true;
+    if (r.to < at) at = 0;                          // it has started anew
+    {
+      std::lock_guard<std::mutex> g(s_lock);
+      if (r.text == lnk::RADIO_WHY) strlcpy(s->why, t, sizeof s->why);
+      if (r.text == lnk::RADIO_NAME && !s->name[0] && n) strlcpy(s->name, t, sizeof s->name);
+      if (r.text == lnk::RADIO_TITLE && n && strcmp(s->title, t)) { strlcpy(s->title, t, sizeof s->title); if (rec && rec->rec) rec->keepTitle(t); }
+    }
+    is = r.is;
+    if (is == lnk::RADIO_PLAYS && !s->live) {
+      s->fmt = r.codec == ns32_radio::CODEC_AAC ? SND_AAC : r.codec == ns32_radio::CODEC_MP3 ? SND_MP3 : SND_AUTO;
+      if (r.kbps) s->enough = r.kbps * 1000 / 8 * 3 / 2;          // a second and a half
+      if (s->enough > s->ring.size() / 2) s->enough = s->ring.size() / 2;
+      s->refs++;
+      s->live = true;
+      if (!post({STREAM, s, 0, 0, {}})) { drop(s); s->live = false; }
+    }
+    if (is == lnk::RADIO_OVER) s->eof = true;
+  }
+} s_far;
+// true: it goes by the Sense, and the session is taken care of.
+bool startFar(Session *s) {
+#if defined(AGENT_TEST_HOST)
+  if (!linkCan(lnk::CAN_RADIO)) return false;       // most tests of the twin have no Sense
+#endif
+  if (!s->radio || !linkExpected()) return false;   // a panel that never had one calls by itself
+  s->refs++;
+  std::lock_guard<std::mutex> g(s_lock);
+  if (s_farNext) drop(s_farNext);
+  s_farNext = s;
+  return true;
+}
+#endif
 
 // ------------------------------------------------------------ the audio task
 bool i2sOpen() {
@@ -611,6 +730,10 @@ void audioTask(void *) {
     for (const uint32_t t0 = millis(); !s_silenced && millis() - t0 < 1500;) i2s_write(kPort, speaker, SndCore::BLOCK * 4, &w, portMAX_DELAY);
     A.stopStream();
     s_clock = false;
+    // The driver frees its DMA channel and then its interrupt. One that was on its way found the channel gone and took the
+    // panel down (gdma_default_tx_isr, 2026-12-27): stopped first, and the last buffer's interrupt let through.
+    i2s_stop(kPort);
+    vTaskDelay(pdMS_TO_TICKS(30));
     i2s_driver_uninstall(kPort);
   } else {
     dbgLogf("[sound] I2S did not start\n");
@@ -880,6 +1003,7 @@ void loadConfig() {
     JsonDocument d(psramJson());
     if (!deserializeJson(d, (const char *)t, n)) {
       C.volume = constrain(d["volume"] | C.volume, 0, 100);
+      C.look = constrain(d["look"] | 0, 0, 9);
       C.screens = d["screens"] | C.screens; C.night = d["night"] | C.night; C.ma = d["ma"] | C.ma; C.hourly = d["hourly"] | C.hourly; C.speak = d["speak"] | C.speak;
       C.maHost = d["maHost"] | ""; C.name = d["name"] | C.name.c_str();
       C.sayUrl = d["sayUrl"] | ""; C.sayVoice = d["sayVoice"] | ""; C.sayHeader = d["sayHeader"] | ""; C.saySecret = d["saySecret"] | "";
@@ -893,7 +1017,7 @@ void loadConfig() {
 }
 void saveConfig() {
   JsonDocument d(psramJson());
-  d["volume"] = C.volume; d["screens"] = C.screens; d["night"] = C.night; d["ma"] = C.ma; d["hourly"] = C.hourly; d["speak"] = C.speak; d["maHost"] = C.maHost; d["name"] = C.name;
+  d["volume"] = C.volume; d["look"] = C.look; d["screens"] = C.screens; d["night"] = C.night; d["ma"] = C.ma; d["hourly"] = C.hourly; d["speak"] = C.speak; d["maHost"] = C.maHost; d["name"] = C.name;
   d["sayUrl"] = C.sayUrl; d["sayVoice"] = C.sayVoice; d["sayHeader"] = C.sayHeader; d["saySecret"] = C.saySecret;
   d["hearUrl"] = C.hearUrl; d["hearHeader"] = C.hearHeader; d["hearSecret"] = C.hearSecret;
   String s; serializeJson(d, s);
@@ -1031,7 +1155,7 @@ bool soundSay(const char *text, SoundBy by, String &why) {
   if (!s) { why = "не хватило памяти"; return false; }
   s->voice = true; s->url = psCopy(C.sayUrl.c_str()); s->request = psCopy(r.c_str());
   // A second connection takes about 8 KB of internal RAM. Where that is not to be had, the station waits outside.
-  if (dmaRoom() < 13000) {
+  if (s_onLine > 0 && dmaRoom() < 13000) {
     stepAside();
   }
   const Hold mine(s);
@@ -1417,6 +1541,9 @@ void soundJson(JsonObject o) {
   if (Q && Q->n) { o["track"] = Q->at + (Q->ahead ? 0 : 1); o["tracks"] = Q->n; }
   o["rec"] = R.on || (s_now && s_now->keep); if (R.on) o["recSeconds"] = (uint32_t)R.seconds;
   o["signal"] = (bool)s_signalOn; o["speech"] = (bool)s_voiceOn;
+#if defined(XIAO_LINK_ENABLED)
+  o["via"] = s_now && s_now->radio && s_far.s == s_now ? "sense" : "";
+#endif
   o["on"] = !s_gone; o["codecMissing"] = s_codecMissing; o["load"] = s_load / 10.0f; o["gaps"] = (uint32_t)s_gaps; o["shed"] = (uint32_t)s_shed; o["gave"] = (uint32_t)s_gave;
   o["stackAudio"] = s_stackAudio; o["stackNet"] = s_stackNet; o["internalCost"] = s_costInternal;
   JsonObject m = o["ma"].to<JsonObject>();
@@ -1451,7 +1578,7 @@ static int luaTap(int16_t *lr, int n) { return soundTap(lr, n); }
 // The radio for a picture of it. It may be tuned only with a hand at the knob: a script from the gallery starts nothing by itself.
 static void luaRadio(PxSndRadio *r) {
   std::lock_guard<std::mutex> g(s_lock);
-  r->stations = (int)s_stations.size(); r->volume = s_volume; r->paused = s_paused;
+  r->look = C.look; r->stations = (int)s_stations.size(); r->volume = s_volume; r->paused = s_paused;
   if (!s_now || !s_now->radio) return;
   r->on = 1; r->wait = !s_streaming || s_filling; r->kbps = s_kbps; r->at = s_playedMs / 1000;
   r->buffer = (float)s_now->ring.used() / s_now->ring.size();
@@ -1483,9 +1610,20 @@ static int luaVolume(int v) {
 #endif
   return 0;
 }
-static const PxSndHost kLuaHost = {luaPlay, luaTone, luaStop, luaLevels, luaTap, luaRadio, luaStation, luaTune, luaVolume};
+static int luaLook(int n) {
+#if defined(LUA_EFFECTS_ENABLED)
+  if (luaEffectsKnobHeld()) { C.look = (uint8_t)n; s_saveConfig = true; s_saveMs = millis(); return 1; }
+#endif
+  return 0;
+}
+static const PxSndHost kLuaHost = {luaPlay, luaTone, luaStop, luaLevels, luaTap, luaRadio, luaStation, luaTune, luaVolume, luaLook};
 
 // ============================================================ setup and loop
+#if defined(XIAO_LINK_ENABLED)
+void soundFarTake(const lnk::Frame &f) { if (S) s_far.take(f); }
+#else
+void soundFarTake(const lnk::Frame &) {}
+#endif
 void soundRoomAsk() {
   s_asked++;
   for (const uint32_t t0 = millis(); s_onLine > 0 && millis() - t0 < 400;) vTaskDelay(pdMS_TO_TICKS(10));
@@ -1530,6 +1668,9 @@ void soundLoop() {
     if (es8311::begin()) { es8311::mute(false); digitalWrite(kAmp, HIGH); silent = 0; s_codec = true; }
     else if (++silent >= 10) { s_codecMissing = s_codec = true; dbgLogf("[sound] no ES8311 answers at 0x18\n"); }
   }
+#if defined(XIAO_LINK_ENABLED)
+  s_far.loop();
+#endif
   if (s_nets == 0) {
     Session *s;
     { std::lock_guard<std::mutex> g(s_lock); s = s_start; s_start = nullptr; }

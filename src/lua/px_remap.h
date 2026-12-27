@@ -22,7 +22,7 @@
 //                                       wrap round the texture, shade 0..255
 //   px.remap(M, src, du, dv [, pal])    the canvas redrawn: each pixel from the
 //                                       texture at (u + du, v + dv), times its shade.
-//                                       src is a snapshot slot (1..4, px.save)
+//                                       src is a snapshot slot (1..8, px.save)
 //                                       or a layer (then pal is its palette)
 //
 // u runs round the tunnel and the polar map, and v on into the distance, so
@@ -174,7 +174,7 @@ static int px_remap_lua(lua_State *L, unsigned char *fb, int w, int h, PxuCharge
   int tw = w, th = h;
   if (lua_type(L, 2) == LUA_TNUMBER) {
     const lua_Integer n = luaL_checkinteger(L, 2);
-    luaL_argcheck(L, n >= 1 && n <= PXS_SLOTS, 2, "a snapshot slot is 1 to 4");
+    luaL_argcheck(L, n >= 1 && n <= PXS_SLOTS, 2, "a snapshot slot is 1 to 8");
     rgb = pxs_buffer(L, (int)n - 1, (size_t)w * h * 3, 0);
     if (!rgb) { lua_pushboolean(L, 0); return 1; }
   } else {

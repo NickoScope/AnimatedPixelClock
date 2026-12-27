@@ -16,6 +16,9 @@
 #endif
 #include "improv_setup.h"
 #include <Preferences.h>
+#if defined(AGENT_ENABLED)
+#include "../sdfiles/sd_files.h"
+#endif
 #include <esp_wifi.h>
 #include <esp_netif.h>
 #include "ping/ping_sock.h"
@@ -491,6 +494,7 @@ static bool netStartProbe() {
   return true;
 }
 
+static void netStory(const char *what);
 // Full radio restart. WiFi.reconnect() alone does not recover this state.
 static void netRecover(const char* why) {
   uint32_t now = millis();
@@ -503,6 +507,7 @@ static void netRecover(const char* why) {
   }
 
   netPingRelease();
+  netStory((String("связь потеряна, Wi-Fi перезапускается: ") + why).c_str());
   netRecoverReason = why;
   netRecoverCount++;
   netProbeFails = 0;
@@ -526,10 +531,24 @@ static void netRecover(const char* why) {
 // The Wi-Fi task asked for a buffer and there was none: for two minutes after that the link is looked at closely. Without it a
 // radio that ran dry stood dead for minutes, up to fifteen, with the picture running (2026-12-27, three times in a morning).
 extern uint32_t allocFailCount(); extern const char *allocFailLastTask();   // main.cpp
+// When and why the network was lost, on the card: it is there after the plug has been pulled.
+static void netStory(const char *what) {
+#if defined(AGENT_ENABLED)
+  if (!sdCardIn()) return;
+  char t[24] = "?", line[220];
+  const time_t at = time(nullptr);
+  struct tm l;
+  if (at > 1700000000) { localtime_r(&at, &l); strftime(t, sizeof t, "%Y-%m-%d %H:%M:%S", &l); }
+  const uint32_t caps = MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA | MALLOC_CAP_8BIT;
+  const int n = snprintf(line, sizeof line, "%s  %s; для Wi-Fi %u байт, меньше всего %u, отказов %u, панель работает %u с, сигнал %d\n", t, what,
+                         (unsigned)heap_caps_get_free_size(caps), (unsigned)heap_caps_get_minimum_free_size(caps), (unsigned)allocFailCount(), (unsigned)(millis() / 1000), (int)WiFi.RSSI());
+  if (n > 0) sdFileAppend("/journal/net.txt", (const uint8_t *)line, min((size_t)n, sizeof line - 1));
+#endif
+}
 static bool netSuspect(uint32_t now) {
   static uint32_t seen = 0, sinceMs = 0;
   const uint32_t n = allocFailCount();
-  if (n != seen) { seen = n; if (!strcmp(allocFailLastTask(), "wifi")) { if (!sinceMs || now - sinceMs > 120000) netNextProbeMs = now; sinceMs = now | 1; } }
+  if (n != seen) { seen = n; if (!strcmp(allocFailLastTask(), "wifi")) { if (!sinceMs || now - sinceMs > 120000) { netNextProbeMs = now; netStory("Wi-Fi не получил память"); } sinceMs = now | 1; } }
   if (sinceMs && now - sinceMs > 120000) sinceMs = 0;
   return sinceMs != 0;
 }
@@ -638,6 +657,7 @@ void handleWiFiReconnection() {
 
     if (wifiDisconnectTime != 0) {
       Serial.println("WiFi reconnected successfully!");
+      netStory("связь вернулась");
       Serial.print("IP Address: ");
       Serial.println(WiFi.localIP());
       wifiDisconnectTime = 0;

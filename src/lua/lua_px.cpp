@@ -491,10 +491,13 @@ static int l_sndRadio(lua_State *L) { LuaFx::charge(L, 60); return px_snd_radio_
 static int l_sndStation(lua_State *L) { LuaFx::charge(L, 20); return px_snd_station_lua(L, SND); }
 static int l_sndTune(lua_State *L) { LuaFx::charge(L, 500); return px_snd_tune_lua(L, SND); }
 static int l_sndVolume(lua_State *L) { LuaFx::charge(L, 20); return px_snd_volume_lua(L, SND); }
+static int l_sndLook(lua_State *L) { LuaFx::charge(L, 20); return px_snd_look_lua(L, SND); }
+static int l_sndVu(lua_State *L) { LuaFx::charge(L, 400); return px_snd_vu_lua(L, SND); }
 static const luaL_Reg kSndLib[] = {
   {"play", l_sndPlay}, {"tone", l_sndTone}, {"noise", l_sndNoise}, {"stop", l_sndStop},
   {"level", l_sndLevel}, {"band", l_sndBand}, {"scope", l_sndScope},
-  {"radio", l_sndRadio}, {"station", l_sndStation}, {"tune", l_sndTune}, {"volume", l_sndVolume}, {NULL, NULL}
+  {"radio", l_sndRadio}, {"station", l_sndStation}, {"tune", l_sndTune}, {"volume", l_sndVolume},
+  {"look", l_sndLook}, {"vu", l_sndVu}, {NULL, NULL}
 };
 
 static const luaL_Reg kPxLib[] = {
