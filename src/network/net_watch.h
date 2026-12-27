@@ -7,7 +7,7 @@
 #include <stdint.h>
 
 #define NET_SUSPECT_MS 120000UL          // how long the link is looked at closely after the radio went short of memory
-#define NET_SUSPECT_ROUND_MS 4000UL      // from the end of one round of three pings to the next
+#define NET_SUSPECT_ROUND_MS 2000UL      // from the end of one round of three pings to the next
 #define NET_SUSPECT_ROUNDS 4             // rounds in a row without one answer, twelve pings: the radio is restarted
 #define NET_CALM_ROUND_MS 15000UL        // without suspicion: one round so often, whatever else comes and goes. An unanswered one raises it
 #define NET_OFF_RESTART_MS 90000UL       // no access point at all for this long: a whole restart, WiFi.reconnect() is not enough
@@ -35,12 +35,20 @@ static inline bool netOffRestartDue(uint32_t now, uint32_t lastMs) { return now 
 
 // May the next piece of a long answer go to the network? Each piece waits in internal memory until the browser has it, and the
 // radio takes its buffers from the same place. One second at the most: a trickle, not a dropped page.
+#if defined(NET_TX_STATIC)
+#define WEB_PIECE_KEEP_DMA 2048UL        // what is sent has its buffers already (wifi_buffers.cpp)
+#else
 #define WEB_PIECE_KEEP_DMA 6144UL
+#endif
 #define WEB_PIECE_WAIT_MS 1000UL
 static inline bool webPieceMayGo(uint32_t dmaFree, uint32_t waitedMs) { return dmaFree >= WEB_PIECE_KEEP_DMA || waitedMs >= WEB_PIECE_WAIT_MS; }
 
 // How much of a page may be on its way at once. loop() sends it, so the picture stands still meanwhile: two packets a round
 // trip made it stand for 2.2 s (the panel, 2026-12-27, a page of 42 KB at 100 ms there and back). So the whole send buffer
 // while there is memory for it, and two packets when there is not.
+#if defined(NET_TX_STATIC)
+#define WEB_PLENTY_DMA 4096UL
+#else
 #define WEB_PLENTY_DMA 12288UL
+#endif
 static inline uint32_t webInFlightMost(uint32_t dmaFree, uint32_t mss, uint32_t sndBuf) { return dmaFree >= WEB_PLENTY_DMA ? sndBuf : 2 * mss; }

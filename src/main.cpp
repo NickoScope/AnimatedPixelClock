@@ -1521,7 +1521,7 @@ void loop() {
   {
     extern const char *webLastUri();
     const uint32_t httpFromUs = micros();
-    server.handleClient();
+    if (!netAsking()) server.handleClient();
     // Which request, when one holds the loop: the part profiler names only the part.
     if (micros() - httpFromUs > 200000UL)
       Serial.printf("[loop] web %s took %u ms\n", webLastUri(), (unsigned)((micros() - httpFromUs) / 1000UL));

@@ -79,7 +79,11 @@ const uint32_t kErrorMs     = 20000;           // "the network is down" need not
 const uint32_t kTryWaitMs   = 25000;           // loop() may be in a web request when a scene arrives
 const uint8_t  kPinTries    = 5;
 const uint32_t kPinLockMs   = 60000;
+#if defined(NET_TX_STATIC)
+const size_t   kSendRoom    = 4096;            // Wi-Fi has its buffers for sending already
+#else
 const size_t   kSendRoom    = 10300;           // DMA-capable RAM left free while a request goes out
+#endif
 
 void *psAlloc(size_t n) { return heap_caps_malloc(n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT); }
 void *psResize(void *p, size_t n) { return heap_caps_realloc(p, n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT); }

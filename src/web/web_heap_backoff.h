@@ -112,7 +112,9 @@ static inline uint32_t webHeapStreakNow(uint32_t streak, uint32_t sinceLastRefus
 #include "sdkconfig.h"
 #endif
 #endif
-#ifdef CONFIG_LWIP_TCP_SND_BUF_DEFAULT
+#if defined(NET_TX_STATIC)
+#define WEB_HEAP_KEEP_FOR_RESPONSE 1626UL   // what is sent has its buffers already (src/network/wifi_buffers.cpp); two packets coming in
+#elif defined(CONFIG_LWIP_TCP_SND_BUF_DEFAULT)
 #define WEB_HEAP_KEEP_FOR_RESPONSE ((uint32_t)CONFIG_LWIP_TCP_SND_BUF_DEFAULT)
 #else
 #define WEB_HEAP_KEEP_FOR_RESPONSE 5760UL   // host test: the build's sdkconfig value

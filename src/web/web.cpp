@@ -1766,7 +1766,14 @@ static bool webRefuseBig() {
   // TLS handshake, which is the one moment this exists to prevent.
   // Either the network is busy, or the memory from the last client has not
   // come back yet. Both mean the same thing to a big response: wait your turn.
-  if (netLockBusy() || webHeapTooTight(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
+#if defined(NET_TX_STATIC)
+  // What goes out goes by the Sense (src/net/tls_client.h), and Wi-Fi has its buffers for sending: only the memory counts. The
+  // lock is held while the agent thinks, and for a rock song that shut the portal for more than a minute (2026-12-27).
+  const bool taken = false;
+#else
+  const bool taken = netLockBusy();
+#endif
+  if (taken || webHeapTooTight(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
                       heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA | MALLOC_CAP_8BIT),
                       nbAllMigrated(), heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA | MALLOC_CAP_8BIT))) {
     s_webRefused++;

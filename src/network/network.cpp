@@ -624,6 +624,9 @@ static void netHealthTick() {
   }
 }
 
+// A page sent into a dead link holds loop() for 10 to 14 s, and one after another they kept the watchdog from its pings: the panel was
+// away for 116 s at 20:37 on 2026-12-27, the picture still. While an answer is awaited the browser waits: 0.1 s as a rule.
+bool netAsking() { return WiFi.status() == WL_CONNECTED && (netPing >= 0 || netSus.silent); }
 bool netLinkGood() {
 #if defined(AGENT_TEST_HOST)
   if (netTestAway) return false;
