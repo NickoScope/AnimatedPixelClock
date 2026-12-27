@@ -168,6 +168,9 @@ std::atomic<uint32_t> s_clicks{0};
 // so the twin's sync can tell a reopening from a click (/api/panel now.fx).
 std::atomic<uint32_t> s_clicksBase{0};
 std::atomic<uint32_t> s_run{0};
+// The knob inside a page (px.knob): stop << 16 | turns; what the running script asks for, told by the task.
+std::atomic<uint32_t> s_knob{0}, s_knobMs{0};
+std::atomic<uint8_t>  s_knobStops{0};
 
 // An effect is either compiled into the image or uploaded to LittleFS, and
 // everything here addresses the two as one list: the built-in ones first, in
@@ -469,6 +472,7 @@ void effectTask(void *) {
         memset(s_work, 0, LUA_PX_BYTES);      // luasim starts every run on black
         fillClock(s_canvas.clock, 60.0);      // for a script that reads px.now() at load
         s_canvas.clicks = s_clicksBase.load(std::memory_order_acquire);   // from when it was chosen
+        s_canvas.knobStops = 0; s_canvas.knob = s_knob.load();
         fillWorld(s_canvas);
         const int64_t t0 = esp_timer_get_time();
         const bool ok = src && s_fx.open(id, src, srcLen, &s_canvas, kLuaFxPanelLimits);
@@ -524,6 +528,7 @@ void effectTask(void *) {
       if (turn) s_canvas.clock.phase = (double)((millis() - openedMs) % turn) / turn;
     }
     s_canvas.clicks = s_clicks.load(std::memory_order_relaxed);
+    s_knobStops = s_canvas.knobStops; s_canvas.knob = s_knob.load();
     fillWorld(s_canvas);
     if (running == LUA_FX_RAM && inputSeen != s_inputSeq.load(std::memory_order_acquire)) {
       inputSeen = s_inputSeq.load(std::memory_order_acquire);
@@ -712,6 +717,17 @@ void luaEffectsReload() {
 }
 
 void luaEffectsClick() { s_clicks.fetch_add(1, std::memory_order_relaxed); }
+
+uint8_t luaEffectsKnobStops() { return s_knobStops; }
+bool luaEffectsKnobClick(bool entered) {
+  const uint32_t w = s_knob, now = entered ? w >> 16 & 0xFF : 0, next = now >= s_knobStops ? 0 : now + 1;
+  s_knob = next << 16 | (w & 0xFFFF);
+  s_knobMs = millis() | 1;
+  return next != 0;
+}
+void luaEffectsKnobTurn(int d) { const uint32_t w = s_knob; s_knob = (w & 0xFF0000) | ((w + d) & 0xFFFF); s_knobMs = millis() | 1; }
+void luaEffectsKnobOut() { if (s_knob >> 16) s_knob = s_knob & 0xFFFF; }
+bool luaEffectsKnobHeld() { const uint32_t t = s_knobMs; return t && millis() - t < 5000; }
 
 void luaEffectsFx(int16_t *id, uint32_t *run, uint32_t *clicks, bool *open) {
   *id = luaEffectCurrent();
@@ -912,6 +928,7 @@ void luaEffectsSelect(int16_t index) {
   if (index == s_selected) return;
   s_keepFront = false;
   s_selected = index;
+  s_knobStops = 0; luaEffectsKnobOut();
   if (index >= 0) {
     s_clicksBase.store(s_clicks.load(std::memory_order_relaxed), std::memory_order_release);
     s_run.fetch_add(1, std::memory_order_relaxed);

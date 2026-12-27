@@ -16,6 +16,12 @@
 //       up - oscilloscope music draws its pictures so; "wave" both mixed, along
 //       time. Slow strokes glow brighter, as on a tube. Follows px.mode.
 //
+//   snd.radio() -> r                 r.stations, r.now (1.., 0 none), r.on, r.wait,
+//       r.paused, r.volume, r.kbps, r.at (seconds), r.buffer 0..1, r.name, r.title
+//   snd.station(i) -> name           of the owner's favourites, 1..r.stations
+//   snd.tune(i), snd.volume(0..100) -> true or false   i=0 stops. They work while a
+//       hand is at the knob inside this screen (px.knob), never by themselves
+//
 // Whether a script is heard at all is the owner's setting and the hour's; the
 // calls never wait and never fail for it. On a computer nothing sounds, and
 // level, band and scope see a made-up tune, the same in luasim and fxhost.
@@ -79,6 +85,49 @@ static int px_snd_band_lua(lua_State *L, const PxSndHost *host) {
   const int on = pxs2_levels(host, o, band);
   if (!host) pxs2_clock--;                                    // looking at 32 of them is one look
   lua_pushnumber(L, on ? (lua_Number)band[i - 1] : 0);
+  return 1;
+}
+
+// A made-up radio for the computer: eight stations, tuned as the script asks.
+static int pxs2_tuned = 2, pxs2_vol = 45;
+static const char *const pxs2_names[] = {"FIP Jazz", "NPO Klassiek", "Наше Радио", "Радио JAZZ", "FIP", "France Musique", "Chillout Lounge", "Шансон"};
+static int px_snd_radio_lua(lua_State *L, const PxSndHost *host) {
+  PxSndRadio *r = (PxSndRadio *)lua_newuserdatauv(L, sizeof(PxSndRadio), 0);   // not on the task's stack
+  memset(r, 0, sizeof *r);
+  if (host) host->radio(r);
+  else {
+    r->stations = 8; r->now = pxs2_tuned; r->on = pxs2_tuned > 0; r->volume = pxs2_vol; r->kbps = 192; r->at = (int)(pxs2_clock / 40); r->buffer = r->on ? .8f : 0;
+    if (r->on) { strcpy(r->name, pxs2_names[pxs2_tuned - 1]); strcpy(r->title, "Бетховен - Соната 14, Лунная"); }
+  }
+  lua_createtable(L, 0, 11);
+#define PXS2_I(k) lua_pushinteger(L, r->k); lua_setfield(L, -2, #k)
+#define PXS2_B(k) lua_pushboolean(L, r->k); lua_setfield(L, -2, #k)
+  PXS2_I(stations); PXS2_I(now); PXS2_I(volume); PXS2_I(kbps); PXS2_I(at); PXS2_B(on); PXS2_B(wait); PXS2_B(paused);
+#undef PXS2_I
+#undef PXS2_B
+  lua_pushnumber(L, (lua_Number)r->buffer); lua_setfield(L, -2, "buffer");
+  lua_pushstring(L, r->name); lua_setfield(L, -2, "name");
+  lua_pushstring(L, r->title); lua_setfield(L, -2, "title");
+  return 1;
+}
+static int px_snd_station_lua(lua_State *L, const PxSndHost *host) {
+  const lua_Integer i = luaL_checkinteger(L, 1);
+  char name[64] = "";
+  if (host ? !host->station(i > 0 && i < 1000 ? (int)i : 0, name, sizeof name) : i < 1 || i > 8) return 0;
+  lua_pushstring(L, host ? name : pxs2_names[i - 1]);
+  return 1;
+}
+static int px_snd_tune_lua(lua_State *L, const PxSndHost *host) {
+  const lua_Integer i = luaL_checkinteger(L, 1);
+  luaL_argcheck(L, i >= 0 && i < 1000, 1, "0, or the number of a station");
+  if (!host && i <= 8) pxs2_tuned = (int)i;
+  lua_pushboolean(L, host ? host->tune((int)i) : i <= 8);
+  return 1;
+}
+static int px_snd_volume_lua(lua_State *L, const PxSndHost *host) {
+  const int v = (int)pxs2_num(L, 1, 40, 0, 100);
+  if (!host) pxs2_vol = v;
+  lua_pushboolean(L, host ? host->volume(v) : 1);
   return 1;
 }
 

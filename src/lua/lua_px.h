@@ -37,6 +37,11 @@ struct LuaPxCanvas {
   // the panel started. A script compares it with the last value it saw; the
   // count itself means nothing. Filled in by the host before each call.
   uint32_t   clicks;
+  // px.knob(stops): the knob inside this page. The low 16 bits are the turns, signed, the next 8 the stop: 0 out, 1 and
+  // up in. knobStops is the script's: how many stops a click walks through; 0 while it never asked, and then a turn
+  // changes the page as everywhere.
+  uint32_t   knob;
+  uint8_t    knobStops;
   // px.weather() and px.city(): what the panel knows about outside, filled in
   // by the host before each call (lua_effects.cpp copies it from the loop
   // task's snapshot). Zeroed on the host tools unless a flag sets them.

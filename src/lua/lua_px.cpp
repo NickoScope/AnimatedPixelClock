@@ -413,6 +413,18 @@ static int l_button(lua_State *L) {
   return 1;
 }
 
+// px.knob([stops]) -> turns, stop (lua_px.h): a click goes one stop further in, past the last one out.
+static int l_knob(lua_State *L) {
+  const lua_Integer n = luaL_optinteger(L, 1, 1);
+  luaL_argcheck(L, n >= 1 && n <= 9, 1, "1 to 9 stops");
+  LuaPxCanvas *c = canvasOf(L);
+  c->knobStops = (uint8_t)n;
+  const uint32_t w = c->knob;
+  lua_pushinteger(L, (lua_Integer)(int16_t)(w & 0xFFFF));
+  lua_pushinteger(L, (lua_Integer)(w >> 16 & 0xFF));
+  return 2;
+}
+
 // px.noise: 12.6 us a call on the panel (2026-09-29), charged 30. px.field
 // charges itself, by measured weights, before it does the work (px_field.h).
 static int l_noise(lua_State *L) { LuaFx::charge(L, 30); return px_noise_lua(L); }
@@ -475,9 +487,14 @@ static int l_sndStop(lua_State *) { if (SND) SND->stop(); return 0; }
 static int l_sndLevel(lua_State *L) { return px_snd_level_lua(L, SND); }
 static int l_sndBand(lua_State *L) { return px_snd_band_lua(L, SND); }
 static int l_sndScope(lua_State *L) { return px_snd_scope_lua(L, canvasOf(L)->rgb, W, H, s_add, SND, pathCharge); }
+static int l_sndRadio(lua_State *L) { LuaFx::charge(L, 60); return px_snd_radio_lua(L, SND); }
+static int l_sndStation(lua_State *L) { LuaFx::charge(L, 20); return px_snd_station_lua(L, SND); }
+static int l_sndTune(lua_State *L) { LuaFx::charge(L, 500); return px_snd_tune_lua(L, SND); }
+static int l_sndVolume(lua_State *L) { LuaFx::charge(L, 20); return px_snd_volume_lua(L, SND); }
 static const luaL_Reg kSndLib[] = {
   {"play", l_sndPlay}, {"tone", l_sndTone}, {"noise", l_sndNoise}, {"stop", l_sndStop},
-  {"level", l_sndLevel}, {"band", l_sndBand}, {"scope", l_sndScope}, {NULL, NULL}
+  {"level", l_sndLevel}, {"band", l_sndBand}, {"scope", l_sndScope},
+  {"radio", l_sndRadio}, {"station", l_sndStation}, {"tune", l_sndTune}, {"volume", l_sndVolume}, {NULL, NULL}
 };
 
 static const luaL_Reg kPxLib[] = {
@@ -486,7 +503,7 @@ static const luaL_Reg kPxLib[] = {
   {"pixel", l_pixel}, {"rect", l_rect}, {"line", l_line}, {"circle", l_circle},
   {"text", l_text}, {"width", l_width}, {"terrain", l_terrain},
   {"save", l_save}, {"restore", l_restore}, {"grab", l_grab}, {"blit", l_blit},
-  {"button", l_button}, {"fade", l_fade}, {"blur", l_blur}, {"mode", l_mode},
+  {"button", l_button}, {"knob", l_knob}, {"fade", l_fade}, {"blur", l_blur}, {"mode", l_mode},
   {"palette", l_palette}, {"pal", l_pal}, {"layer", l_layer}, {"capture", l_capture},
   {"show", l_show}, {"scroll", l_scroll}, {"mirror", l_mirror},
   {"weather", l_weather}, {"city", l_city}, {"mix", l_mix}, {"forget", l_forget},

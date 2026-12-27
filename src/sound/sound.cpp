@@ -34,6 +34,7 @@
 #include "../util/psram_json.h"
 #include "../lua/lua_px.h"
 #include "../lua/px_sound_host.h"
+#include "../lua/lua_effects.h"
 #include "../viz/visualizer.h"
 #include "../web/web.h"
 #include "../weather/weather.h"
@@ -1447,7 +1448,42 @@ static int luaLevels(float o[5], float band[32]) {
   return 1;
 }
 static int luaTap(int16_t *lr, int n) { return soundTap(lr, n); }
-static const PxSndHost kLuaHost = {luaPlay, luaTone, luaStop, luaLevels, luaTap};
+// The radio for a picture of it. It may be tuned only with a hand at the knob: a script from the gallery starts nothing by itself.
+static void luaRadio(PxSndRadio *r) {
+  std::lock_guard<std::mutex> g(s_lock);
+  r->stations = (int)s_stations.size(); r->volume = s_volume; r->paused = s_paused;
+  if (!s_now || !s_now->radio) return;
+  r->on = 1; r->wait = !s_streaming || s_filling; r->kbps = s_kbps; r->at = s_playedMs / 1000;
+  r->buffer = (float)s_now->ring.used() / s_now->ring.size();
+  strlcpy(r->name, s_now->name, sizeof r->name); strlcpy(r->title, s_now->title, sizeof r->title);
+  r->title[orc::utf8_cut(r->title, strlen(r->title), sizeof r->title - 1)] = 0;
+  for (size_t i = 0; i < s_stations.size() && !r->now; i++) if (s_stations.at(i).name.compare(0, sizeof r->name - 1, r->name) == 0) r->now = (int)i + 1;
+}
+static int luaStation(int i, char *name, int n) {
+  std::lock_guard<std::mutex> g(s_lock);
+  if (i < 1 || i > (int)s_stations.size()) return 0;
+  strlcpy(name, s_stations.at(i - 1).name.c_str(), n);
+  return 1;
+}
+static int luaTune(int i) {
+#if defined(LUA_EFFECTS_ENABLED)
+  if (!luaEffectsKnobHeld()) return 0;
+  if (!i) { soundStop(); return 1; }
+  std::string url, name;
+  { std::lock_guard<std::mutex> g(s_lock); if (i > (int)s_stations.size()) return 0; url = s_stations.at(i - 1).url; name = s_stations.at(i - 1).name; }
+  String why;
+  return soundUrl(url.c_str(), name.c_str(), SOUND_OWNER, why);
+#else
+  return 0;
+#endif
+}
+static int luaVolume(int v) {
+#if defined(LUA_EFFECTS_ENABLED)
+  if (luaEffectsKnobHeld()) { soundVolume(v); return 1; }
+#endif
+  return 0;
+}
+static const PxSndHost kLuaHost = {luaPlay, luaTone, luaStop, luaLevels, luaTap, luaRadio, luaStation, luaTune, luaVolume};
 
 // ============================================================ setup and loop
 void soundRoomAsk() {

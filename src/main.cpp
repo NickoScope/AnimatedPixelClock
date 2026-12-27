@@ -1220,6 +1220,9 @@ void loop() {
 #endif
   controlLoop();
   if (ctrlEntered && millis() - ctrlLastEventMs > ctrlEnterTimeoutMs(ctrlPage)) ctrlEntered = false;
+#if defined(LUA_EFFECTS_ENABLED)
+  if (!ctrlEntered) luaEffectsKnobOut();
+#endif
   for (CtrlEvent e = controlTake(); e != CTRL_NONE; e = controlTake()) {
 #if defined(CAROUSEL_ENABLED)
     carouselNote();            // somebody is here; stop advancing on our own
@@ -1282,7 +1285,8 @@ void loop() {
       // An effect page has nothing to enter: its click belongs to the effect
       // (px.button) - the knob's, and the remote's OK, which holds this same
       // switch. OCEANARIUM switches its tank lights with it.
-      if (ctrlLuaEffect(ctrlPage) >= 0) { luaEffectsClick(); continue; }
+      // One that asks for the knob (px.knob) is entered by it, stop by stop.
+      if (ctrlLuaEffect(ctrlPage) >= 0) { if (luaEffectsKnobStops()) ctrlEntered = luaEffectsKnobClick(ctrlEntered); luaEffectsClick(); continue; }
 #endif
 #if defined(MEDIAPLAYER_ENABLED)
       // Three stops where the other pages have two: TUNE, VOLUME, out.
@@ -1318,6 +1322,9 @@ void loop() {
     }
     const int8_t d = (e == CTRL_CW) ? 1 : -1;
     if (!ctrlEntered) { ctrlBrowse(d); continue; }
+#if defined(LUA_EFFECTS_ENABLED)
+    if (ctrlLuaEffect(ctrlPage) >= 0) { luaEffectsKnobTurn(d); continue; }
+#endif
 #if defined(MARKET_ENABLED)
     if (ctrlMarketSub(ctrlPage) >= 0) { marketKnob((uint8_t)ctrlMarketSub(ctrlPage), d); continue; }
 #endif

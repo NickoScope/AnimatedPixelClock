@@ -2,11 +2,21 @@
 #ifndef PX_SOUND_HOST_H
 #define PX_SOUND_HOST_H
 #include <stdint.h>
+typedef struct {                                          // the radio, as a picture of it needs it
+  int stations, now;                                      // how many favourites; the one that plays, 1.., 0: none of them
+  int on, wait, paused, volume, kbps, at;                 // on: a station plays or is being called; wait: not heard yet
+  float buffer;                                           // 0..1 of what is stored ahead
+  char name[64], title[164];
+} PxSndRadio;
 typedef struct {
   int (*play)(const char *what);
   int (*tone)(int wave, float f0, float f1, float seconds, float volume, float pan);
   void (*stop)(void);
   int (*levels)(float out[5], float band[32]);            // level bass mid treble beat; 0: silence
   int (*tap)(int16_t *lr, int n);                         // the newest n stereo frames; 0: silence
+  void (*radio)(PxSndRadio *r);
+  int (*station)(int i, char *name, int n);               // the name of a favourite, 1..
+  int (*tune)(int i);                                     // 0 stops; only while a hand is at the knob
+  int (*volume)(int v);
 } PxSndHost;
 #endif

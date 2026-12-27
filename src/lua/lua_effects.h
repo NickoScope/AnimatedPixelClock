@@ -49,6 +49,12 @@ uint32_t    luaEffectsStackFreeMin();
 // A click for the effect on screen (px.button): the knob's click and the
 // remote's OK on an effect page, and POST /api/lua {"click":true}. loop() only.
 void        luaEffectsClick();
+// The knob inside the effect on screen, for a script that asks for it with px.knob(). loop() only, but the last.
+uint8_t     luaEffectsKnobStops();                  // 0: it does not ask
+bool        luaEffectsKnobClick(bool entered);      // one stop further; false: out again
+void        luaEffectsKnobTurn(int d);
+void        luaEffectsKnobOut();                    // left alone, or left
+bool        luaEffectsKnobHeld();                   // any task: a hand turned or clicked it inside within 5 s
 // The effect on screen for the twin's sync: its index (-1 none), how many times
 // an effect has been chosen since boot, the clicks since it was chosen, and
 // whether its first frame has arrived.
