@@ -12,11 +12,25 @@
 // was typed at while it talked to a server.
 //
 // Use TlsClient wherever a WiFiClientSecure would do.
+//
+// A handshake takes some 12 KB of the memory Wi-Fi needs too. A radio station
+// that is playing hangs up for its length and lives on what it has stored.
 #include <WiFiClientSecure.h>
+#if defined(SOUND_ENABLED)
+void soundRoomAsk();                       // src/sound: returns once a station has let go, 0.4 s at the most
+void soundRoomDone();
+#else
+inline void soundRoomAsk() {}
+inline void soundRoomDone() {}
+#endif
 
 class TlsClient : public WiFiClientSecure {
 public:
-  TlsClient() = default;
+  explicit TlsClient(bool askForRoom = true) : ask_(askForRoom) {}
+  int connect(IPAddress ip, uint16_t port) override { const Room r(ask_); return WiFiClientSecure::connect(ip, port); }
+  int connect(IPAddress ip, uint16_t port, int32_t ms) override { const Room r(ask_); return WiFiClientSecure::connect(ip, port, ms); }
+  int connect(const char *host, uint16_t port) override { const Room r(ask_); return WiFiClientSecure::connect(host, port); }
+  int connect(const char *host, uint16_t port, int32_t ms) override { const Room r(ask_); return WiFiClientSecure::connect(host, port, ms); }
   TlsClient(const TlsClient &) = delete;
   TlsClient &operator=(const TlsClient &) = delete;
   ~TlsClient() { stop(); }                 // then the base's own stop() finds -1
@@ -24,4 +38,13 @@ public:
     WiFiClientSecure::stop();
     sslclient->socket = -1;
   }
+
+private:
+  struct Room {                            // one connect() of the base may call another: they nest
+    const bool on;
+    explicit Room(bool ask) : on(ask) { if (on) soundRoomAsk(); }
+    ~Room() { if (on) soundRoomDone(); }
+    Room(const Room &) = delete;
+  };
+  const bool ask_;
 };

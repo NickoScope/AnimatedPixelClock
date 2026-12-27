@@ -180,7 +180,7 @@ struct Fetch {
     shut();
     IPAddress a(s->ip >> 24, s->ip >> 16, s->ip >> 8, s->ip);
     if (u.tls) {
-      c = new (std::nothrow) TlsClient;
+      c = new (std::nothrow) TlsClient(false);      // the station's own
       if (!c) return say("не хватило памяти");
 #if defined(AGENT_ENABLED)
       c->setCACertBundle(linksRoots());
@@ -292,6 +292,7 @@ size_t dmaRoom() { return heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_C
 const uint32_t kLow = 5000, kRoom = 5000;           // a station leaves below the first, and comes (back) above the two together
 std::atomic<uint32_t> s_low{kLow}, s_gave{0};
 bool low(uint32_t more = 0) { return dmaRoom() < s_low + more; }
+std::atomic<int> s_asked{0}, s_onLine{0};           // handshakes going on elsewhere; stations with a connection
 Result fetchOnce(Fetch &f, ns32_radio::Url u) {
   Session *s = f.s;
   const size_t kBuf = ns32_radio::MAX_HEAD;
@@ -363,7 +364,7 @@ Result fetchOnce(Fetch &f, ns32_radio::Url u) {
     icy.feed(f.buf + head, have - head, sound, meta);
     for (;;) {
       if (s->keep && atHome()) return BROKEN;                   // to be written down: goes on in a task that may write
-      if (s->radio && low()) { s_gave++; return BROKEN; }
+      if (s->radio && (low() || s_asked > 0)) { s_gave++; return BROKEN; }
       const int n = f.read(f.buf, 1460, s->slim ? 60000 : 15000);
       if (n == -2 || (n == 0 && !s->radio)) return END;
       if (n <= 0) { f.say("связь оборвалась"); return s->radio ? BROKEN : END; }
@@ -453,8 +454,10 @@ void netRun(void *arg) {
     const bool tls = u.tls;
     for (int tries = 0; mine && !s->stop; tries++) {
       const uint32_t before = s->got;
+      if (s->radio) s_onLine++;
       const Result r = fetchOnce(f, u);
       f.shut();
+      if (s->radio) s_onLine--;
       if (r == END || r == REFUSED || s->stop) break;
       if (s->keep && atHome()) { if (startNet(s, false, true)) { mine = false; break; } s->keep = false; }
       if (!s->ip) {
@@ -463,7 +466,7 @@ void netRun(void *arg) {
       }
       if (s->got != before) tries = 0;
       if (s->slim || s->voice ? tries >= 1 : !s->live && tries >= 2) break;
-      for (const uint32_t t0 = millis(); s->radio && low(kRoom) && !s->stop && millis() - t0 < 15000;) vTaskDelay(pdMS_TO_TICKS(50));
+      for (const uint32_t t0 = millis(); s->radio && (low(kRoom) || s_asked > 0) && !s->stop && millis() - t0 < 15000;) vTaskDelay(pdMS_TO_TICKS(50));
       for (uint32_t w = ns32_radio::backoff_ms(tries), t0 = millis(); !s->stop && millis() - t0 < w;) vTaskDelay(pdMS_TO_TICKS(50));
     }
     psFree(f.buf);
@@ -1447,6 +1450,11 @@ static int luaTap(int16_t *lr, int n) { return soundTap(lr, n); }
 static const PxSndHost kLuaHost = {luaPlay, luaTone, luaStop, luaLevels, luaTap};
 
 // ============================================================ setup and loop
+void soundRoomAsk() {
+  s_asked++;
+  for (const uint32_t t0 = millis(); s_onLine > 0 && millis() - t0 < 400;) vTaskDelay(pdMS_TO_TICKS(10));
+}
+void soundRoomDone() { s_asked--; }
 void soundBegin() {
   pinMode(kAmp, OUTPUT);
   digitalWrite(kAmp, LOW);                           // quiet from the first moment, whatever follows
@@ -1600,6 +1608,9 @@ static void handle() {
   }
 #if defined(AGENT_TEST_HOST)
   else if (!strcmp(op, "low")) { s_low = d["value"] | (int)kLow; ok = true; }          // the twin's tests: pretend there is less
+  else if (!strcmp(op, "tls")) {                      // one handshake with a computer of the test
+    const uint32_t t0 = millis(); TlsClient t; t.setInsecure(); ok = t.connect(d["host"] | "", (uint16_t)(d["port"] | 443), 8000); why = String("нет связи, ") + (millis() - t0) + " мс";
+  }
   else if (!strcmp(op, "hoard")) {                    // and really leave less: down to `value` bytes for Wi-Fi, 0 gives it back
     static void *held[24]; static int n = 0;
     while (n) heap_caps_free(held[--n]);

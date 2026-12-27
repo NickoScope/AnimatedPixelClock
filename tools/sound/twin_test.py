@@ -52,6 +52,19 @@ if "tight" in part:          # as little room for Wi-Fi as the real panel has: 1
     do("stop"); until(lambda s: not s["on"], 12); s = state(); ok(s["stackAudio"] > 700 and s["stackNet"] > 700, "both stacks have room", s)
     for _ in range(6): do("signal", name="ding"); time.sleep(.3); do("url", url=f"{U}/mp3"); time.sleep(.5); do("stop")
     ok(until(lambda s: not s["on"], 15), "started and stopped in a hurry, all goes to rest", state()); do("hoard", value=0)
+if "tls" in part:            # a handshake elsewhere, in the panel's room: the station hangs up first and nobody hears it
+    import ssl, socket, threading, subprocess, tempfile, os
+    c = tempfile.mkdtemp(); subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=test", "-keyout", c + "/k", "-out", c + "/c"], check=True, capture_output=True)
+    x = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); x.load_cert_chain(c + "/c", c + "/k"); L = socket.create_server(("", 8443))
+    def serve():
+        while True:
+            try: x.wrap_socket(L.accept()[0], server_side=True).close()
+            except OSError: pass
+    threading.Thread(target=serve, daemon=True).start(); host = U.split("/")[2].split(":")[0]
+    do("stop"); until(lambda s: not s["on"], 12); do("hoard", value=19000); do("url", url=f"{U}/mp3"); until(lambda s: s["at"] >= 3 and s["buffer"] > 30000, 25); a = state(); f0 = info()["allocFails"]
+    r = [do("tls", host=host, port=8443) for _ in range(1)]; ok(all(x["success"] for x in r), "a handshake beside the radio", r); b = state(); ok(b["gave"] > a["gave"], "the station made room", b)
+    s = until(lambda s: s["at"] >= a["at"] + 12, 25); i = info(); ok(s and s["gaps"] == a["gaps"] and s["buffer"] > 15000, "it came back unheard", state()); ok(i["allocFails"] == f0, "no buffer refused", i["allocFails"]); print(f"      least DMA memory {i['dmaMin']}")
+    do("stop"); do("hoard", value=0)
 if "card" in part:
     ok(not do("record", on=True)["success"], "nothing sounds, nothing is recorded")
     do("url", url=f"{U}/mp3", name="Радио Тест"); until(lambda s: s["at"] >= 2); do("record", on=True); ok(until(lambda s: s["rec"], 5), "radio is written down as it comes"); time.sleep(6); do("record", on=False)
