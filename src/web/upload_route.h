@@ -13,12 +13,54 @@
 // Here a raw body is read and thrown away as it arrives, 1.4 KB at a time
 // (the library's own loop; nothing is kept), `chunk` never sees it, and only
 // `done` runs - which answers "no file" when no upload started.
+//
+// And it waits out a pause of the network. The library's read has no time-out:
+// it sits in loop() until a byte comes, and past 15 s the task watchdog
+// restarted the panel in the middle of an update (2026-12-26, 23:39). While a
+// file is coming in, loop() is not under that watchdog; a timer is over it
+// instead, and after 40 s without a byte closes the connection, so that the
+// read ends, the handler is told UPLOAD_FILE_ABORTED and the panel goes on.
 // ============================================================
 #ifndef UPLOAD_ROUTE_H
 #define UPLOAD_ROUTE_H
 
 #include <WebServer.h>
 #include <esp_task_wdt.h>
+#include <esp_timer.h>
+#include <lwip/sockets.h>
+#include <atomic>
+
+class UploadWatch {
+ public:
+  void step(WebServer &s, HTTPUploadStatus now) {            // loop()'s task, at every piece
+    last_ = millis();
+    if (now == UPLOAD_FILE_START && !on_) {
+      fd_ = s.client().fd();
+      esp_timer_create_args_t a = {};
+      a.callback = tick; a.arg = this; a.name = "upload";
+      if (!timer_ && esp_timer_create(&a, &timer_) != ESP_OK) timer_ = nullptr;
+      if (!timer_ || esp_timer_start_periodic(timer_, 1000000) != ESP_OK) return;   // then the watchdog stays, as before
+      on_ = true;
+      esp_task_wdt_delete(nullptr);
+    } else if (on_ && (now == UPLOAD_FILE_END || now == UPLOAD_FILE_ABORTED)) {
+      esp_timer_stop(timer_);
+      on_ = false;
+      esp_task_wdt_add(nullptr);
+    }
+  }
+
+ private:
+  static void tick(void *p) {
+    UploadWatch &w = *(UploadWatch *)p;
+    if (millis() - w.last_ < 40000) return;
+    w.last_ = millis();
+    ::shutdown(w.fd_, SHUT_RDWR);
+  }
+  std::atomic<uint32_t> last_{0};
+  int fd_ = -1;
+  bool on_ = false;
+  esp_timer_handle_t timer_ = nullptr;
+};
 
 class UploadRoute : public RequestHandler {
  public:
@@ -35,8 +77,11 @@ class UploadRoute : public RequestHandler {
     done_();
     return true;
   }
-  void upload(WebServer &, String uri, HTTPUpload &) override {
-    if (canUpload(uri)) chunk_();
+  void upload(WebServer &s, String uri, HTTPUpload &u) override {
+    if (!canUpload(uri)) return;
+    static UploadWatch watch;                                // one server, one upload at a time
+    watch.step(s, u.status);
+    chunk_();
   }
   // Fed per chunk like the upload handlers: a large or slow body keeps loop()
   // inside the library's read loop, past the 15 s task watchdog otherwise.
