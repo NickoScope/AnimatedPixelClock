@@ -126,7 +126,7 @@ def special(req):
             return 200, say(str(results[-1]["content"])[:900])
         extra = {"value": int(m[2])} if m[2].isdigit() else {"what": m[2], "name": m[2], "text": m[2]} if m[2] else {}
         return 200, message([dict(tool(1, "sound"), input=dict(extra, action=m[1]))], "tool_use")
-    if q.startswith("compose"):           # the skill is read, a piece played and saved, read back
+    if q.startswith("compose") or q.endswith("] compose"):           # the skill is read, a piece played and saved, read back
         steps = [("panel", {"action": "skill", "name": "panel_music"}),
                  ("sound", {"action": "compose", "notes": "t84 #1 @5 o4 v64 [l8 d a >d f< a >d< a f]2 #3 @34 o2 l4 v84 [d d a a]2 #4 @74 o5 l2 v80 a f", "save": "evening_sea"}),
                  ("sound", {"action": "compose", "notes": "t84 c d x"}), ("sound", {"action": "read", "name": "evening_sea"}), ("sound", {"action": "library"})]

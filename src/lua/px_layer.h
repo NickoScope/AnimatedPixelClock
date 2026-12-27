@@ -245,7 +245,14 @@ static int px_capture_lua(lua_State *L, const unsigned char *fb, int w, int h, u
   return 0;
 }
 
-// px.show(L, pal [, offset [, bri [, mode]]])
+// The rows a call is asked for: arguments i and i + 1, y0 to y1 - 1, inside the canvas; without them, all.
+static void pxl_rows(lua_State *L, int i, int h, int *y0, int *y1) {
+  const lua_Integer a = luaL_optinteger(L, i, 0), b = luaL_optinteger(L, i + 1, h);
+  *y0 = a < 0 ? 0 : a > h ? h : (int)a;
+  *y1 = b < *y0 ? *y0 : b > h ? h : (int)b;
+}
+
+// px.show(L, pal [, offset [, bri [, mode [, y0, y1]]]])
 static const char *const pxl_modes[] = {"set", "add", "max", "skip0", NULL};
 static int px_show_lua(lua_State *L, unsigned char *fb, int w, int h, unsigned long *work) {
   PxLayer *l = pxl_check(L, 1);
@@ -254,10 +261,12 @@ static int px_show_lua(lua_State *L, unsigned char *fb, int w, int h, unsigned l
   const int b = lua_isnoneornil(L, 4) ? 256 : pxr_q8(luaL_checknumber(L, 4));
   const int mode = luaL_checkoption(L, 5, "set", pxl_modes);
   *work = 0;
+  int y0, y1;
+  pxl_rows(L, 6, h, &y0, &y1);
   if (l->w != w || l->h != h) return luaL_error(L, "px.show: the layer is not the canvas's size");
   unsigned char *lut = pxl_scratch(L, 768 + 256 + 768);    // the palette at this brightness, once
   for (int k = 0; k < 768; k++) lut[k] = (unsigned char)((pal[k] * b) >> 8);
-  for (int i = 0; i < w * h; i++) {
+  for (int i = w * y0; i < w * y1; i++) {
     const int v = l->v[i];
     if (mode == 3 && v == 0) continue;
     const unsigned char *c = &lut[((v + off) & 255) * 3];
@@ -270,7 +279,7 @@ static int px_show_lua(lua_State *L, unsigned char *fb, int w, int h, unsigned l
       p[0] = c[0]; p[1] = c[1]; p[2] = c[2];
     }
   }
-  *work = (unsigned long)w * h;
+  *work = (unsigned long)w * (unsigned long)(y1 - y0);
   return 0;
 }
 

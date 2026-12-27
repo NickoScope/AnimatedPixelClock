@@ -901,6 +901,7 @@ includes the Lua loop around the call):
 | `px.aline` / `px.tri` / `px.mesh` (2.7.6) | a full-height line 88 us; a triangle 1.25 us a pixel of its box | an icosahedron solid with edges 5.4 ms |
 | `px.uvmap` / `px.remap` (2.7.7) | | a map built 12-21 ms by kind (once, at load); a remap 3.2 ms the canvas from a layer, 2.2 ms from a snapshot |
 | `px.mode("add")` (2.7.4) | a flag | pixel, rect, line, circle and text add light, each pixel of a shape once |
+| **2.16.0, not measured on the panel yet**: `px.fill`, `px.stroke`, `px.big`, `px.morph`, `px.stamp`, `px.mask`, moving `px.field` | | charged to the frame's budget by the pixels they touch; whole scenes on a twin are in docs/52 of the knowledge base |
 | CANNES, the whole effect | | 2.7.3: 8.2 fps, 119 ms; 2.7.4 integer blend: 13.5 fps, 72 ms; with `px.fade`: 15.2 fps, 24 ms |
 | `px.terrain` (2.6.3, native) | not measured on the panel yet | a whole 3D view in one call; each ground sample is charged to the frame's budget as one instruction |
 

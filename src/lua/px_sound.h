@@ -34,7 +34,7 @@ static const char *const pxs2_waves[] = {"sine", "triangle", "square", NULL};
 static int px_snd_play_lua(lua_State *L, const PxSndHost *host) {
   size_t n = 0;
   const char *s = luaL_checklstring(L, 1, &n);
-  luaL_argcheck(L, n > 0 && n <= 2000, 1, "notes of up to 2000 characters");
+  luaL_argcheck(L, n > 0 && n <= 2000, 1, "a signal or notes, 1 to 2000 characters");
   lua_pushboolean(L, host ? host->play(s) : 1);
   return 1;
 }

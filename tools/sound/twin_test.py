@@ -75,6 +75,9 @@ if PIN and "agent" in part:
     t = ask("compose"); ok("партии в долях: #1 8" in t and "unknown command" in t and "evening_sea" in t and "@34" in t, "the agent reads its skill, composes, saves, reads back", t)
     t = ask("sound play evening_sea"); ok("играет" in t, "and plays its own piece from the card", t); t = ask("sound volume 33"); ok("33" in t and state()["volume"] == 33, "turns the volume", t); ask("sound stop"); ok(not state()["kind"], "and stops")
     t = ask("around"); ok("звук" in t, "a question carries what sounds", t); do("set", speak=True); t = ask("plain"); ok(until(lambda s: s["speech"], 12), "the answer is said aloud", t); do("stop")
+if PIN and "morning" in part:
+    r = http("/api/tasks", {"pin": PIN, "op": "put", "task": {"name": "morning", "when": "daily", "at": "05:55", "steps": [{"do": "ask", "text": "compose"}]}}); http("/api/tasks", {"pin": PIN, "op": "run", "id": r.get("id")})
+    ok(until(lambda s: s["kind"] == "song", 60), "a paid errand composes and plays by itself", state()); http("/api/tasks", {"pin": PIN, "op": "remove", "id": r.get("id")}); do("stop")
 if PIN and "voice" in part:
     do("url", url=f"{U}/mp3"); until(lambda s: s["at"] >= 1); r = http("/api/agent", {"pin": PIN, "listen": True}); ok(r.get("success"), "the microphone listens when asked", r)
     h = {}

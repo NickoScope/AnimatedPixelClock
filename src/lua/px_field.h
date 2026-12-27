@@ -8,7 +8,8 @@
 //
 //   px.noise(x, y [, z])        -> about -1..1: Ken Perlin's improved noise at
 //                                  a point, smooth in all three; z is time
-//   px.field(L, terms [, base]) -- L gets base (default 128) + 127 * the sum of
+//   px.field(L, terms [, base [, y0, y1]])   only the rows y0 to y1-1 (all): half the screen at half the price
+//                               -- L gets base (default 128) + 127 * the sum of
 //                                  the terms at each pixel, clamped to 0..255.
 //     A term is a table, its kind first:
 //       {"sin",   fx, fy, phase, amp}          amp * sin(fx*x + fy*y + phase)
@@ -190,7 +191,7 @@ static int pxn_step(int32_t sc, int shape) {
 // the frame's budget or deadline is refused before it starts.
 typedef void (*PxfCharge)(lua_State *L, unsigned long instructions);
 
-// px.field(L, terms [, base]). *work: the instructions charged.
+// px.field(L, terms [, base [, y0, y1]]). *work: the instructions charged.
 static const char *const pxf_kinds[] = {"sin", "ring", "ray", "noise", NULL};
 static const char *const pxf_shapes[] = {"fbm", "ridge", "turb", NULL};
 static int px_field_lua(lua_State *L, int w, int h, unsigned long *work, PxfCharge charge) {
@@ -200,6 +201,10 @@ static int px_field_lua(lua_State *L, int w, int h, unsigned long *work, PxfChar
   const int base = (int)(!(basen == basen) ? 128 : basen < -1024 ? -1024 : basen > 1024 ? 1024 : basen);
   *work = 0;
   if (l->w != w || l->h != h) return luaL_error(L, "px.field: the layer is not the canvas's size");
+  int y0, y1;
+  pxl_rows(L, 4, h, &y0, &y1);
+  const unsigned long area = (unsigned long)w * (unsigned long)(y1 - y0);
+  if (!area) return 0;
   if (w > 256) return luaL_error(L, "px.field: a canvas over 256 wide");   // colG holds x/g in a byte
   const int n = (int)lua_rawlen(L, 2);
   if (n > 8) return luaL_error(L, "px.field: at most 8 terms");
@@ -259,18 +264,18 @@ static int px_field_lua(lua_State *L, int w, int h, unsigned long *work, PxfChar
     lua_pop(L, 1);
   }
   // The cost, then the charge, before any of the work.
-  unsigned long cost = (unsigned long)w * h / 2;           // the loop and the store
+  unsigned long cost = area / 2;           // the loop and the store
   int noiseTerms = 0;
   for (int i = 0; i < n; i++) {
-    if (T[i].kind == 0) cost += (unsigned long)w * h * 11 / 10;
-    else if (T[i].kind <= 2) cost += (unsigned long)w * h * 33 / 10;
+    if (T[i].kind == 0) cost += area * 11 / 10;
+    else if (T[i].kind <= 2) cost += area * 33 / 10;
     else {
       noiseTerms++;
       int32_t sc = T[i].a, sy = T[i].sy;
       for (int o = 0; o < T[i].oct; o++, sc <<= 1, sy <<= 1) {
         const int g = pxn_step(sc, T[i].shape), gv = pxn_step(sy, T[i].shape);
-        cost += (unsigned long)((w - 1) / g + 2) * (unsigned long)((h - 1) / gv + 2) * 8;
-        cost += (unsigned long)w * h * 9 / 10;           // its interpolation over every pixel
+        cost += (unsigned long)((w - 1) / g + 2) * (unsigned long)((y1 - 1) / gv - y0 / gv + 2) * 8;
+        cost += area * 9 / 10;           // its interpolation over every pixel
       }
     }
   }
@@ -295,9 +300,9 @@ static int px_field_lua(lua_State *L, int w, int h, unsigned long *work, PxfChar
       uint32_t z = (uint32_t)q->b, ox = (uint32_t)q->ox, oy = (uint32_t)q->oy;
       for (int o = 0; o < q->oct; o++) {
         const int g = pxn_step(sc, q->shape), gv = pxn_step(sy, q->shape);
-        const int gw = (w - 1) / g + 2, gh = (h - 1) / gv + 2;
+        const int gw = (w - 1) / g + 2, gh = (y1 - 1) / gv + 2;
         const int32_t zz = (int32_t)(z & 0x7FFFFFFF);
-        for (int gy = 0; gy < gh; gy++)
+        for (int gy = y0 / gv; gy < gh; gy++)
           for (int gx = 0; gx < gw; gx++) {
             // noise repeats every 256 units, so a coordinate is kept to 31 bits
             const int32_t nx = (int32_t)(((int64_t)gx * g * sc + ox) & 0x7FFFFFFF);
@@ -306,7 +311,7 @@ static int px_field_lua(lua_State *L, int w, int h, unsigned long *work, PxfChar
           }
         // where each column falls on the grid, once an octave, not a division a pixel
         for (int x = 0; x < w; x++) { colG[x] = (unsigned char)(x / g); colF[x] = (unsigned char)(((x % g) << 8) / g); }
-        for (int y = 0; y < h; y++) {
+        for (int y = y0; y < y1; y++) {
           const int gy = y / gv, fy = ((y - gy * gv) << 8) / gv;
           const int32_t *r0 = &grid[gy * gw], *r1 = r0 + gw;
           int32_t *acc = &nsum[y * w];
@@ -328,7 +333,7 @@ static int px_field_lua(lua_State *L, int w, int h, unsigned long *work, PxfChar
     }
   }
 
-  for (int y = 0; y < h; y++) {
+  for (int y = y0; y < y1; y++) {
     unsigned char *out = &l->v[y * w];
     for (int x = 0; x < w; x++) {
       int32_t sum = nsum ? nsum[y * w + x] : 0;            // Q15 * Q8

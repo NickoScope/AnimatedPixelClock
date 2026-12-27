@@ -625,6 +625,8 @@ void recordTask(void *) {
   vTaskDelete(nullptr);
 }
 
+// Whoever has put a session where others can let go of it holds it himself until he is done with it.
+struct Hold { Session *s; explicit Hold(Session *x) : s(x) { s->refs++; } ~Hold() { drop(s); } Hold(const Hold &) = delete; };
 void letGo(Session *&s) { if (s) { s->stop = true; drop(s); s = nullptr; } }   // under s_lock
 void forgetAll() { letGo(s_now); letGo(s_then); s_song[0] = 0; }
 
@@ -683,6 +685,7 @@ struct Ma : SlimHost {
     s->ip = ip;
     strlcpy(s->name, "Music Assistant", sizeof s->name);
     pausedStart = !autostart;
+    const Hold mine(s);
     { std::lock_guard<std::mutex> g(s_lock);
       if (next && s_now && s_now->slim) { letGo(s_then); s_then = s; } else { forgetAll(); s_now = s; next = false; } }
     isNext = next;
@@ -869,6 +872,7 @@ bool soundUrl(const char *url, const char *name, SoundBy by, String &why) {
   if (!s) { why = "не хватило памяти"; return false; }
   s->url = psCopy(url); s->radio = true;
   if (name) strlcpy(s->name, name, sizeof s->name);
+  const Hold mine(s);
   if (s_ma) s_ma->yield();
   { std::lock_guard<std::mutex> g(s_lock); forgetAll(); s_now = s; }
   post({STREAM_STOP, nullptr, 0, 0, {}}); post({SONG_STOP, nullptr, 0, 0, {}});
@@ -974,6 +978,7 @@ bool soundSay(const char *text, SoundBy by, String &why) {
   if (heap_caps_get_free_size(MALLOC_CAP_INTERNAL) < 20000) {
     stepAside();
   }
+  const Hold mine(s);
   { std::lock_guard<std::mutex> g(s_lock); letGo(s_say); s_say = s; }
   if (startNet(s, u.tls, s_nets < 2)) return true;
   why = "не хватило памяти";
@@ -1004,14 +1009,17 @@ bool soundFind(const char *what, SoundBy by, String &why) {
 }
 
 // One file; the queue is left as it is. next: straight after the running one.
-static bool playPath(const char *rel, bool next, String &why) {
+// listed: a name just read from its folder. It is not looked at here, on loop()'s task: the card may be busy for seconds (3.1 s,
+// twin). A file that will not open ends at once, and the one after it follows.
+static bool playPath(const char *rel, bool next, bool listed, String &why) {
 #if defined(AGENT_ENABLED)
   if (!sdCardIn()) { why = "нет SD-карты"; return false; }
   const String full = String(sdRoot()) + rel;
   const char *base = strrchr(rel, '/') + 1, *ext = strrchr(base, '.');
   struct stat st;
-  if (!ext || !isAudio(base) || stat(full.c_str(), &st) != 0) { why = "нет такого файла"; return false; }
-  if (!strcasecmp(ext, ".mid") || !strcasecmp(ext, ".mml")) {
+  const bool notes = ext && (!strcasecmp(ext, ".mid") || !strcasecmp(ext, ".mml"));
+  if (!ext || !isAudio(base) || ((notes || !listed) && stat(full.c_str(), &st) != 0)) { why = "нет такого файла"; return false; }
+  if (notes) {
     if (next) return false;                            // the synthesizer waits for the stream to end
     size_t n = st.st_size;
     uint8_t *p = n && n <= 524288 ? (uint8_t *)psNew(n + 1) : nullptr;
@@ -1030,9 +1038,10 @@ static bool playPath(const char *rel, bool next, String &why) {
   s->enough = 32768;
   strlcpy(s->name, base, sizeof s->name);
   if (char *d = strrchr(s->name, '.')) *d = 0;
-  s->live = true; s->refs++;
+  s->live = true; s->refs++;                           // the order's own
+  const Hold mine(s);
   { std::lock_guard<std::mutex> g(s_lock); if (next) { letGo(s_then); s_then = s; } else { forgetAll(); s_now = s; } }
-  if (!post({next ? STREAM_NEXT : STREAM, s, 0, 0, {}})) { drop(s); why = "панель занята"; return false; }
+  if (!post({next ? STREAM_NEXT : STREAM, s, 0, 0, {}})) { drop(s); std::lock_guard<std::mutex> g(s_lock); if (s_now == s) letGo(s_now); if (s_then == s) letGo(s_then); why = "панель занята"; return false; }
   if (!startNet(s, false)) { why = "не хватило памяти"; return false; }
   return true;
 #else
@@ -1049,7 +1058,7 @@ static bool queueStep(int by, bool next, String &why) {
       if (to < 0 || to >= Q->n) return false;
       Q->at = to; Q->ahead = next;
       strlcpy(rel, Q->name[Q->at], sizeof rel); }
-    if (playPath(rel, next, why)) return true;
+    if (playPath(rel, next, true, why)) return true;
     if (next) { std::lock_guard<std::mutex> g(s_lock); Q->at -= by; Q->ahead = false; return false; }
   }
   return false;
@@ -1060,7 +1069,7 @@ bool soundFile(const char *path, SoundBy by, String &why) {
   if (!cardPath(path)) { why = "только папки music, records и sounds"; return false; }
   if (s_ma) s_ma->yield();
   { std::lock_guard<std::mutex> g(s_lock); queueClear(); }
-  return playPath(path, false, why);
+  return playPath(path, false, false, why);
 }
 
 bool soundFolder(const char *path, bool shuffle, SoundBy by, String &why) {
@@ -1417,9 +1426,9 @@ void soundLoop() {
     } else s_costInternal = before - heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
   }
   if (s_task && s_clock && !s_codec && !s_ending) {
-    if (es8311::begin()) { es8311::mute(false); digitalWrite(kAmp, HIGH); }
-    else { s_codecMissing = true; dbgLogf("[sound] no ES8311 answers at 0x18\n"); }
-    s_codec = true;                                  // without it the task plays on for the pictures, and nobody hears
+    static uint8_t silent = 0;                       // one bad turn on a shared bus is not a missing codec: ten are
+    if (es8311::begin()) { es8311::mute(false); digitalWrite(kAmp, HIGH); silent = 0; s_codec = true; }
+    else if (++silent >= 10) { s_codecMissing = s_codec = true; dbgLogf("[sound] no ES8311 answers at 0x18\n"); }
   }
   if (s_nets == 0) {
     Session *s;
