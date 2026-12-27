@@ -44,6 +44,7 @@
 #include "photo.h"
 #include "photo_view.h"
 #include "devices.h"
+#include "settings_tool.h"
 #include "links.h"
 #include "../sound/sound.h"
 #include "../sound/voice_in.h"
@@ -704,6 +705,18 @@ struct PanelWorld : World, Card, Photos, Device {
     return ok;
   }
 
+  bool settings(Span in, Buf &out) override {
+    Buf op(pool), name(pool), from(pool), to(pool);
+    json_str(json_get(in, "action"), op); json_str(json_get(in, "name"), name); json_str(json_get(in, "from"), from); json_str(json_get(in, "to"), to);
+    const Span v = json_get(in, "on");
+    const int on = !v.ok() ? -1 : v.n == 4 && !memcmp(v.p, "true", 4) ? 1 : 0;
+    String said = "панель занята";
+    bool ok = false;
+    job([&] { ok = settingsAct(op.c_str(), name.c_str(), json_int(json_get(in, "value"), -1), on, from.c_str(), to.c_str(), said); });
+    if (ok && (!strcmp(op.c_str(), "clock") || !strcmp(op.c_str(), "clip") || ((!strcmp(op.c_str(), "visualizer") || !strcmp(op.c_str(), "saver")) && on))) yields.store(true);
+    out.put(said.c_str());
+    return ok;
+  }
 #if defined(SOUND_ENABLED)
   bool sound(Span in, Buf &out) override {
     Buf a(pool), what(pool), more(pool);

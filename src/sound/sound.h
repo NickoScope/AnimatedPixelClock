@@ -47,6 +47,7 @@ bool soundSave(const char *name, const char *notes, String &said);           // 
 bool soundRead(const char *name, String &notes);                             // *  and back
 bool soundReport(const char *notes, String &said, String &why);              // *  its parts in beats: do they end together
 bool soundKeep(const char *url, const char *name, String &why);              // *  a station among the favourites
+bool soundForget(const char *name, String &why);                              // *  a station out of the favourites, by a part of its name; why: its name, or why not
 void soundLibrary(const char *path, const char *query, String &out);         // *  for the agent, in words
 void soundHush(bool on);                                                      // *  while somebody speaks to the panel
 bool soundHearing(String &url, String &header, String &secret);              //    the owner's recogniser of speech; false: none

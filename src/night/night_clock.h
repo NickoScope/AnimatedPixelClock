@@ -18,4 +18,8 @@ int  nightHz();
 void nightRender();
 bool nightEvent(CtrlEvent e);                    // true: it was the night's
 void nightWebBegin();
+#include <Arduino.h>
+// The agent's: on -1, level -1, "" leave a thing as it is. false: said is why not.
+bool nightSet(int on, const char *from, const char *to, int level, String &said);
+void nightWords(String &out);
 #endif

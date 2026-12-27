@@ -50,7 +50,7 @@ void put_snapshot(const Snapshot &s, Buf &o) {
     o.putc('}');
 }
 
-static bool t_aircraft(ToolCtx &c, Span, Buf &o) {
+static bool near_aircraft(ToolCtx &c, Buf &o) {
     Aircraft a[8]; uint32_t age = 0;
     int n = c.world.aircraft(a, 8, age, c.budget_ms);
     if (n < 0) { o.put("нет свежих данных о самолётах"); return false; }
@@ -65,7 +65,7 @@ static bool t_aircraft(ToolCtx &c, Span, Buf &o) {
     o.put("]}");
     return true;
 }
-static bool t_ships(ToolCtx &c, Span, Buf &o) {
+static bool near_ships(ToolCtx &c, Buf &o) {
     Ship a[8]; uint32_t age = 0;
     int n = c.world.ships(a, 8, age, c.budget_ms);
     if (n < 0 || age > 600) { o.put("нет свежих данных о судах"); return false; }
@@ -80,13 +80,24 @@ static bool t_ships(ToolCtx &c, Span, Buf &o) {
     o.put("]}");
     return true;
 }
-static bool t_air(ToolCtx &c, Span, Buf &o) {
+static bool near_air(ToolCtx &c, Buf &o) {
     Air a; uint32_t age = 0;
     if (c.world.air(a, age, c.budget_ms) < 0) { o.put("нет свежих данных о воздухе"); return false; }
     o.put("{\"возраст_данных_с\":"); o.put_u32(age); o.put(",\"европейский_индекс\":"); o.put_i32(a.aqi);
     num(o, "PM2_5", a.pm25, 1); num(o, "PM10", a.pm10, 1); num(o, "NO2", a.no2, 1); num(o, "O3", a.o3, 1);
     o.putc('}');
     return true;
+}
+// One tool for the three: the core keeps count of eight tools at most.
+static bool t_nearby(ToolCtx &c, Span in, Buf &o) {
+    Buf w(c.pool);
+    json_str(json_get(in, "what"), w);
+    if (w.bad()) { o.mark_bad(); return false; }
+    if (!strcmp(w.c_str(), "aircraft")) return near_aircraft(c, o);
+    if (!strcmp(w.c_str(), "ships")) return near_ships(c, o);
+    if (!strcmp(w.c_str(), "air")) return near_air(c, o);
+    o.put("поле what: aircraft, ships или air");
+    return false;
 }
 static bool t_remember(ToolCtx &c, Span in, Buf &o) {
     // Текст с чужих сайтов не должен попасть в память.
@@ -177,6 +188,12 @@ static bool t_sound(ToolCtx &c, Span in, Buf &o) {
     return g_device->sound(in, o);
 }
 
+static bool t_settings(ToolCtx &c, Span in, Buf &o) {
+    (void)c;
+    if (!g_device) { o.put("в этом устройстве настроек нет"); return false; }
+    return g_device->settings(in, o);
+}
+
 Photos *g_photos = nullptr;
 static bool t_photo(ToolCtx &c, Span in, Buf &o) {
     if (!g_photos) { o.put("это устройство фотографий не показывает: нарисуй через draw_scene"); return false; }
@@ -235,12 +252,14 @@ static bool t_draw(ToolCtx &c, Span in, Buf &o) {
     return true;
 }
 
-#define NO_ARGS "{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false}"
 const ToolDef TOOLS[] = {
-    { "get_aircraft", "Самолёты, которые сейчас летят рядом с домом: рейс, расстояние, высота, направление. "
-      "Вызывай, когда вопрос или тема касаются неба, самолётов или того, что происходит вокруг прямо сейчас.", NO_ARGS, 1, false, t_aircraft, false },
-    { "get_ships", "Яхты и суда в море рядом с домом по данным AIS. Вызывай, когда речь о море, яхтах или порте.", NO_ARGS, 1, false, t_ships, false },
-    { "get_air_quality", "Качество воздуха на улице: индекс, пыль, NO2, озон. Воздух в комнате уже есть в обстановке.", NO_ARGS, 1, false, t_air, false },
+    { "nearby", "Что сейчас вокруг дома. Поле what:\n"
+      "aircraft: самолёты рядом: рейс, расстояние, высота, направление. Когда речь о небе и самолётах.\n"
+      "ships: яхты и суда в море рядом, по данным AIS. Когда речь о море, яхтах или порте.\n"
+      "air: качество воздуха на улице: индекс, пыль, NO2, озон. Воздух в комнате уже есть в обстановке.\n"
+      "О том, что происходит вокруг прямо сейчас, спроси всё нужное одним шагом, отдельными вызовами.",
+      "{\"type\":\"object\",\"properties\":{\"what\":{\"type\":\"string\",\"enum\":[\"aircraft\",\"ships\",\"air\"]}},\"required\":[\"what\"],\"additionalProperties\":false}",
+      3, false, t_nearby, false },
     { "memory", "Твоя долгая память. Поле action:\n"
       "save: записать одно сведение, fact до 400 знаков, от третьего лица, и topic одним словом: хозяин, люди, дом, вкусы, правила, события, "
       "панель. Записывай сам, без просьбы, в том же шаге, что и другие инструменты, когда узнал то, что пригодится потом: кто есть кто и как "
@@ -333,6 +352,23 @@ const ToolDef TOOLS[] = {
       "\"what\":{\"type\":\"string\"},\"url\":{\"type\":\"string\"},\"path\":{\"type\":\"string\"},\"query\":{\"type\":\"string\"},\"shuffle\":{\"type\":\"boolean\"},\"value\":{\"type\":\"integer\"},"
       "\"notes\":{\"type\":\"string\"},\"save\":{\"type\":\"string\"},\"name\":{\"type\":\"string\"},\"loop\":{\"type\":\"boolean\"},\"text\":{\"type\":\"string\"},\"on\":{\"type\":\"boolean\"}},"
       "\"required\":[\"action\"],\"additionalProperties\":false}", 8, true, t_sound, false },
+    { "settings", "Настройки самой панели, которые хозяин меняет на портале. Меняй только то, о чём он просит; прежнее значение узнай через get и "
+      "назови в ответе, чтобы можно было вернуть. Поле action:\n"
+      "get: как всё стоит сейчас, со списками городов и аэропортов.\n"
+      "brightness: дневная яркость, value 1-100. screen: погасить или зажечь экран, on.\n"
+      "clock: показать часы, name стиля. carousel: автосмена экранов, on, value секунд на экран, 0 у каждого своё. "
+      "walk: убрать экран или группу из обхода ручкой и вернуть, name, on.\n"
+      "night: ночные часы, on, from и to ЧЧ:ММ, value яркость 1-18.\n"
+      "city: домашний город мировых часов, name. airport: табло самолётов, name или код, from: arrivals, departures, пусто по очереди. "
+      "station: табло поездов, name код из трёх букв. market: окно времени биржи, name: 1M, YTD, 1Y и другие.\n"
+      "visualizer: name вид, on. saver: заставка, on. clip: клип с карты, name; без name список; on false остановить.\n"
+      "drop_station: убрать радиостанцию из избранного, name.\n"
+      "screen_code: прочитать код установленного экрана, name, value номер части: чтобы доработать его, нарисуй изменённое заново и сохрани panel keep_screen; "
+      "чужой экран только под новым именем. screen_delete: удалить экран, который рисовал ты, name, только по прямой просьбе.\n"
+      "Сеть, ключи, PIN, обновление, перезапуск, сброс и удаление файлов здесь нет: это делает хозяин.",
+      "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"get\",\"brightness\",\"screen\",\"clock\",\"carousel\",\"walk\",\"night\",\"city\",\"airport\",\"station\",\"market\",\"visualizer\",\"saver\",\"clip\",\"drop_station\",\"screen_code\",\"screen_delete\"]},"
+      "\"name\":{\"type\":\"string\"},\"value\":{\"type\":\"integer\"},\"on\":{\"type\":\"boolean\"},\"from\":{\"type\":\"string\"},\"to\":{\"type\":\"string\"}},"
+      "\"required\":[\"action\"],\"additionalProperties\":false}", 8, true, t_settings, false },
     { "show_photo", "Показать на панели настоящую фотографию из открытой библиотеки Wikimedia Commons, 128 на 64 точки. Вызывай вместо draw_scene, "
       "когда хозяин просит фото, реальный снимок, видео или «покажи по-настоящему», либо спрашивает, как выглядит конкретное место, здание, "
       "человек, животное, картина. Видео панель из сети не показывает: дай фото того же и скажи об этом коротко. "

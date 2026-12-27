@@ -1514,6 +1514,14 @@ static int searchCard(const String &rel, const char *query, int depth, int left,
   return left;
 }
 #endif
+bool soundForget(const char *name, String &why) {
+  int at = -1, n = 0;
+  { std::lock_guard<std::mutex> g(s_lock);
+    for (size_t i = 0; i < s_stations.size(); i++) if (name[0] && has(s_stations.at(i).name.c_str(), name)) { at = i; n++; }
+    if (n == 1) { why = s_stations.at(at).name.c_str(); s_stations.del(at); } }
+  if (n != 1) { why = n ? "под это название подходит несколько станций: назови точнее" : "такой станции в избранном нет"; return false; }
+  return saveStations();
+}
 void soundLibrary(const char *path, const char *query, String &out) {
   const bool all = !query[0];
   { std::lock_guard<std::mutex> g(s_lock);

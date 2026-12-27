@@ -9,6 +9,7 @@
 #include <atomic>
 #include <mutex>
 #include <string>
+#include "ap_choice.h"
 #include "module.h"
 #include "panel_wire.h"
 #include "../../src/sound/radio_proto.h"
@@ -30,6 +31,7 @@ std::string s_url, s_text[4];                  // by lnk::RadioText; of a fetch 
 lnk::RadioTo s_fetch = {};                     // port 0: a station
 lnk::Net s_net = {};
 uint32_t s_setMs = 0, s_idleMs = 0;
+std::atomic<uint8_t> s_reason{0};              // why the Wi-Fi let go last (wifi_err_reason_t)
 
 void text(lnk::RadioText k, const std::string &t) {
   { std::lock_guard<std::mutex> g(s_lock); if (s_text[k] == t) return; s_text[k] = t; }
@@ -163,15 +165,34 @@ bool online() {
   WiFi.persistent(false);
   WiFi.mode(WIFI_STA);
   WiFi.setSleep(false);
-  // A home has several stations of one name, and the first one heard may be the farthest.
-  WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
-  WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);
-  WiFi.begin(n.ssid, n.pass);
-  for (const uint32_t t0 = millis(); s_want && millis() - t0 < 15000;) {
-    if (WiFi.status() == WL_CONNECTED) return true;
+  static bool told = false;
+  if (!told) { told = true; WiFi.onEvent([](arduino_event_id_t, arduino_event_info_t i) { s_reason = i.wifi_sta_disconnected.reason; }, ARDUINO_EVENT_WIFI_STA_DISCONNECTED); }
+  // A home has several points of one name: the strongest first, but one that has just refused goes behind the others.
+  static ApChoice points;
+  const int found = WiFi.scanNetworks();
+  int best = -1, most = -1000;
+  for (int i = 0; i < found; i++) {
+    if (WiFi.SSID(i) != n.ssid) continue;
+    const int k = points.worth(WiFi.BSSID(i), WiFi.RSSI(i));
+    if (k > most) { most = k; best = i; }
+  }
+  if (best < 0) { WiFi.scanDelete(); text(lnk::RADIO_WHY, "Sense не слышит домашний Wi-Fi"); WiFi.disconnect(true); return false; }
+  uint8_t mac[6];
+  memcpy(mac, WiFi.BSSID(best), 6);
+  const int ch = WiFi.channel(best), db = WiFi.RSSI(best);
+  WiFi.scanDelete();
+  s_reason = 0;
+  WiFi.begin(n.ssid, n.pass, ch, mac);
+  for (const uint32_t t0 = millis(); s_want && millis() - t0 < 10000;) {
+    if (WiFi.status() == WL_CONNECTED) { points.joined(mac); return true; }
     delay(100);
   }
-  text(lnk::RADIO_WHY, "Sense не вошёл в Wi-Fi");
+  if (s_want) {
+    points.refused(mac);
+    char w[90];
+    snprintf(w, sizeof w, "Wi-Fi не пускает: канал %d, %d дБм, код %u", ch, db, (unsigned)s_reason);
+    text(lnk::RADIO_WHY, w);
+  }
   WiFi.disconnect(true);
   return false;
 }

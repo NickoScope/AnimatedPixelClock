@@ -198,6 +198,7 @@ void fwLoop() {
 // old speed, then both change; no good word for kFastLostMs and each goes back to kBaud by itself.
 uint32_t s_baud = lnk::kBaud, s_fastMs = 0, s_badWas = 0, s_badMs = 0;
 uint8_t  s_fastTry = 0;
+bool     s_held = false;                        // ten good seconds at this speed
 void speed(uint32_t b) {
   uart_wait_tx_done(kPort, pdMS_TO_TICKS(100));
   uart_set_baudrate(kPort, b);
@@ -206,15 +207,18 @@ void speed(uint32_t b) {
   s_baud = b;
   s_helloMs = s_badMs = millis();
   s_badWas = s_reader->bad;
+  s_held = false;
 }
-void slower() { if (s_baud == lnk::kBaud) return; speed(lnk::kBaud); s_fastTry++; s_fastMs = millis(); }
+// held: this speed has worked, and loop() was away (an upload, a flash write): the same one is tried again.
+void slower(bool held) { if (s_baud == lnk::kBaud) return; speed(lnk::kBaud); if (!held) s_fastTry++; s_fastMs = millis(); }
 void fastLoop() {
   const uint8_t steps = sizeof lnk::kFaster / sizeof lnk::kFaster[0];
   const uint32_t now = millis();
   if (s_baud != lnk::kBaud) {
-    if (now - s_helloMs > lnk::kFastLostMs) { slower(); return; }        // a HELLO comes every second
+    if (now - s_helloMs > lnk::kFastLostMs) { slower(s_held); return; }  // a HELLO comes every second
     if (now - s_badMs > 10000) {                                         // more than a broken word a second: this wire is not for it
-      if (s_reader->bad - s_badWas > 10) { slower(); return; }
+      if (s_reader->bad - s_badWas > 10) { slower(false); return; }
+      s_held = true;
       s_badWas = s_reader->bad; s_badMs = now;
     }
   } else if (s_up && !s_fw && (s_hello.can & lnk::CAN_FAST) && s_fastTry < steps && now - s_upMs > 8000 && now - s_fastMs > 5000) {

@@ -59,6 +59,10 @@ def special(req):
     n = TRIES[q] = TRIES.get(q, 0) + 1
     say = lambda t: message([{"type": "text", "text": t}], "end_turn")
     err = lambda code, kind, text: (code, json.dumps({"type": "error", "error": {"type": kind, "message": text}}))
+    if q.startswith("settings "):         # settings {"action": "get"}: the call as it is, its answer back
+        if results:
+            return 200, say(("ERR " if results[-1].get("is_error") else "") + str(results[-1]["content"])[:1900])
+        return 200, message([dict(tool(1, "settings"), input=json.loads(question(req).split(" ", 1)[1]))], "tool_use")
     if "plain" in q:
         return 200, say("Короткий ответ. Всё в порядке.")
     if "long" in q:
@@ -176,7 +180,7 @@ def special(req):
             {"type": "web_search_result", "title": "Т", "url": "https://example.com", "encrypted_content": big, "page_age": None}]})
         out += sse("content_block_stop", index=1)
         if not results:
-            t = tool(9, "get_air_quality")
+            t = tool(9, "nearby", what="air")
             out += sse("content_block_start", index=2, content_block=dict(t, input={}))
             out += sse("content_block_stop", index=2)
             return 200, out + sse("message_delta", delta={"stop_reason": "tool_use", "stop_sequence": None}, usage={"output_tokens": 90, "server_tool_use": {"web_search_requests": 1}}) + sse("message_stop")
@@ -188,7 +192,7 @@ def reply(req):
     results = [b for m in req["messages"] if m["role"] == "user" and isinstance(m["content"], list) for b in m["content"]]
     drew = [b for b in results if "сцен" in str(b["content"])]
     if not results:
-        return message([tool(1, "get_aircraft"), tool(2, "get_air_quality"), tool(3, "get_ships")], "tool_use")
+        return message([tool(1, "nearby", what="aircraft"), tool(2, "nearby", what="air"), tool(3, "nearby", what="ships")], "tool_use")
     if not drew:
         return message([tool(4, "draw_scene", lua="function draw()\n  px.plane(64, 20)\nend", period_s=8)], "tool_use")
     if len(drew) == 1:

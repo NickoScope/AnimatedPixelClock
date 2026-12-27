@@ -10,6 +10,7 @@ $C -std=c++11 -Wall -Wextra -fsanitize=address,undefined -I../../src/agent/panel
 $C -std=c++17 -g -O1 -Wall -Wextra -fsanitize=address,undefined -I../../src/agent/panel -I../../src/agent/core test/tasks_test.cpp ../../src/agent/panel/tasks.cpp ../../src/agent/panel/tasks_words.cpp ../../src/agent/core/orc_json.cpp ../../src/agent/core/orc_mem.cpp -o "$B/k" && "$B/k"
 $C -std=c++17 -g -O1 -Wall -Wextra -fsanitize=address,undefined -I../../src/agent/panel -I../../src/agent/core test/links_test.cpp ../../src/agent/panel/links.cpp ../../src/agent/core/orc_json.cpp ../../src/agent/core/orc_mem.cpp ../../src/agent/core/orc_stream.cpp -o "$B/l" && "$B/l"
 [ -x ../luasim/fxhost ] || python3 host/scene_try.py --build >/dev/null
+$C -std=c++11 -Wall -Wextra -fsanitize=address,undefined ../link/ap_choice_test.cpp -o "$B/ap" && "$B/ap"
 python3 test/sdk_check.py
 python3 test/guide_check.py
 python3 test/functions_check.py

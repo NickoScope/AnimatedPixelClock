@@ -92,7 +92,7 @@ const gallery=confirm('Отложить и для галереи на GitHub? О
 $('mk').onclick=()=>mkScreen('','st');
 $('albM').onclick=()=>album(false);
 $('save').onclick=async()=>{const b=$('save');b.disabled=true;try{await api({save:true});info.canSave=false;$('st').textContent='Сохранено в альбом';show('save',false);await album(true)}catch(e){$('st').textContent=e.message}b.disabled=false};
-const ST={accepted:'Принято',thinking:'Думаю…',search:'Ищу в интернете…',answer:'Готово'},TL={get_aircraft:'Смотрю самолёты…',get_ships:'Смотрю яхты…',get_air_quality:'Смотрю воздух…',draw_scene:'Рисую…',show_photo:'Ищу фото…',sd_card:'Смотрю SD-карту…',remember:'Запоминаю…',forget:'Забываю…'};
+const ST={accepted:'Принято',thinking:'Думаю…',search:'Ищу в интернете…',answer:'Готово'},TL={nearby:'Смотрю вокруг…',settings:'Меняю настройки…',draw_scene:'Рисую…',show_photo:'Ищу фото…',sd_card:'Смотрю SD-карту…',remember:'Запоминаю…',forget:'Забываю…'};
 $('q').onkeydown=e=>{if(e.key=='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('fAsk').requestSubmit()}};
 $('fAsk').onsubmit=async e=>{e.preventDefault();const q=$('q').value.trim();if(!q||busy)return;busy=-1;try{busy=(await api({ask:q,screen:$('scr').checked,session:sess})).id}catch(x){busy=0;$('st').textContent=x.message;return}
 await follow(q)};

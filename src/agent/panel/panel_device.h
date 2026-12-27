@@ -15,6 +15,8 @@ struct Device {
     virtual void glow(Span in, Buf &out) { (void)in; (void)out; }
     // The loudspeaker: in is the whole call of the tool "sound". false: out says why.
     virtual bool sound(Span in, Buf &out) { (void)in; out.put("в этом устройстве звука нет"); return false; }
+    // What the owner changes on the portal: in is the whole call of the tool "settings". false: out says why.
+    virtual bool settings(Span in, Buf &out) { (void)in; out.put("в этом устройстве настроек нет"); return false; }
 protected:
     ~Device() {}
 };

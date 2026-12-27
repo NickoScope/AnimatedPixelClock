@@ -170,5 +170,24 @@ bool nightEvent(CtrlEvent e) {
   s_awayUntil = later(300000);
   return true;
 }
+void nightWords(String &out) {
+  load();
+  char t[64];
+  snprintf(t, sizeof t, "%02u:%02u-%02u:%02u", S.from / 60, S.from % 60, S.to / 60, S.to % 60);
+  out = String("ночные часы ") + (S.on ? t : "выключены") + ", яркость " + S.level + " из " + kLevels;
+}
+bool nightSet(int on, const char *from, const char *to, int lev, String &said) {
+  load();
+  const int a = from[0] ? minutes(from) : S.from, b = to[0] ? minutes(to) : S.to;
+  if (a < 0 || b < 0) { said = "from и to: время ЧЧ:ММ"; return false; }
+  if (lev != -1 && (lev < 1 || lev > kLevels)) { said = String("ночная яркость от 1 до ") + kLevels; return false; }
+  S.from = a; S.to = b;
+  if (lev != -1) S.level = lev;
+  if (on >= 0) S.on = on;
+  if (on >= 0 || from[0]) s_awayUntil = 0;
+  save();
+  nightWords(said);
+  return true;
+}
 void nightWebBegin() { load(); server.on("/api/night", handle); }
 #endif
