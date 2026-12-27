@@ -139,6 +139,8 @@ def special(req):
         if len(results) < len(steps):
             t, given = steps[len(results)]
             return 200, message([dict(tool(40 + len(results), t), input=given)], "tool_use")
+        if "mute" in q:                   # all done, and not a word of it: as on 2026-12-27
+            return 200, message([], "end_turn")
         return 200, say(" | ".join(str(r["content"])[:420] for r in results))
     m = re.match(r"(api|skill) (\w+) ?(.*)", q)
     if m:                                 # api usd_rub, api wiki Saturn, skill panel_lua

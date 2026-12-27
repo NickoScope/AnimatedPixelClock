@@ -84,6 +84,10 @@ T(devices_are_known_and_used) {
     { Rig r; device_ask(r, "look\",\"asked\":\"что ты видишь"); CHECK(f.did == "look;" && in(r.net.body(1), "PANEL-IMAGE")); }
     { Rig r; device_ask(r, "sensors"); CHECK(f.did == "look;sensors;"); }
     g_asked = nullptr;
+    g_done[0] = 0;
+    { Rig r; device_ask(r, "sensors"); CHECK(!g_done[0]); }
+    { Rig r; device_ask(r, "keep_screen"); CHECK(S(g_done) == "сделано"); }
+    { done_note(S(300, 'x').c_str()); CHECK(strlen(g_done) == 300); S l; while (l.size() < 500) l += "я"; done_note(l.c_str()); CHECK(strlen(g_done) == 398 && json_valid(("\"" + S(g_done) + "\"").c_str(), 400)); g_done[0] = 0; }
     f.ok_ = false;
     { Rig r; device_ask(r, "look"); CHECK(in(r.net.body(1), "камера не на связи") && in(r.net.body(1), "is_error") && !in(r.net.body(1), "PANEL-IMAGE")); }
     g_device = nullptr;

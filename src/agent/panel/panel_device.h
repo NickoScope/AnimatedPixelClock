@@ -23,6 +23,14 @@ protected:
 extern Device *g_device;                 // null: this build has none
 extern const char *g_asked;              // the owner's question while it is being answered: the camera needs his word in it (look_ask.h)
 
+// What this question has already done, in the panel's own words: an answer that never came must not hide it.
+extern char g_done[400];
+inline void done_note(const char *w) {
+    size_t n = strlen(w);
+    if (n > sizeof g_done - 1) { n = sizeof g_done - 1; while (n && ((unsigned char)w[n] & 0xC0) == 0x80) n--; }
+    memcpy(g_done, w, n); g_done[n] = 0;
+}
+
 // The core writes a tool's answer as one JSON string. This one stands there for a picture, and the firmware's
 // connection puts the picture in its place as it sends the request (image_send.h). In a question's own words the
 // quotation marks would be escaped, so nobody can write it.

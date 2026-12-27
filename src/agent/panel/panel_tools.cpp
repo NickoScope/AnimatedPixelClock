@@ -169,6 +169,7 @@ static bool t_card(ToolCtx &c, Span in, Buf &o) {
 }
 
 const char *g_asked = nullptr;
+char g_done[400] = "";
 static bool t_panel(ToolCtx &c, Span in, Buf &o) {
     Buf a(c.pool);
     json_str(json_get(in, "action"), a);
@@ -189,6 +190,7 @@ static bool t_panel(ToolCtx &c, Span in, Buf &o) {
     int image = -1; bool screen = false;
     if (!g_device->act(a.c_str(), in, o, c.budget_ms, image, screen)) return false;
     if (screen) c.drawn = true;
+    if (!strcmp(a.c_str(), "task_add") || !strcmp(a.c_str(), "task_remove") || !strcmp(a.c_str(), "keep_screen")) done_note(o.c_str());
     if (image >= 0) { o.clear(); o.put(PANEL_IMAGE_HEAD); o.put_i32(image); o.put(PANEL_IMAGE_TAIL); }
     return true;
 }
@@ -202,7 +204,10 @@ static bool t_sound(ToolCtx &c, Span in, Buf &o) {
 static bool t_settings(ToolCtx &c, Span in, Buf &o) {
     (void)c;
     if (!g_device) { o.put("в этом устройстве настроек нет"); return false; }
-    return g_device->settings(in, o);
+    if (!g_device->settings(in, o)) return false;
+    const Span a = json_get(in, "action");
+    if (!json_is(a, "get") && !json_is(a, "screen_code")) done_note(o.c_str());
+    return true;
 }
 
 Photos *g_photos = nullptr;

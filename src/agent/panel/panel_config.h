@@ -8,7 +8,7 @@ inline void panel_config(Config &c) {
     strcpy(c.model, "claude-sonnet-5-6");
     strcpy(c.effort, "medium");     // against low, on the same questions: fuller scenes for 2 s and a fifth of a cent more
     c.max_tokens = 12000;           // a scene of 14000 characters
-    c.max_calls = 6;                // live data, up to three tries at a scene, the answer
+    c.max_calls = 8;                // live data, up to three tries at a scene, the answer; a screen changed in places took all of six (2026-12-27)
     c.deadline_ms = 170000; c.idle_ms = 30000; c.reserve_ms = 20000;
 }
 // 2026-12-27, the exam: 15 cents a question at the most, 65 thousand tokens in, those from the cache counted in full.

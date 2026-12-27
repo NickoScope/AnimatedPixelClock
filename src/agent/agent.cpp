@@ -955,18 +955,26 @@ struct PanelSink : Sink {
   std::atomic<bool> busy{false};                    // the broker has a conversation, for the screen or not
   explicit PanelSink(Board &b) : board(b) {}
   bool screen = false;
-  void on_begin(const AskRequest &r) override { g_asked = r.text; screen = r.sinks & SINK_SCREEN; board.on_begin(r); if (screen) working.store(r.id); }
+  void on_begin(const AskRequest &r) override { g_asked = r.text; g_done[0] = 0; screen = r.sinks & SINK_SCREEN; board.on_begin(r); if (screen) working.store(r.id); }
   void on_state(uint16_t id, State s, const char *t) override { board.on_state(id, s, t); }
   void on_text(uint16_t id, const char *t, size_t n) override { board.on_text(id, t, n); }
-  void on_end(uint16_t id, const Outcome &o, size_t n) override {
+  void on_end(uint16_t id, const Outcome &was, size_t n) override {
     g_asked = "";                                    // no question, no camera
+    Outcome o = was;
+    // The green clock of 2026-12-27 was made and kept, and the owner read "the answer came damaged".
+    if (g_done[0] && o.code != Code::Ok && o.code != Code::Saved && o.code != Code::Cancelled) {
+      char t[520];
+      n = (size_t)snprintf(t, sizeof t, "Сделано: %s. Рассказать подробнее не вышло.", g_done);
+      board.on_text(id, t, n);
+      o.code = Code::Ok;
+    }
     board.on_end(id, o, n);
     errandsPaidDone(id, (o.in_tokens * 2.0f + o.out_tokens * 10.0f) / 1e6f + o.searches * 0.01f, o.code == Code::Ok);      // Sonnet 5.6, with nothing off for the cache
     if (S_mcp) linksMcpEnd(o.code == Code::Ok, o.detail);
     working.store(0);
     if (screen && o.code != Code::Cancelled) finished.store(id);
     dbgLogf("[agent] question %u: code %u, %u calls, %u tools, %u searches, %u + %u tokens, %u ms %s\n", (unsigned)id,
-            (unsigned)o.code, (unsigned)o.calls, (unsigned)o.tools, (unsigned)o.searches, (unsigned)o.in_tokens,
+            (unsigned)was.code, (unsigned)o.calls, (unsigned)o.tools, (unsigned)o.searches, (unsigned)o.in_tokens,
             (unsigned)o.out_tokens, (unsigned)o.elapsed_ms, o.detail);
   }
 };
