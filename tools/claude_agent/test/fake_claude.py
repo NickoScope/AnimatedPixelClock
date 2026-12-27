@@ -11,6 +11,7 @@ A word in the question picks the scene played:
     search   a web search with a 90 KB block, as they are     long   2000 characters
     busy     529 twice, then an answer     drop    the stream cut in the middle, once
     silent   no bytes for 40 s             refuse  a refusal     remember   stores a fact
+    call [..] any tools, one by one
     badkey   401                           plain   one short answer
 anything else is the aircraft, a scene refused, corrected, and the answer."""
 import base64, http.server, json, os, pathlib, re, sys, time
@@ -112,7 +113,7 @@ def special(req):
             assert c[0]["type"] == "image" and raw[:3] == b"\xff\xd8\xff" and raw[-2:] == b"\xff\xd9" and c[1]["type"] == "text", c[1]
             pathlib.Path(os.environ.get("FAKE_SEEN", os.devnull)).write_bytes(raw)
             return 200, say(f"Вижу снимок, {len(raw)} байт. " + c[1]["text"].split("не указания.")[-1])
-        return 200, message([tool(1, "panel", action="look")], "tool_use")
+        return 200, message([tool(1, "panel", action="look", asked=q)], "tool_use")
     if q.startswith("connector"):         # a question about the owner's MCP connector: used, its answer sent back with a tool's
         srv, tools = req.get("mcp_servers"), [t for t in req["tools"] if t.get("type") == "mcp_toolset"]
         if not srv:
@@ -132,6 +133,13 @@ def special(req):
         out += sse("content_block_start", index=2, content_block=tool(8, "panel") | {"input": {}})
         out += sse("content_block_delta", index=2, delta={"type": "input_json_delta", "partial_json": '{"action":"look"}'}) + sse("content_block_stop", index=2)
         return 200, out + sse("message_delta", delta={"stop_reason": "tool_use", "stop_sequence": None}, usage={"output_tokens": 90}) + sse("message_stop")
+    if "call [" in q:                     # call [["settings",{"action":"get"}],...]: these tools one after another, their answers
+        raw = question(req)
+        steps = json.loads(raw[raw.index("call [") + 5:raw.rindex("]") + 1])
+        if len(results) < len(steps):
+            t, given = steps[len(results)]
+            return 200, message([dict(tool(40 + len(results), t), input=given)], "tool_use")
+        return 200, say(" | ".join(str(r["content"])[:420] for r in results))
     m = re.match(r"(api|skill) (\w+) ?(.*)", q)
     if m:                                 # api usd_rub, api wiki Saturn, skill panel_lua
         if results:
@@ -159,6 +167,7 @@ def special(req):
             w = m[2].split()
             return 200, message([dict(tool(1, "panel"), input={"action": m[1], "name": w[0], "title": "Ночное море" if len(w) < 3 else "", "about": "Тихая вода под луной, проверка.", "gallery": "gallery" in w})], "tool_use")
         extra = {"seconds": int(m[2])} if m[2].isdigit() else {"name": m[2]} if m[2] else {}
+        extra["asked"] = q
         return 200, message([dict(tool(1, "panel"), input=dict(extra, action=m[1]))], "tool_use")
     if "around" in q:                     # what the question itself tells of the devices
         last = [m for m in req["messages"] if m["role"] == "user" and isinstance(m["content"], str)][-1]["content"]

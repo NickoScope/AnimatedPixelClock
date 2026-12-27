@@ -77,6 +77,13 @@ T(devices_are_known_and_used) {
     { Rig r; device_ask(r, "live", true); CHECK(!r.world.draws && in(r.net.body(2), "уже принят")); }
     f.image_ = 1;
     { Rig r; device_ask(r, "look"); CHECK(in(r.net.body(1), "\"content\":\"@@PANEL-IMAGE-1@@\"") && !in(r.net.body(1), "\"content\":\"сделано")); }
+    f.did = ""; g_asked = "Почему камера не отвечает?";                    // nobody has asked for a picture
+    { Rig r; device_ask(r, "look"); CHECK(f.did.empty() && in(r.net.body(1), "камера не включена") && !in(r.net.body(1), "PANEL-IMAGE")); }
+    { Rig r; device_ask(r, "film\",\"asked\":\"камера не отвечает"); CHECK(f.did.empty() && in(r.net.body(1), "panel sensors")); }
+    g_asked = "Что ты видишь?";
+    { Rig r; device_ask(r, "look\",\"asked\":\"что ты видишь"); CHECK(f.did == "look;" && in(r.net.body(1), "PANEL-IMAGE")); }
+    { Rig r; device_ask(r, "sensors"); CHECK(f.did == "look;sensors;"); }
+    g_asked = nullptr;
     f.ok_ = false;
     { Rig r; device_ask(r, "look"); CHECK(in(r.net.body(1), "камера не на связи") && in(r.net.body(1), "is_error") && !in(r.net.body(1), "PANEL-IMAGE")); }
     g_device = nullptr;

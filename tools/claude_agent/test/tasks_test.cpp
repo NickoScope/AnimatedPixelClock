@@ -70,6 +70,12 @@ int main() {
     task_phrase(pool, "выключи свет", now, screens, f); CHECK(f.said == Said::NotMine); }
   srand(3); for (int i = 0; i < 40000; i++) { std::string s = "напомни "; static const char *W[] = {"в", "9", "каждый", "день", "через", "минут", "5", "марта", "числа", "понедельник", "и", ":", "30", "часов", "вечера", "таблетку", "\xD0", "\xFF", "на", "году", "24", "завтра", "по", "99999999999", "месяц", "год"}; for (int k = rand() % 12; k--;) { s += W[rand() % 26]; s += rand() % 5 ? " " : ""; } Phrase f; task_phrase(pool, s.c_str(), now, screens, f); if (f.said == Said::NewTask) { Buf b(pool); task_write(f.task, b, true); Task t; const char *e; if (!json_valid(b.c_str(), b.size()) || !task_read(pool, Span(b.c_str(), b.size()), t, now, e)) { bad++; printf("FAIL round «%s» %s\n", s.c_str(), b.c_str()); break; } } }
 
+  // ---- the brightness: a free step, and nothing the night holds back
+  { Task t; CHECK(parse("{\"when\":\"daily\",\"at\":\"21:00\",\"steps\":[{\"do\":\"brightness\",\"value\":30}]}", t, now)); CHECK(!t.paid() && !t.seen() && t.steps[0].value == 30 && !strcmp(t.name, "Яркость"));
+    CHECK(what(t) == "поставить яркость 30 %"); Buf b(pool); task_write(t, b, false); Task u; CHECK(parse(b.c_str(), u, now) && u.steps[0].value == 30);
+    for (const char *j : {"0", "101", "-5", "\"x\""}) CHECK(!parse((std::string("{\"when\":\"daily\",\"at\":\"21:00\",\"steps\":[{\"do\":\"brightness\",\"value\":") + j + "}]}").c_str(), t, now));
+    CHECK(!parse("{\"when\":\"daily\",\"at\":\"21:00\",\"steps\":[{\"do\":\"brightness\"}]}", t, now)); }
+
   // ---- the list as time goes
   { Tasks l(resize); Log go; Readings r; r.sunset = 17 * 60; Task t; time_t x = now;
     const char *J[] = {"{\"when\":\"daily\",\"at\":\"15:05\",\"steps\":[{\"do\":\"say\",\"text\":\"a\"}]}", "{\"in\":10,\"steps\":[{\"do\":\"timer\"}]}", "{\"when\":\"daily\",\"at\":\"23:30\",\"steps\":[{\"do\":\"say\",\"text\":\"b\"}]}", "{\"when\":\"daily\",\"at\":\"23:40\",\"steps\":[{\"do\":\"alarm\"}]}",

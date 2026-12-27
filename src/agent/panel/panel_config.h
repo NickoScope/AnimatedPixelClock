@@ -11,6 +11,7 @@ inline void panel_config(Config &c) {
     c.max_calls = 6;                // live data, up to three tries at a scene, the answer
     c.deadline_ms = 170000; c.idle_ms = 30000; c.reserve_ms = 20000;
 }
+// 2026-12-27, the exam: 15 cents a question at the most, 65 thousand tokens in, those from the cache counted in full.
 // Measured 2026-12-25 with the whole SDK in the request: $0.03-0.045 a question with its scene, about $0.085 with
 // a web search. Every day to the limits is about $25 a month; the hard limit is the one set on the key in Anthropic's console.
 #if defined(AGENT_TEST_HOST)

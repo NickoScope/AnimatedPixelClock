@@ -11,13 +11,14 @@
 
 namespace orc {
 enum class When : uint8_t { Once, Daily, Every, Monthly, Yearly, Sunrise, Sunset, If, Cron };
-enum class Act  : uint8_t { Say, Alarm, Timer, Brief, Climate, Show, Light, Screen, Health, Backup, Api, Ask, Sound };
+enum class Act  : uint8_t { Say, Alarm, Timer, Brief, Climate, Show, Light, Screen, Health, Backup, Api, Ask, Sound, Bright };
 // What an If looks at. RainSoon and MinNext are the forecast of the next day; Api is a number of the owner's own source.
 enum class What : uint8_t { RoomC, RoomRh, Air, Press, OutC, RainNow, RainSoon, MinNext, Api, COUNT };
 
 struct Step {
     Act      act;
     bool     on;               // Screen: on or off
+    uint8_t  value;            // Bright: the day's brightness, 1-100
     uint16_t minutes;          // Show, Light: how long, 0: to stay; Climate: hours
     char     name[40];         // Show: the page; Light: an effect or one of the owner's own; Api: the source
     char     color[8];         // Light
@@ -51,7 +52,7 @@ struct Task {
     bool paid() const { return has(Act::Ask); }
     bool wakes() const { return has(Act::Alarm) || has(Act::Timer); }          // the night does not hold these back
     bool seen() const {                                                       // it takes the screen or lights the room
-        for (int i = 0; i < nsteps; i++) if (steps[i].act != Act::Health && steps[i].act != Act::Backup) return true;
+        for (int i = 0; i < nsteps; i++) if (steps[i].act != Act::Health && steps[i].act != Act::Backup && steps[i].act != Act::Bright) return true;
         return false;
     }
 };

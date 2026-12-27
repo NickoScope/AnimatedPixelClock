@@ -276,6 +276,13 @@ struct Runner : TaskRunner {
       case Act::Health: x = health(); if (x.length()) notice("say", ("Проверка панели: " + x).c_str(), 0); else x = "панель в порядке"; break;
       case Act::Backup: x = "копия: " + backup(); break;
       case Act::Screen: setDisplayForcedOff(!s.on); x = s.on ? "экран включён" : "экран погашен"; break;
+      case Act::Bright: {                          // the day's; a screen put out by hand stays dark
+        const bool dark = isDisplayForcedOff();
+        setDisplayBrightnessPercent(s.value);
+        if (dark) setDisplayForcedOff(true);
+        x = String("яркость ") + s.value + " %";
+        break;
+      }
       case Act::Show: {
         x = String("экрана ") + s.name + " нет";
         for (int p = 0; p < panelPageCount(); p++) {

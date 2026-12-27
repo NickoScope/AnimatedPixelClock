@@ -8,6 +8,7 @@
 #include "panel_card.h"
 #include "panel_photo.h"
 #include "panel_device.h"
+#include "look_ask.h"
 #include "panel_notes.h"
 #include "links.h"
 #include <math.h>
@@ -167,6 +168,7 @@ static bool t_card(ToolCtx &c, Span in, Buf &o) {
     return g_card->make(name.c_str(), o, c.budget_ms);
 }
 
+const char *g_asked = nullptr;
 static bool t_panel(ToolCtx &c, Span in, Buf &o) {
     Buf a(c.pool);
     json_str(json_get(in, "action"), a);
@@ -179,6 +181,11 @@ static bool t_panel(ToolCtx &c, Span in, Buf &o) {
     bool harmless = false;
     for (const char *h : HARMLESS) harmless = harmless || !strcmp(h, a.c_str());
     if (c.web_used && !harmless) { o.put("после веб-поиска устройства не включаются: попроси хозяина повторить отдельно"); return false; }
+    if (g_asked && (!strcmp(a.c_str(), "look") || !strcmp(a.c_str(), "film") || !strcmp(a.c_str(), "live"))) {
+        Buf words(c.pool);
+        json_str(json_get(in, "asked"), words);
+        if (const char *why = look_refused(g_asked, words.c_str())) { o.put(why); return false; }
+    }
     int image = -1; bool screen = false;
     if (!g_device->act(a.c_str(), in, o, c.budget_ms, image, screen)) return false;
     if (screen) c.drawn = true;
@@ -292,7 +299,8 @@ const ToolDef TOOLS[] = {
     { "panel", "Устройства самой панели: камера, микрофон, датчики, экраны, SD-карта. Что подключено прямо сейчас, написано в обстановке в поле "
       "«подключено»: это твои глаза, уши и руки, пользуйся ими, когда вопрос этого требует. Поле action:\n"
       "look: посмотреть камерой. Придёт снимок, он же появится на экране. Когда хозяин спрашивает, что ты видишь, что вокруг, как он выглядит, "
-      "что у него в руках, или просит снять фото. Сам, без такого вопроса, не снимай. В темноте добавь flash: экран вспыхнет белым.\n"
+      "что у него в руках, или просит снять фото. К look, live и film добавь asked: слова хозяина из этого вопроса, дословно, которыми он об этом просит; без них камера "
+      "не включится. Вопрос о самой камере («почему не отвечает», «работает ли») это не просьба: ответь по sensors, снимок можешь предложить. В темноте добавь flash: экран вспыхнет белым.\n"
       "Вместе со снимком придёт, кого Sense узнал по базе, которую завёл сам хозяин. Называй людей только по этой базе и по словам хозяина; "
       "сам по лицу никого не опознавай, а незнакомого просто опиши.\n"
       "learn_face: запомнить лицо того, кто сейчас перед камерой, под именем name. Только когда хозяин прямо просит: «запомни, это Анна», "
@@ -330,7 +338,7 @@ const ToolDef TOOLS[] = {
       "цифрами от 1 понедельник до 7 воскресенье); every (every минут, at и to: с какого и до какого часа); monthly (day, at); yearly (day, month, at); sunrise и sunset (shift минут); cron (cron: пять полей crontab); "
       "if (what: room_c, room_rh, air чистота воздуха в процентах, press мм рт. ст., out_c, rain_now 0 или 1, rain_soon осадки завтра в мм, min_next минимум завтра; above или below: порог; hold: "
       "сколько минут держится, again: не чаще чем раз в столько минут). Шаги, до четырёх: say (text: напомнить на экране), alarm (будильник, звучит светом и ночью), timer, brief (сводка: "
-      "погода, комната, дела), climate (график климата, minutes: часов, 24 или 168), show (name экрана точно из screens, minutes), light (name эффекта ленты или color, minutes), screen (on), health (проверка "
+      "погода, комната, дела), climate (график климата, minutes: часов, 24 или 168), show (name экрана точно из screens, minutes), light (name эффекта ленты или color, minutes), screen (on), brightness (value 1-100: дневная яркость), health (проверка "
       "панели), backup (копия настроек), sound (name: станция, песня, сигнал, файл или папка /music/...: входит плавно; stop: затихает; volume 30; record и record stop: запись на карту), ask (text: вопрос тебе самому в это время, с поиском и рисунком). Всё, кроме ask, бесплатно: бери ask, только когда ответ нужно искать или сочинять "
       "каждый раз заново, и скажи хозяину, что это платно. С id дело заменяется. В ответе коротко повтори, что и когда будет.\n"
       "tasks: список дел с номерами. task_remove: удалить дело, id.\n"
@@ -344,7 +352,7 @@ const ToolDef TOOLS[] = {
       "photos/2026. Удалять и переименовывать нельзя.\n"
       "После look, live, film, visualizer и show рисовать сцену не надо: экран уже занят.",
       "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"look\",\"live\",\"film\",\"hear\",\"sensors\",\"visualizer\",\"screens\",\"show\",\"sd\",\"learn_face\",\"faces\",\"forget_face\",\"keep_screen\",\"light\",\"light_make\",\"light_play\",\"light_forget\",\"task_add\",\"tasks\",\"task_remove\",\"api\",\"skill\"]},"
-      "\"flash\":{\"type\":\"boolean\"},\"seconds\":{\"type\":\"integer\"},\"name\":{\"type\":\"string\"},\"title\":{\"type\":\"string\"},\"about\":{\"type\":\"string\"},\"gallery\":{\"type\":\"boolean\"},"
+      "\"flash\":{\"type\":\"boolean\"},\"asked\":{\"type\":\"string\"},\"seconds\":{\"type\":\"integer\"},\"name\":{\"type\":\"string\"},\"title\":{\"type\":\"string\"},\"about\":{\"type\":\"string\"},\"gallery\":{\"type\":\"boolean\"},"
       "\"effect\":{\"type\":\"string\",\"enum\":[\"off\",\"solid\",\"breathe\",\"rainbow\",\"wave\",\"comet\",\"fire\",\"twinkle\",\"music\",\"vu\",\"center\",\"beats\",\"flow\",\"tv\",\"fireplace\",\"matrix\",\"fireworks\",\"screen\",\"air\",\"think\"]},"
       "\"code\":{\"type\":\"string\"},\"auto\":{\"type\":\"boolean\"},\"color\":{\"type\":\"string\"},\"color2\":{\"type\":\"string\"},\"brightness\":{\"type\":\"integer\"},\"speed\":{\"type\":\"integer\"},"
       "\"id\":{\"type\":\"integer\"},\"query\":{\"type\":\"string\"},\"task\":{\"type\":\"object\"},"
@@ -381,11 +389,15 @@ const ToolDef TOOLS[] = {
       "station: табло поездов, name код из трёх букв. market: окно времени биржи, name: 1M, YTD, 1Y и другие.\n"
       "visualizer: name вид, on. saver: заставка, on. clip: клип с карты, name; без name список; on false остановить.\n"
       "drop_station: убрать радиостанцию из избранного, name.\n"
-      "screen_code: прочитать код установленного экрана, name, value номер части: чтобы доработать его, нарисуй изменённое заново и сохрани panel keep_screen; "
-      "чужой экран только под новым именем. screen_delete: удалить экран, который рисовал ты, name, только по прямой просьбе.\n"
+      "screen_code: прочитать код установленного экрана, name, value номер части; с from (слова через |, например rgb|255) только строки, где они есть.\n"
+      "screen_edit: доработать экран, не рисуя заново: name, edits: до 24 замен {find: текст из кода дословно, put: чем заменить, all: true, если он встречается "
+      "не раз}, to: имя копии латиницей, title: её название по-русски. Чужой экран меняется только копией, твой можно без to. Панель проверит код и пробно запустит. "
+      "Так меняй цвета, скорость, надписи, размеры: остальное останется как было. Потом покажи: panel show. screen_delete: удалить экран, который рисовал ты, name, только по прямой просьбе.\n"
       "Сеть, ключи, PIN, обновление, перезапуск, сброс и удаление файлов здесь нет: это делает хозяин.",
-      "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"get\",\"brightness\",\"screen\",\"clock\",\"carousel\",\"walk\",\"night\",\"city\",\"airport\",\"station\",\"market\",\"visualizer\",\"saver\",\"clip\",\"drop_station\",\"screen_code\",\"screen_delete\"]},"
-      "\"name\":{\"type\":\"string\"},\"value\":{\"type\":\"integer\"},\"on\":{\"type\":\"boolean\"},\"from\":{\"type\":\"string\"},\"to\":{\"type\":\"string\"}},"
+      "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"get\",\"brightness\",\"screen\",\"clock\",\"carousel\",\"walk\",\"night\",\"city\",\"airport\",\"station\",\"market\",\"visualizer\",\"saver\",\"clip\",\"drop_station\",\"screen_code\",\"screen_edit\",\"screen_delete\"]},"
+      "\"name\":{\"type\":\"string\"},\"value\":{\"type\":\"integer\"},\"on\":{\"type\":\"boolean\"},\"from\":{\"type\":\"string\"},\"to\":{\"type\":\"string\"},\"title\":{\"type\":\"string\"},"
+      "\"edits\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"find\":{\"type\":\"string\"},\"put\":{\"type\":\"string\"},\"all\":{\"type\":\"boolean\"}},"
+      "\"required\":[\"find\",\"put\"],\"additionalProperties\":false}}},"
       "\"required\":[\"action\"],\"additionalProperties\":false}", 8, true, t_settings, false },
     { "show_photo", "Показать на панели настоящую фотографию из открытой библиотеки Wikimedia Commons, 128 на 64 точки. Вызывай вместо draw_scene, "
       "когда хозяин просит фото, реальный снимок, видео или «покажи по-настоящему», либо спрашивает, как выглядит конкретное место, здание, "

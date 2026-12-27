@@ -10,7 +10,7 @@ Readings::Readings() : sunrise(-1), sunset(-1) { for (float &x : v) x = NAN; }
 
 namespace {
 const char *const WHEN[] = {"once", "daily", "every", "monthly", "yearly", "sunrise", "sunset", "if", "cron"};
-const char *const ACT[]  = {"say", "alarm", "timer", "brief", "climate", "show", "light", "screen", "health", "backup", "api", "ask", "sound"};
+const char *const ACT[]  = {"say", "alarm", "timer", "brief", "climate", "show", "light", "screen", "health", "backup", "api", "ask", "sound", "brightness"};
 const char *const WHAT[] = {"room_c", "room_rh", "air", "press", "out_c", "rain_now", "rain_soon", "min_next", "api"};
 const char *const WHAT_RU[] = {"температура в комнате", "влажность в комнате", "чистота воздуха", "давление", "температура на улице",
                                "дождь сейчас", "осадки завтра, мм", "минимум ночью и завтра", "показатель"};
@@ -234,7 +234,7 @@ bool task_read(MemPool &m, Span j, Task &t, time_t now, const char *&err) {
         if (t.nsteps == Task::STEPS) { err = "шагов не больше четырёх"; return false; }
         Step &s = t.steps[t.nsteps++];
         const int k = index_of(json_get(it.val, "do"), ACT);
-        if (k < 0) { err = "do: say, alarm, timer, brief, climate, show, light, screen, health, backup, api или ask"; return false; }
+        if (k < 0) { err = "do: say, alarm, timer, brief, climate, show, light, screen, brightness, sound, health, backup, api или ask"; return false; }
         s.act = (Act)k;
         s.on = truth(json_get(it.val, "on"), true);
         const int min = json_int(json_get(it.val, "minutes"), s.act == Act::Climate ? 24 : s.act == Act::Show || s.act == Act::Light ? 10 : 0);
@@ -244,6 +244,11 @@ bool task_read(MemPool &m, Span j, Task &t, time_t now, const char *&err) {
         if (!text_of(m, json_get(it.val, "color"), s.color)) { err = "color: #RRGGBB"; return false; }
         if ((s.act == Act::Say || s.act == Act::Ask) && !s.text[0]) { err = "шагу say и ask нужен text"; return false; }
         if ((s.act == Act::Show || s.act == Act::Api || s.act == Act::Sound) && !s.name[0]) { err = "шагу show, api и sound нужен name"; return false; }
+        if (s.act == Act::Bright) {
+            const int v = json_int(json_get(it.val, "value"), 0);
+            if (v < 1 || v > 100) { err = "шагу brightness нужен value от 1 до 100"; return false; }
+            s.value = (uint8_t)v;
+        }
         if (s.act == Act::Light && !s.name[0] && !s.color[0]) { err = "шагу light нужен name или color"; return false; }
     }
     if (!t.nsteps) { err = "steps пуст: что делать?"; return false; }
@@ -257,7 +262,7 @@ bool task_read(MemPool &m, Span j, Task &t, time_t now, const char *&err) {
     }
     if (!t.name[0]) {                                                // the words themselves, cut at a letter
         const char *n = t.steps[0].text[0] ? t.steps[0].text : t.steps[0].act == Act::Brief ? "Сводка" : t.steps[0].act == Act::Climate ? "График климата" :
-                        t.steps[0].act == Act::Health ? "Проверка панели" : t.steps[0].act == Act::Backup ? "Копия настроек" : t.steps[0].name[0] ? t.steps[0].name : "Дело";
+                        t.steps[0].act == Act::Health ? "Проверка панели" : t.steps[0].act == Act::Backup ? "Копия настроек" : t.steps[0].act == Act::Bright ? "Яркость" : t.steps[0].name[0] ? t.steps[0].name : "Дело";
         size_t k = strlen(n);
         if (k > sizeof t.name - 1) { k = sizeof t.name - 1; while (k && ((unsigned char)n[k] & 0xC0) == 0x80) k--; }
         memcpy(t.name, n, k); t.name[k] = 0;
@@ -297,6 +302,7 @@ void task_write(const Task &t, Buf &o, bool story) {
         if (s.name[0]) { o.put(",\"name\":"); o.put_jstr(s.name); }
         if (s.color[0]) { o.put(",\"color\":"); o.put_jstr(s.color); }
         if (s.act == Act::Show || s.act == Act::Light || s.act == Act::Climate) { o.put(",\"minutes\":"); o.put_u32(s.minutes); }
+        if (s.act == Act::Bright) { o.put(",\"value\":"); o.put_u32(s.value); }
         if (s.act == Act::Screen) o.put(s.on ? ",\"on\":true" : ",\"on\":false");
         o.putc('}');
     }
@@ -353,6 +359,7 @@ void task_what(const Task &t, Buf &o) {
         case Act::Show:    o.put("показать "); o.put(s.name); if (s.minutes) { o.put(" на "); put_span(o, s.minutes); } break;
         case Act::Light:   o.put("включить свет "); o.put(s.name[0] ? s.name : s.color); if (s.minutes) { o.put(" на "); put_span(o, s.minutes); } break;
         case Act::Screen:  o.put(s.on ? "включить экран" : "погасить экран"); break;
+        case Act::Bright:  o.put("поставить яркость "); o.put_u32(s.value); o.put(" %"); break;
         case Act::Health:  o.put("проверить панель"); break;
         case Act::Backup:  o.put("сделать копию настроек"); break;
         case Act::Api:     o.put("узнать "); o.put(s.name); break;

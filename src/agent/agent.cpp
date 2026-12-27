@@ -41,6 +41,7 @@
 #include "panel_notes.h"
 #include "../sdfiles/sd_files.h"
 #include "panel_photo.h"
+#include "screen_edit.h"
 #include "photo.h"
 #include "photo_view.h"
 #include "devices.h"
@@ -295,6 +296,10 @@ struct Found { String title, about, artist, license, url; };
 // The gallery is on GitHub and public, and the panel has no key for it: "-- @gallery wish" is what
 // tools/agent/agent_screens.py looks for on the Mac, where the owner says yes to each.
 bool drawnScreen(const char *stem, const char *title, const char *about, bool gallery, const char *lua, size_t n, String &said);
+bool storeScreen(const char *stem, const String &head, const char *body, size_t n, String &err);
+int  screenAt(const char *name);
+bool screenMine(const char *src);
+bool screenStem(const char *stem);
 
 struct PanelWorld : World, Card, Photos, Device {
   std::atomic<uint8_t> cardState{TRY_IDLE}; const char *cardPath = nullptr; Buf *cardOut = nullptr; bool cardOk = false;
@@ -717,11 +722,12 @@ struct PanelWorld : World, Card, Photos, Device {
       json_str(json_get(in, "name"), name);
       String all;
       const bool show = a[1] == 'h';
+      const auto one = [](const char *x, const char *y) { for (; *x && *y; x++, y++) if (tolower((uint8_t)(*x == '_' ? ' ' : *x)) != tolower((uint8_t)(*y == '_' ? ' ' : *y))) return false; return !*x && !*y; };      // laser_green is LASER GREEN in the list
       ok = job([&] {
         for (int i = 0; i < panelPageCount(); i++) {
           const char *n = panelPageName((uint8_t)i);
           if (!n || !n[0]) continue;
-          if (show && !strcasecmp(n, name.c_str())) { ok = true; if (panelShowPage((uint8_t)i)) all = "@"; return; }
+          if (show && one(n, name.c_str())) { ok = true; if (panelShowPage((uint8_t)i)) all = "@"; return; }
           if (all.length()) all += ", ";
           all += n;
         }
@@ -734,6 +740,41 @@ struct PanelWorld : World, Card, Photos, Device {
     return ok;
   }
 
+  // A screen read by its words, or changed in places (screen_edit.h). Reading and keeping are loop()'s, the rest is done here.
+  bool screenWork(bool edit, const char *name, const char *words, const char *to, Span in, Buf &out) {
+    char *src = nullptr, stem[40] = "", err[300] = "";
+    size_t n = 0;
+    if (!job([&] { const int i = screenAt(name); if (i >= 0 && luaStoreStem((uint8_t)i, stem, sizeof stem)) src = luaStoreRead((uint8_t)i, &n); })) { out.put("панель занята"); return false; }
+    if (!src) { out.put("такого загруженного экрана нет: имена в panel screens"); return false; }
+    const bool mine = screenMine(src);
+    bool ok = false;
+    if (!edit) { screen_grep(src, n, words, 5600, out); ok = true; }
+    else {
+      const bool same = !to[0] || !strcasecmp(to, stem);
+      const size_t lead = screen_lead(src, n);
+      Buf title(pool), clean(pool), body(pool, SCREEN_MOST), head(pool);
+      json_str(json_get(in, "title"), title);
+      for (const char *c = title.c_str(); *c && clean.size() < 110; c++) clean.putc((uint8_t)*c < 0x20 ? ' ' : *c);
+      if (title.size() > clean.size()) { size_t k = clean.size(); while (k && ((uint8_t)clean.c_str()[k - 1] & 0xC0) == 0x80) k--; clean.truncate(k ? k - 1 : 0); }      // the last letter may be cut
+      if (same && !mine) snprintf(err, sizeof err, "этот экран рисовал не ты: назови копию в поле to");
+      else if (!same && !screenStem(to)) snprintf(err, sizeof err, "to: латинские буквы, цифры и _, от 2 до 24 знаков");
+      else if (body.put(src + lead, n - lead) && screen_edit(pool, body, json_get(in, "edits"), err, sizeof err)) {
+        if (same) head.put(src, lead); else screen_head(src, lead, to, clean.size() ? clean.c_str() : to, stem, head);
+        String why = "панель занята";
+        if (head.bad() || body.bad()) why = "не хватило памяти";
+        else job([&] {
+          const int at = screenAt(same ? stem : to);
+          if (!same && at >= 0) { size_t k = 0; char *old = luaStoreRead((uint8_t)at, &k); const bool own = screenMine(old); luaStoreRelease(old); if (!own) { why = "экран с именем to уже есть, и рисовал его не ты: нужно другое имя"; return; } }
+          ok = storeScreen(same ? stem : to, String(head.c_str()), body.c_str(), body.size(), why);
+        });
+        if (!ok) snprintf(err, sizeof err, "не сохранено: %s", why.c_str());
+      } else if (!err[0]) snprintf(err, sizeof err, "не хватило памяти");
+      if (ok) { out.put("экран "); out.put(same ? stem : to); out.put(same ? " изменён" : " сделан копией, прежний цел"); out.put(". Показать его: panel show"); }
+      else out.put(err);
+    }
+    luaStoreRelease(src);
+    return ok;
+  }
   bool settings(Span in, Buf &out) override {
     Buf op(pool), name(pool), from(pool), to(pool);
     json_str(json_get(in, "action"), op); json_str(json_get(in, "name"), name); json_str(json_get(in, "from"), from); json_str(json_get(in, "to"), to);
@@ -741,6 +782,7 @@ struct PanelWorld : World, Card, Photos, Device {
     const int on = !v.ok() ? -1 : v.n == 4 && !memcmp(v.p, "true", 4) ? 1 : 0;
     String said = "панель занята";
     bool ok = false;
+    if (!strcmp(op.c_str(), "screen_edit") || (!strcmp(op.c_str(), "screen_code") && from.size())) return screenWork(op.c_str()[7] == 'e', name.c_str(), from.c_str(), to.c_str(), in, out);
     job([&] { ok = settingsAct(op.c_str(), name.c_str(), json_int(json_get(in, "value"), -1), on, from.c_str(), to.c_str(), said); });
     if (ok && (!strcmp(op.c_str(), "clock") || !strcmp(op.c_str(), "clip") || ((!strcmp(op.c_str(), "visualizer") || !strcmp(op.c_str(), "saver")) && on))) yields.store(true);
     out.put(said.c_str());
@@ -913,10 +955,11 @@ struct PanelSink : Sink {
   std::atomic<bool> busy{false};                    // the broker has a conversation, for the screen or not
   explicit PanelSink(Board &b) : board(b) {}
   bool screen = false;
-  void on_begin(const AskRequest &r) override { screen = r.sinks & SINK_SCREEN; board.on_begin(r); if (screen) working.store(r.id); }
+  void on_begin(const AskRequest &r) override { g_asked = r.text; screen = r.sinks & SINK_SCREEN; board.on_begin(r); if (screen) working.store(r.id); }
   void on_state(uint16_t id, State s, const char *t) override { board.on_state(id, s, t); }
   void on_text(uint16_t id, const char *t, size_t n) override { board.on_text(id, t, n); }
   void on_end(uint16_t id, const Outcome &o, size_t n) override {
+    g_asked = "";                                    // no question, no camera
     board.on_end(id, o, n);
     errandsPaidDone(id, (o.in_tokens * 2.0f + o.out_tokens * 10.0f) / 1e6f + o.searches * 0.01f, o.code == Code::Ok);      // Sonnet 5.6, with nothing off for the cache
     if (S_mcp) linksMcpEnd(o.code == Code::Ok, o.detail);
@@ -1245,12 +1288,35 @@ String oneLine(const char *t, size_t most) {
   o.trim();
   return o.substring(0, utf8_cut(o.c_str(), o.length(), most));
 }
-bool drawnScreen(const char *stem, const char *title, const char *about, bool gallery, const char *lua, size_t n, String &said) {
-  static const char kBy[] = "-- @by agent\n", kWish[] = "-- @gallery wish\n";
+bool drawnFresh(const char *lua) { return lua && !strncmp(lua, "PERIOD=", 7) && strstr(lua, "local px=(function(P)"); }
+bool screenStem(const char *stem) {
   const size_t len = strlen(stem);
   bool good = len >= 2 && len <= 24;
   for (const char *c = stem; *c; c++) good &= isalnum((uint8_t)*c) || *c == '_';
-  if (!good) { said = "имя экрана: латинские буквы, цифры и _, от 2 до 24 знаков"; return false; }
+  return good;
+}
+bool screenMine(const char *src) { const char *by = src ? strstr(src, "-- @by agent\n") : nullptr; return by && by - src <= 400; }
+int screenAt(const char *name) {
+  for (uint8_t i = 0; i < luaStoreCount(); i++) { char a[40], b[40]; if ((luaStoreStem(i, a, sizeof a) && !strcasecmp(a, name)) || (luaStoreName(i, b, sizeof b) && !strcasecmp(b, name))) return i; }
+  return -1;
+}
+// loop(). The store tries the script before the old one is touched.
+bool storeScreen(const char *stem, const String &head, const char *body, size_t n, String &why) {
+  char err[160] = "";
+  bool ok = luaStoreBegin(stem, err, sizeof err);
+  if (ok) {
+    ok = luaStoreWrite((const uint8_t *)head.c_str(), head.length()) && luaStoreWrite((const uint8_t *)body, n);
+    if (!ok) { snprintf(err, sizeof err, "нет места"); luaStoreAbort(); }
+    else ok = luaStoreFinish(err, sizeof err);
+  }
+  if (ok && luaEffectCurrent() >= (int16_t)(luaEffectCount() - luaStoreCount())) luaEffectsReload();     // as the portal's upload does: the list has moved
+  dbgLogf("[agent] the screen %s, %u B: %s\n", stem, (unsigned)(head.length() + n), ok ? "kept" : err);
+  why = err;
+  return ok;
+}
+bool drawnScreen(const char *stem, const char *title, const char *about, bool gallery, const char *lua, size_t n, String &said) {
+  static const char kBy[] = "-- @by agent\n", kWish[] = "-- @gallery wish\n";
+  if (!screenStem(stem)) { said = "имя экрана: латинские буквы, цифры и _, от 2 до 24 знаков"; return false; }
   int at = -1;
   for (uint8_t i = 0; i < luaStoreCount(); i++) { char s[32]; if (luaStoreStem(i, s, sizeof s) && !strcasecmp(s, stem)) at = i; }
   char *old = nullptr;
@@ -1261,7 +1327,7 @@ bool drawnScreen(const char *stem, const char *title, const char *about, bool ga
     if (!by || by - old > 400) { luaStoreRelease(old); said = "экран с таким именем уже есть, и рисовал его не агент: нужно другое имя"; return false; }
   }
   // Only what draw_scene made: it begins so (panel_tools.cpp). A photograph is not a drawing, and may have people in it.
-  const bool drawn = lua && !strncmp(lua, "PERIOD=", 7) && strstr(lua, "local px=(function(P)");
+  const bool drawn = drawnFresh(lua);
   String head;
   if (!drawn && !(gallery && old)) {
     luaStoreRelease(old);
@@ -1270,6 +1336,8 @@ bool drawnScreen(const char *stem, const char *title, const char *about, bool ga
   }
   const char *body = lua;
   if (gallery && old && !(title && title[0])) {        // the wish alone: the screen stays as it is
+    // A copy of somebody's screen may have people in it, and the gallery is open to all.
+    if (strstr(old, "\n-- @from ")) { luaStoreRelease(old); said = "это переделка другого экрана: в открытую галерею её отправит только сам хозяин"; return false; }
     if (strstr(old, kWish)) { luaStoreRelease(old); said = "экран уже отложен для галереи"; return true; }
     char *q = strstr(old, kBy) + sizeof kBy - 1;
     head = String(old).substring(0, q - old) + kWish;
@@ -1283,16 +1351,9 @@ bool drawnScreen(const char *stem, const char *title, const char *about, bool ga
     if (w.length()) head += "-- @about.ru " + w + "\n";
   }
   if (at < 0 && luaStoreCount() >= LUA_USER_MAX) { said = String("все места для экранов заняты (") + LUA_USER_MAX + "): удалите лишний на портале, Effects & clips"; return false; }
-  char err[160] = "";
-  bool ok = luaStoreBegin(stem, err, sizeof err);
-  if (ok) {
-    ok = luaStoreWrite((const uint8_t *)head.c_str(), head.length()) && luaStoreWrite((const uint8_t *)body, n);
-    if (!ok) { snprintf(err, sizeof err, "нет места"); luaStoreAbort(); }
-    else ok = luaStoreFinish(err, sizeof err);
-  }
+  String err;
+  const bool ok = storeScreen(stem, head, body, n, err);
   luaStoreRelease(old);
-  if (ok && luaEffectCurrent() >= (int16_t)(luaEffectCount() - luaStoreCount())) luaEffectsReload();     // as the portal's upload does: the list has moved
-  dbgLogf("[agent] a drawing becomes the screen %s, %u B%s: %s\n", stem, (unsigned)(head.length() + n), gallery ? ", for the gallery" : "", ok ? "done" : err);
   said = ok ? String("экран ") + stem + " установлен на панель" + (gallery ? " и отложен для галереи: на GitHub его отправят с компьютера, когда хозяин подтвердит" : "") : String("не получилось: ") + err;
   return ok;
 }

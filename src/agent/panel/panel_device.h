@@ -21,6 +21,7 @@ protected:
     ~Device() {}
 };
 extern Device *g_device;                 // null: this build has none
+extern const char *g_asked;              // the owner's question while it is being answered: the camera needs his word in it (look_ask.h)
 
 // The core writes a tool's answer as one JSON string. This one stands there for a picture, and the firmware's
 // connection puts the picture in its place as it sends the request (image_send.h). In a question's own words the
