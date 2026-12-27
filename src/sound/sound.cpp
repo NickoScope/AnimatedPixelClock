@@ -279,6 +279,11 @@ void Fetch::keep(const uint8_t *p, size_t n) {
 }
 
 enum Result : uint8_t { END, BROKEN, REFUSED };
+
+// The rest of the panel comes first. When its internal RAM is nearly out (a handshake, a burst of pages), a station gives its
+// connection back, some 8 KB of it, and calls again when there is room; meanwhile the seconds in the ring play on.
+std::atomic<uint32_t> s_low{7000}, s_gave{0};
+bool low(uint32_t more = 0) { return heap_caps_get_free_size(MALLOC_CAP_INTERNAL) < s_low + more; }
 Result fetchOnce(Fetch &f, ns32_radio::Url u) {
   Session *s = f.s;
   const size_t kBuf = ns32_radio::MAX_HEAD;
@@ -349,6 +354,7 @@ Result fetchOnce(Fetch &f, ns32_radio::Url u) {
     };
     icy.feed(f.buf + head, have - head, sound, meta);
     for (;;) {
+      if (s->radio && s->ring.used() > 24576 && low()) { s_gave++; return BROKEN; }
       const int n = f.read(f.buf, 1460, s->slim ? 60000 : 15000);
       if (n == -2 || (n == 0 && !s->radio)) return END;
       if (n <= 0) { f.say("связь оборвалась"); return s->radio ? BROKEN : END; }
@@ -414,6 +420,7 @@ void netTask(void *arg) {
       }
       if (s->got != before) tries = 0;
       if (s->slim || s->voice ? tries >= 1 : !s->live && tries >= 2) break;
+      for (const uint32_t t0 = millis(); s->radio && low(9000) && !s->stop && millis() - t0 < 15000;) vTaskDelay(pdMS_TO_TICKS(50));
       for (uint32_t w = ns32_radio::backoff_ms(tries), t0 = millis(); !s->stop && millis() - t0 < w;) vTaskDelay(pdMS_TO_TICKS(50));
     }
     psFree(f.buf);
@@ -1361,7 +1368,7 @@ void soundJson(JsonObject o) {
   if (Q && Q->n) { o["track"] = Q->at + (Q->ahead ? 0 : 1); o["tracks"] = Q->n; }
   o["rec"] = R.on || (s_now && s_now->keep); if (R.on) o["recSeconds"] = (uint32_t)R.seconds;
   o["signal"] = (bool)s_signalOn; o["speech"] = (bool)s_voiceOn;
-  o["on"] = !s_gone; o["codecMissing"] = s_codecMissing; o["load"] = s_load / 10.0f; o["gaps"] = (uint32_t)s_gaps; o["shed"] = (uint32_t)s_shed;
+  o["on"] = !s_gone; o["codecMissing"] = s_codecMissing; o["load"] = s_load / 10.0f; o["gaps"] = (uint32_t)s_gaps; o["shed"] = (uint32_t)s_shed; o["gave"] = (uint32_t)s_gave;
   o["stackAudio"] = s_stackAudio; o["stackNet"] = s_stackNet; o["internalCost"] = s_costInternal;
   JsonObject m = o["ma"].to<JsonObject>();
   m["on"] = C.ma; m["up"] = s_ma && s_ma->up; m["host"] = s_ma ? s_ma->host : ""; m["set"] = C.maHost; m["name"] = C.name;
@@ -1542,6 +1549,9 @@ static void handle() {
     why = "станция не подходит или список полон";
     if (ok) ok = saveStations();
   }
+#if defined(AGENT_TEST_HOST)
+  else if (!strcmp(op, "low")) { s_low = d["value"] | 7000; ok = true; }          // the twin's tests: pretend there is less
+#endif
   else if (!strcmp(op, "set")) {
     if (d["screens"].is<bool>()) C.screens = d["screens"];
     if (d["night"].is<bool>()) C.night = d["night"];

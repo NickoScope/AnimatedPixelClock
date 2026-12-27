@@ -32,7 +32,7 @@ def until(f, t=12):
         time.sleep(.4)
 def info(): return http("/api/info")
 up0 = info()["uptime"]; do("stop"); do("volume", value=40)
-part = set(sys.argv[4].split(",")) if len(sys.argv) > 4 else {"streams", "card", "synth", "speech", "agent", "voice"}
+part = set(sys.argv[4].split(",")) if len(sys.argv) > 4 else {"streams", "low", "card", "synth", "speech", "agent", "voice"}
 if "streams" in part:
     for p, c in (("mp3", "MP3"), ("aac128", "AAC"), ("aac", "AAC+"), ("flac", "FLAC"), ("pls", "MP3")):
         do("url", url=f"{U}/{p}"); s = until(lambda s: s["kind"] == "radio" and not s["wait"] and s.get("codec") == c and s["at"] >= 2 and s["title"])
@@ -40,6 +40,9 @@ if "streams" in part:
     do("url", url=f"{U}/nothing"); s = until(lambda s: s.get("why")); ok(s and "404" in s["why"], "a station that is not there says why", state())
     ok(not do("url", url="ftp://x/y")["success"], "an address that is no address is refused")
     do("url", url=f"{U}/mp3?hang=4", name="Обрыв"); until(lambda s: s["at"] >= 3); s = until(lambda s: s["at"] >= 12, 25); ok(s, "a station that hangs up is called again", state()); do("stop")
+if "low" in part:            # the test build only: the panel's RAM is said to be out
+    do("url", url=f"{U}/mp3"); until(lambda s: s["at"] >= 4 and s["buffer"] > 40000, 20); g = state()["gave"]; do("low", value=60000); ok(until(lambda s: s["gave"] > g, 6), "short of memory, the station lets its connection go", state()); do("low", value=7000)
+    a = state()["at"]; ok(until(lambda s: s["at"] >= a + 6 and s["buffer"] > 20000, 25), "and is called again", state()); print(f"      gaps heard: {state()['gaps']}"); do("stop")
 if "card" in part:
     ok(not do("record", on=True)["success"], "nothing sounds, nothing is recorded")
     do("url", url=f"{U}/mp3", name="Радио Тест"); until(lambda s: s["at"] >= 2); do("record", on=True); ok(until(lambda s: s["rec"], 5), "radio is written down as it comes"); time.sleep(6); do("record", on=False)
