@@ -21,7 +21,7 @@
 namespace {
 const uart_port_t kPort = UART_NUM_1;
 const int kRx = 45, kTx = 46;
-const int kRing = 4608;                       // four pieces of music on their way while loop() is busy elsewhere
+const int kRing = 4608;                       // three pieces of music and what else is on its way while loop() is busy elsewhere
 
 lnk::Reader *s_reader = nullptr;               // PSRAM
 bool     s_ready = false, s_up = false, s_counted = false;

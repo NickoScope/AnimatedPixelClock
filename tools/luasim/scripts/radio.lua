@@ -55,6 +55,8 @@ local title,tw,tx,lit="",0,0,0
 local at,sp,npos={0,0},{0,0},14
 local function fit(s,most,q) local k=px.bigwidth(s,{h=q}) while k>most and q>7 do q=q-1 k=px.bigwidth(s,{h=q}) end return q,k end
 local function name(i) if not names[i] then local s=i==0 and "ВЫКЛ" or upper(snd.station(i) or "?") names[i]=s h[i],w[i]=fit(s,108,14) end return names[i] end
+-- a station played by its address, not one of the favourites: its own name stands where "off" is
+local function shown(i,r) if i==0 and r.on and r.now==0 and target==tuned then local s=upper(r.name) local q,k=fit(s,108,14) return s,q,k end return name(i),h[i],w[i] end
 local function where(i) if not cx[i] then name(i) if i==0 then cx[0]=0 else cx[i]=where(i-1)+max(70,(w[i-1]+w[i])/2+26) end end return cx[i] end
 local function ticks(p,D,big,c) local a=F((p-66)/D) for k=a,a+F(134/D)+1 do local q=64+k*D-p local f=1-min(1,abs(q-64)/76)
   local m=k%big==0 px.aline(q,m and 24 or 27,q,31,c[1],c[2]*.92,c[3]*.8,(m and .9 or .45)*(.2+.8*f)*lit) end end
@@ -140,14 +142,14 @@ function draw()
  else
   px.restore(f[6]) if lit<.98 then px.fade((1-lit)*.8,0,0,0,0,0,128,35) end
   if stop==2 then ticks(vpos*46,9.2,5,big) for i=max(0,F(vpos-1)),min(10,F(vpos+2)) do word(64+(i-vpos)*46,tostring(i*10),14,max(0,1-abs(i-vpos)),20,big) end
-  else ticks(pos,11.5,8,big) for i=0,n0 do local x=64+where(i)-pos if x>-70 and x<198 then word(x,name(i),h[i],max(0,1-abs(x-64)/60),w[i],big) end end end
+  else ticks(pos,11.5,8,big) local _,_,k0=shown(0,r) for i=0,n0 do local x=64+where(i)-pos if i>0 then x=x+max(0,k0-w[0])/2 end if x>-70 and x<198 then local q,e,k=shown(i,r) word(x,q,e,max(0,1-abs(x-64)/60),k,big) end end end
   local z=moving and .55+.45*S(fr*.5) or 1
   px.mode("add") px.glow(64,30,13,needle[1],needle[2]*.7,needle[3]*.4,.5*z*lit) px.mode("set")
   px.aline(64,19,64,32,needle[1],needle[2],needle[3],z) px.aline(65,21,65,32,needle[1]*.5,needle[2]*.35,needle[3]*.25,z*.6)
   columns(on,r,f.amber) end
  if stop==1 or stop==2 then if look<4 or stop==2 then arrows(big) end end
  -- what plays
- local s=stop==2 and "Громкость "..vol or stop==3 and (look==5 and f[1] or "Вид: "..f[1]) or stop==1 and rest<14 and "Станция" or n0==0 and "Добавьте станции на странице «Звук»" or not r.on and (stop==1 and "Поверните ручку" or "Радио: щелчок") or r.wait and "Настройка…" or r.title~="" and (look==5 and name(tuned).."  "..r.title or r.title) or r.name
+ local s=stop==2 and "Громкость "..vol or stop==3 and (look==5 and f[1] or "Вид: "..f[1]) or stop==1 and rest<14 and "Станция" or n0==0 and "Добавьте станции на странице «Звук»" or not r.on and (stop==1 and "Поверните ручку" or "Радио: щелчок") or r.wait and "Настройка…" or r.title~="" and (look==5 and shown(tuned,r).."  "..r.title or r.title) or r.name
  if s~=title then title,tw,tx=s,px.width(s,"5x7"),0 end
  local a,b,c=small[1],small[2],small[3]
  if tw<=126 then px.text(F(64-tw/2),54,s,a,b,c,"5x7") else

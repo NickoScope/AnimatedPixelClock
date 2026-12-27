@@ -299,7 +299,10 @@ void work(void *) {
 static bool begin() {
   static const uint8_t PINS[] = {pin::CAM_XCLK, pin::CAM_SDA, pin::CAM_SCL, 48, 11, 12, 14, 16, 18, 17, 15, 38, 47, 13};
   if (!pin::take("camera", PINS, sizeof PINS)) return false;
-  if (!power(true)) { self.say(s_trouble); return false; }
+  // The first word to it after a start is often not answered (2026-12-27), the next one is.
+  bool there = false;
+  for (int i = 0; i < 3 && !there; i++) { if (i) delay(200); there = power(true); }
+  if (!there) { self.say(s_trouble); return false; }
   char name[24];
   const uint16_t id = esp_camera_sensor_get()->id.PID;
   snprintf(name, sizeof name, id == OV2640_PID ? "OV2640" : "OV%04x", id);

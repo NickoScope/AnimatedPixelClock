@@ -503,15 +503,17 @@ struct Far {
   uint32_t at = 0, next = 0, to = 0, lost = 0, askMs = 0, setMs = 0, goneMs = 0;
   uint8_t id = 0, is = lnk::RADIO_CALLING, out = 0;
   bool known = false;                               // the Sense has spoken of this one
+  uint32_t liveMs = 0, atLive = 0; bool far = false;    // since it plays; it cannot keep up
   void why(const char *t) { std::lock_guard<std::mutex> g(s_lock); strlcpy(s->why, t, sizeof s->why); }
   void end() {
     if (rec) { rec->keepEnd(); rec->~Fetch(); psFree(rec); rec = nullptr; }
     if (s) { const lnk::RadioSet off = {id, 0}; linkSay(lnk::RADIO_SET, &off, sizeof off); drop(s); s = nullptr; }
   }
-  // Two pieces are asked for ahead: one there and back takes 40 ms, and a good station wants 24 of them a second.
+  // Two pieces are asked for ahead: one there and back takes 40 ms, and a good station wants 24 of them a second. Three on the
+  // fast wire: four filled the wire's ring to the brim, and a heavy screen lost some (50 broken words in two minutes).
   void ask() {
     if (!known || is == lnk::RADIO_CALLING && !at) return;
-    while (out < (linkFast() ? 4 : 2)) {
+    while (out < (linkFast() ? 3 : 2)) {
       if (s->ring.size() - s->ring.used() <= (next - at) + lnk::kPiece + 1) return;
       const lnk::RadioAsk a = {id, next};
       linkSay(lnk::RADIO_ASK, &a, sizeof a);
@@ -548,7 +550,7 @@ struct Far {
   void loop() {
     Session *n;
     { std::lock_guard<std::mutex> g(s_lock); n = s_farNext; s_farNext = nullptr; }
-    if (n) { end(); s = n; if (!++id) id = 1; at = next = askMs = setMs = goneMs = 0; out = 0; is = lnk::RADIO_CALLING; known = false; }
+    if (n) { end(); s = n; if (!++id) id = 1; at = next = askMs = setMs = goneMs = liveMs = 0; far = false; out = 0; is = lnk::RADIO_CALLING; known = false; }
     if (!s) return;
     if (s->stop) { end(); return; }
     const uint32_t now = millis();
@@ -559,6 +561,17 @@ struct Far {
     }
     if (goneMs) { goneMs = 0; if (s->slim && at) { over(); return; } known = false; setMs = 0; }      // a track is not begun in the middle
     if (known && is == lnk::RADIO_OVER && at >= to) { over(); return; }
+    // One connection of the Sense brings 5.7 KB a round trip (the window built into its library): a server 200 ms away 20 KB/s and
+    // no more. A station that wants more stops every few seconds for ever, so say it.
+    if (s->live && !s->slim) {
+      if (!liveMs) { liveMs = lnk::moment(now); atLive = s->got; }
+      if (!far && s_gaps >= 3 && now - liveMs > 10000) {
+        far = true;
+        char t[80];
+        snprintf(t, sizeof t, "станция далеко: %u КБ/с, нужен поток 128 кбит/с", (unsigned)((s->got - atLive) / (now - liveMs)));
+        why(t);
+      }
+    }
     if (!setMs || now - setMs > (known ? lnk::kOrderMs : 200)) set();
     if (out ? now - askMs > 150 : !askMs || now - askMs > 40) { if (out) lost++; anew(); ask(); }      // lost on the way; or it had no more a moment ago
   }
@@ -605,14 +618,14 @@ struct Far {
     if (r.from > at) { at = r.from; anew(); }       // or gone on without us
     {
       std::lock_guard<std::mutex> g(s_lock);
-      if (r.text == lnk::RADIO_WHY) strlcpy(s->why, t, sizeof s->why);
+      if (r.text == lnk::RADIO_WHY && !far) strlcpy(s->why, t, sizeof s->why);
       if (r.text == lnk::RADIO_NAME && !s->name[0] && n) strlcpy(s->name, t, sizeof s->name);
       if (r.text == lnk::RADIO_TITLE && n && strcmp(s->title, t)) { strlcpy(s->title, t, sizeof s->title); if (rec && rec->rec) rec->keepTitle(t); }
     }
     is = r.is;
     if (is == lnk::RADIO_PLAYS && !s->live && !s->slim) {
       s->fmt = r.codec == ns32_radio::CODEC_AAC ? SND_AAC : r.codec == ns32_radio::CODEC_MP3 ? SND_MP3 : SND_AUTO;
-      if (r.kbps) s->enough = r.kbps * 1000 / 8 * 3 / 2;          // a second and a half
+      if (r.kbps) s->enough = r.kbps * 1000 / 8 * 2;              // two seconds: the first ones of a call are its slowest
       if (s->enough > s->ring.size() / 2) s->enough = s->ring.size() / 2;
       s->refs++;
       s->live = true;
@@ -1566,7 +1579,7 @@ bool soundLevels(SoundLevels &out) {
 
 void soundBrief(String &o) {
   std::lock_guard<std::mutex> g(s_lock);
-  if (s_now) { o = s_now->slim ? "играет Music Assistant" : s_now->path ? String("играет файл ") + s_now->name : String(s_now->eof && !s_streaming ? "не играет станция " : "играет станция ") + s_now->name; if (s_now->title[0]) o += String(", ") + s_now->title; if (s_now->why[0] && !s_streaming) o += String(" (") + s_now->why + ")"; }
+  if (s_now) { o = s_now->slim ? "играет Music Assistant" : s_now->path ? String("играет файл ") + s_now->name : String(s_now->eof && !s_streaming ? "не играет станция " : "играет станция ") + s_now->name; if (s_now->title[0]) o += String(", ") + s_now->title; if (s_now->why[0]) o += String(" (") + s_now->why + ")"; }
   else if (s_songOn) o = String("играет песня ") + s_song;
   else o = "молчит";
   if (s_paused) o += ", пауза";
