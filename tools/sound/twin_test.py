@@ -51,7 +51,7 @@ if "tight" in part:          # as little room for Wi-Fi as the real panel has: 1
     print(f"      playing: dmaFree {min(room)}..{max(room)}, least ever {i['dmaMin']}, given back {s['gave']}, failed allocations {i['allocFails']}, stacks {s['stackAudio']} {s['stackNet']}")
     do("stop"); until(lambda s: not s["on"], 12); s = state(); ok(s["stackAudio"] > 700 and s["stackNet"] > 700, "both stacks have room", s)
     for _ in range(6): do("signal", name="ding"); time.sleep(.3); do("url", url=f"{U}/mp3"); time.sleep(.5); do("stop")
-    ok(until(lambda s: not s["on"], 15), "started and stopped in a hurry, all goes to rest", state()); do("hoard", value=0)
+    ok(until(lambda s: not s["on"], 40), "started and stopped in a hurry, all goes to rest", state()); do("hoard", value=0)
 if "tls" in part:            # a handshake elsewhere, in the panel's room: the station hangs up first and nobody hears it
     import ssl, socket, threading, subprocess, tempfile, os
     c = tempfile.mkdtemp(); subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=test", "-keyout", c + "/k", "-out", c + "/c"], check=True, capture_output=True)

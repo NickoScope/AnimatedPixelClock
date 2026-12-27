@@ -75,7 +75,8 @@ namespace {
 // The task logs its high-water mark; a new effect that eats into the margin
 // shows there. The bench ran nslua on 32 KB; scripts arriving at run time would
 // need that back, and the internal heap would have to be measured for it.
-const uint32_t    kStackBytes = 12 * 1024;
+// 8 KB since 2026-12-27: with uploads, their trials and the biggest scripts it had used 4.0 KB at the most, twin and panel.
+const uint32_t    kStackBytes = 8 * 1024;
 const BaseType_t  kCore       = 0;      // Wi-Fi's core; loop() and the DMA refresh stay on 1
 const UBaseType_t kPriority   = 1;      // as the bench's task and loopTask
 const uint32_t    kIdleMs     = 1500;   // no render for this long: nobody is looking, stop drawing

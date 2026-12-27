@@ -163,7 +163,7 @@ ArduinoJson::Allocator *webJsonAllocator() {
 }
 
 // ========== Web Server Object ==========
-WebServer server(80);
+// `server` itself: paced_server.cpp
 
 // Runtime mode override flags (defined in main.cpp)
 extern bool httpForceClock;
