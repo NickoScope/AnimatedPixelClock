@@ -1,5 +1,6 @@
 -- @name tornado
 -- @ru Уносит торнадо
+-- @en Carried off by a tornado
 PERIOD = 3
 MOOD = "wind"
 local F = [[

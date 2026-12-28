@@ -1,0 +1,16 @@
+ip
+rssi
+github.com/NickoScope
+github.com/Keralots
+pool.ntp.org
+time.nist.gov
+%PANEL_NAV%
+%PANEL_PAGES%
+mqtt
+dashboard.pelyr.com
+adsb.fi
+px
+ok
+fmt
+is
+as

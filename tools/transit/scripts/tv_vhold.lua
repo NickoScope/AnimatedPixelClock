@@ -1,5 +1,6 @@
 -- @name tv_vhold
 -- @ru Срыв развёртки
+-- @en Vertical hold lost
 PERIOD = 2.6
 MOOD = "tube"
 local F = [[

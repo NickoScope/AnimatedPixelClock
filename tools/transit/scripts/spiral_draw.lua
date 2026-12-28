@@ -1,5 +1,6 @@
 -- @name spiral_draw
 -- @ru Спираль
+-- @en Spiral
 -- @plain
 PERIOD = 1.8
 local change = {

@@ -1,0 +1,21 @@
+# names of programs, games and views: the same in both languages, also inside a phrase
+Space Invaders
+Pac-Man
+Open-Meteo
+Music Assistant
+Home Assistant
+Yahoo Finance
+Google Home
+Classic EQ
+Neon Mirror
+Phosphor Waterfall
+Code EQ
+Purple LED Stage
+Starfield Overdrive
+Prism EQ
+Radial Bloom
+Beat Particles
+Scope Afterglow
+Twin VU
+Synthwave Grid
+Realtime Trains

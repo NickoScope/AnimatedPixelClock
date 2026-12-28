@@ -1,5 +1,6 @@
 -- @name portal
 -- @ru Портал
+-- @en Portal
 PERIOD = 2.1
 MOOD = "magic"
 local change = {

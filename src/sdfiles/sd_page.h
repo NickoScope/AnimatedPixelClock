@@ -21,7 +21,7 @@ li b{font-weight:500;overflow-wrap:anywhere}li small{color:var(--dim);display:bl
 .drop{outline:2px dashed var(--gold);outline-offset:4px}dialog{background:#150c2c;color:inherit;border:1px solid var(--line);border-radius:16px;width:min(94vw,780px);max-height:88vh;padding:16px}dialog::backdrop{background:#000b}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;background:#0b0519;border-radius:12px;padding:12px;max-height:60vh;overflow:auto;margin:10px 0}img{max-width:100%;border-radius:12px;display:block;margin:10px 0}
 [hidden]{display:none!important}input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
-</style></head><body><main>
+</style><script src="/lang.js"></script></head><body><main>
 <nav aria-label="Разделы"><a href="/agent">Агент</a><a href="/tasks">Дела</a><a href="/links">Связи</a><a href="/sound">Звук</a><a href="/transit">Смены</a><a href="/sense">Sense</a><a href="/sd" aria-current="page">SD card</a><a href="/">Портал</a></nav>
 <h1>SD card</h1><p class="dim" id="st" role="status">Загрузка…</p>
 <section id="sPin" hidden><form id="fPin"><label for="pin">PIN агента</label><div class="row"><input id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="12"><button class="go">Войти</button></div><p class="err" id="pinE" role="status" style="margin:10px 0 0"></p></form></section>
@@ -53,7 +53,7 @@ catch(e){if(e.code==503&&/не подключена/.test(e.message)){show('sMai
 function crumbs(){const c=$('crumbs');c.textContent='';let p='';const add=(t,to)=>{const b=el('button',t);b.type='button';b.onclick=()=>open(to);c.append(b)};add('Карта','/');for(const s of cwd.split('/').filter(Boolean)){p+='/'+s;c.append(' / ');add(s,p)}}
 const NOTE={scenes:'альбом агента',clips:'видеоклипы',journal:'журналы панели',photos:'фото',effects:'эффекты',sounds:'звуки'};
 function line(f){const li=el('li'),b=el('button'),t=el('span'),p=join(cwd,f.name);b.type='button';b.append(el('span',f.dir?'📁':/^(jpe?g|png|gif|webp)$/.test(ext(p))?'🖼️':ext(p)=='pca'?'🎬':'📄'),t);b.firstChild.setAttribute('aria-hidden','true');
-t.append(el('b',f.name),el('small',[f.dir?(cwd=='/'&&NOTE[f.name])||'папка':size(f.size||0),f.time?new Date(f.time*1000).toLocaleString('ru',{dateStyle:'short',timeStyle:'short'}):''].filter(Boolean).join(' · ')));
+const nm=el('b',f.name);nm.dataset.own='';t.append(nm,el('small',[f.dir?(cwd=='/'&&NOTE[f.name])||'папка':size(f.size||0),f.time?new Date(f.time*1000).toLocaleString('ru',{dateStyle:'short',timeStyle:'short'}):''].filter(Boolean).join(' · ')));
 b.onclick=()=>f.dir?open(p):view(p);const m=el('div','','more'),k=el('button','⋯');k.type='button';k.setAttribute('aria-label','Действия: '+f.name);k.setAttribute('aria-haspopup','true');k.onclick=e=>{e.stopPropagation();menu(m,f,p)};m.append(k);li.append(b,m);return li}
 function closeMenu(){const m=document.querySelector('.menu');if(m)m.remove()}document.addEventListener('click',closeMenu);document.addEventListener('keydown',e=>{if(e.key=='Escape')closeMenu()});
 function menu(host,f,p){const had=host.querySelector('.menu');closeMenu();if(had)return;const m=el('div','','menu'),add=(t,fn,c)=>{const b=el('button',t,c);b.type='button';b.onclick=async()=>{closeMenu();$('err').textContent='';try{await fn()}catch(e){fail(e)}};m.append(b)};

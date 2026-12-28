@@ -27,3 +27,5 @@ python3 ../sky/check_sky.py
 $C -std=c++11 -Wall -Wextra -fsanitize=address,undefined ../web/whole_request_test.cpp -o "$B/wr" && "$B/wr"
 python3 ../transit/check.py
 $C -std=c++17 -g -O1 -Wall -Wextra -fsanitize=address,undefined ../chimes/chimes_host.cpp ../../src/chimes/bells.cpp -o "$B/ch" && "$B/ch" check
+python3 ../lang/lang.py gen --check
+python3 ../lang/lang.py check

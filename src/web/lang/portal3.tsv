@@ -1,0 +1,218 @@
+# single words of the portal
+update	обновить
+new	новое
+connecting...	соединение...
+host	имя
+uptime	работает
+upstream	исходный проект
+auto	авто
+preview	просмотр
+tip	совет
+restart	перезапуск
+installed	установлена
+version	версия
+built	собрана
+or	или
+care	осторожно
+danger	опасно
+frames,	кадров,
+filled	заполнено
+placed	размещено
+sel	выбр.
+selected	выбрано
+seconds	секунд
+disabled	выключено
+presses	нажатий
+messages,	сообщений,
+live	сейчас
+connecting	соединение
+page	экран
+style	стиль
+next	далее
+knob	ручка
+refresh	обновить
+artist	исполнитель
+album	альбом
+source	источник
+position	место
+player	плеер
+players	плееры
+selection	выбор
+commands	команды
+refused	отказано
+topics	темы
+fetched	получено
+window	период
+hold	держать
+rebal	ребаланс.
+folded	свёрнуто
+received	принято
+config	настройка
+settings	настройки
+windows	периоды
+port	порт
+vessels	судов
+seen	видно
+clockwise	по часовой
+anticlockwise	против часовой
+clicks	щелчков
+long	долгих
+detents	делений
+in	через
+checked	проверено
+here	здесь
+pc	ПК
+stations	станций
+dropped	отброшено
+listed	в списке
+day	день
+time	время
+flight	рейс
+status	состояние
+data	данные
+now	сейчас
+gate	выход
+ago	назад
+old	давности
+calls,	вызовов,
+vessel	судно
+length	длина
+range	даль
+speed	скорость
+km	км
+kn	уз
+clips	клипов
+uploaded,	загружено,
+none	нет
+symbol	символ
+weight	доля
+remove	убрать
+entry	запись
+proxy	замена
+unavailable	недоступно
+app	приложение
+over	больше
+payloads	посылок
+published,	отправлено,
+sent	отправлено
+writes	записей
+failed	не удалось
+last	последний
+The radar reports three targets at a time and the page draws them on a fan 60 px deep. 4 metres suits a living room; at 6 the people sit in the bottom third of it. Beware 2: anyone further than that is dropped, so a person standing 2.1 m away shows as an empty room. Changing this redraws the page from scratch.	Радар сообщает о трёх целях сразу, и экран рисует их на веере глубиной 60 точек. Для гостиной подходят 4 метра; при 6 люди окажутся в нижней трети. С 2 осторожно: всё, что дальше, отбрасывается, и человек в 2,1 м от радара выглядит как пустая комната. После смены экран рисуется заново.
+bars	полос
+setting	настройка
+Changed digits break into fragments and reassemble. Off = digits just blink and swap. Default on.	Сменившиеся цифры рассыпаются на осколки и собираются заново. Если выключить, они просто мигнут и сменятся. По умолчанию вкл.
+. Metrics themselves are chosen in the companion app (up to 20).	. Сами метрики выбираются в приложении на ПК (до 20).
+. Letters, numbers and hyphens only.	. Только латинские буквы, цифры и дефис.
+-- Select Region --	-- Выберите регион --
+. Off keeps all of them out of the knob and the carousel.	. Если выключить, ручка и автосмена их не показывают.
+. This browser needs the internet for it.	. Для этого браузеру нужен интернет.
+# colours of the clock styles
+Metric text	Текст метрик
+Bar fill	Заполнение полосы
+Bar outline	Контур полосы
+Hat	Кепка
+Overalls	Комбинезон
+Skin	Кожа
+Shoes	Ботинки
+Food	Еда
+Invader / ship	Захватчик / корабль
+Laser	Лазер
+I piece	Фигура I
+O piece	Фигура O
+T piece	Фигура T
+S piece	Фигура S
+Z piece	Фигура Z
+J piece	Фигура J
+L piece	Фигура L
+Dino	Динозавр
+Cactus	Кактус
+Pterodactyl	Птеродактиль
+Ground	Земля
+Ship	Корабль
+Rocks	Камни
+Ball	Мяч
+Paddle	Ракетка
+Goomba	Гумба
+Spiny	Спайни
+Koopa	Купа
+Star	Звезда
+Mushroom	Гриб
+Fireball	Огненный шар
+Rain	Дождь
+Rain head	Головная капля
+Blue light cycle	Синий световой цикл
+Orange light cycle	Оранжевый световой цикл
+Icon	Значок
+Rain / effects	Дождь / эффекты
+Bars (bottom)	Столбики (низ)
+Bars (middle)	Столбики (середина)
+Bars (top) + peaks	Столбики (верх) и пики
+Graticule	Сетка
+Trace	Луч
+Trace at full deflection	Луч на полном размахе
+# states
+idle	ждёт
+listening	слушает
+ignored	пропущено
+(default)	(по умолчанию)
+playing	играет
+paused	пауза
+stalled	завис
+# time zones
+Central European (Poland, Germany, France, Italy, Spain)	Центральная Европа (Польша, Германия, Франция, Италия, Испания)
+Eastern European (Finland, Greece, Romania, Bulgaria)	Восточная Европа (Финляндия, Греция, Румыния, Болгария)
+British (UK, Ireland)	Великобритания и Ирландия
+Western European (Portugal)	Западная Европа (Португалия)
+Central Balkan (Hungary, Slovakia, Czechia)	Венгрия, Словакия, Чехия
+Scandinavian (Sweden, Norway, Denmark)	Скандинавия (Швеция, Норвегия, Дания)
+Baltic (Lithuania, Latvia, Estonia)	Балтия (Литва, Латвия, Эстония)
+Ukraine (Kyiv)	Украина (Киев)
+Russia (Moscow - no DST)	Россия (Москва, без летнего времени)
+Belarus (Minsk - no DST)	Беларусь (Минск, без летнего времени)
+US Eastern (New York, Washington)	США, восток (Нью-Йорк, Вашингтон)
+US Central (Chicago, Texas)	США, центр (Чикаго, Техас)
+US Mountain (Denver)	США, горное время (Денвер)
+US Pacific (Los Angeles, San Francisco)	США, запад (Лос-Анджелес, Сан-Франциско)
+Alaska (Anchorage)	Аляска (Анкоридж)
+Hawaii (Honolulu - no DST)	Гавайи (Гонолулу, без летнего времени)
+Canada Eastern (Toronto, Montreal)	Канада, восток (Торонто, Монреаль)
+Canada Central (Winnipeg)	Канада, центр (Виннипег)
+Canada Mountain (Edmonton)	Канада, горное время (Эдмонтон)
+Canada Pacific (Vancouver)	Канада, запад (Ванкувер)
+Mexico Central (Mexico City - no DST)	Мексика, центр (Мехико, без летнего времени)
+Mexico Pacific (Tijuana)	Мексика, запад (Тихуана)
+South America (Brazil, Argentina - no DST)	Южная Америка (Бразилия, Аргентина, без летнего времени)
+Chile (Santiago)	Чили (Сантьяго)
+Colombia (Bogota - no DST)	Колумбия (Богота, без летнего времени)
+Peru (Lima - no DST)	Перу (Лима, без летнего времени)
+Australian Eastern (Sydney, Melbourne)	Австралия, восток (Сидней, Мельбурн)
+Australian Central (Adelaide)	Австралия, центр (Аделаида)
+Australian Western (Perth - no DST)	Австралия, запад (Перт, без летнего времени)
+New Zealand (Auckland)	Новая Зеландия (Окленд)
+Japan (Tokyo - no DST)	Япония (Токио, без летнего времени)
+China (Shanghai, Beijing - no DST)	Китай (Шанхай, Пекин, без летнего времени)
+Hong Kong (no DST)	Гонконг (без летнего времени)
+Singapore (no DST)	Сингапур (без летнего времени)
+South Korea (Seoul - no DST)	Южная Корея (Сеул, без летнего времени)
+Taiwan (Taipei - no DST)	Тайвань (Тайбэй, без летнего времени)
+Philippines (Manila - no DST)	Филиппины (Манила, без летнего времени)
+Indonesia (Jakarta - no DST)	Индонезия (Джакарта, без летнего времени)
+Thailand (Bangkok - no DST)	Таиланд (Бангкок, без летнего времени)
+Pakistan (Karachi, Islamabad - no DST)	Пакистан (Карачи, Исламабад, без летнего времени)
+Central Asia (Tashkent, Uzbekistan - no DST)	Центральная Азия (Ташкент, без летнего времени)
+India (Mumbai, Delhi - no DST)	Индия (Мумбаи, Дели, без летнего времени)
+Israel (Jerusalem)	Израиль (Иерусалим)
+Turkey (Istanbul - no DST)	Турция (Стамбул, без летнего времени)
+UAE (Dubai - no DST)	ОАЭ (Дубай, без летнего времени)
+Saudi Arabia (Riyadh - no DST)	Саудовская Аравия (Эр-Рияд, без летнего времени)
+Egypt (Cairo)	Египет (Каир)
+South Africa (Johannesburg - no DST)	ЮАР (Йоханнесбург, без летнего времени)
+Nigeria (Lagos - no DST)	Нигерия (Лагос, без летнего времени)
+Kenya (Nairobi - no DST)	Кения (Найроби, без летнего времени)
+Atlantic (Azores)	Атлантика (Азорские острова)
+Cape Verde (no DST)	Кабо-Верде (без летнего времени)
+Iceland (Reykjavik - no DST)	Исландия (Рейкьявик, без летнего времени)
+Greenland (Nuuk)	Гренландия (Нуук)
+UTC (Universal Coordinated Time)	UTC (всемирное координированное время)
+US Arizona (Phoenix - no DST)	США, Аризона (Финикс, без летнего времени)

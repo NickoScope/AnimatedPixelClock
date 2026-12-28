@@ -1,5 +1,6 @@
 -- @name iris
 -- @ru Диафрагма фотоаппарата
+-- @en Camera iris
 PERIOD = 2.3
 MOOD = "shutter"
 -- seven steel blades close with a turn, the shutter snaps, they open on the next picture

@@ -1,5 +1,6 @@
 -- @name film_run
 -- @ru Плёнка убегает
+-- @en Film runs away
 PERIOD = 2.6
 MOOD = "film"
 -- the strip: pictures of 64 lines with 6 between them, holes at both sides, a lamp that flickers, scratches, dust

@@ -1,5 +1,6 @@
 -- @name cloud
 -- @ru Набегает облако
+-- @en A cloud rolls in
 PERIOD = 2.6
 MOOD = "airy"
 local F = [[

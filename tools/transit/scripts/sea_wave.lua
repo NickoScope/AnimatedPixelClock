@@ -1,5 +1,6 @@
 -- @name sea_wave
 -- @ru Смывает волной
+-- @en Washed away by a wave
 PERIOD = 2.7
 MOOD = "sea"
 local F = [[

@@ -1,5 +1,6 @@
 -- @name film_speed
 -- @ru Проектор сбился со скорости
+-- @en The projector loses its pace
 PERIOD = 3
 MOOD = "film"
 -- the strip: pictures of 64 lines with 6 between them, holes at both sides, a lamp that flickers, scratches, dust

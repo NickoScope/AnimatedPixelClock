@@ -27,7 +27,7 @@ using namespace transit;
 const int kMost = 240; const size_t kBytes = 49152;
 const char *const kFolder = "/transit", *const kState = "/transit/.state";
 
-struct Item { char name[32], ru[96]; uint16_t ms; uint32_t bytes; bool plain, agent, off, used, broken; };
+struct Item { char name[32], ru[96], en[64]; uint16_t ms; uint32_t bytes; bool plain, agent, off, used, broken; };
 struct Pictures { uint8_t a[N * 3], b[2][N * 3]; Score score; Item item[kMost]; };
 PSRAM_OBJECT(Pictures, P);
 struct {
@@ -40,7 +40,7 @@ struct {
 
 String file(const char *name) { return String(kFolder) + "/" + name + ".lua"; }
 bool goodName(const char *n) { const size_t k = strlen(n); if (k < 2 || k > 31) return false; for (; *n; n++) if (!((*n >= 'a' && *n <= 'z') || (*n >= '0' && *n <= '9') || *n == '_')) return false; return true; }
-int find(const String &name) { for (int i = 0; i < S.n; i++) if (name.equalsIgnoreCase(P.item[i].name) || (name.length() && name.equalsIgnoreCase(P.item[i].ru))) return i; return -1; }
+int find(const String &name) { for (int i = 0; i < S.n; i++) if (name.equalsIgnoreCase(P.item[i].name) || (name.length() && (name.equalsIgnoreCase(P.item[i].ru) || name.equalsIgnoreCase(P.item[i].en)))) return i; return -1; }
 
 // What a script says of itself: "-- @ru ..." in its head, and its PERIOD.
 void head(const char *t, Item &x) {
@@ -52,6 +52,7 @@ void head(const char *t, Item &x) {
     o[k] = 0;
   };
   after("-- @ru ", x.ru, sizeof x.ru); if (!x.ru[0]) strlcpy(x.ru, x.name, sizeof x.ru);
+  after("-- @en ", x.en, sizeof x.en);
   x.plain = strstr(t, "-- @plain") != nullptr; x.agent = strstr(t, "-- @by agent") != nullptr;
   const char *p = strstr(t, "\nPERIOD"); if (p && (p = strchr(p, '='))) x.ms = (uint16_t)constrain((int)(atof(p + 1) * 1000), 300, 8000); else x.ms = 1500;
 }
@@ -280,7 +281,8 @@ void list(const char *said = nullptr) {
   JsonArray a = d["list"].to<JsonArray>();
   for (int i = 0; i < S.n; i++) {
     const Item &x = P.item[i]; JsonObject o = a.add<JsonObject>();
-    o["name"] = x.name; o["ru"] = x.ru; o["ms"] = x.ms; o["bytes"] = x.bytes;
+    o["name"] = x.name; o["ru"] = x.ru; if (x.en[0]) o["en"] = x.en;
+    o["ms"] = x.ms; o["bytes"] = x.bytes;
     if (x.plain) o["plain"] = true;
     if (x.agent) o["agent"] = true;
     if (x.off) o["off"] = true;

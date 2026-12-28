@@ -1,5 +1,6 @@
 -- @name sakura
 -- @ru Лепестки сакуры
+-- @en Cherry blossom petals
 PERIOD = 3.4
 MOOD = "airy"
 local F = [[

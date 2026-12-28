@@ -286,7 +286,12 @@ bool betweenStep() {
   if (at >= 1) return false;
   t->stage.b = t->b;
   t->canvas.clock.phase = at < .001f ? .001f : at;
-  if (!t->fx.draw()) { snprintf(t->err, sizeof t->err, "%s", t->fx.error()); dbgLogf("[transit] %s: %s\n", t->name, t->err); t->fx.close(); t->state = -1; return false; }
+  static uint8_t late = 0;                 // one frame Wi-Fi stole the time of is passed over, as a screen's is
+  if (!t->fx.draw()) {
+    if (strstr(t->fx.error(), "over the time budget") && ++late < 4) return true;
+    late = 0; snprintf(t->err, sizeof t->err, "%s", t->fx.error()); dbgLogf("[transit] %s: %s\n", t->name, t->err); t->fx.close(); t->state = -1; return false;
+  }
+  late = 0;
   portENTER_CRITICAL(&s_mux);
   const uint8_t w = t->work; t->work = t->ready; t->ready = w; t->fresh = t->any = true;
   portEXIT_CRITICAL(&s_mux);

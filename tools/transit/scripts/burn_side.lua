@@ -1,5 +1,6 @@
 -- @name burn_side
 -- @ru Огонь сбоку
+-- @en Fire from the side
 PERIOD = 2.1
 local change = {
   kind = "mask", order = "right", noise = 0.4, soft = 0.02,

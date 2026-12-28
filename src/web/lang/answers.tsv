@@ -1,0 +1,439 @@
+# src/link/sense.cpp
+the camera is busy	камера занята
+the camera is not connected	камера не на связи
+this face is already saved under the name	это лицо уже записано под именем
+: it has to be forgotten first	: сначала его нужно забыть
+no face visible: come closer, add more light and look into the camera	лица не видно: нужно подойти ближе, больше света и смотреть в камеру
+the setting was not saved	настройка не записалась
+no such effect	такого эффекта нет
+a photo is already being taken	снимок уже делается
+the microphone is not connected	микрофон не на связи
+a recording is already running	запись уже идёт
+a video is already being recorded	видео уже пишется
+the card failed	карта отказала
+no such name	такого имени нет
+nothing to show	показывать нечего
+the photo did not open	снимок не открылся
+the screen did not switch	экран не переключился
+nothing to save	сохранять нечего
+not ready yet	ещё не готово
+a video is being recorded now	сейчас пишется видео
+the camera is recording a video now	камера сейчас пишет видео
+there is no effect with that name	эффекта с таким именем нет
+the Sense module with the LED strip is not connected	модуль Sense с лентой не на связи
+name is required: a short name in Russian, up to 20 letters	нужно name: короткое имя по-русски, до 20 букв
+error:	ошибка:
+error: not a single LED lit up in six seconds	ошибка: за шесть секунд не зажёгся ни один светодиод
+custom effects already:	своих эффектов уже
+: forget an unneeded one first (light_forget)	: сначала забудь ненужный (light_forget)
+not saved: no space	не записалось: нет места
+. Saved. Test: in silence the light is	. Сохранён. Проба: в тишине свет
+%, changing:	%, меняется
+; with music the light is	; под музыку свет
+the case light for the answer is ready	свет корпуса к ответу готов
+LED strip: for	лента: на
+s, then the previous light returns	с, потом вернётся прежний свет
+there is no custom effect yet	своего эффекта ещё нет
+switched off	выключена
+steady light	ровный свет
+breathing	дыхание
+rainbow	радуга
+two-color wave	волна из двух цветов
+comet	комета
+fire	огонь
+twinkle	мерцание
+to the music	под музыку
+volume bar	столбик громкости
+bar from the center	столбик от центра
+beat flashes	вспышки на удары
+color organ	цветомузыка
+television	телевизор
+fireplace	камин
+matrix	матрица
+fireworks	фейерверк
+color test	проверка цветов
+custom effect	свой эффект
+ambient light, from the screen colors	окружающий свет, по цветам экрана
+crystal ball mist	туман хрустального шара
+by air quality	по чистоте воздуха
+LED strip:	лента:
+, color	, цвет
+, brightness	, яркость
+Sense could not make out the faces in this photo.	Лица на этом снимке Sense не разобрал.
+Sense found no faces in the photo.	Лиц на снимке Sense не нашёл.
+Faces found by Sense:	Sense нашёл лиц:
+. Left to right:	. Слева направо:
+an unknown face	незнакомое лицо
+this is	это
+this may be	возможно, это
+, not certain	, уверенности нет
+(left)	(слева)
+(right)	(справа)
+(middle)	(посередине)
+. The names were entered by the panel's owner.	. Имена завёл сам хозяин панели.
+a name is 2 to 20 letters	имя от 2 до 20 букв
+no SD card: nowhere to keep the face database	нет SD-карты: базу лиц хранить негде
+already memorizing another face	уже запоминаю другое лицо
+face saved under the name	лицо запомнено под именем
+, good photos:	, удачных снимков
+# src/sdfiles/sd_files.cpp
+that file or folder no longer exists	такого файла или папки уже нет
+that name is already taken	такое имя уже занято
+no space on the card	на карте нет места
+the card is not responding	карта не отвечает
+no card in the slot, or it is not formatted as FAT32	карты нет в слоте, или она не в формате FAT32
+the card is not mounted	карта не подключена
+the card is busy, try again	карта занята, попробуйте ещё раз
+that name is not allowed	такое имя не подходит
+that is the card itself	это сама карта
+not everything could be deleted: a file is in use or the card failed	не всё удалось удалить: файл занят или карта отказала
+part of the file did not arrive	кусок файла не дошёл
+the upload broke off, start again	загрузка сбилась, начните заново
+# src/agent/errands.cpp
+the Sense module is not responding	модуль Sense не отвечает
+the room sensor is silent	датчик в комнате молчит
+weak Wi-Fi,	слабый Wi-Fi,
+dBm	дБм
+memory left for Wi-Fi dropped to	памяти для Wi-Fi оставалось
+bytes	байт
+no fresh weather data	нет свежей погоды
+little space left for files	мало места для файлов
+the climate log is not being written	журнал климата не пишется
+could not save:	не записалось:
+files:	файлов
+done	сделано
+alarm	будильник
+timer	таймер
+brief	сводка
+chart	график
+Panel check:	Проверка панели:
+the panel is fine	панель в порядке
+backup:	копия:
+screen on	экран включён
+screen off	экран погашен
+brightness	яркость
+the screen	экрана
+screen	экран
+no LED strip	ленты нет
+asked	спрошено у
+the source	источника
+is missing or the queue is full	нет или очередь полна
+(late by	(позже на
+min)	мин)
+no Anthropic key	нет ключа Anthropic
+the previous question of this kind is not finished yet	прошлый такой вопрос ещё не закончен
+the agent is busy	агент занят
+not asked:	не спрошено:
+asked Claude	спрошено у Claude
+today at	сегодня в
+tomorrow at	завтра в
+This is a paid question, usually 3-9 cents each time; the limit is	Это платный вопрос, обычно 3-9 центов за раз; предел
+a day and $	в день и $
+a month.	в месяц.
+It is night at that time, so it will be shown in the morning. To get it right away, say “alarm” (in Russian).	В это время ночь: покажу утром. Чтобы сразу, скажите «будильник».
+No errands yet.	Дел пока нет.
+(paused)	(на паузе)
+there are 40 errands already, delete some	дел уже 40, удалите лишние
+Couldn't make out the time or the task. Say it in Russian, for example “remind me tomorrow at 9 to call Mom”. For anything complex, ask the agent a normal question.	Не понял время или что сделать. Например: «напомни завтра в 9 позвонить маме». Сложное попросите у агента обычным вопросом.
+no such errand	такого дела нет
+answer received, $	ответ получен, $
+no answer, $	ответа нет, $
+once more:	ещё раз:
+When? Give a time, in Russian, for example “remind me tomorrow at 9 a.m. …” or “timer for 10 minutes”.	Когда? Скажите время, например: «напомни завтра в 9 утра …» или «таймер на 10 минут».
+There are 40 errands already, delete some first.	Дел уже 40, сначала удалите лишние.
+Errands removed:	Убрал, дел:
+There is nothing like that.	Такого нет.
+source:	источник:
+errands are unavailable	дела недоступны
+errand deleted	дело удалено
+no errand with that number	дела с таким номером нет
+there are 40 errands already	дел уже 40
+# src/agent/links.cpp
+without https only on the home network	без https можно только в домашней сети
+no Wi-Fi	нет Wi-Fi
+cannot reach	нет связи с
+did not answer in time	не успел ответить
+the response is over 48 KB: use an address that returns less	ответ больше 48 КБ: нужен адрес, который отдаёт меньше
+the response could not be parsed	ответ не разобран
+the address has moved:	адрес переехал:
+the server refused access: check the key	сервер не пустил: проверьте ключ
+the server replied	сервер ответил
+this source needs a query: what to search for	этому источнику нужен запрос: что искать
+the response is not JSON	в ответе не JSON
+the response has no field	в ответе нет поля
+this is not an MCP server	это не сервер MCP
+the server did not list its tools	сервер не назвал инструменты
+name: Latin letters, digits, - and _, up to 24	имя: латинские буквы, цифры, - и _, до 24
+the key contains a line break or is too long	в ключе есть перенос строки или он слишком длинный
+too long: up to 200 bytes per field	слишком длинно: до 200 байт в поле
+header: Latin letters and hyphens, for example Authorization	заголовок: латинские буквы и дефис, например Authorization
+there are 8 connectors already	коннекторов уже 8
+there are 20 sources already	источников уже 20
+no such skill	такого навыка нет
+no such item	такого нет
+the previous check is still running	прошлая проверка ещё идёт
+the network is busy, try again	сеть занята, попробуйте ещё раз
+nothing has been checked	ничего не проверялось
+the skill is over 6000 bytes, the most one tool reply can hold	навык длиннее 6000 байт: столько помещается в один ответ инструмента
+a skill starts like this: ---, name: a name in Latin letters, description: when it is needed, ---, then the text	навык начинается так: ---, name: имя латиницей, description: когда он нужен, ---, а дальше текст
+the guide is over 96000 bytes	руководство длиннее 96000 байт
+answer received	ответ получен
+failed:	не вышло:
+# src/agent/agent.cpp
+there is no such transition on the panel	такой смены на панели нет
+Already done:	Сделано:
+. Could not tell more about it.	. Рассказать подробнее не вышло.
+Done,	Готово,
+no space	нет места
+screen name: Latin letters, digits and _, 2 to 24 characters	имя экрана: латинские буквы, цифры и _, от 2 до 24 знаков
+a screen with this name already exists and the agent did not draw it: choose another name	экран с таким именем уже есть, и рисовал его не агент: нужно другое имя
+this is a photograph, not a drawing: only a draw_scene drawing can become a screen	это не рисунок, а фотография: экраном становится только рисунок draw_scene
+nothing has been drawn yet: draw_scene is needed first	рисунка ещё не было: сначала нужен draw_scene
+this is a rework of another screen: only the owner can send it to the public gallery	это переделка другого экрана: в открытую галерею её отправит только сам хозяин
+the screen is already set aside for the gallery	экран уже отложен для галереи
+a draw_scene drawing is needed first	сначала нужен рисунок draw_scene
+all screen slots are taken (	все места для экранов заняты (
+): delete one on the portal, Effects & clips	): удалите лишний на портале, Effects & clips
+installed on the panel	установлен на панель
+and set aside for the gallery: it will be sent to GitHub from a computer once the owner confirms	и отложен для галереи: на GitHub его отправят с компьютера, когда хозяин подтвердит
+it did not work:	не получилось:
+nothing to save: nothing has been drawn yet	сохранять нечего: рисунка ещё не было
+no such drawing	такого рисунка нет
+the agent is thinking, wait for the answer	агент сейчас думает, подождите ответа
+# src/agent/panel/tasks.cpp
+room temperature	температура в комнате
+room humidity	влажность в комнате
+air quality	чистота воздуха
+pressure	давление
+outdoor temperature	температура на улице
+rain now	дождь сейчас
+precipitation tomorrow, mm	осадки завтра, мм
+low tonight and tomorrow	минимум ночью и завтра
+reading	показатель
+on Mondays	по понедельникам
+on Tuesdays	по вторникам
+on Wednesdays	по средам
+on Thursdays	по четвергам
+on Fridays	по пятницам
+on Saturdays	по субботам
+on Sundays	по воскресеньям
+January	января
+February	февраля
+March	марта
+April	апреля
+May	мая
+June	июня
+July	июля
+August	августа
+September	сентября
+October	октября
+November	ноября
+December	декабря
+Mon.	пн
+Tue.	вт
+Wed.	ср
+Thu.	чт
+Fri.	пт
+Sat.	сб
+Sun.	вс
+this is not an errand: an object with the when and steps fields is needed	это не задание: нужен объект с полями when и steps
+name is longer than 60 bytes	name длиннее 60 байт
+when: once, daily, every, monthly, yearly, sunrise, sunset, if or cron	when: once, daily, every, monthly, yearly, sunrise, sunset, if или cron
+days: digits from 1 (Monday) to 7 (Sunday)	days: цифры от 1 (понедельник) до 7 (воскресенье)
+a time is needed: at HH:MM	нужно время: at ЧЧ:ММ
+shift: from -720 to 720 minutes	shift: от -720 до 720 минут
+day: from 1 to 31	day: от 1 до 31
+month: from 1 to 12	month: от 1 до 12
+in: after how many minutes, from 1 to 525600	in: через сколько минут, от 1 до 525600
+date: YYYY-MM-DD	date: ГГГГ-ММ-ДД
+that time has already passed	это время уже прошло
+cron: five fields, for example 0 9 * * 1-5	cron: пять полей, например 0 9 * * 1-5
+this cron line never matches any day	такого дня по этой строке cron не бывает
+late: from 0 to 10080 minutes	late: от 0 до 10080 минут
+every: from 1 to 1440 minutes	every: от 1 до 1440 минут
+what: room_c, room_rh, air, press, out_c, rain_now, rain_soon, min_next or api	what: room_c, room_rh, air, press, out_c, rain_now, rain_soon, min_next или api
+one of the two is needed: above or below	нужно одно из двух: above или below
+source is longer than 20 characters	source длиннее 20 знаков
+what api needs source: the name of a connected API	для what api нужен source: имя подключённого API
+hold: 0-1440 minutes, again: 5-10080 minutes	hold: 0-1440 минут, again: 5-10080 минут
+a steps array is needed	нужен массив steps
+no more than four steps	шагов не больше четырёх
+do: say, alarm, timer, brief, climate, show, light, screen, brightness, sound, health, backup, api or ask	do: say, alarm, timer, brief, climate, show, light, screen, brightness, sound, health, backup, api или ask
+a step's text is longer than 600 bytes	text шага длиннее 600 байт
+a step's name is longer than 38 bytes	name шага длиннее 38 байт
+say and ask steps need text	шагу say и ask нужен text
+show, api and sound steps need name	шагу show, api и sound нужен name
+a brightness step needs value from 1 to 100	шагу brightness нужен value от 1 до 100
+a light step needs name or color	шагу light нужен name или color
+steps is empty: what should be done?	steps пуст: что делать?
+paid errand: no more than once an hour	платное дело: не чаще раза в час
+paid errand: again of at least 60 minutes	платное дело: again не меньше 60 минут
+Brief	Сводка
+Panel check	Проверка панели
+Errand	Дело
+every day	каждый день
+on weekdays	по будням
+on weekends	по выходным
+days	сут
+h	ч
+min	мин
+at	в
+every	каждые
+to	до
+monthly on day	каждый месяц
+, at	числа в
+yearly on	каждый год
+exactly	за
+just	через
+before sunrise	до рассвета
+before sunset	до заката
+after sunrise	после рассвета
+after sunset	после заката
+at sunrise	на рассвете
+at sunset	на закате
+on cron schedule	по расписанию cron
+when	когда
+for longer than	дольше
+, then	, затем
+remind:	напомнить:
+wake up	разбудить
+show the brief	показать сводку
+show the climate chart for the last	показать график климата за
+show	показать
+for	на
+turn on the light	включить свет
+turn the screen on	включить экран
+turn the screen off	погасить экран
+set brightness to	поставить яркость
+check the panel	проверить панель
+back up the settings	сделать копию настроек
+check	узнать
+turn the sound off	выключить звук
+ask Claude:	спросить Claude:
+daily limit of paid errands reached	дневной предел платных дел
+monthly spending limit for errands reached	месячный предел расходов на дела
+# src/agent/panel/tasks_words.cpp
+Alarm	Будильник
+# src/transit/transitions.cpp
+name: 2 to 31 characters, only a-z, 0-9 and _	имя: от 2 до 31 знака, только a-z, 0-9 и _
+the script is empty or larger than 48 KB	скрипт пуст или длиннее 48 КБ
+there are 240 transitions on the panel already, delete some	на панели уже 240 смен, удалите лишние
+rejected:	не принято:
+transition	смена
+”) is on the panel, a frame takes	») на панели, кадр рисуется за
+, which is slow: it will be jerky	, это медленно: будет идти рывками
+; it will play at the next screen change	; сыграет при ближайшей смене экрана
+all transitions are new again	все смены снова новые
+transitions have sound	смены звучат
+transitions are silent	смены без звука
+the LED strip lights up with transitions	лента светит вместе со сменами
+the LED strip ignores transitions	лента на смены не отвечает
+value from 40 to 250, 100 is normal	value от 40 до 250, 100 обычная
+transition speed	скорость смен
+will play at the next screen change	сыграет при ближайшей смене экрана
+cannot be read	не читается
+was not deleted	не удалилась
+deleted from the panel; it stays in the gallery on GitHub	удалена с панели; в галерее на GitHub она остаётся
+is back in rotation	снова в игре
+screen transitions are on	смены экранов включены
+screens now change instantly, without transitions	экраны меняются сразу, без смен
+transitions	смены
+on	включены
+, speed	, скорость
+%, sound	%, звук
+available	есть
+, LED strip	, лента
+; on the panel	; на панели
+, turned off	, выключено
+, shown in this round	, в этом круге показано
+(turned off)	(выключена)
+(by the agent)	(твоя)
+(has an error)	(с ошибкой)
+# src/transit/tr_lua.cpp
+ease: linear, in, out, inout, back or bounce	ease: linear, in, out, inout, back или bounce
+kind: pieces, mask, warp, morph, fold, cube or mosaic	kind: pieces, mask, warp, morph, fold, cube или mosaic
+via: a color like #FFFFFF	via: цвет вида #FFFFFF
+who: out, in or both	who: out, in или both
+the pieces never leave: dx, dy, gravity, burst, swirl, scale 0, fade, flip or tornado is needed	куски никуда не деваются: нужен dx, dy, gravity, burst, swirl, scale 0, fade, flip или tornado
+edge: up to five colors like #FF8800	edge: до пяти цветов вида #FF8800
+by: light, hue or random	by: light, hue или random
+tr.field: no more than five formulas in one transition	tr.field: не больше пяти формул в одной смене
+tr.field: up to 12 named numbers: {R=5}	tr.field: до 12 чисел по именам: {R=5}
+tr.run: one table per transition, create it once, before draw()	tr.run: одна таблица на смену, сделай её один раз, до draw()
+# src/transit/shader.cpp
+line	строка
+the expression is too long, split it into lines	слишком длинное выражение, разбей на строки
+the program is too long	программа слишком длинная
+too many numbers	слишком много чисел
+too many parentheses	слишком много скобок
+a : is needed after ?	после ? нужно :
+the condition must be a number	условие должно быть числом
+unclosed parenthesis	не закрыта скобка
+not a number	не число
+not understood: “	непонятно: «
+the expression is cut off	выражение оборвано
+no such name:	нет такого имени:
+a function takes no more than three values	у функции не больше трёх значений
+a comma is needed between values	между значениями нужна запятая
+: values needed:	: нужно значений
+numbers are needed here, not a color	здесь нужны числа, а не цвет
+mono: one color is needed	mono: нужен один цвет
+no such function:	нет такой функции:
+the code is longer than 4000 characters	код длиннее 4000 знаков
+a line starts with a name: name = expression	строка начинается с имени: имя = выражение
+an = is needed after the name	после имени нужно =
+a semicolon or a new line is needed between statements	между действиями нужна точка с запятой или новая строка
+out must be a color: old, new, mix, rgb, hsv	out должен быть цветом: old, new, mix, rgb, hsv
+too many names	слишком много имён
+the line out = color is missing	нет строки out = цвет
+too heavy:	слишком тяжело:
+operations per pixel, up to 260 allowed	действий на точку, можно до 260
+# src/night/night_clock.cpp
+night clock	ночные часы
+from and to: time HH:MM	from и to: время ЧЧ:ММ
+night brightness from 1 to	ночная яркость от 1 до
+# src/chimes/chimes_score.h
+Big Ben, Westminster	Биг-Бен, Вестминстер
+Each quarter has its own tune, the Great Bell strikes the hour; first stroke exactly at :00	Каждая четверть своя, час бьёт Большой колокол; первый удар ровно в :00
+Kremlin chimes	Кремлёвские куранты
+A peal of bells 1, 2, 3 and 4 times, then the hours	Перебор колоколов 1, 2, 3 и 4 раза, затем часы
+Mayak radio	Радио «Маяк»
+At :00 and :30 the call sign on a vibraphone and six pips, the sixth exactly on time	В :00 и :30 позывные на вибрафоне и шесть сигналов, шестой ровно в срок
+Ship's bell	Корабельная рында
+Ship's bells every half hour, struck in pairs, following the dog watches	Склянки каждые полчаса, парами, с учётом собачьих вахт
+Minute repeater	Минутный репетир
+Hours low, quarters as double strikes, minutes high	Часы низко, четверти двойным, минуты высоко
+Cuckoo clock	Часы с кукушкой
+Cuckoos once per hour counted, with a gong; once on the half hour	Кукует столько, сколько часов, с гонгом; в половину один раз
+Whittington	Уиттингтон
+Eight bells, four quarters	Восемь колоколов, четыре четверти
+St. Michael	Сент-Майкл
+Eight bells from Charleston	Восемь колоколов из Чарльстона
+Trinity, New York	Тринити, Нью-Йорк
+Six bells, 1910	Шесть колоколов, 1910
+Canterbury	Кентербери
+Six bells, 1913	Шесть колоколов, 1913
+Winchester	Винчестер
+Six cathedral bells	Шесть колоколов собора
+Japanese school	Японская школа
+Kin-kon-kan-kon, every hour	Кин-кон-кан-кон, каждый час
+BBC time signal	Сигналы BBC
+Five short pips and a long one, exactly at :00	Пять коротких и длинный, ровно в :00
+NHK time signal, Japan	Сигнал NHK, Япония
+Three at 440 Hz and one at 880 Hz exactly at :00	Три по 440 Гц и 880 Гц ровно в :00
+# src/sound/signals.h
+Bell	Звоночек
+Message	Сообщение
+Attention	Внимание
+Time's up	Время вышло
+Good morning	Доброе утро
+Evening	Вечер
+Welcome	Добро пожаловать
+See you	До встречи
+Quarter hour	Четверть часа
+Victory	Победа
+Failed	Не вышло
+Coin	Монетка
+Drops	Капли
+Thunder	Гром
+Space	Космос

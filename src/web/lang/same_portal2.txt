@@ -1,0 +1,75 @@
+Lua
+Claude
+HA
+Home Assistant
+Open-Meteo
+Pelyr
+FlightAware AeroAPI
+Realtime Trains
+GitHub
+25 fps
+px ui-monospace,Menlo,Consolas,monospace
+FLIGHTS
+YACHTS
+MA
+PLAYER
+CLICK: TUNE, VOLUME
+Departures
+Arrivals
+Plat
+Expt
+Time
+Destination
+Page 1 of 2
+Page 1 of
+Waiting for
+On time
+Cancelled
+Arrived
+AE
+TH
+SS
+IJ
+OE
+NFC
+NFD
+Hz
+pn-row pn-group
+Enter
+GLD
+Guildford
+WAT
+London Waterloo
+WOK
+Woking
+RDG
+Reading
+GTW
+Gatwick Airport
+LRD
+London Road (Guildford)
+Europe/London
+WAITING
+MMSI
+KB ·
+GB
+RIFF
+WAVE
+"] .mk-fold-sum
+field full
+chip-tray mk-chips
+btn btn-sm
+mk-pos head
+input, select
+VFINX
+VBMFX
+card mk-fold
+· TWR
+· ANN
+· XIRR
+· MDD
+· TER
+Home Assistant.
+DOMContentLoaded
+st err
+hint err

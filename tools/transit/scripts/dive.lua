@@ -1,5 +1,6 @@
 -- @name dive
 -- @ru Полёт сквозь экран
+-- @en Flight through the screen
 -- @plain
 PERIOD = 1.3
 local change = {

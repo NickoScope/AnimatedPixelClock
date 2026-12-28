@@ -17,7 +17,7 @@ with tempfile.TemporaryDirectory() as t:
     far = lambda p, q: sum(abs(x - y) for x, y in zip(p[::7], q[::7])) / len(p[::7])
     def one(f):
         x = f.read_text(encoding="utf-8"); raw, e = run(x, f.stem); out = []
-        if not re.match(r"-- @name " + f.stem + r"\n-- @ru \S", x): out.append("its head is not @name, @ru")
+        if not re.match(r"-- @name " + f.stem + r"\n-- @ru \S.*\n-- @en [A-Z]", x): out.append("its head is not @name, @ru, @en")
         if not raw: return [f"{f.stem}: {e[:300]}"]
         fr = [raw[i * 24576:(i + 1) * 24576] for i in range(F)]
         if far(fr[0], a) > 100: out.append(f"begins far from the old picture ({far(fr[0], a):.0f})")

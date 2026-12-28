@@ -12,7 +12,7 @@ label.c{display:flex;gap:9px;align-items:flex-start;color:var(--ink)}label.c inp
 .list>div{display:flex;gap:10px;align-items:center;border-top:1px solid var(--line);padding:8px 0}.list>div:first-child{border:0}.list span{flex:1;min-width:0;overflow-wrap:anywhere}.list small{display:block;color:var(--dim)}.list button{padding:4px 12px;min-height:40px;font-size:14px}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.chips button{min-height:40px;font-size:14px}details{margin-top:14px}summary{cursor:pointer;color:var(--gold);min-height:32px}
 #now{font-size:20px;font-weight:650;overflow-wrap:anywhere}#vol{flex:1;min-width:140px}
-</style></head><body><main>
+</style><script src="/lang.js"></script></head><body><main>
 <nav aria-label="Разделы"><a href="/agent">Агент</a><a href="/tasks">Дела</a><a href="/links">Связи</a><a href="/sound" aria-current="page">Звук</a><a href="/transit">Смены</a><a href="/sense">Sense</a><a href="/sd">SD card</a><a href="/">Портал</a></nav>
 <h1>Звук</h1><p class="err" id="err" role="status"></p>
 <section aria-live="polite"><div id="now">…</div><div class="dim" id="sub"></div>
@@ -44,12 +44,12 @@ const $=i=>document.getElementById(i),el=(t,x)=>{const e=document.createElement(
 async function api(b){const r=await fetch('/api/sound',b?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}:{});let j={};try{j=await r.json()}catch(e){}if(!r.ok||!j.success)throw Error(j.error||'Панель занята, попробуйте ещё раз');return j}
 async function go(b,after){say('');try{const j=await api(b);if(j.state)show(j.state);if(after)after(j)}catch(e){say(e.message)}}
 const tm=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
-function show(s){D=s;const k={ma:'Music Assistant',radio:s.name||'Радио',file:s.name,song:s.name}[s.kind];$('now').textContent=s.title||k||(s.signal?'Сигнал':s.speech?'Говорит агент':'Тишина');
+function show(s){D=s;const k={ma:'Music Assistant',radio:s.name||'Радио',file:s.name,song:s.name}[s.kind];$('now').toggleAttribute('data-own',!!(s.title||s.name));$('now').textContent=s.title||k||(s.signal?'Сигнал':s.speech?'Говорит агент':'Тишина');
 $('sub').textContent=!s.kind?(s.codecMissing?'Звуковая микросхема не отвечает':'Ничего не играет'):[s.title?k:'',s.why&&s.wait?s.why:s.wait&&s.kind!='song'?'подключаюсь…':'',s.tracks?s.track+' из '+s.tracks:'',s.at?tm(s.at)+(s.length?' из '+tm(s.length):''):'',s.codec?[s.codec,s.kbps?s.kbps+' кбит/с':'',s.rate/1000+' кГц'].filter(Boolean).join(', '):''].filter(Boolean).join(' · ');
 $('bB').hidden=$('bN').hidden=!s.tracks;$('bR').textContent=s.rec?'Запись'+(s.recSeconds?' '+tm(s.recSeconds):'')+' ■':'Записать';$('bR').disabled=!s.on&&!s.rec;$('bP').textContent=s.paused?'Дальше':'Пауза';$('bP').disabled=$('bS').disabled=!s.kind&&!s.signal&&!s.speech;if(Date.now()-held>1500){$('vol').value=s.volume;$('volN').textContent=s.volume}
 $('maS').textContent=!s.ma.on?'Выключено.':s.ma.up?'На связи с '+s.ma.host+'. Панель видна там как «'+s.ma.name+'».':'Сервер пока не найден.';for(const i of['screens','night','hourly','quarters','speak'])$(i).checked=s[i];if($('clock')!==document.activeElement)$('clock').value=s.clock;ckSay();$('ma').checked=s.ma.on;
 $('tech').textContent=s.on?'Процессор '+s.load+' %, остановок потока '+s.gaps+(s.shed?', снято голосов '+s.shed:''):''}
-function row(name,sub,...b){const d=el('div'),t=el('span',name);if(sub)t.append(el('small',sub));d.append(t);for(const[x,f]of b){const e=el('button',x);e.type='button';e.onclick=()=>f(e);d.append(e)}return d}
+function row(name,sub,...b){const d=el('div'),t=el('span'),n=el('bdi',name);n.dataset.own='';t.append(n);if(sub)t.append(el('small',sub));d.append(t);for(const[x,f]of b){const e=el('button',x);e.type='button';e.onclick=()=>f(e);d.append(e)}return d}
 const sure=f=>e=>{if(!e.dataset.s){e.dataset.s=1;const t=e.textContent;e.textContent='Точно?';setTimeout(()=>{delete e.dataset.s;e.textContent=t},4000);return}f()};
 async function names(){try{N=await api({op:'names'})}catch(e){return say(e.message)}
 $('st').replaceChildren(...(N.stations.length?N.stations.map(s=>row(s.name,s.info,['Играть',()=>go({op:'url',url:s.url,name:s.name})],['Убрать',sure(()=>go({op:'keep',out:true,url:s.url,name:s.name},names))])):[el('p','Избранных станций пока нет: найдите их ниже.')]));

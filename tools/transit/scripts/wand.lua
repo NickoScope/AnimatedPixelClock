@@ -1,5 +1,6 @@
 -- @name wand
 -- @ru Волшебная палочка
+-- @en Magic wand
 PERIOD = 2.7
 MOOD = "magic"
 local F = [[

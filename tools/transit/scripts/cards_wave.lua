@@ -1,5 +1,6 @@
 -- @name cards_wave
 -- @ru Плитки переворачиваются волной
+-- @en Tiles turn over in a wave
 -- @plain
 PERIOD = 1.7
 local change = {

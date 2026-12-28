@@ -13,7 +13,7 @@ R = pathlib.Path(__file__).resolve().parents[2]
 S = R / "tools/transit/scripts"
 def read(p):
     x = p.read_text(encoding="utf-8"); g = lambda k, d="": (re.search(k, x, re.M) or [0, d])[1]
-    return {"name": p.stem, "ru": g(r"^-- @ru (.*)$", p.stem).strip(), "ms": int(float(g(r"^PERIOD = ([\d.]+)", "1.5")) * 1000), "plain": "-- @plain" in x, "kind": "scene" if "tr.run(" not in x else g(r'kind = "(\w+)"'), "path": p}
+    return {"name": p.stem, "ru": g(r"^-- @ru (.*)$", p.stem).strip(), "en": g(r"^-- @en (.*)$", p.stem).strip(), "ms": int(float(g(r"^PERIOD = ([\d.]+)", "1.5")) * 1000), "plain": "-- @plain" in x, "kind": "scene" if "tr.run(" not in x else g(r'kind = "(\w+)"'), "path": p}
 def tool(t):
     subprocess.run(["sh", R / "tools/transit/build.sh"], check=True)
     for n in ("aquarium", "autumn"):
@@ -39,7 +39,7 @@ def build(out, extra=()):
         with cf.ThreadPoolExecutor(6) as ex: list(ex.map(lambda r: preview(t, r, out / "preview" / (r["name"] + ".webp")), all_))
     for r in all_:
         if r["path"].parent != out: (out / (r["name"] + ".lua")).write_bytes(r["path"].read_bytes())
-    (out / "index.json").write_text(json.dumps({"transitions": [{"name": r["name"], "ru": r["ru"], "ms": r["ms"], "file": r["name"] + ".lua", "preview": f"preview/{r['name']}.webp"} for r in all_]}, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    (out / "index.json").write_text(json.dumps({"transitions": [{"name": r["name"], "ru": r["ru"], "en": r["en"], "ms": r["ms"], "file": r["name"] + ".lua", "preview": f"preview/{r['name']}.webp"} for r in all_]}, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     guide = (R / "src/agent/panel/PANEL.md").read_text(encoding="utf-8"); i = guide.index("## 11.10 "); words = guide[guide.index("\n", i):].split("\n## ")[0].strip()
     t = f"""# Gallery of screen transitions
 
@@ -72,7 +72,7 @@ transition as if the screen freezes over".
         cell.clear()
     for r in all_:
         if ORDER[r["kind"]] != group: flush(); group = ORDER[r["kind"]]; t += f"\n## {TITLES[group]}\n\n"
-        cell.append((f"![{r['name']}](preview/{r['name']}.webp)", f"[`{r['name']}`]({r['name']}.lua)<br>{r['ru']}"))
+        cell.append((f"![{r['name']}](preview/{r['name']}.webp)", f"[`{r['name']}`]({r['name']}.lua)<br>{r['en']}<br>*{r['ru']}*"))
     flush(); (out / "README.md").write_text(t, encoding="utf-8"); return all_
 def main():
     a = sys.argv[1:]

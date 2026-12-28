@@ -1,5 +1,6 @@
 -- @name storm_cut
 -- @ru Молния разрезает экран
+-- @en Lightning cuts the screen
 PERIOD = 2.8
 MOOD = "thunder"
 local F = [[

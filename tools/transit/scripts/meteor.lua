@@ -1,5 +1,6 @@
 -- @name meteor
 -- @ru Удар метеорита
+-- @en Meteor strike
 PERIOD = 3.2
 MOOD = "boom"
 CLIMAX = .36

@@ -46,6 +46,7 @@
 #if defined(PRESENCE_ENABLED)
 #include "../presence/presence.h"
 #endif
+#include "lang_js.h"
 #include "web_assets.h"   // the portal as gzip: page, style, script, icon, Panel group
 #include "web_panel.h"
 #if defined(CONTROL_ENCODER_ENABLED)
@@ -211,6 +212,7 @@ void webSendPage(const char *page) {
   server.send_P(200, "text/html; charset=utf-8", page);
 }
 
+static void handleLang();
 void setupWebServer() {
  server.addHandler(&s_uriRecorder);   // first, so it sees every request
  // WebServer keeps only the request headers it is told to collect, in one list
@@ -229,6 +231,7 @@ void setupWebServer() {
  server.on("/api/portal", HTTP_GET, handlePortalValues);   // the page's values
  server.on("/portal.css", HTTP_GET, handlePortalCss);
  server.on("/portal.js", HTTP_GET, handlePortalJs);
+ server.on("/lang.js", HTTP_GET, handleLang);
  server.on("/favicon.svg", HTTP_GET, handleFavicon);
  server.on("/favicon.ico", HTTP_GET, handleFavicon);
 #if defined(CONTROL_ENCODER_ENABLED)
@@ -1877,6 +1880,13 @@ void handlePortalCss() {
 
 void handlePortalJs() {
   streamStatic(WEB_PORTAL_JS_GZ, sizeof(WEB_PORTAL_JS_GZ), "application/javascript");
+}
+
+// The two languages of every page (src/web/lang). No version in its address, since pages of every module ask for it: a 304 mostly.
+static void handleLang() {
+  server.sendHeader("ETag", "\"" LANG_VER "\"");
+  if (server.header("If-None-Match") == "\"" LANG_VER "\"") { netMarkHttp(); server.sendHeader("Cache-Control", "no-cache"); server.send(304, "application/javascript", ""); return; }
+  sendGzip(kLangJs, sizeof(kLangJs), "application/javascript", "no-cache");
 }
 
 void handleFavicon() {

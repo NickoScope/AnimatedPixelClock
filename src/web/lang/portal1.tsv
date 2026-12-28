@@ -1,0 +1,563 @@
+# src/web/web_pages.h
+AnimatedPixelClock - Config Portal	AnimatedPixelClock - настройка
+Toggle navigation	Меню навигации
+A newer firmware is out - open Maintenance	Вышла новая прошивка - откройте «Обслуживание»
+Clock	Часы
+Accent colour	Цвет акцента
+Accent	Акцент
+Green	Зелёный
+Green accent	Зелёный акцент
+Amber	Янтарный
+Amber accent	Янтарный акцент
+Colour mode	Тема
+Light	Светлая
+Dark	Тёмная
+Sections	Разделы
+Configuration	Настройки
+Display	Дисплей
+Audio visualizer	Аудиовизуализатор
+Audio	Звук
+Display layout	Раскладка дисплея
+PC	ПК
+Visible metrics	Видимые метрики
+Network	Сеть
+Timezone	Часовой пояс
+System	Система
+Maintenance	Обслуживание
+Device status	Состояние устройства
+Diagnostics	Диагностика
+Download diagnostics	Скачать диагностику
+Log over the network	Журнал по сети
+Keep a log	Вести журнал
+Off by default and costs nothing while it is off. On, the panel keeps its last 32 KB of log lines in PSRAM - never in the internal memory it runs short of - and this page reads them without a cable. The switch survives a reboot, so an intermittent fault can be caught across the restart it causes.	По умолчанию выключен и тогда ничего не расходует. Если включить, панель хранит последние 32 КБ журнала в PSRAM (а не во внутренней памяти, которой ей не хватает), и эта страница читает их без кабеля. Переключатель сохраняется после перезагрузки, поэтому редкий сбой можно поймать вместе с перезапуском, который он вызывает.
+Follow	Следить
+Clear	Очистить
+Pick the idle animation shown when your PC is asleep, and how the time and date are formatted.	Выберите анимацию простоя, пока компьютер спит, и формат времени и даты.
+Idle clock	Часы в простое
+Clock style	Стиль часов
+Mario Animation	Анимация Mario
+Standard Clock	Обычные часы
+Large Clock	Крупные часы
+Arkanoid	Арканоид
+Pac-Man Clock	Часы Pac-Man
+Snake	Змейка
+Tetris	Тетрис
+Asteroids	Астероиды
+Dino Runner	Динозаврик
+Matrix Rain	Дождь из «Матрицы»
+Weather Clock	Погодные часы
+Custom rotation	Своя автосмена
+Clock rotation	Автосмена часов
+Enable clocks, move them into order, and set seconds per clock (5-3600). Weather is skipped until configured.	Включите нужные часы, расставьте по порядку и задайте секунды для каждых (5-3600). Погода пропускается, пока не настроена.
+Motorcycle variant	Вариант мотоцикла
+Motorcycle (side view)	Мотоцикл (вид сбоку)
+Light cycle (top view)	Световой цикл (вид сверху)
+Choose a rider with visible wheels or a slim light cycle viewed from above. Applies to both bikes, including in Cycle All.	Гонщик с видимыми колёсами или тонкий световой цикл, вид сверху. Действует для обоих мотоциклов, в том числе в режиме «Своя автосмена».
+Two light cycles duel around the time. A cycle traces each changed digit; collisions burst into sparks. Customize the neon colors below.	Два световых цикла сражаются вокруг времени. Цикл обводит каждую сменившуюся цифру; столкновения рассыпаются искрами. Неоновые цвета настраиваются ниже.
+Bounce height	Высота отскока
+How high digits bounce when Mario hits them. Default 3.5.	Как высоко подпрыгивают цифры от удара Mario. По умолчанию 3.5.
+Fall speed	Скорость падения
+How fast digits fall back down. Higher is faster. Default 0.6.	Как быстро цифры падают обратно. Больше - быстрее. По умолчанию 0.6.
+Walk speed	Скорость ходьбы
+How fast Mario walks. Higher is faster. Default 2.0.	Как быстро ходит Mario. Больше - быстрее. По умолчанию 2.0.
+Smooth animation	Плавная анимация
+4-frame walk cycle for a smoother stride. Default off.	Цикл шага из 4 кадров для плавной походки. По умолчанию выкл.
+Idle encounters	Встречи в простое
+Goombas and Spinies appear between minute changes for Mario to defeat. Default off.	Между сменами минут появляются гумбы и спайни, и Mario их побеждает. По умолчанию выкл.
+Encounter frequency	Частота встреч
+Rare (25-35s)	Редко (25-35 с)
+Normal (15-25s)	Обычно (15-25 с)
+Frequent (8-15s)	Часто (8-15 с)
+Chaotic (2-5s)	Хаос (2-5 с)
+Encounter speed	Скорость встреч
+Slow	Медленно
+Normal	Обычная
+Fast	Быстро
+Character type	Тип персонажа
+Space Invader	Захватчик из Space Invaders
+Space Ship (default)	Космический корабль (по умолчанию)
+The character that patrols and attacks the digits.	Персонаж, который патрулирует и атакует цифры.
+Patrol speed	Скорость патруля
+How fast the character drifts during patrol. Default 0.5.	Как быстро персонаж дрейфует в патруле. По умолчанию 0.5.
+Attack speed	Скорость атаки
+How fast it slides to attack position. Default 2.5.	Как быстро он выходит на позицию атаки. По умолчанию 2.5.
+Laser speed	Скорость лазера
+How fast the laser extends downward. Default 4.0.	Как быстро луч тянется вниз. По умолчанию 4.0.
+Explosion intensity	Сила взрыва
+Fragment gravity - how fast debris falls. Default 0.5.	Гравитация осколков: как быстро они падают. По умолчанию 0.5.
+Ball speed	Скорость мяча
+How fast the ball moves. Default 18.	Как быстро летит мяч. По умолчанию 18.
+Bounce strength	Сила отскока
+How much digits wobble when hit. Default 0.3.	Насколько цифры качаются от удара. По умолчанию 0.3.
+Bounce damping	Затухание отскока
+How quickly the wobble stops. Default 0.85.	Как быстро прекращается качание. По умолчанию 0.85.
+Paddle width	Ширина ракетки
+Paddle size. Narrower is harder. Default 20px.	Размер ракетки. Чем уже, тем труднее. По умолчанию 20 пикс.
+Horizontal digit bounce	Боковой отскок цифр
+Digits bounce sideways when hit from the side. Default on.	Цифры отскакивают вбок при ударе сбоку. По умолчанию вкл.
+Digit shatter animation	Анимация разбивания цифр
+Patrol speed at the bottom. Default 1.0 px/frame.	Скорость патруля внизу. По умолчанию 1.0 пикс./кадр.
+Eating speed	Скорость поедания
+How fast Pac-Man eats digits. Default 2.0 px/frame.	Как быстро Pac-Man ест цифры. По умолчанию 2.0 пикс./кадр.
+Mouth speed	Скорость рта
+Mouth open/close rate (waka-waka). Default 1.0 Hz.	Частота открывания и закрывания рта (вака-вака). По умолчанию 1.0 Гц.
+Pellets	Точки
+Pellets shown during patrol. Default 8.	Число точек во время патруля. По умолчанию 8.
+Randomize pellet spacing	Случайные промежутки между точками
+Pellets appear at random positions during patrol. Default on.	Точки появляются в случайных местах во время патруля. По умолчанию вкл.
+Digit bounce	Подпрыгивание цифр
+New digits bounce into place after being eaten. Default on.	Новые цифры подпрыгивают, вставая на место после поедания. По умолчанию вкл.
+Speed	Скорость
+How fast the snake slithers. Default 1.2 px/frame.	Как быстро ползёт змейка. По умолчанию 1.2 пикс./кадр.
+Starting length	Начальная длина
+Body length at start; grows as it eats. Default 8.	Длина тела на старте; растёт по мере еды. По умолчанию 8.
+Arena border	Рамка поля
+Draw a Nokia-style frame around the playfield. Default off.	Рамка вокруг поля в стиле Nokia. По умолчанию выкл.
+Show date	Показывать дату
+Off gives the snake the whole screen and centres the clock. Default off.	Если выкл., змейке достаётся весь экран, а часы встают по центру. По умолчанию выкл.
+Slab drop speed	Скорость падения плит
+Slab drop-in speed (Drop-in Slabs). Default 1.2.	Скорость падения плит («Падающие плиты»). По умолчанию 1.2.
+Dot fall speed	Скорость падения точек
+Falling-dot speed. Lower is slower. Default 1.2.	Скорость падающих точек. Меньше - медленнее. По умолчанию 1.2.
+Block style	Стиль блоков
+LCD Grid (gaps)	ЖК-сетка (зазоры)
+Solid Blocks	Сплошные блоки
+Look of the digit blocks. Default LCD Grid.	Вид блоков в цифрах. По умолчанию «ЖК-сетка».
+Change animation	Анимация смены
+Drop-in Slabs	Падающие плиты
+Falling Dots	Падающие точки
+How a digit rebuilds on change. Default Falling Dots.	Как цифра собирается заново при смене. По умолчанию «Падающие точки».
+Dot build order	Порядок сборки точек
+Bottom-up	Снизу вверх
+Random	Случайный
+How dots fill in to form the digit. Default Bottom-up.	Как точки заполняют цифру. По умолчанию «Снизу вверх».
+Date position	Положение даты
+Top	Сверху
+Bottom	Снизу
+Block game	Игра с блоками
+Auto-playing Tetris fills the bottom while idle (forces a centred, dateless clock). Default on.	Тетрис сам играет внизу в простое (часы тогда по центру и без даты). По умолчанию вкл.
+Small corner clock	Маленькие часы в углу
+Shrink the clock to a corner and give the block game the full panel, so the stack can pile much higher before it resets. Turns the Block game on. Default off.	Убирает часы в угол и отдаёт игре всю панель, так что стопка растёт гораздо выше до сброса. Включает «Игру с блоками». По умолчанию выкл.
+Small clock corner	Угол для маленьких часов
+Top-left	Слева вверху
+Top-right	Справа вверху
+Which corner the small clock sits in.	В каком углу стоят маленькие часы.
+Smooth play	Ровная игра
+Block game plays near-perfectly so rows stay flat and lines clear cleanly. Default off.	Игра идёт почти идеально: ряды остаются ровными и убираются чисто. По умолчанию выкл.
+New digit bounces after it rebuilds. Default on.	Новая цифра подпрыгивает после сборки. По умолчанию вкл.
+Uncheck for a cleaner screen. Default on.	Снимите, чтобы экран был чище. По умолчанию вкл.
+Ship speed	Скорость корабля
+Thrust and drift speed of the ship. Default 1.2.	Скорость тяги и дрейфа корабля. По умолчанию 1.2.
+Asteroid speed	Скорость астероидов
+How fast the rocks drift. Default 0.8.	Как быстро дрейфуют камни. По умолчанию 0.8.
+Asteroid count	Число астероидов
+Wireframe rocks on screen. Default 2.	Каркасные камни на экране. По умолчанию 2.
+Off gives the ship the whole screen and centres the clock. Default off.	Если выкл., кораблю достаётся весь экран, а часы встают по центру. По умолчанию выкл.
+Transparent digits	Прозрачные цифры
+Rocks and ship fly through the digits instead of dodging solid time plates. Default on.	Камни и корабль пролетают сквозь цифры, а не огибают сплошные плашки времени. По умолчанию вкл.
+Run speed	Скорость бега
+How fast the world scrolls past. Default 1.2.	Как быстро проносится мир. По умолчанию 1.2.
+Cactus frequency	Частота кактусов
+Rare	Редко
+Frequent	Часто
+How often a cactus rolls in to jump. Default Normal.	Как часто выкатывается кактус, через который надо прыгать. По умолчанию «Обычная».
+Clouds	Облака
+Parallax clouds drifting in the background. Default on.	Облака с параллаксом плывут на фоне. По умолчанию вкл.
+Off centres the clock above the runner. Default off.	Если выкл., часы стоят по центру над бегуном. По умолчанию выкл.
+Rain speed	Скорость дождя
+How fast the glyphs fall. Default 1.2.	Как быстро падают символы. По умолчанию 1.2.
+Rain density	Плотность дождя
+Sparse	Редкий
+Dense	Густой
+How many columns rain at once. Default Normal.	Сколько столбцов идёт одновременно. По умолчанию «Обычная».
+Off centres the clock in the rain. Default off.	Если выкл., часы стоят по центру под дождём. По умолчанию выкл.
+Rain falls behind the digits instead of solid plates. Default off.	Дождь идёт позади цифр, без сплошных плашек. По умолчанию выкл.
+Enable weather updates	Обновлять погоду
+Fetches conditions from Open-Meteo every 10 minutes (needs internet). Also adds a weather screen to Cycle All.	Получает погоду из Open-Meteo каждые 10 минут (нужен интернет). Также добавляет экран погоды в режим «Своя автосмена».
+Find your location	Найдите своё место
+City name...	Название города...
+Search	Найти
+Search fills the coordinates below (lookup runs in your browser).	Поиск заполнит координаты ниже (запрос выполняется в браузере).
+Latitude	Широта
+Longitude	Долгота
+Fahrenheit	Фаренгейт
+Off shows Celsius.	Если выкл., градусы Цельсия.
+API key (optional)	Ключ API (необязательно)
+Leave empty for the free endpoint	Для бесплатного доступа оставьте пустым
+Only needed with an Open-Meteo commercial subscription.	Нужен только при коммерческой подписке Open-Meteo.
+Time & date	Время и дата
+Time format	Формат времени
+24-hour · 14:30	24 часа · 14:30
+12-hour · 2:30 PM	12 часов · 2:30 PM
+Date format	Формат даты
+DD/MM/YYYY	ДД/ММ/ГГГГ
+MM/DD/YYYY	ММ/ДД/ГГГГ
+YYYY-MM-DD	ГГГГ-ММ-ДД
+DD.MM.YYYY	ДД.ММ.ГГГГ
+Indoor sensor	Комнатный датчик
+Read the board's temperature and humidity sensor	Читать датчик температуры и влажности на плате
+The SHTC3 on the controller. It shares the board with the ESP32 and reads warmer than the room: after half an hour of normal use, compare it with a thermometer nearby and set the offset.	SHTC3 на контроллере. Он стоит на одной плате с ESP32 и показывает больше, чем в комнате: после получаса обычной работы сравните его с термометром рядом и задайте поправку.
+Temperature offset, °C	Поправка температуры, °C
+Humidity offset, %RH	Поправка влажности, %RH
+Correct the humidity with the temperature	Пересчитывать влажность по температуре
+Warm air holds the same water at a lower relative humidity, so the humidity is recomputed at the corrected temperature before its own offset is added.	В тёплом воздухе при том же количестве воды относительная влажность ниже, поэтому влажность пересчитывается для исправленной температуры, а затем добавляется её собственная поправка.
+Read every, seconds	Период чтения, секунд
+On the weather screen	На экране погоды
+Off	Выкл.
+Outside | inside	На улице | дома
+The weather screen puts the indoor reading in a column beside the outside temperature while the sensor answers, dashes when its reading goes stale, and its usual layout when there is no sensor. Degrees follow the weather's unit; the offsets are in °C.	Пока датчик отвечает, экран погоды показывает комнатные значения столбцом рядом с уличной температурой, при устаревших показаниях - прочерки, а без датчика выглядит как обычно. Градусы как в погоде; поправки задаются в °C.
+Publish to Home Assistant	Передавать в Home Assistant
+Indoor temperature and humidity as two MQTT sensors that Home Assistant finds by discovery. Switching it off removes them.	Комнатные температура и влажность как два датчика MQTT, которые Home Assistant находит сам. Если выключить, они удаляются.
+Presence radar	Радар присутствия
+How far the fan reaches	Дальность веера
+2 metres	2 метра
+4 metres	4 метра
+6 metres	6 метров
+What the Room radar page draws	Что рисует экран радара комнаты
+The room, from the sensor	Комната по данным датчика
+The scripted demo	Демонстрация по сценарию
+Mirror left and right	Отразить слева направо
+Which way the sensor counts +X is not known until somebody walks in one side of the room and is watched on the panel. If they come up on the wrong side, turn this on.	В какую сторону датчик считает +X, неизвестно, пока кто-нибудь не пройдёт по одной стороне комнаты под наблюдением на панели. Если отметка появляется не с той стороны, включите это.
+Remote	Пульт
+Listen to the remote	Принимать сигналы пульта
+Ten buttons, each doing what you choose below; the knob keeps working alongside. Turn this off and the receiver is switched off with it.	Десять кнопок, действие каждой выбирается ниже; ручка работает как прежде. Если выключить, приёмник тоже отключается.
+Ten buttons. For each:	Десять кнопок. Для каждой:
+Learn	Обучить
+, then press that button on the remote within 15 seconds; choose what it does;	, затем нажмите эту кнопку на пульте в течение 15 секунд; выберите действие;
+Test	Проверить
+runs it exactly as the remote would. Codes and choices are kept on the panel and survive a reflash, so a new remote is taught rather than flashed. The knob keeps working alongside.	выполняет его так же, как пульт. Коды и действия хранятся на панели и переживают перепрошивку, так что новому пульту её обучают, а не прошивают. Ручка работает как прежде.
+Stop learning	Прекратить обучение
+Forget all codes	Забыть все коды
+Tune brightness, the clock colon, refresh behaviour and scheduled night dimming.	Яркость, двоеточие часов, обновление экрана и ночное затемнение по расписанию.
+Clock colon	Двоеточие часов
+Solid	Постоянное
+Blinking	Мигающее
+Blink rate	Частота мигания
+Blink speed. 1.0 Hz is once per second.	Скорость мигания. 1.0 Гц - раз в секунду.
+The refresh rate is automatic: static clocks run at	Частота обновления выбирается сама: неподвижные часы
+2 Hz	2 Гц
+, idle animations at	, анимации простоя
+20 Hz	20 Гц
+, and active scenes up to	, активные сцены до
+60 Hz	60 Гц
+Brightness	Яркость
+Daytime brightness	Дневная яркость
+Brightness control (1-100%). The panel can be turned fully off via the runtime API (/api/display/off).	Яркость (1-100%). Полностью выключить панель можно через API (/api/display/off).
+Night clock	Ночные часы
+A clock to sleep beside	Часы у кровати
+Faint red figures on black: the time, the room, the weather outside. Nothing moves, the case light is off. Turn the knob for its brightness, press it to have the panel back for five minutes.	Тусклые красные цифры на чёрном: время, комната, погода на улице. Ничего не движется, подсветка корпуса выключена. Поверните ручку, чтобы изменить яркость, нажмите, чтобы на пять минут вернуть панель.
+From	С
+Until	До
+Brightness, 1 to 18	Яркость, от 1 до 18
+Choose it in the dark, from the bed.	Подберите в темноте, лёжа в кровати.
+Dark until touched	Темно до касания
+The screen stays black; a touch of the knob shows the time for ten seconds.	Экран остаётся чёрным; касание ручки показывает время на десять секунд.
+Try it for a minute	Попробовать на минуту
+Changes here are kept at once.	Изменения здесь сохраняются сразу.
+Night mode	Ночной режим
+Scheduled dimming	Затемнение по расписанию
+Automatically dim the panel during set hours.	Автоматически приглушать панель в заданные часы.
+Dim from	Приглушать с
+Night brightness	Ночная яркость
+Brightness level during scheduled dim period (minimum 1%).	Яркость в часы затемнения (не меньше 1%).
+Scheduled power off	Выключение по расписанию
+Turn the panel fully dark during set hours to spare the LEDs. Home Assistant can also toggle it live via /api/display/on and /api/display/off.	Полностью гасить панель в заданные часы, чтобы беречь светодиоды. Home Assistant может переключать это на ходу через /api/display/on и /api/display/off.
+Off from	Выключать с
+Ambient screensaver	Заставка
+Effect	Эффект
+Pac-Man chase	Погоня Pac-Man
+Starfield	Звёздное поле
+Custom animation (uploaded)	Своя анимация (загруженная)
+Custom animation	Своя анимация
+Upload	Загрузить
+Delete selected	Удалить выбранное
+Convert and preview a GIF on the companion Animations page, or use tools/gif2pca.py. This uploader accepts converted .pca files. Short clips work on 4MB boards.	Преобразуйте и посмотрите GIF на странице Animations приложения для ПК или используйте tools/gif2pca.py. Сюда загружаются готовые файлы .pca. На платах 4MB подходят короткие ролики.
+Show small clock	Маленькие часы
+Keeps a small HH:MM in the corner of the effect.	Маленькое время ЧЧ:ММ в углу эффекта.
+Start now	Запустить
+Stop / back to normal	Стоп / вернуть обычный режим
+Start runs the saved effect until you stop it (or the device reboots). Save first if you changed the effect.	Сохранённый эффект работает, пока вы его не остановите (или до перезагрузки). Если эффект изменён, сначала сохраните.
+Scheduled ambient mode	Заставка по расписанию
+Also show the effect automatically during set hours.	Также включать эффект автоматически в заданные часы.
+Notifications	Уведомления
+Notification banner	Баннер уведомлений
+Allow POST /api/notify to show a scrolling message over any screen (Home Assistant, scripts).	Разрешить POST /api/notify показывать бегущую строку поверх любого экрана (Home Assistant, скрипты).
+Banner position	Положение баннера
+Default edge for the banner. A request can override it per message.	У какого края баннер по умолчанию. Запрос может задать своё для каждого сообщения.
+Retro effects driven by sound: your PC's, through the companion app's	Ретроэффекты от звука: с компьютера, если в приложении для ПК включено
+option, or the room's, on a board with microphones.	, или из комнаты, на плате с микрофонами.
+Visualizer style	Стиль визуализатора
+Oscilloscope	Осциллограф
+Spectrogram	Спектрограмма
+Classic EQ: original bars. Neon Mirror: cyan and magenta pulses. Phosphor Waterfall: scrolling green and amber trails; on boards with styles 7-14 this slot is Code EQ (Matrix), bars of glyphs rising out of a green Matrix rain, torn by a glitch line on the beat. Purple LED Stage: curved purple and pink LED waves pulsing with the music. Starfield Overdrive: persistent music-pulsing trails, short hyperspace bursts and bright star tips. Oscilloscope: the live waveform on a lab-scope graticule with a phosphor trail; needs the companion app from this release. Prism EQ to Synthwave Grid react to beats as well; fed from the PC stream their beats land later and coarser than from the microphones. Save settings to apply.	Classic EQ: классические столбики. Neon Mirror: голубые и пурпурные импульсы. Phosphor Waterfall: бегущие зелёные и янтарные следы; на платах со стилями 7-14 на этом месте Code EQ (Matrix): столбики символов, растущие из зелёного дождя «Матрицы», который в такт рвёт полоса помех. Purple LED Stage: изогнутые фиолетовые и розовые волны в такт музыке. Starfield Overdrive: долгие следы, пульсирующие под музыку, короткие рывки в гиперпространство и яркие головы звёзд. «Осциллограф»: живой сигнал на сетке лабораторного осциллографа с люминофорным следом; нужно приложение для ПК из этого релиза. Стили от Prism EQ до Synthwave Grid тоже реагируют на ритм; из потока с ПК удары приходят позже и грубее, чем с микрофонов. Чтобы применить, сохраните настройки.
+Beat reactivity (%)	Реакция на ритм (%)
+Prism EQ to Synthwave Grid: how hard a beat flashes, shifts the colours and throws rings and particles. 0 ignores beats. Default 100.	От Prism EQ до Synthwave Grid: насколько сильно удар даёт вспышку, сдвигает цвета и разбрасывает кольца и частицы. 0 - не реагировать. По умолчанию 100.
+Start visualizer	Запустить визуализатор
+Runs until you stop it; returns to normal mode if the audio stream stops for 10s (and resumes when the stream returns).	Работает, пока вы не остановите; если звуковой поток пропадает на 10 с, возвращается обычный режим (и визуализатор вернётся вместе с потоком).
+Keeps a small HH:MM in the corner over the bars.	Маленькое время ЧЧ:ММ в углу поверх столбиков.
+Sound source	Источник звука
+Source	Источник
+Auto: the PC stream when it arrives, the microphones otherwise	Авто: поток с ПК, когда он есть, иначе микрофоны
+PC companion only	Только приложение на ПК
+Microphones only	Только микрофоны
+Auto hands over to the microphones 1.5 s after the PC stream stops, and back as soon as it returns.	В режиме «Авто» микрофоны включаются через 1.5 с после остановки потока с ПК, а при его возвращении сразу уступают.
+Microphone gain (dB)	Усиление микрофонов (дБ)
+The codec's preamp, 0 to 37. Lower it if the panel reports clipping. Default 30.	Предусилитель кодека, от 0 до 37. Уменьшите, если панель сообщает о перегрузке. По умолчанию 30.
+Noise gate (dBFS)	Порог шума (dBFS)
+Below this level the bars stay dark, so a quiet room is not drawn as music. Default -60.	Ниже этого уровня столбики не горят, чтобы тишина в комнате не рисовалась как музыка. По умолчанию -60.
+Automatic gain	Автоусиление
+Scales the bars to the loudest sound of the last seconds. Off: a fixed scale. Default on.	Масштабирует столбики по самому громкому звуку последних секунд. Выкл.: фиксированная шкала. По умолчанию вкл.
+Colors and options	Цвета и параметры
+Colors below apply to Classic EQ. The other styles use their own palettes.	Цвета ниже действуют для Classic EQ. У остальных стилей свои палитры.
+Oscilloscope colors. Defaults: green graticule, yellow trace, red at full deflection.	Цвета осциллографа. По умолчанию: зелёная сетка, жёлтый луч, красный при полном отклонении.
+Show graticule	Показывать сетку
+The grid and centre line behind the trace. Default on.	Сетка и осевая линия позади луча. По умолчанию вкл.
+Fill to centre line	Заливка до осевой линии
+Solid silhouette instead of a bare line. Default off.	Сплошной силуэт вместо линии. По умолчанию выкл.
+Flat trace color	Одноцветный луч
+One color everywhere instead of fading to the deflection color. Default off.	Один цвет везде без перехода к цвету отклонения. По умолчанию выкл.
+Phosphor trail	Люминофорный след
+Ghost traces behind the live one. 0 is a single sharp line, 4 smears the most. Default 3.	Затухающие следы позади живого луча. 0 - одна чёткая линия, 4 - самый длинный след. По умолчанию 3.
+Vertical gain (%)	Усиление по вертикали (%)
+Trace height, 50 to 200. Above 100 the loud parts flatten against the edges. Default 100.	Высота сигнала, от 50 до 200. Выше 100 громкие участки упираются в края. По умолчанию 100.
+Restore oscilloscope defaults on save	Вернуть настройки осциллографа при сохранении
+Resets the options above and the three colors.	Сбрасывает параметры выше и три цвета.
+How metrics are arranged on the display when the PC monitor is streaming. Applies to PC-monitor mode only.	Расположение метрик на дисплее, когда идут данные PC-монитора. Действует только в режиме PC-монитора.
+Clock & rows	Часы и строки
+Clock position	Положение часов
+Center (top)	По центру (сверху)
+Left column · row 1	Левая колонка · строка 1
+Right column · row 1	Правая колонка · строка 1
+Row mode	Режим строк
+5 rows · 13px (optimised)	5 строк · 13 пикс. (оптимально)
+6 rows · 10px (compact)	6 строк · 10 пикс. (компактно)
+Large 2-row (double size)	Крупно, 2 строки (двойной размер)
+Large 3-row (double size)	Крупно, 3 строки (двойной размер)
+Clock offset (px)	Сдвиг часов (пикс.)
+Fine-tune the horizontal clock position, -20 to +20 pixels.	Точная подстройка часов по горизонтали, от -20 до +20 пикселей.
+Show clock in metrics view	Показывать часы среди метрик
+Number formats	Формат чисел
+K-format for RPM	Формат K для об/мин
+Show	Показывать
+instead of	вместо
+for fans and pumps.	для вентиляторов и помп.
+M-format for network	Формат M для сети
+Assign each metric to a position on the display. Applies to PC-monitor mode only.	Назначьте каждой метрике место на дисплее. Действует только в режиме PC-монитора.
+Display preview	Предпросмотр дисплея
+Loading metrics...	Загрузка метрик...
+Drag a chip onto the screen	Перетащите плашку на экран,
+to place it, or tap a chip then tap a slot.	чтобы разместить её, или нажмите плашку, а затем ячейку.
+Click a placed metric on the screen to remove it	Нажмите на метрику на экране, чтобы убрать её
+(or drag its chip off). Press Esc or tap empty tray space to cancel a selection. Open a metric below to set its label, pairing and progress bar. The preview is a pixel-exact 1:1 render of the device and updates live from it. Use	(или стащите её плашку). Esc или нажатие на пустое место лотка отменяет выбор. Откройте метрику ниже, чтобы задать подпись, пару и индикатор. Предпросмотр повторяет экран устройства пиксель в пиксель и обновляется вживую. Знак
+in a label for spacing -	в подписи задаёт отступ:
+renders as	выглядит как
+Device name, mDNS hostname and how the device gets its IP address.	Имя устройства, имя в mDNS и способ получения IP-адреса.
+Identity	Идентификация
+Device name	Имя устройства
+Reachable at	Доступно по адресу
+IP address	IP-адрес
+Address mode	Способ задания адреса
+DHCP · automatic	DHCP · автоматически
+Static IP	Статический IP
+Gateway	Шлюз
+Subnet mask	Маска подсети
+Primary DNS	Основной DNS
+Secondary DNS	Резервный DNS
+Switching to a static IP reboots the device. Make sure the address doesn't clash with anything else on your network.	Переход на статический IP перезагрузит устройство. Убедитесь, что адрес не занят другим устройством в сети.
+Show IP at startup	Показывать IP при запуске
+Display the IP address on the screen for 5 seconds after boot.	Выводить IP-адрес на экран на 5 секунд после включения.
+Time servers (NTP)	Серверы времени (NTP)
+Primary NTP	Основной NTP
+Secondary NTP	Резервный NTP
+Hostname or IP of the time source. Leave a field blank to use the default. Secondary is optional. Test checks whether each configured server answers.	Имя или IP источника времени. Пустое поле означает значение по умолчанию. Резервный необязателен. Кнопка «Проверить» выясняет, отвечают ли заданные серверы.
+Sets the clock's region. Daylight-saving transitions are handled automatically.	Задаёт регион часов. Переходы на летнее время учитываются автоматически.
+Region	Регион
+Timezone region	Регион часового пояса
+The system automatically switches between standard and daylight saving time for the selected region.	Система сама переключается между зимним и летним временем выбранного региона.
+Update firmware over the air, back up or restore your configuration, and reset the device.	Обновление прошивки по сети, сохранение и восстановление настроек, сброс устройства.
+New firmware	Новая прошивка
+Update now	Обновить сейчас
+What's new	Что нового
+Update over the air	Обновление по сети
+free heap	свободно в куче
+Drop a	Перетащите сюда файл
+firmware here	с прошивкой
+browse for a file	выберите файл
+- the device reboots automatically when done	- после загрузки устройство перезагрузится само
+Uploading... 0%	Загрузка... 0%
+Don't unplug or close this tab during an update. Flashing the wrong board image can require a USB re-flash to recover.	Не отключайте питание и не закрывайте вкладку во время обновления. Если прошить образ не для этой платы, восстановить её можно будет только по USB.
+Configuration backup	Резервная копия настроек
+Save all settings to a JSON file, or restore them on this or another device.	Сохраните все настройки в файл JSON или восстановите их на этом или другом устройстве.
+Export config	Экспорт настроек
+Import config	Импорт настроек
+Factory reset	Сброс к заводским
+Erases	Стирает
+all settings and WiFi credentials	все настройки и данные Wi-Fi
+and restarts into AP setup mode. This cannot be undone - export a backup first.	и перезапускает в режиме настройки точки доступа. Отменить нельзя - сначала сделайте копию настроек.
+Loading settings...	Загрузка настроек...
+Retry	Повторить
+Save & apply	Сохранить и применить
+Unsaved changes	Есть несохранённые изменения
+All saved	Всё сохранено
+On the panel for a minute.	Показано на панели на минуту.
+Kept.	Сохранено.
+Not kept:	Не сохранено:
+Request failed - is the device reachable?	Запрос не выполнен - доступно ли устройство?
+Ambient running. Stop returns to the normal display.	Заставка работает. «Стоп» вернёт обычный экран.
+Back to normal mode.	Обычный режим восстановлен.
+Storage unavailable	Хранилище недоступно
+- none -	- нет -
+KiB)	КиБ)
+KiB free. Upload budget:	КиБ свободно. Лимит загрузки:
+KiB, up to	КиБ, не более
+frames. Use the companion Animations page to convert and preview GIFs.	кадров. Преобразовать и посмотреть GIF можно на странице Animations приложения для ПК.
+Cannot read animation storage. Retry after checking the connection.	Не удаётся прочитать хранилище анимаций. Проверьте соединение и повторите.
+Choose a .pca file first (made by tools/gif2pca.py).	Сначала выберите файл .pca (создаётся tools/gif2pca.py).
+Uploading...	Загрузка...
+Uploaded	Загружено
+Upload failed:	Ошибка загрузки:
+Upload failed - device unreachable?	Ошибка загрузки - устройство недоступно?
+Select an animation to delete.	Выберите анимацию для удаления.
+Deleted.	Удалено.
+Visualizer running. Start the companion audio stream if the panel says no audio data.	Визуализатор работает. Если на панели нет данных звука, запустите передачу звука в приложении для ПК.
+Colors	Цвета
+Searching...	Поиск...
+Found:	Найдено:
+No match found. Try a bigger nearby city.	Ничего не найдено. Попробуйте крупный город поблизости.
+Lookup failed (no internet?). Enter coordinates manually.	Поиск не удался (нет интернета?). Введите координаты вручную.
+rows -	строк -
+single column	одна колонка
+2 columns	2 колонки
+Click to remove	Нажмите, чтобы убрать
+from the screen	с экрана
+Hidden	Скрыто
+No metrics yet - start the companion app on your PC.	Метрик пока нет - запустите приложение на ПК.
+Warning:	Внимание:
+) will be hidden in this row mode. Continue?	) будет скрыто в этом режиме строк. Продолжить?
+None (hidden)	Нет (скрыто)
+· Left	· Слева
+· Right	· Справа
+No metrics received yet. Start the companion app on your PC.	Метрики ещё не поступали. Запустите приложение на ПК.
+None	Нет
+Custom label (10 max)	Своя подпись (до 10)
+Pair with	В паре с
+Progress bar position	Положение индикатора
+Bar min	Минимум шкалы
+Bar max	Максимум шкалы
+Bar width (px)	Ширина индикатора (пикс.)
+Bar offset X (px)	Сдвиг индикатора по X (пикс.)
+Could not load metrics from the device.	Не удалось загрузить метрики с устройства.
+Saving...	Сохранение...
+Saved	Сохранено
+Network settings changed. The device is restarting - you may need to reconnect at the new IP address.	Настройки сети изменены. Устройство перезапускается - возможно, придётся подключиться по новому IP-адресу.
+Error saving settings.	Ошибка сохранения настроек.
+Error saving settings:	Ошибка сохранения настроек:
+Have you exported a backup of your settings? Use "Export config" first if not. OK to continue with factory reset, Cancel to go back.	Есть ли резервная копия настроек? Если нет, сначала нажмите «Экспорт настроек». OK - продолжить сброс, «Отмена» - вернуться.
+ARE YOU SURE? This permanently erases ALL settings: - WiFi credentials - Display & clock config - Metric labels & layout - Network settings The device restarts into AP setup mode. This cannot be undone.	ВЫ УВЕРЕНЫ? Будут безвозвратно стёрты ВСЕ настройки: - данные Wi-Fi - настройки дисплея и часов - подписи и раскладка метрик - настройки сети Устройство перезапустится в режиме настройки точки доступа. Отменить это нельзя.
+Factory reset refused:	В сбросе отказано:
+Error exporting configuration:	Ошибка экспорта настроек:
+Primary	Основной
+Secondary	Резервный
+Testing...	Проверка...
+no response	нет ответа
+test failed	проверка не удалась
+Invalid configuration file:	Неверный файл настроек:
+Configuration imported. Reloading...	Настройки импортированы. Перезагрузка страницы...
+Error importing configuration:	Ошибка импорта настроек:
+Version	Версия
+is out; this panel runs v	вышла; на панели стоит v
+Update the panel to	Обновить панель до
+now? It downloads the firmware from GitHub, writes it and restarts. Settings and keys stay.	сейчас? Прошивка скачается с GitHub, запишется, и панель перезапустится. Настройки и ключи сохранятся.
+Downloading	Скачивание
+from GitHub...	с GitHub...
+Could not download	Не удалось скачать
+). Get it from the release page and drop it below.	). Возьмите файл на странице релиза и перетащите его ниже.
+Please select a valid .bin firmware file.	Выберите правильный файл прошивки .bin.
+Uploading	Загрузка
+✓ Written - rebooting device...	✓ Записано - устройство перезагружается...
+Upload failed - please try again.	Ошибка загрузки - попробуйте ещё раз.
+Upload error - please try again.	Сбой загрузки - попробуйте ещё раз.
+Standard	Обычные
+Large	Крупные
+Weather	Погода
+Include	Включить
+Up	Выше
+Down	Ниже
+Power on	Включение питания
+Software restart	Программный перезапуск
+Panic	Аварийный сбой
+Interrupt watchdog	Сторожевой таймер прерываний
+Task watchdog	Сторожевой таймер задач
+Watchdog	Сторожевой таймер
+Brownout	Просадка питания
+Firmware:	Прошивка:
+Chip:	Чип:
+Flash:	Флеш-память:
+MiB	МиБ
+Firmware size:	Размер прошивки:
+KiB	КиБ
+Free heap:	Свободно в куче:
+Lowest heap:	Минимум кучи:
+Largest block:	Крупнейший блок:
+Storage:	Хранилище:
+KiB free	КиБ свободно
+Reset:	Причина перезапуска:
+Time synced:	Время синхронизировано:
+Animation:	Анимация:
+Playback error code:	Код ошибки воспроизведения:
+Last upload error:	Ошибка последней загрузки:
+Weather age:	Давность погоды:
+Clock chip:	Микросхема часов:
+not found	не найдена
+has the time	время есть
+no time yet	времени пока нет
+, gave it at the start	, дала его при запуске
+ms off the network	мс расхождения с сетью
+, correction	, поправка
+Indoor sensor:	Комнатный датчик:
+, CRC errors	, ошибки CRC
+, I2C errors	, ошибки I2C
+Log is off.	Журнал выключен.
+bytes missed ---	байт пропущено ---
+bytes logged	байт записано
+dropped to make room	отброшено, чтобы освободить место
+The panel did not answer (	Панель не ответила (
+Stop	Стоп
+, idle	, простой
+Not reading now: nothing on screen shows it and Home Assistant is off. Last:	Сейчас не читается: на экране показания не видны, а Home Assistant выключен. Последнее:
+Now	Сейчас
+°C and	°C и
+%RH; the sensor itself reads	%RH; сам датчик показывает
+s ago).	с назад).
+No SHTC3 answered on the I2C bus.	SHTC3 не отвечает на шине I2C.
+Not reading.	Не читается.
+Not reading now: nothing on screen shows it and Home Assistant is off.	Сейчас не читается: на экране показания не видны, а Home Assistant выключен.
+Looking for the sensor.	Поиск датчика.
+press it on the remote…	нажмите на пульте…
+not learned	не обучена
+Forget every learned code? What each button does is kept.	Забыть все выученные коды? Действия кнопок сохранятся.
+buttons learned	кнопок обучено
+Learning button	Обучение кнопки
+- press it on the remote (	- нажмите её на пульте (
+s left).	с осталось).
+Last code	Последний код
+s ago.	с назад.
+No receiver in this firmware; Test still drives the panel.	В этой прошивке нет приёмника; «Проверить» всё равно управляет панелью.
+On IO	На IO
+frames seen,	кадров принято,
+s ago	с назад
+nothing yet	пока ничего
+Not listening: the room radar is not on screen. The panel subscribes to the feed when the page comes up (	Не слушает: радара комнаты нет на экране. Панель подписывается на поток, когда открывается этот экран (
+times since boot).	раз с запуска).
+Drawing the scripted demo, not the room.	Рисуется демонстрация, а не комната.
+The last message was	Последнее сообщение было
+, so the page says NO FEED rather than an empty room.	, поэтому на экране надпись NO FEED, а не пустая комната.
+in the room; last message	в комнате; последнее сообщение
+refused, JSON peak	отклонено, пик JSON
+KB	КБ
+PC online	ПК в сети
+PC offline	ПК не в сети
+Time digits + colon	Цифры времени и двоеточие
+Reset all sprite colors to defaults on save	Вернуть все цвета спрайтов по умолчанию при сохранении
+AnimatedPixelClock - Config Portal v	AnimatedPixelClock - настройка v
+Settings did not load (	Настройки не загрузились (

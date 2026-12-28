@@ -1,5 +1,6 @@
 -- @name leaves
 -- @ru Сдувает ветром, как листья
+-- @en Blown away like leaves
 PERIOD = 2.3
 MOOD = "wind"
 local change = {

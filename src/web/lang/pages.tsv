@@ -1,0 +1,683 @@
+# src/agent/page.html
+Agent	Агент
+Sections	Разделы
+Errands	Дела
+Connections	Связи
+Sound	Звук
+Transitions	Смены
+Portal	Портал
+Loading…	Загрузка…
+PIN	PIN-код
+PIN, 4–12 digits	PIN, 4–12 цифр
+Save	Сохранить
+Anthropic key	Ключ Anthropic
+Stored only in this device and never given back. The panel screen shows only dots.	Хранится только в этом устройстве, обратно не выдаётся. На экране панели видны только точки.
+Key, starts with sk-ant-	Ключ, начинается с sk-ant-
+Save key	Сохранить ключ
+Question	Вопрос
+What’s flying overhead? Draw a lighthouse in a storm.	Что летит надо мной? Нарисуй маяк в шторм.
+Ask	Спросить
+Ask by voice	Спросить голосом
+Cancel	Отменить
+Make it a screen	Сделать экраном
+Remove from screen	Убрать с экрана
+Show on the panel	Показывать на панели
+Answers	Ответы
+Album	Альбом
+Empty. Tap “Save” after an answer with a drawing, and it will stay here.	Пусто. Нажмите «Сохранить» после ответа с рисунком, и он останется здесь.
+Show more	Показать ещё
+What the agent remembers	Что агент помнит
+Nothing yet. Say: “Remember that…”	Пока ничего. Скажите: «Запомни, что…»
+Settings	Настройки
+Change PIN	Сменить PIN
+Replace key	Заменить ключ
+Delete key	Удалить ключ
+Reset limit	Сбросить лимит
+Enter the PIN again	Введите PIN ещё раз
+Reset the counter	Обнулить счётчик
+Cancel	Отмена
+XIAO module	Модуль XIAO
+Wrong PIN	Неверный PIN
+Too many attempts, wait a minute	Слишком много попыток, подождите минуту
+The queue is busy or the question is empty	Очередь занята или вопрос пуст
+The panel could not save it: out of memory	Панель не смогла сохранить: нет места в памяти
+The panel is busy, try again	Панель занята, попробуйте ещё раз
+Error	Ошибка
+New PIN	Новый PIN-код
+Enter PIN	Введите PIN-код
+Create a PIN	Придумайте PIN-код
+The old PIN will stop working.	Старый PIN перестанет действовать.
+Questions cost money, so they are locked with a PIN.	Вопросы платные, поэтому они закрыты PIN-кодом.
+Questions cost money. A PIN keeps others on your home network from asking them.	Вопросы платные. PIN не даст задавать их всем в домашней сети.
+Sign in	Войти
+Questions today:	Сегодня вопросов:
+of	из
+, searches:	, поисков:
+The panel is not responding. Reload the page.	Панель не отвечает. Обновите страницу.
+Forget	Забыть
+Enter 4 to 12 digits	Нужно от 4 до 12 цифр
+This does not look like an Anthropic key	Это не похоже на ключ Anthropic
+on the SD card	на SD-карте
+in device memory	в памяти устройства
+No question	Без вопроса
+Show	Показать
+Delete	Удалить
+Sure?	Точно?
+Screen	Экран
+Make it a panel screen	Сделать экраном панели
+Screen name	Название экрана
+The name is too short	Название слишком короткое
+Also set it aside for the GitHub gallery? The gallery is open to everyone. Cancel: screen on the panel only.	Отложить и для галереи на GitHub? Она открыта всем. Отмена: только экран на панели.
+Checking and installing…	Проверяю и ставлю…
+Saved to the album	Сохранено в альбом
+Accepted	Принято
+Thinking…	Думаю…
+Searching the web…	Ищу в интернете…
+Done	Готово
+Looking around…	Смотрю вокруг…
+Changing settings…	Меняю настройки…
+Drawing…	Рисую…
+Looking for a photo…	Ищу фото…
+Checking the SD card…	Смотрю SD-карту…
+Remembering…	Запоминаю…
+Forgetting…	Забываю…
+Speak…	Говорите…
+Making it out…	Разбираю…
+Didn’t catch that	Не расслышал
+Connection lost	Связь потеряна
+Working…	Работаю…
+The answer is drawn on the screen.	Ответ нарисован на экране.
+Updating module firmware:	Обновляю прошивку модуля:
+Connected, firmware	На связи, прошивка
+, replied in	, ответ за
+ms, corrupted packets	мс, испорченных пакетов
+Module update failed:	Обновить модуль не вышло:
+The module is not responding.	Модуль не отвечает.
+Questions asked today:	Сегодня задано вопросов:
+. After a reset, more questions become available:	. После сброса можно задать ещё
+, up to three dollars’ worth.	, это до трёх долларов.
+Counter reset.	Счётчик обнулён.
+Really delete?	Точно удалить?
+# src/agent/tasks.html
+Agent errands	Дела агента
+What to do by time and on events. Without Claude it is free.	Что делать по времени и по событиям. Без Claude это бесплатно.
+Agent PIN	PIN агента
+Say it in words	Скажите словами
+What and when, in Russian	Что и когда
+In Russian: “remind me tomorrow at 9 to call mom”	Напомни завтра в 9 позвонить маме
+Add	Добавить
+Also, in Russian: “timer for 10 minutes”, “wake me on weekdays at 7”, “remind me monthly on the 20th at 12 to send the meter readings”, “ask Claude every morning at 8 what’s new in space”.	Ещё так: «таймер на 10 минут», «разбуди по будням в 7», «напоминай каждый месяц 20 числа в 12 передать показания», «спрашивай у Claude каждое утро в 8, какие новости в космонавтике».
+Ready-made errands	Готовые дела
+All errands	Все дела
+Nothing yet.	Пока пусто.
+Your own errand	Своё дело
+Name	Название
+When	Когда
+Days of the week	По дням недели
+Once	Один раз
+Every N minutes	Каждые N минут
+Monthly	Каждый месяц
+Yearly	Каждый год
+Sunrise	Рассвет
+Sunset	Закат
+On an event	По событию
+Cron line	Строка cron
+Date	Дата
+Every, min	Каждые, минут
+Day	Число
+Month	Месяц
+Time	Время
+To	До
+Offset, min	Сдвиг, минут
+Minute, hour, day, month, weekday	Минута, час, число, месяц, день недели
+May run late by, min (0: usually 30)	Опоздать можно на, минут (0: обычно 30)
+What	Что
+Room temperature, °C	Температура в комнате, °C
+Room humidity, %	Влажность в комнате, %
+Air quality, %	Чистота воздуха, %
+Pressure, mmHg	Давление, мм рт. ст.
+Outdoor temperature, °C	Температура на улице, °C
+Tomorrow’s low, °C	Минимум завтра, °C
+Tomorrow’s precipitation, mm	Осадки завтра, мм
+Raining now, 0 or 1	Дождь сейчас, 0 или 1
+Number from a source	Число из источника
+Source	Источник
+Condition	Условие
+above	больше
+below	меньше
+Threshold	Порог
+Holds for, min	Держится, минут
+No more often than, min	Не чаще, минут
+Another step	Ещё шаг
+Save errand	Сохранить дело
+Clear	Очистить
+Paid Claude questions	Платные вопросы Claude
+Per day, at most	В день, не больше
+Per month, dollars	В месяц, долларов
+Save limit	Сохранить предел
+The agent’s overall daily question limit applies too.	Общий суточный предел вопросов агента действует тоже.
+History	Что было
+Show history	Показать историю
+First create a PIN on the agent page	Сначала придумайте PIN на странице агента
+Remind	Напомнить
+Wake me	Разбудить
+Show briefing	Показать сводку
+Climate chart	График климата
+Show a screen	Показать экран
+Case light	Свет корпуса
+Play sound	Включить звук
+Screen on/off	Экран вкл/выкл
+Daytime brightness	Яркость днём
+Check the panel	Проверить панель
+Back up settings	Копия настроек
+Ask Claude (paid)	Спросить Claude (платно)
+Timer	Таймер
+Get from a source	Узнать из источника
+Morning briefing	Утренняя сводка
+Stuffy	Душно
+The air is stale, open a window	Воздух несвежий, проветрите
+Hot	Жарко
+It’s hot in the room	В комнате жарко
+Cold	Холодно
+It’s cold in the room	В комнате холодно
+Dry air	Сухой воздух
+The air is dry, turn on the humidifier	Воздух сухой, включите увлажнитель
+Rain or snow tomorrow	Завтра осадки
+Rain or snow tomorrow, take an umbrella	Завтра осадки, возьмите зонт
+Frost	Мороз
+Frost tonight and tomorrow	Ночью и завтра мороз
+Weekly climate	Климат за неделю
+Evening check	Вечерняя проверка
+Backup to SD card	Копия на SD-карту
+Fireplace at sunset	Камин на закате
+Fact of the day from Claude	Факт дня от Claude
+Tell one amazing fact about today’s date in history and draw it	Расскажи один удивительный факт о сегодняшней дате в истории и нарисуй его
+Living morning: music and a picture	Живое утро: музыка и картина
+Compose a new short morning tune to suit today’s weather and play it. Draw a scene for it: the sky, the sea, the hour. Say in one sentence what matters today.	Сочини новую короткую утреннюю тему под сегодняшнюю погоду и включи её. Нарисуй к ней сцену: небо, море, час. Одной фразой скажи, что сегодня важно.
+Music fades out for the night	Музыка затихает на ночь
+Mon	Пн
+Tue	Вт
+Wed	Ср
+Thu	Чт
+Fri	Пт
+Sat	Сб
+Sun	Вс
+paid	платное
+next run:	следующий раз:
+paused	на паузе
+last:	последний:
+, total	, всего
+spent $	потрачено $
+Run now	Сейчас
+Pause	Пауза
+Turn on	Включить
+Edit	Изменить
+of 40	из 40
+Today:	Сегодня:
+. This month: $	. В этом месяце: $
+of $	из $
+. The cost is counted from tokens and may differ slightly from the Anthropic bill.	. Стоимость считается по токенам и может немного отличаться от счёта Anthropic.
+From	С
+Action	Что сделать
+Text	Текст
+fire, rainbow, your own name	fire, rainbow, своё имя
+Effect	Эффект
+Color	Цвет
+Minutes, 0: no time limit	Минут, 0: насовсем
+turn on	включить
+turn off	выключить
+Dollar {} RUB	Доллар {} руб.
+What to play	Что играть
+station, song, morning, /music/jazz or stop	станция, песня, morning, /music/jazz или stop
+Hours: 24 or 168	Часов: 24 или 168
+Brightness, 1-100	Яркость, 1-100
+Edit:	Изменить:
+Select at least one day	Выберите хотя бы один день
+Saved	Сохранено
+Nothing yet, or no SD card.	Пока пусто или нет SD-карты.
+Refresh	Обновить
+# src/agent/links.html
+Agent connections	Связи агента
+Where the agent gets information and what it has been taught.	Откуда агент берёт сведения и чему он обучен.
+API sources	Источники API
+The panel queries them itself, free of charge. A number from a source can drive an errand: “dollar above 100”.	Панель спрашивает их сама, это бесплатно. Число из источника можно взять в дело: «доллар выше 100».
+Your own source	Свой источник
+Name in Latin letters	Имя латиницей
+Address, {q} where the query goes	Адрес, {q} на месте запроса
+Response field, dot-separated; empty: whole response	Поле ответа через точку, пусто: весь ответ
+What it is about	О чём он
+US dollar to ruble rate	Курс доллара к рублю
+Unit	Единица
+RUB	руб.
+Header for the key, if needed	Заголовок для ключа, если он нужен
+Key	Ключ
+MCP connectors	Коннекторы MCP
+Mail, calendar, tasks and other services. Anthropic’s server talks to them, so it needs an https address on the internet. A question that uses a connector is paid, like any question to Claude, and costs a bit more.	Почта, календарь, задачи и другие службы. С ними говорит сервер Anthropic, поэтому нужен адрес https из интернета. Вопрос с коннектором платный, как любой вопрос к Claude, и немного дороже.
+Add connector	Добавить коннектор
+Address	Адрес
+Access token, if needed	Токен доступа, если нужен
+My tasks and lists	Мои задачи и списки
+Words that call for it, comma-separated. Empty: every question	Слова, при которых он нужен, через запятую. Пусто: в каждом вопросе
+tasks, list, errands	задачи, список, дела
+Allow in scheduled errands too	Можно и в делах по расписанию
+Get tools	Узнать инструменты
+A connector does not work without checked tools. At first only the ones that read are checked; turn on the others if you trust the service.	Без отмеченных инструментов коннектор не работает. Сначала отмечаются только те, что читают; остальные включайте, если доверяете службе.
+Agent guide	Руководство агента
+The PANEL.md file, one for everything. The agent sees Part A, the core, with every question; it opens the chapters of Part B when needed; chapters 11.1–11.4 are its drawing instructions. Section 4 is yours: write how to address you and what not to do. A chapter is at most 5900 bytes. Edit and add right here. New firmware will add its new features to it and leave your text alone.	Файл PANEL.md, один на всё. Часть А, ядро, агент видит в каждом вопросе; главы части Б открывает, когда нужны; главы 11.1–11.4 это его инструкция по рисованию. Раздел 4 ваш: впишите, как к вам обращаться и чего не делать. Глава не длиннее 5900 байт. Правьте и дописывайте прямо здесь. Новая прошивка добавит в него свои новые функции, а ваш текст не тронет.
+Restore original	Вернуть исходный
+Skills	Навыки
+Notes on the SD card. Claude sees their names and reads the one it needs.	Памятки на SD-карте. Claude видит их названия и читает нужную сам.
+New skill	Новый навык
+No answer yet	Ответа пока нет
+--- name: my_skill description: When this skill is needed, in one sentence --- # Title What to do, step by step.	--- name: my_skill description: Когда этот навык нужен, одной фразой --- # Название Что делать, по шагам.
+Dollar rate	Курс доллара
+US dollar to ruble rate, once a day	Курс доллара к рублю, раз в сутки
+Euro rate	Курс евро
+Euro to ruble rate, once a day	Курс евро к рублю, раз в сутки
+Bitcoin	Биткоин
+USD	долл.
+Bitcoin price	Цена биткоина
+Wikipedia	Википедия
+Opening of a Russian Wikipedia article; query: exact title	Начало статьи русской Википедии, запрос: точное название
+French holidays	Праздники Франции
+Upcoming holidays in France	Ближайшие праздники Франции
+Added:	Добавлено:
+saved; empty: keep the old one	сохранён, пусто: оставить прежний
+Check	Проверить
+What to search for?	Что искать?
+Asking…	Спрашиваю…
+None yet. Add a ready-made one or your own.	Пока нет. Добавьте готовый или свой.
+Allowed:	Разрешено:
+No tools selected, so it does not work	Инструменты не выбраны, поэтому не работает
+Turn off	Выключить
+None yet.	Пока нет.
+Last question that used a connector:	Последний вопрос с коннектором:
+Read	Прочитать
+No SD card, nowhere to save your own skills.	SD-карты нет, свои навыки сохранить некуда.
+Saved:	Сохранено:
+Asking the server…	Спрашиваю сервер…
+Tools:	Инструментов:
+. Check the ones you need and save.	. Отметьте нужные и сохраните.
+Saved; the agent will read it next time	Сохранено, агент прочтёт это в следующий раз
+Sure? Your text will be lost	Точно? Ваш текст пропадёт
+Original file restored	Возвращён исходный файл
+Skill saved	Навык сохранён
+# src/sound/sound.html
+Previous	Предыдущая
+Next	Следующая
+Stop	Стоп
+Record	Записать
+Volume	Громкость
+Radio	Радио
+Find a station: jazz, Monte Carlo	Найти станцию: jazz, Монте-Карло
+Find a station	Найти станцию
+Find	Найти
+Your own address	Свой адрес
+Stream address, .pls or .m3u	Адрес потока, .pls или .m3u
+Add to favorites	В избранное
+Media library on the SD card	Медиатека на SD-карте
+Play all	Играть всё
+Shuffle	Вперемешку
+Music	Музыка
+Recordings	Записи
+MP3, AAC, FLAC, WAV, MIDI. Put files in the music folder on the page	MP3, AAC, FLAC, WAV, MIDI. Файлы кладут в папку music на странице
+Music from Music Assistant	Музыка из Music Assistant
+Act as a Music Assistant player	Быть плеером Music Assistant
+Server address	Адрес сервера
+Empty: the panel finds it itself	Пусто: панель найдёт сама
+Panel name in Music Assistant	Имя панели в Music Assistant
+Synthesizer songs	Песни синтезатора
+Song gallery	Галерея песен
+Upload .mid	Загрузить .mid
+Compose	Сочинить
+Notes	Ноты
+t tempo, #1…#16 channel (10 drums: k kick, s snare, h hi-hat, c cymbal), @ instrument 1–128, o octave, l length, v volume, c d e f g a b notes, + sharp, r rest, > < octave up and down, {ceg} chord, [ … ]4 repeat.	t темп, #1…#16 канал (10 ударные: k бочка, s малый, h хай-хэт, c тарелка), @ инструмент 1–128, o октава, l длина, v громкость, c d e f g a b ноты, + диез, r пауза, > < октава выше и ниже, {ceg} аккорд, [ … ]4 повтор.
+Play it	Сыграть
+name in Latin letters	имя латиницей
+Tune name	Имя мелодии
+Alert sounds	Сигналы
+Screen and effect sounds	Звуки экранов и эффектов
+Alert sounds at night too. Unchecked, only what you start yourself sounds at night	Сигналы и ночью. Без галочки ночью звучит только то, что вы включили сами
+Clock chimes	Бой часов
+Clock	Часы
+Strike every hour	Бить каждый час
+And the quarters: 15, 30 and 45 minutes, if this clock has them	И четверти: 15, 30 и 45 минут, если они есть у этих часов
+Hour	Час
+The buttons play a preview. At night the clocks are silent unless night alerts are on.	Кнопки дают послушать. Ночью часы молчат, если не включены ночные сигналы.
+Agent voice	Голос агента
+A service that turns text into sound. Any one that accepts an OpenAI audio/speech request and replies with WAV or MP3 will do.	Служба, которая превращает текст в звук. Подходит любая, что понимает запрос OpenAI audio/speech и отвечает WAV или MP3.
+Voice	Голос
+Test voice	Проверить голос
+Speak the agent’s answers aloud	Произносить ответы агента вслух
+Agent hearing	Слух агента
+To ask by voice, press the knob on the AGENT screen or the button on the agent page and speak; recording stops by itself. This is the only way the microphone turns on. Enter here the address of the service that turns a recording into text.	Вопрос голосом: нажмите ручку на экране AGENT или кнопку на странице агента и говорите, запись кончится сама. Микрофон включается только так. Здесь адрес службы, которая превращает запись в текст.
+Alert	Сигнал
+Agent speaking	Говорит агент
+Silence	Тишина
+The audio chip is not responding	Звуковая микросхема не отвечает
+Nothing is playing	Ничего не играет
+connecting…	подключаюсь…
+kbit/s	кбит/с
+kHz	кГц
+Recording	Запись
+Resume	Дальше
+Off.	Выключено.
+Connected to	На связи с
+. The panel shows there as “	. Панель видна там как «
+Server not found yet.	Сервер пока не найден.
+CPU	Процессор
+%, stream dropouts	%, остановок потока
+, voices dropped	, снято голосов
+Play	Играть
+Remove	Убрать
+No favorite stations yet: find some below.	Избранных станций пока нет: найдите их ниже.
+KB	КБ
+No songs yet.	Песен пока нет.
+Back	Назад
+folder	папка
+Open	Открыть
+MB	МБ
+Nothing here yet.	Здесь пока пусто.
+Searching…	Ищу…
+Nothing found.	Ничего не нашлось.
+The station directory is not responding.	Каталог станций не отвечает.
+Download	Скачать
+On the panel	Есть
+The gallery is not responding	Галерея не отвечает
+Hi! Now I have a voice.	Привет! Теперь у меня есть голос.
+saved	сохранён
+# src/link/sense.html
+Sense module	Модуль Sense
+Camera	Камера
+Take photo	Сделать фото
+Photo with flash	Фото со вспышкой
+Latest photo from the Sense camera	Последнее фото с камеры Sense
+Save to SD card	Сохранить на SD-карту
+Show on the panel	Показать на панели
+On the panel: press the knob and turn to zoom.	На панели: нажмите ручку и крутите, это зум.
+Video	Видео
+Record 10 seconds	Снять 10 секунд
+Record 30 seconds	Снять 30 секунд
+CAMERA screen on the panel	Экран CAMERA на панели
+Live picture: turn the knob to the CAMERA page. The carousel skips it.	Живая картинка: поверните ручку до страницы CAMERA. Карусель её пропускает.
+Watch for motion and light	Следить за движением и светом
+The camera is on all the time; no pictures are sent anywhere, only numbers. Motion is not visible in the dark.	Камера включена всё время, картинки никуда не передаются, только числа. В темноте движения не видно.
+Flip the picture	Перевернуть картинку
+If the module is mounted upside down.	Если модуль стоит вверх ногами.
+Faces	Лица
+Sense recognizes people on its own, without the internet. Add only those who agree. One person, close up, looking at the camera.	Sense узнаёт людей сам, без интернета. Добавляйте только тех, кто не против. Человек один, близко, смотрит в камеру.
+Name of the person at the camera	Имя того, кто перед камерой
+Remember face	Запомнить лицо
+LED strip	Светодиодная лента
+Your own, composed by the agent	Свои, их сочиняет агент
+Saturation: whiter to the left	Насыщенность: левее белее
+Second color, for wave and music	Второй цвет, для волны и музыки
+Brightness	Яркость
+Speed	Скорость
+LEDs	Светодиодов
+LED zero is on the right: swap left and right	Нулевой светодиод справа: поменять лево и право
+Automatic light	Корпус сам
+Microphone	Микрофон
+The visualizer on the panel hears this microphone by itself.	Визуализатор на панели слышит этот микрофон сам.
+Record 5 seconds	Записать 5 секунд
+First create a PIN on the “Agent” page	Сначала придумайте PIN на странице «Агент»
+Knob	Ручка
+I2C sensors	Датчики I2C
+Module	Модуль
+Presence radar	Радар присутствия
+free	свободна
+transferring data	передаёт данные
+Temperature	Температура
+Humidity	Влажность
+Pressure	Давление
+Gas	Газ
+Air quality	Чистота воздуха
+Motion	Движение
+Light	Свет
+Frames per second	Кадров в секунду
+Tempo	Темп
+Current, estimated	Ток, по расчёту
+Beats	Удары
+Analysis	Анализ
+Chip	Чип
+Memory	Память
+Uptime	Работает
+Someone is there	Кто-то есть
+Moving	Движется
+Distance to person	До человека
+Motion strength	Сила движения
+Stillness strength	Сила неподвижного
+not connected	не подключено
+working	работает
+fault	неисправность
+The panel is not responding	Панель не отвечает
+Transferring:	Передаю:
+That didn’t work, try again.	Не получилось, попробуйте ещё раз.
+Connected to the panel.	На связи с панелью.
+The module is not connected to the panel or not responding.	Модуль не подключён к панели или не отвечает.
+No motion yet.	Движения пока не было.
+Last motion:	Последнее движение:
+s ago.	с назад.
+min ago.	мин назад.
+Taking a photo…	Снимаю…
+Recording, speak…	Идёт запись, говорите…
+Done. Preparing a version for the panel screen…	Готово. Готовлю версию для экрана панели…
+Filming with sound…	Идёт съёмка со звуком…
+yes	да
+no	нет
+Solid	Ровный
+Breathing	Дыхание
+Rainbow	Радуга
+Wave	Волна
+Comet	Комета
+Fire	Огонь
+Twinkle	Мерцание
+Fireplace	Камин
+TV	Телевизор
+Matrix	Матрица
+Fireworks	Фейерверк
+From center	От центра
+Light organ	Цветомузыка
+Ambient light	Окружающий свет
+Air	Воздух
+Crystal ball mist	Туман шара
+Color test	Проверка цветов
+Red	Красный
+Orange	Оранжевый
+Yellow	Жёлтый
+Green	Зелёный
+Light blue	Голубой
+Blue	Синий
+Purple	Фиолетовый
+Pink	Розовый
+Warm white	Тёплый белый
+White	Белый
+Glows while Claude is thinking	Светится, пока Claude думает
+Picks up the colors of the answer	Подхватывает цвета ответа
+Blinks on events: photo, face, error	Мигает на события: снимок, лицо, ошибка
+Turns off and dims with the screen	Гаснет и приглушается вместе с экраном
+Forget effect:	Забыть эффект:
+Colors mixed up? Order	Цвета перепутаны? Порядок
+No SD card: nowhere to keep the face database.	Нет SD-карты: базу лиц хранить негде.
+Remembering:	Запоминаю:
+. Look at the camera, good shots	. Смотрите в камеру, удачных снимков
+of 3.	из 3.
+Done:	Готово:
+, photos	, снимков
+Failed:	Не получилось:
+Forget face:	Забыть лицо:
+# src/sdfiles/sd.html
+No card connected. Insert a FAT32 card and press the button.	Карта не подключена. Вставьте карту в формате FAT32 и нажмите кнопку.
+Connect card	Подключить карту
+Upload files	Загрузить файлы
+New folder	Новая папка
+Today’s log	Журнал за сегодня
+Eject card	Извлечь карту
+This folder is empty. You can drag files here with the mouse.	В этой папке пусто. Файлы можно перетащить сюда мышью.
+Earlier	Раньше
+Close	Закрыть
+B	Б
+GB	ГБ
+The files on the card are locked with the agent’s PIN.	Файлы на карте закрыты PIN-кодом агента.
+Free	Свободно
+Card	Карта
+agent album	альбом агента
+video clips	видеоклипы
+panel logs	журналы панели
+photos	фото
+effects	эффекты
+sounds	звуки
+Actions:	Действия:
+Show on screen	Показать на экране
+Rename	Переименовать
+New name	Новое имя
+Delete the folder “	Удалить папку «
+” and everything in it? It cannot be restored.	» со всем содержимым? Вернуть её будет нельзя.
+Delete “	Удалить «
+”? The file cannot be restored.	»? Вернуть файл будет нельзя.
+Deleting…	Удаляю…
+Canceled	Отменено
+Downloading “	Скачиваю «
+” already exists. Replace it?	» уже есть. Заменить?
+Upload canceled	Загрузка отменена
+Uploading “	Загружаю «
+Opening…	Открываю…
+Showing the start of the file. You can download the whole file.	Показано начало файла. Целиком его можно скачать.
+This kind of file cannot be viewed here, but you can download it.	Такой файл здесь не посмотреть, но его можно скачать.
+New folder name	Имя новой папки
+Disconnect the card? You can then take it out. The log and the album will wait until the card is back.	Отключить карту? После этого её можно вынуть. Журнал и альбом подождут, пока карта вернётся.
+You can remove the card.	Карту можно вынимать.
+Connecting…	Подключаю…
+# src/transit/transit.html
+Screen transitions	Смены экранов
+Each transition is a .lua file, just like a screen. They are kept on GitHub; here you install them on the panel and remove them.	Каждая смена это файл .lua, как и экран. Хранятся они на GitHub, а здесь ставятся на панель и снимаются с неё.
+Change screens in style	Менять экраны красиво
+Strip light	Свет ленты
+Speed,	Скорость,
+Start the round over	Начать круг заново
+A transition is picked at random between any screens and does not repeat until all have been shown. There are no transitions at night, and while music is playing they are silent.	Смена выбирается наугад между любыми экранами и не повторяется, пока не показаны все. Ночью смен нет, а пока играет музыка, они беззвучны.
+In the GitHub gallery,	В галерее на GitHub,
+Install all	Поставить все
+On the panel	На панели
+None yet: install some from the gallery.	Пока ни одной: поставьте из галереи.
+Your own file	Свой файл
+Tap “Code” on any transition, edit it and save under the same or a new name. The panel tries it first and rejects it if there is an error. You can also ask the agent: “make up a transition as if the screen were freezing over”.	Нажмите «Код» у любой смены, поправьте и сохраните под тем же или новым именем. Панель сначала попробует её и не примет с ошибкой. Можно попросить и агента: «придумай смену, как будто экран замерзает».
+Save and show	Сохранить и показать
+Upload .lua	Загрузить .lua
+s	с
+, drawn by the agent	, нарисовал агент
+, rare	, редкая
+, already shown	, уже была
+, has an error	, с ошибкой
+In rotation	В игре
+Code	Код
+Unreadable	Не читается
+Remove the transition “	Удалить смену «
+” from the panel? It will stay on GitHub.	» с панели? На GitHub она останется.
+, in rotation	, в игре
+. Shown this round	. В этом круге показано
+GitHub is not responding	GitHub не отвечает
+Install	Поставить
+Installing	Ставлю
+Installed	Поставлено
+# src/sound/sound.cpp
+no sound	звука нет
+the audio chip is not responding	звуковая микросхема не отвечает
+screen sounds are off	звуки экранов выключены
+quiet at night	ночью тихо
+out of memory	не хватило памяти
+the station is not responding	станция не отвечает
+station address not found	адрес станции не находится
+connection dropped	связь оборвалась
+unreadable reply	непонятный ответ
+the station moved to an unknown place	станция переехала непонятно куда
+server reply	ответ сервера
+HLS is not supported	HLS не поддерживается
+the station playlist is empty	пустой список станции
+too many redirects	слишком много переадресаций
+the file won’t open	файл не открывается
+the Sense module is updating, the radio will play through it	модуль Sense обновляется, радио пойдёт через него
+no Sense module, the radio plays through it	нет модуля Sense, радио играет через него
+the station is slow:	станция далеко:
+KB/s, the stream needs 128 kbit/s	КБ/с, нужен поток 128 кбит/с
+notes longer than 12000 characters	ноты длиннее 12000 знаков
+could not parse the notes:	ноты не разобраны:
+empty	пусто
+cannot connect	не соединяется
+turned off	выключено
+not responding	не отвечает
+the server closed the connection	сервер закрыл связь
+the server is silent	сервер молчит
+the address is not valid	адрес не подходит
+no such song	нет такой песни
+the panel is busy	панель занята
+tune	мелодия
+out of memory	нет памяти
+this clock is silent at this time, just like the real one	в это время эти часы молчат, как и настоящие
+no such clock. Available:	таких часов нет. Есть:
+chiming: clock “	бьют часы «
+chime clock “	часы с боем «
+strikes hours and quarters	бьют часы и четверти
+strikes hours only	бьют только часы
+off	выключены
+the speech service is not set up: enter its address on the /sound page	служба озвучки не настроена: адрес на странице /sound
+the speech address is not valid	адрес озвучки не подходит
+no such station or song	нет такой станции или песни
+no SD card	нет SD-карты
+no such file	нет такого файла
+the file cannot be read	файл не читается
+only the music, records and sounds folders	только папки music, records и sounds
+no music in the folder	в папке нет музыки
+nothing is playing now	сейчас ничего не звучит
+fading out	затихает
+volume	громкость
+recording finished	запись окончена
+recording	запись идёт
+recording:	запись:
+playing	играет
+did not start playing:	не заиграло:
+name in Latin letters, digits, - and _	имя латиницей, цифры, - и _
+could not be written	не записалось
+in panel memory,	в памяти панели,
+part lengths in beats:	партии в долях:
+(notes	(нот
+. The parts end at different times: check that this is intended	. Партии кончаются врозь: проверь, так ли задумано
+the station is not suitable or the list is full	станция не подходит или список полон
+several stations match this name: be more exact	под это название подходит несколько станций: назови точнее
+no such station in favorites	такой станции в избранном нет
+stations:	станции:
+songs in panel memory:	песни в памяти панели:
+no SD card	SD-карты нет
+on the card in	на карте в
+; and more:	; и ещё
+on the card:	на карте:
+nothing like that on the card	на карте такого нет
+Music Assistant is playing	играет Music Assistant
+playing file	играет файл
+station not playing:	не играет станция
+playing station	играет станция
+playing song	играет песня
+silent	молчит
+, paused	, пауза
+; volume	; громкость
+{"success":false,"error":"no SD card or no such folder"}	{"success":false,"error":"нет SD-карты или такой папки"}
+nothing further	дальше ничего нет
+no connection,	нет связи,
+ms	мс
+new address	новый адрес
+line break in the key	в ключе перевод строки
+a .mid or .mml file is needed, name in Latin letters	нужен файл .mid или .mml, имя латиницей
+cannot write	не записывается
+larger than 512 KB	больше 512 КБ
+not enough space	не хватило места
+aborted	прервано
+this is not MIDI	это не MIDI
+# src/sound/voice_in.cpp
+the speech recognizer is not responding	распознаватель не отвечает
+the speech recognizer replied	распознаватель ответил
+already listening	уже слушаю
+speech recognition is not set up: enter its address on the /sound page	распознавание речи не настроено: адрес на странице /sound
+Listening…	Слушаю…
+the recording did not arrive	запись не дошла
+heard nothing	ничего не расслышал
+could not make out any words	слов не разобрал

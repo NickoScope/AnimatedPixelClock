@@ -1,0 +1,532 @@
+# src/web/web_panel_page.h
+Panel	Панель
+Now showing	Сейчас на панели
+Media	Медиа
+World clock	Мировые часы
+Yacht radar	Радар яхт
+Keys	Ключи
+Effects & clips	Эффекты и клипы
+Knob	Ручка
+Agent	Агент
+SD card	SD-карта
+Market	Рынок
+What the panel is drawing right now, with every page and clock style one click away. Everything in the Panel group applies as you change it and is kept across reboots - there is nothing to save.	Что панель рисует прямо сейчас; любой экран и стиль часов в одном щелчке. Всё в группе «Панель» применяется сразу и сохраняется после перезагрузки, сохранять вручную ничего не нужно.
+On screen	На экране
+The picture is a sketch of the page's layout drawn in your browser, not a copy of the panel's pixels.	Это набросок расположения элементов, нарисованный в браузере, а не копия пикселей панели.
+Pages	Экраны
+knob order	порядок ручки
+Loading...	Загрузка...
+Cards	Карточки
+Pages Home Assistant publishes on	Экраны, которые Home Assistant публикует в
+A page switched off is skipped by the knob and by the carousel;	Выключенный экран пропускают ручка и автосмена;
+still puts it on screen. The clock is where the panel falls back to, so it stays on.	всё равно выведет его на панель. К часам панель возвращается сама, поэтому они всегда включены.
+Clock styles	Стили часов
+Click a style to put the clock page on screen in it. It becomes the clock style, as a turn of the knob does.	Нажмите на стиль, чтобы показать часы в нём. Он станет стилем часов, как при повороте ручки.
+Carousel	Автосмена
+Advance on its own	Листать самостоятельно
+When nobody has chosen anything for a while, the panel walks through the pages by itself. Touching the knob, or showing a page from here, holds it again.	Если какое-то время никто ничего не выбирает, панель сама листает экраны. Касание ручки или показ экрана отсюда снова приостанавливает смену.
+Quiet time before it starts	Пауза перед началом
+Seconds since the last choice. Default 60.	Секунды с последнего выбора. По умолчанию 60.
+Time per page	Время на экран
+0 lets each page keep its own: clock 25 s, world clock and rail board 20 s, the rest 15 s. A card may ask for its own time.	При 0 у каждого экрана своё время: часы 25 с, мировые часы и табло поездов 20 с, остальные 15 с. Карточка может задать своё.
+Walk every clock style	Обходить все стили часов
+On the clock page each style gets a turn of its own before the next page. Custom rotation is left out: it is a mode, not a look.	На экране часов каждый стиль показывается по очереди, затем следующий экран. Своя ротация не входит: это режим, а не вид.
+Order of your screens	Порядок ваших экранов
+By name, A to Z	По названию, от А до Я
+As they were made, a new one last	В порядке создания, новые в конце
+For the knob, the carousel and the list of effects. The clock, the boards and the other pages of the panel stand before them, in their own order.	Для ручки, автосмены и списка эффектов. Часы, табло и другие экраны панели стоят перед ними в своём порядке.
+Now playing on a Home Assistant or Music Assistant player, and a remote for it. Home Assistant's app follows the player chosen here and publishes what it plays; the panel draws it and sends the buttons back over MQTT. There is no sound on the panel.	Что играет на плеере Home Assistant или Music Assistant, и пульт к нему. Приложение Home Assistant следит за выбранным здесь плеером и публикует, что он играет; панель это показывает и отправляет нажатия обратно по MQTT. Звука на панели нет.
+Player	Плеер
+The players Home Assistant's app allows. Kept across reboots and published to Home Assistant, which follows it.	Плееры, разрешённые приложением Home Assistant. Выбор сохраняется после перезагрузки и передаётся в Home Assistant, который за ним следит.
+Home Assistant follows	Home Assistant следит за
+Show on panel	Показать на панели
+Now playing	Сейчас играет
+Previous	Назад
+Play / pause	Пуск / пауза
+Next	Вперёд
+Volume	Громкость
+Mute	Без звука
+Muted	Звук выключен
+Radio favourites	Избранное радио
+Music Assistant's favourite radio stations, as Home Assistant's app sends them. On the panel: click into the page and turn the knob; the station under the pointer starts once the knob rests.	Избранные радиостанции Music Assistant в том виде, как их присылает приложение Home Assistant. На панели: щелчком войдите в экран и поверните ручку; станция под указателем включится, когда ручка остановится.
+ha app	приложение HA
+state age	возраст данных
+Indices, tickers and a backtested portfolio on four panel pages, computed by Home Assistant's app from Yahoo Finance and drawn here from what it publishes. Save publishes the settings; the app recomputes and the panel follows.	Индексы, тикеры и проверенный на истории портфель на четырёх экранах панели. Приложение Home Assistant считает их по данным Yahoo Finance, а здесь они рисуются из того, что оно публикует. «Сохранить» публикует настройки; приложение пересчитывает, и панель обновляется.
+as of	данные на
+Markets	Рынки
+Ticker	Бегущая строка
+Portfolio	Портфель
+Holdings	Активы
+Puts that page on the panel now, as a knob turn would.	Выводит этот экран на панель сразу, как поворот ручки.
+Save & publish	Сохранить и опубликовать
+Revert	Отменить изменения
+Note	Важно
+A hypothetical backtest: prices net of the funds' fees, no taxes, no commissions, dividends and contributions as cash until each 31 December. The data is Yahoo Finance's, as the app fetched it.	Гипотетический расчёт на истории: цены за вычетом комиссий фондов, без налогов и брокерских комиссий, дивиденды и взносы лежат деньгами до 31 декабря каждого года. Данные Yahoo Finance в том виде, как их получило приложение.
+Advanced	Дополнительно
+flash copy	копия во флеш
+A dotted map where daylight is lit and night is dim. The big time is the home city's, in its own time zone, with its name beside it; when home changes, the name pulses with the home dot for a few seconds.	Карта из точек: где день, там светло, где ночь, там тускло. Крупно показано время домашнего города в его часовом поясе, рядом название; при смене дома название несколько секунд пульсирует вместе с точкой дома.
+Preview	Предпросмотр
+world clock	мировые часы
+Drawn here from the panel's own map, cities and home time, with the sun where the panel's clock says it is. The panel recomputes the daylight once a minute.	Нарисовано здесь по карте, городам и домашнему времени самой панели, солнце стоит там, где ему положено по часам панели. Освещённость панель пересчитывает раз в минуту.
+Home city	Домашний город
+Follow the panel's location	Брать по месту панели
+Choosing a city makes it home at once, shows it on the panel, and is kept across reboots.	Выбранный город сразу становится домашним, показывается на панели и сохраняется после перезагрузки.
+Add a city	Добавить город
+Find a city	Найти город
+Tokyo, Sao Paulo, Moskva	Токио, Сан-Паулу, Москва
+Type two letters or more, in any language. This browser asks Open-Meteo; the panel hears only the city you add.	Введите две буквы или больше на любом языке. Запрос в Open-Meteo отправляет этот браузер; панель получает только добавленный город.
+Name on the panel	Название на панели
+Add and make home	Добавить и сделать домашним
+Add	Добавить
+Up to six cities of your own; the six built-in ones always stay. Search by	До шести своих городов; шесть встроенных остаются всегда. Поиск:
+(CC BY 4.0), location data based on GeoNames.	(CC BY 4.0), данные о местах на основе GeoNames.
+Vessels in six ports of the Riviera. The panel asks about the port it shows, every half a minute, and only while the page is on it. AIS data from	Суда в шести портах Ривьеры. Панель запрашивает тот порт, что показывает, раз в полминуты и только пока открыт этот экран. Данные AIS:
+, Pelyr Data Licence 2.0; shores (c) OpenStreetMap contributors.	, Pelyr Data Licence 2.0; берега (c) участники OpenStreetMap.
+Status	Состояние
+Pelyr key	ключ Pelyr
+last fix	последние данные
+Vessels	Суда
+Port	Порт
+Turning the knob inside the page does the same.	То же делает поворот ручки внутри экрана.
+Show only	Показывать только
+How many there are now stands beside each. A second click on the panel, then a turn. The kind is what a vessel says of itself: the police and the navy often say nothing at all.	Рядом с каждым типом указано, сколько таких сейчас. На панели: второй щелчок, затем поворот. Тип судно сообщает о себе само: полиция и военные часто не сообщают ничего.
+Table order	Порядок в таблице
+Nearest	Ближние
+Biggest	Крупные
+The page lists the first forty; the panel walks through all.	Здесь показаны первые сорок; панель пролистывает все.
+The accounts the panel fetches from by itself. A key is stored on the panel and never shown again - not here, not in the settings export. Save a new one over it at any time: the page that uses it takes it at its next fetch, without a restart.	Сервисы, откуда панель получает данные сама. Ключ хранится на панели и больше не показывается: ни здесь, ни в экспорте настроек. Новый ключ можно записать поверх в любой момент: экран возьмёт его при следующей загрузке, без перезапуска.
+Key	Ключ
+paste the key	вставьте ключ
+Save	Сохранить
+Remove	Удалить
+For the flight board (FLIGHTS): with a key the panel asks AeroAPI itself, within the day and month caps it keeps; without one it shows what Home Assistant sends. AeroAPI is paid per call.	Для табло рейсов (FLIGHTS): с ключом панель сама обращается к AeroAPI в пределах своих дневного и месячного лимитов; без ключа показывает то, что присылает Home Assistant. AeroAPI берёт плату за каждый запрос.
+Token	Токен
+paste the token, without Bearer	вставьте токен без слова Bearer
+Kind	Тип
+Not sure - let the panel find out	Не знаю, пусть панель определит
+Refresh token (exchanged for an access token)	Refresh-токен (меняется на токен доступа)
+Access token	Токен доступа
+For the rail board (TRAINS). On "not sure" the panel tries the token as an access token and exchanges it if Realtime Trains refuses it. Saved with the token.	Для табло поездов (TRAINS). При «не знаю» панель пробует токен как токен доступа и обменивает его, если Realtime Trains отказывает. Сохраняется вместе с токеном.
+API key	API-ключ
+For the yacht radar: a free key from	Для радара яхт: бесплатный ключ берётся на
+, it begins with pk_. An old key of aisstream.io is of no use any more and is sent nowhere.	, он начинается с pk_. Старый ключ aisstream.io больше не годится и никуда не отправляется.
+Effects written in Lua and run by the panel's own interpreter, and clips stored on the panel. The aircraft of AviaRadar are from	Эффекты на Lua, которые выполняет интерпретатор самой панели, и клипы, хранящиеся на панели. Самолёты для AviaRadar взяты из
+, for personal use.	, для личного пользования.
+Effects	Эффекты
+A ticked effect is one the knob and the carousel visit; an unticked one is left out of both and still shows with Show. Delete removes an effect you uploaded; the built-in ones stay.	Отмеченный эффект участвует в обходе ручкой и автосменой; без отметки он пропускается, но «Показать» по-прежнему его выводит. «Удалить» убирает загруженный эффект; встроенные остаются.
+Add from the gallery	Добавить из галереи
+Effects published in the project's gallery on GitHub. This browser fetches the list and the script you pick, and sends it to the panel; the panel itself does not go to the internet for it.	Эффекты из галереи проекта на GitHub. Список и выбранный скрипт загружает этот браузер и отправляет на панель; сама панель за ним в интернет не ходит.
+Loading the gallery...	Загрузка галереи...
+Clips	Клипы
+Pre-rendered animations kept on the panel, the oscilloscope music clips among them. A clip plays in place of the clock; turning the knob or choosing any page ends it.	Готовые анимации, хранящиеся на панели, в том числе клипы осциллографической музыки. Клип идёт вместо часов; поворот ручки или выбор любого экрана его останавливает.
+Stop clip	Остановить клип
+Look for the card again	Искать карту снова
+Make a clip	Сделать клип
+from sound	из звука
+Oscilloscope music is sound made to be seen: the left channel moves the beam across, the right one up and down. Pick a track, or any audio or video file, and this page draws it the way a scope would and stores it as a clip. It all happens in this browser: the file stays on the phone, and only the finished clip goes to the panel.	Осциллографическая музыка создана, чтобы её видеть: левый канал двигает луч по горизонтали, правый по вертикали. Выберите трек или любой аудио- или видеофайл, и эта страница нарисует его как осциллограф и сохранит как клип. Всё происходит в браузере: файл остаётся на телефоне, на панель уходит только готовый клип.
+Sound	Звук
+A WAV is read a few seconds at a time, so a 350 MB track is fine. Anything else is decoded whole, in memory.	WAV читается по несколько секунд, поэтому трек на 350 МБ не проблема. Всё остальное декодируется в памяти целиком.
+Record the microphone	Записать с микрофона
+Record a tab or the screen	Записать вкладку или экран
+Start, seconds	Начало, секунды
+Start	Начало
+Length, seconds	Длина, секунды
+Whole track	Весь трек
+Frame rate	Частота кадров
+20 fps, longer in the same room	20 fps, дольше в том же объёме
+Phosphor	Люминофор
+Blue	Синий
+White	Белый
+Clip name	Название клипа
+Persistence	Послесвечение
+Zoom	Масштаб
+Preview 4 s	Предпросмотр 4 с
+Make the clip	Сделать клип
+Play	Включить
+How the rotary encoder is read. Change a value and turn the knob: the tester below shows exactly what the decoder saw.	Как считывается энкодер. Измените значение и поверните ручку: проверка ниже покажет, что именно увидел декодер.
+Direction & timing	Направление и тайминги
+Reverse direction	Обратное направление
+Clockwise walks backwards. Default off.	По часовой стрелке листает назад. По умолчанию выключено.
+Step lock-out	Блокировка после шага
+After a step the decoder ignores the knob this long. Longer drops the steps of a fast turn.	После шага декодер это время не реагирует на ручку. Чем дольше, тем больше шагов теряется при быстром вращении.
+Switch debounce	Антидребезг кнопки
+The switch must stay put this long to count as pressed or released.	Столько кнопка должна оставаться в одном положении, чтобы считаться нажатой или отпущенной.
+Detents	Щелчки ручки
+Learn from the knob	Определить по ручке
+One every full cycle (rest at 11)	Один на полный цикл (покой на 11)
+One every half cycle (rest at 11 and 00)	Один на полцикла (покой на 11 и 00)
+Restore build defaults	Вернуть значения сборки
+Tester	Проверка
+turn or press the knob	поверните или нажмите ручку
+Zero the counts	Обнулить счётчики
+Turn one click at a time. Each click should add exactly one step.	Поворачивайте по одному щелчку. Каждый щелчок должен добавлять ровно один шаг.
+Two per click	Два на щелчок
+: the knob rests only at 11 - choose one every full cycle.	: ручка останавливается только на 11, выберите «Один на полный цикл».
+One every two clicks	Один на два щелчка
+: it also rests at 00 - choose one every half cycle. Counts are the decoder's, since boot; zeroing only resets this view.	: ручка останавливается и на 00, выберите «Один на полцикла». Счётчики ведёт декодер с запуска; обнуление сбрасывает только этот вид.
+No cards right now.	Сейчас карточек нет.
+# src/web/web_panel_js.h
+min ago	мин назад
+h ago	ч назад
+Sure? Delete	Точно удалить?
+Flight board (FLIGHTS)	Табло рейсов (FLIGHTS)
+Rail board (TRAINS)	Табло поездов (TRAINS)
+Card	Карта
+Page	Экран
+Always on - where the panel falls back to	Всегда включены: к ним панель возвращается
+Daylight map and the time	Карта дня и ночи и время
+Arrivals and departures	Прилёты и вылеты
+Departures, then arrivals, for one station	Отправления, затем прибытия на одной станции
+Now playing on a Home Assistant player	Что играет на плеере Home Assistant
+MARKETS, TICKER, PORTFOLIO, HOLDINGS from Home Assistant	MARKETS, TICKER, PORTFOLIO, HOLDINGS из Home Assistant
+AIS vessels in the bay	Суда по AIS в заливе
+Always visited	Всегда в обходе
+Not in this build	Нет в этой сборке
+panel off	панель выключена
+clock ·	часы ·
+card ·	карточка ·
+no carousel in this build	в этой сборке нет автосмены
+carousel off	автосмена выключена
+carousel running	автосмена идёт
+held · resumes in	пауза · продолжит через
+over it	поверх
+when you turn the knob	при повороте ручки
+inside the page	внутри экрана
+browsing pages	листает экраны
+Lua effects. This switch is all of them; below, each one in or out of the knob and the carousel	Эффекты Lua. Этот переключатель действует на все сразу; ниже каждый можно включить в обход ручкой и автосменой или исключить
+From Home Assistant: switched on and off together	Из Home Assistant: включаются и выключаются вместе
+on screen	на экране
+Applied. Written to flash a few seconds after the last change.	Применено. Запишется во флеш-память через несколько секунд после последнего изменения.
+Sent	Отправлено
+(not in the list)	(нет в списке)
+no players from Home Assistant yet	плееров из Home Assistant пока нет
+none chosen here	здесь не выбран
+sent to home assistant	отправлено в Home Assistant
+not sent yet	ещё не отправлено
+nothing received yet	пока ничего не получено
+no player	нет плеера
+- not the one chosen here; is it in the app's players list?	- не тот, что выбран здесь; есть ли он в списке плееров приложения?
+waiting for Home Assistant	ожидание Home Assistant
+player is off	плеер выключен
+nothing playing	ничего не играет
+· last command failed:	· последняя команда не выполнена:
+· frozen, stale	· замерло, устарело
+none received	не получено
+None from Home Assistant: Music Assistant has no favourite radio, or the app has no config entry id.	Из Home Assistant ничего не пришло: в Music Assistant нет избранного радио или у приложения не задан config entry id.
+not on screen	не на экране
+· no broker stored	· брокер не задан
+offline - the app stopped, or lost the broker	не в сети: приложение остановлено или потеряло брокер
+has said nothing yet	пока не отвечало
+no clock, received	часы не заданы, получено
+· stale after	· устаревает через
+none followed	ни один не отслеживается
+none chosen	не выбран
+· saving	· сохраняется
+sent ·	отправлено ·
+not sent	не отправлено
+· last	· последнее:
+(not sent)	(не отправлено)
+· JSON peak	· пик JSON
+· MQTT bus refused the subscription	· шина MQTT отклонила подписку
+waiting for the MAC	ожидание MAC-адреса
+Chosen and kept. Home Assistant follows it once its app reads the selection.	Выбрано и сохранено. Home Assistant переключится, когда его приложение прочитает выбор.
+WORLD CLOCK	МИРОВЫЕ ЧАСЫ
+CARD	КАРТОЧКА
+NOTIFICATION	УВЕДОМЛЕНИЕ
+PANEL OFF	ПАНЕЛЬ ВЫКЛ.
+chosen here, and kept across reboots.	выбран здесь и сохраняется после перезагрузки.
+the city at the weather location in Settings, as none has been chosen. A city made there is called Home.	город по месту для погоды из настроек, так как другой не выбран. Созданный там город называется Home.
+found from the panel's internet address, as none has been chosen and no weather location is set.	определён по интернет-адресу панели, так как город не выбран и место для погоды не задано.
+matched to the panel's time zone for now, until its location is known.	пока подобран по часовому поясу панели, до определения её местоположения.
+no time yet - all night	времени ещё нет - везде ночь
+made at the panel; kept once chosen	создан на панели; сохранится, если его выбрать
+built in	встроенный
+· home	· дом
+Delete	Удалить
+is home: on the panel now, and kept across reboots.	теперь домашний город: уже на панели и сохранится после перезагрузки.
+Give it a name.	Введите название.
+Capitals A-Z or А-Я, digits, space and . - ' only: the panel's font has nothing else.	Только заглавные A-Z или А-Я, цифры, пробел и . - ': других знаков в шрифте панели нет.
+No space at either end, and no two in a row.	Без пробелов в начале и в конце и без двух подряд.
+Too long:	Слишком длинно:
+bytes (a Cyrillic letter is 2).	байт (буква кириллицы занимает 2).
+Too wide for the panel:	Не помещается на панели:
+A city with that name is already on the map.	Город с таким названием уже есть на карте.
+All	Все
+of your cities are in use: delete one first.	ваших городов заняты: сначала удалите один.
+Waiting for the panel first...	Сначала дождёмся панели...
+Pick one to add it.	Выберите, чтобы добавить.
+Nothing found. Try the English spelling, or a bigger place nearby.	Ничего не найдено. Попробуйте английское написание или город покрупнее рядом.
+· off the map	· вне карты
+Search failed (	Поиск не удался (
+). It runs in this browser, so this browser needs the internet.	). Поиск идёт из этого браузера, поэтому браузеру нужен интернет.
+added and made home: it is on the panel now.	добавлен и назначен домашним: он уже на панели.
+Home follows the panel's location again.	Домашний город снова берётся по месту панели.
+A code (JFK, RJTT) or two letters or more of a name or city. The first search loads the list into this browser.	Код (JFK, RJTT) или две буквы и больше из названия или города. При первом поиске список загружается в этот браузер.
+An airline code and a flight number: AFR7301 or AF7301, BAW336 or BA336. FlightAware recommends the ICAO form, three letters; the IATA form can match another airline.	Код авиакомпании и номер рейса: AFR7301 или AF7301, BAW336 или BA336. FlightAware советует форму ICAO из трёх букв; форма IATA может совпасть с другой авиакомпанией.
+waiting for the first answer	ожидание первого ответа
+no flight by that ident from a day ago to two days ahead	рейса с таким номером нет в интервале от суток назад до двух суток вперёд
+left the gate	отошёл от гейта
+in the air	в воздухе
+UTC, no zone known	UTC, пояс неизвестен
+· yours	· ваш
+local time	местное время
+HA time	время HA
+to / from	куда / откуда
+· swaps every	· смена каждые
+No flights within two hours of now.	В ближайшие два часа рейсов нет.
+no board yet	табло пока нет
+This airport needs an AeroAPI key.	Для этого аэропорта нужен ключ AeroAPI.
+No data	Нет данных
+FlightAware AeroAPI, fetched by the panel	FlightAware AeroAPI, загружает панель
+fallback: Home Assistant over MQTT (no AeroAPI key on the panel)	резерв: Home Assistant по MQTT (на панели нет ключа AeroAPI)
+none: only the six built-in airports come from Home Assistant	нет: из Home Assistant приходят только шесть встроенных аэропортов
+local at	местное в
+the airport	аэропорту
+· the panel shows	· панель показывает
+h beside its clock	ч рядом со своими часами
+; tracked flights depart in their origin's time and arrive in their destination's	; у отслеживаемых рейсов вылет по времени пункта отправления, прилёт по времени пункта назначения
+Home Assistant's own zone, as it sends them preformatted; they cannot be converted. The panel's clock and the HA mark in its header say so.	Часовой пояс самого Home Assistant: он присылает время уже готовым текстом, и пересчитать его нельзя. На это указывают часы панели и пометка HA в заголовке.
+flights, data from	рейсов, данные от
+not shown	не показывается
+not configured	не настроено
+not connected	нет соединения
+Letters and digits only.	Только буквы и цифры.
+An airline code, then 1 to 4 digits: AFR7301, BA336.	Код авиакомпании, затем от 1 до 4 цифр: AFR7301, BA336.
+That flight is already tracked.	Этот рейс уже отслеживается.
+Three flights are tracked already: remove one first.	Уже отслеживаются три рейса: сначала удалите один.
+No AeroAPI key is stored on the panel yet.	На панели пока нет ключа AeroAPI.
+No flight is tracked.	Рейсы не отслеживаются.
+no more calls	запросов больше не будет
+next in	следующий через
+removes itself in	удалится через
+last answer HTTP	последний ответ HTTP
+nothing current under this ident	по этому номеру сейчас ничего нет
+is no longer tracked.	больше не отслеживается.
+is tracked: the panel asks for it within a few seconds.	отслеживается: панель запросит его через несколько секунд.
+None yet: find one below.	Пока нет: найдите ниже.
+on the board	на табло
+Choose	Выбрать
+is on the board.	теперь на табло.
+Loading the airport list, about 1.2 MB, once...	Загружается список аэропортов, около 1,2 МБ, один раз...
+Nothing found. Try the code, or the English spelling.	Ничего не найдено. Попробуйте код или английское написание.
+· already listed	· уже в списке
+Could not load the airport list (	Не удалось загрузить список аэропортов (
+). It is fetched by this browser, which needs the internet.	). Его загружает этот браузер, и ему нужен интернет.
+Too wide for the header:	Не помещается в заголовок:
+That airport is already in the list.	Этот аэропорт уже в списке.
+of your airports are in use: delete one first.	ваших аэропортов заняты: сначала удалите один.
+added and on the board.	добавлен и уже на табло.
+key stored	ключ сохранён
+no key	нет ключа
+calls today	запросов сегодня
+this month	за этот месяц
+spent, est.	потрачено, оценка
+month at most	максимум за месяц
+At $	При $
+a call - FlightAware lists $0.005 a result set for these endpoints on every tier, and each call here asks for one - a day cap of	за запрос (по прайсу FlightAware набор результатов этих методов стоит $0.005 на любом тарифе, а каждый запрос берёт один набор) дневной лимит
+is at most	даёт не больше
+in a 31-day month, and the month cap stops it at	за месяц из 31 дня, а месячный лимит остановит расходы на
+stored on the panel (never shown)	хранится на панели (не показывается)
+not stored: enter it on the Keys page	не сохранён: введите на странице «Ключи»
+, next call in	, следующий запрос через
+last call	последний запрос
+kept of	сохранено из
+· more pages not fetched	· остальные страницы не загружены
+refused, again in	отклонено, повтор через
+board share	доля табло
+the board may use	табло может использовать
+of today's	из сегодняшних
+calls while flights are tracked	запросов, пока отслеживаются рейсы
+since boot	с запуска
+failed; one at a time,	с ошибкой; по одному, с паузой
+s apart	с
+day resets	сброс дня
+(midnight UTC)	(полночь UTC)
+internal free	внутренней памяти свободно
+KB at the lowest, stack spare	КБ в минимуме, запас стека
+Whole numbers only:	Только целые числа:
+Budget saved: in force now, kept across reboots.	Бюджет сохранён: действует сразу и останется после перезагрузки.
+Applied. Kept across reboots.	Применено. Сохранится после перезагрузки.
+A station code is exactly three letters, A to Z	Код станции: ровно три буквы от A до Z
+" is not one.	" таким кодом не является.
+is the station now, kept across reboots. Home Assistant fetches it within 20 s.	теперь выбранная станция, она сохранится после перезагрузки. Home Assistant загрузит её в течение 20 с.
+Set	Задано
+Letters only, A to Z.	Только буквы от A до Z.
+services · received	поездов · получено
+· stale	· устарело
+· no board has named it yet	· ни одно табло её ещё не назвало
+· chosen with the knob,	· выбрано ручкой,
+s left	с осталось
+· pinned	· закреплено
+· alternating every	· чередование каждые
+data updating	данные обновляются
+direct from Realtime Trains	напрямую из Realtime Trains
+none fresh	свежих нет
+not in use — the panel fetches directly	не используется: панель получает данные напрямую
+no status yet	статуса пока нет
+· retry	· повтор через
+left today	осталось на сегодня
+HA boards set aside	табло от HA не использовано
+kind not known yet	тип пока неизвестен
+access token	токен доступа
+refresh token, exchanged	refresh-токен, обменян
+refused by Realtime Trains	отклонён Realtime Trains
+not in this build	нет в этой сборке
+left today (Home Assistant)	осталось на сегодня (Home Assistant)
+not set - Home Assistant only	не задан - только Home Assistant
+set ·	задан ·
+· access valid until	· доступ действует до
+· fetching	· идёт загрузка
+· last fetch	· последняя загрузка
+· next in	· следующая через
+not reported yet	ещё не сообщалось
+requests left today	запросов осталось на сегодня
+· shared with Home Assistant	· общие с Home Assistant
+· panel slowed to every	· панель стала реже: раз в
+· refused	· отклонено
+· the shared bus, not this board	· по всей общей шине, не только этому табло
+from Home Assistant	из Home Assistant
+set on this page	задано на этой странице
+build defaults	значения сборки
+- one page	- одна страница
+- two pages	- две страницы
+Applied on the panel. Kept across reboots - written to flash a few seconds after the last change.	Применено на панели. Сохранится после перезагрузки: запись во флеш-память через несколько секунд после последнего изменения.
+due within	в ближайшие
+due soon off	пометка «скоро» выключена
+Settings handed back to	Настройки снова берутся из
+the build defaults.	значений сборки.
+Done	Готово
+no Pelyr key	нет ключа Pelyr
+up to date	данные свежие
+page not on screen	экран не показан
+not stored	не сохранён
+in the port,	в порту,
+of the chosen kind	выбранного типа
+No Pelyr key is stored - enter one on the Keys page.	Ключ Pelyr не сохранён - введите его на странице «Ключи».
+Show the page on the panel to ask.	Чтобы сделать запрос, покажите этот экран на панели.
+No vessels reported yet.	Сведений о судах пока нет.
+stored - paste a new one to replace it	сохранён - вставьте новый для замены
+Paste the key into the field first.	Сначала вставьте ключ в поле.
+Stored. Its page uses it from the next fetch.	Сохранено. Нужный экран возьмёт его при следующей загрузке.
+Removed from the panel.	Удалено с панели.
+free of	свободно из
+No clips are stored on the panel.	На панели нет клипов.
+· card ·	· карта ·
+flash ·	флеш ·
+frames ·	кадров ·
+the card	карте
+the panel's flash	флеш-памяти панели
+Nothing to draw: the start is at the end.	Рисовать нечего: начало стоит в самом конце.
+Cut to	Обрезано до
+, the most a clip on	, больше клип на
+may hold.	не вместит.
+Room for	Поместится только
+only: delete a clip below to free	- удалите клип ниже, чтобы освободить
+No room: delete a clip below to free	Нет места: удалите клип ниже, чтобы освободить
+Cancelled.	Отменено.
+Opening	Открывается
+MB and not a WAV this page reads piece by piece, so the browser must hold all of it and its decoded sound in memory. A phone may give up. Go on?	МБ, и это не WAV, который страница читает по частям, поэтому браузеру придётся держать в памяти весь файл и декодированный звук. Телефон может не справиться. Продолжить?
+Not opened. Saved as a WAV, the same sound is read a piece at a time.	Не открыт. Если сохранить этот звук в WAV, он будет читаться по частям.
+Decoding	Декодируется
+No sound in	Нет звука в
+channels, the first two drawn	каналов, рисуются первые два
+, read in place.	, читается по частям.
+, decoded.	, декодирован.
+Mono: the same sound on X and Y draws only a diagonal line.	Моно: одинаковый звук на X и Y рисует только диагональную линию.
+Left and right are all but the same here, so this draws only a diagonal line.	Левый и правый каналы здесь почти одинаковы, поэтому получится только диагональная линия.
+The browser cannot decode the sound of this file.	Браузер не может декодировать звук этого файла.
+Stop recording	Остановить запись
+No recording:	Запись не удалась:
+Cancel	Отмена
+Recording the microphone or another tab needs a secure (https) page, and the panel serves plain http: record on the phone, then pick the file.	Запись с микрофона или другой вкладки возможна только на защищённой (https) странице, а панель отдаёт обычный http: запишите звук на телефоне и выберите файл.
+Name the clip with 1 to 24 of A-Z a-z 0-9 _ - and no spaces.	Назовите клип: от 1 до 24 знаков A-Z a-z 0-9 _ - без пробелов.
+Asking the panel for room	Проверка места на панели
+No room for the clip: delete one first.	Нет места для клипа: сначала удалите другой.
+Nothing to draw here.	Здесь рисовать нечего.
+Replace the clip "	Заменить клип «
+" on	» на
+the panel	панели
+Nothing sent; the clip already there is kept.	Ничего не отправлено; прежний клип сохранён.
+Drawing frame	Рисуется кадр
+Sending	Отправка
+The panel refused the clip:	Панель не приняла клип:
+The upload broke off. Is the panel still on the network?	Загрузка прервалась. Панель ещё в сети?
+Stored on	Сохранено на
+No effects are loaded.	Эффекты не загружены.
+deleted. It can be uploaded again.	удалён. Его можно загрузить снова.
+GitHub answered	GitHub ответил
+The gallery could not be read:	Не удалось прочитать галерею:
+On the panel	На панели
+on GitHub	на GitHub
+upload slots are used: delete an effect above first.	мест для загрузки заняты: сначала удалите эффект выше.
+Fetching...	Загрузка...
+Sending...	Отправка...
+the panel answered	панель ответила
+is on the panel.	уже на панели.
+After a step the decoder ignores the knob this long. Longer drops the steps of a fast turn. Default	После шага декодер это время не реагирует на ручку. Чем дольше, тем больше шагов теряется при быстром вращении. По умолчанию
+The switch must stay put this long to count as pressed or released. Default	Столько кнопка должна оставаться в одном положении, чтобы считаться нажатой или отпущенной. По умолчанию
+In force now:	Сейчас действует:
+at 11 and at 00	на 11 и на 00
+at 11 only	только на 11
+at 11, watching for a rest at 00	на 11, с ожиданием покоя на 00
+- learned from the knob	- определено по ручке
+sampled at 1 kHz	опрос 1 кГц
+sampled per loop	опрос раз за цикл
+long press	долгое нажатие
+Applied at once. Written to flash a few seconds after the last change.	Применено сразу. Запишется во флеш-память через несколько секунд после последнего изменения.
+symbol, e.g. ^GSPC	тикер, напр. ^GSPC
+exchange, e.g. LSE	биржа, напр. LSE
+short name	краткое имя
+is already listed	уже в списке
+Add position	Добавить позицию
+Add symbol	Добавить тикер
+% of 100	% из 100
+- too much: Save is off until the weights fit	- слишком много: сохранение недоступно, пока веса не уложатся в 100
+, the rest stays in cash	, остальное в деньгах
+entry date, asset class, proxy	дата входа, класс актива, замещающий тикер
+more &bull;	ещё &bull;
+asset class	класс актива
+Same weights	Веса портфеля
+The shape of Vanguard's Balanced Composite: 60 % VFINX (S&P 500 index fund), 40 % VBMFX (total bond market index fund), on adjusted closes	Структура Vanguard Balanced Composite: 60 % VFINX (индексный фонд S&P 500), 40 % VBMFX (индексный фонд всего рынка облигаций), по скорректированным ценам закрытия
+The portfolio's own symbols and weights	Тикеры и веса самого портфеля
+none: the app uses Yahoo's expense ratios	нет: приложение берёт расходы фондов из Yahoo
+Symbol	Тикер
+At most	Не больше
+Reset	Сбросить
+to defaults	к значениям по умолчанию
+back to defaults, saved and published.	сброшено к значениям по умолчанию, сохранено и опубликовано.
+Settings	Настройки
+No memory	Нет памяти
+The panel could not allocate the market store in PSRAM at boot (	Панель не смогла при запуске выделить в PSRAM память под данные рынка (
+B, and	Б и
+B for the flash copy), so there are no settings to edit and the pages say NO MEMORY. A reboot tries again.	Б под копию для флеш), поэтому настраивать нечего, а на экранах написано NO MEMORY. После перезагрузки будет новая попытка.
+no memory	нет памяти
+no PSRAM for the market store	нет PSRAM под данные рынка
+not subscribed: no store	нет подписки: нет хранилища
+no store	нет хранилища
+app offline	приложение не в сети
+app online, no status yet	приложение в сети, статуса пока нет
+· ticker	· тикер
+· on hand:	· наготове:
+, back	, восстановление
+, not recovered	, не восстановлено
+· as of	· на
+nothing received	ничего не получено
+, last	, последнее
+TOO BIG:	СЛИШКОМ БОЛЬШОЙ:
+B over	Б при лимите
+identical, not sent	без изменений, не отправлено
+LittleFS not mounted	LittleFS не смонтирована
+· write pending	· ждёт записи
+model gen	поколение модели
+B · portfolio hold	Б · портфель без ребаланса
+· rebal	· с ребалансом
+app: as of · bars · TER	приложение: дата · бары · TER
+not in the app's status	нет в статусе приложения
+no symbols watched	тикеры не отслеживаются
+the weights sum to more than 100 %	сумма весов больше 100 %
+Nothing changed.	Изменений нет.
+Applied, not yet in flash (	Применено, но ещё не записано во флеш (
+; the config goes out once MQTT is connected.	; конфигурация уйдёт, когда подключится MQTT.
+; the panel-only settings do not change what Home Assistant reads, so nothing was republished.	; настройки только для панели не меняют того, что читает Home Assistant, поэтому повторной публикации не было.
+and published. Home Assistant recomputes; the pages follow when it republishes.	и опубликовано. Home Assistant пересчитает данные; экраны обновятся после новой публикации.

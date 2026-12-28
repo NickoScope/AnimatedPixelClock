@@ -1,5 +1,6 @@
 -- @name slide_right
 -- @ru Сдвиг вправо
+-- @en Slides right
 -- @plain
 PERIOD = 1
 local change = {

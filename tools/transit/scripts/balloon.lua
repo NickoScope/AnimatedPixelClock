@@ -1,5 +1,6 @@
 -- @name balloon
 -- @ru Надувается и улетает шариком
+-- @en Blown up and gone like a balloon
 PERIOD = 3.2
 MOOD = "airy"
 local sin, cos = math.sin, math.cos

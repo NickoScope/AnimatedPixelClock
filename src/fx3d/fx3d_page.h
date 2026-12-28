@@ -43,7 +43,7 @@ button{background:#232830;color:var(--ink);border:1px solid var(--edge);border-r
 button.on{background:var(--on);border-color:var(--on)}label{display:flex;align-items:center;gap:10px;margin:8px 0 0;flex-wrap:wrap}
 input[type=range]{flex:1;min-width:160px}.hint{color:var(--dim);font-size:13px;margin:8px 0 0}
 .err{color:#ff8a80}
-</style></head><body><main>
+</style><script src="/lang.js"></script></head><body><main>
 <h1>3D на панели</h1><p class="st" id="st">…</p>
 <section><h2>Очки</h2><div class="g" id="modes"></div>
 <label>Поменять глаза <button id="swap">нет</button></label>

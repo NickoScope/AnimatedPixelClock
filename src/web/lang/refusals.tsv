@@ -1,0 +1,84 @@
+# the panel's refusals, written in English in the sources
+is not a field of /api/flightboard	это не поле /api/flightboard
+refused: this request came from another origin	отказано: запрос пришёл с чужой страницы
+an effect called	эффект с именем
+is already on the panel: pick another name	уже есть на панели: выберите другое имя
+the script does not fit: over the	скрипт не помещается: больше
+B the filesystem had room for	Б, на которые есть место
+the filesystem would not take the write	файловая система не приняла запись
+the upload was cut short	загрузка оборвалась
+the request carried no file: send the script as a multipart part	в запросе нет файла: скрипт передаётся частью multipart
+no reboot and no flash: select it with POST /api/lua {"show": index}	без перезапуска и прошивки: выбрать его можно через POST /api/lua {"show": index}
+no file in the request	в запросе нет файла
+bad name (use 1-24 of A-z 0-9 _ -)	имя не подходит (от 1 до 24 знаков: A-z 0-9 _ -)
+longer than a card clip may be	длиннее, чем может быть клип с карты
+not enough free space on the card	на карте мало свободного места
+cannot open a temp file on the card	на карте не открывается временный файл
+animation storage unavailable on this board	на этой плате негде хранить анимации
+not enough free space	мало свободного места
+cannot open temp file	не открывается временный файл
+no source	нет кода
+the file is empty	файл пуст
+B is over the	Б: это больше
+B a script may be	Б, допустимых для скрипта
+a long comment opened at line	длинный комментарий, открытый в строке
+is never closed	, не закрыт
+a long string opened at line	длинный текст, открытый в строке
+a string on line	текст в строке
+runs past the end of the line	не закрыт до её конца
+a string opened at line	текст, открытый в строке
+a closing bracket at line	закрывающая скобка в строке
+has nothing to close	ничего не закрывает
+` at line	` в строке
+closes a block that was never opened	закрывает блок, который не открывали
+nested	вложенность
+deep at line	уровней в строке
+; this panel takes	; панель принимает не больше
+. Lua's parser recurses with the nesting and the effect task has a 12 KB stack	. Разбор Lua углубляется вместе с вложенностью, а память под него ограничена
+bracket	скобка
+left open at the end of the file	не закрыта до конца файла
+block	блок
+nothing in the script is called draw	в скрипте нет функции draw
+no filesystem	файловая система недоступна
+the name must be 1 to 24 of letters, digits and underscore	имя: от 1 до 24 латинских букв, цифр и знаков подчёркивания
+uploaded slots are used; delete one first	мест для загруженных экранов заняты: сначала удалите один
+could not open the upload file	не открывается файл загрузки
+the filesystem is full:	память заполнена: свободно
+B free,	Б,
+B kept for settings	Б оставлены для настроек
+nothing was uploaded	ничего не загружено
+could not read the upload back	загруженное не читается
+no PSRAM to check it	не хватило памяти для проверки
+could not set the old script aside	не удалось отложить прежний скрипт
+could not store the script	скрипт не сохранился
+it does not load on the panel:	на панели не загружается:
+frame	кадр
+fails on the panel:	на панели выдаёт ошибку:
+too slow for the panel:	слишком медленно для панели:
+frames over the	кадров дольше
+ms a frame may take (	мс, отведённых на кадр (
+ms). Draw less per frame	мс). Рисуйте в кадре меньше
+another upload is being tried: send it again	сейчас проверяется другая загрузка: отправьте ещё раз
+no PSRAM to try it	не хватило памяти для пробы
+the trial run did not finish in	проба не закончилась за
+the effects are not running	эффекты не запущены
+too slow: a frame takes	слишком медленно: кадр занимает
+ms, a change needs under 150 and looks smooth under 50	мс, а для смены нужно меньше 150; плавно выглядит до 50
+Content-Type must be application/json	Content-Type должен быть application/json
+invalid JSON	неверный JSON
+one of list, mkdir, rename, delete, eject, mount	одно из: list, mkdir, rename, delete, eject, mount
+wrong host	чужой адрес
+slow:	медленно:
+ms a frame on the panel, aim for 45. Keep the picture as rich but move per-pixel work to load (px.save, px.grab, layers), use fewer field terms and loop calls	мс на кадр, лучше до 45. Оставьте картинку богатой, но перенесите работу по точкам в загрузку (px.save, px.grab, слои), меньше слагаемых поля и вызовов в циклах
+pin not set	PIN не задан
+too many wrong PINs, wait a minute	слишком много неверных PIN, подождите минуту
+wrong PIN	неверный PIN
+body too large	запрос слишком велик
+a PIN is 4 to 12 digits	PIN: от 4 до 12 цифр
+the settings store refused the write	настройки не записались
+the question is too long	вопрос слишком длинный
+the queue is full or the question is empty	очередь заполнена или вопрос пуст
+no such question	такого вопроса нет
+one of ask, state, cancel, here, resetLimit, save, album, pic, show, remove, dismiss, memory, forget, setPin	одно из: ask, state, cancel, here, resetLimit, save, album, pic, show, remove, dismiss, memory, forget, setPin
+no such transition	такой смены нет
+Factory Reset	Сброс к заводским

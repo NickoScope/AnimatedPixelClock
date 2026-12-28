@@ -1,5 +1,6 @@
 -- @name runs_away
 -- @ru Оживает и убегает
+-- @en Comes alive and runs away
 PERIOD = 3.4
 MOOD = "steps"
 local sin, abs, min, max = math.sin, math.abs, math.min, math.max

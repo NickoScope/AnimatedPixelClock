@@ -1,5 +1,6 @@
 -- @name ufo
 -- @ru Похищает летающая тарелка
+-- @en Taken by a flying saucer
 PERIOD = 3.8
 MOOD = "theremin"
 local sin, min, max = math.sin, math.min, math.max

@@ -1,5 +1,6 @@
 -- @name film_tear
 -- @ru Плёнка рвётся
+-- @en Film tears
 PERIOD = 3
 MOOD = "film"
 CLIMAX = .2

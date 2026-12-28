@@ -23,7 +23,7 @@ button.go{background:linear-gradient(#ffd48a,#e9993a);border-color:#ffd48a;color
 button.keep{border-color:var(--gold);color:var(--gold)}#alb{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:14px}#alb canvas{width:100%;aspect-ratio:2;border-radius:10px;border:1px solid var(--line);background:#05020c;image-rendering:pixelated;display:block}
 #alb p{font-size:14px;margin:6px 0;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}#alb .row{margin:0;gap:6px}#alb button{padding:6px 10px;font-size:14px;flex:1}
 li{margin:6px 0}li button{min-height:36px;padding:5px 12px;margin-left:6px}ul{padding-left:20px;margin:0}[hidden]{display:none!important}
-</style></head><body><main>
+</style><script src="/lang.js"></script></head><body><main>
 <nav aria-label="Разделы"><a href="/agent" aria-current="page">Агент</a><a href="/tasks">Дела</a><a href="/links">Связи</a><a href="/sound">Звук</a><a href="/transit">Смены</a><a href="/sense">Sense</a><a href="/sd">SD card</a><a href="/">Портал</a></nav>
 <header><div class="ball"><i></i><i></i></div><div class="stand"></div><h1>Агент</h1><p class="dim" id="use" role="status">Загрузка…</p></header>
 <section id="sPin" hidden><h2 id="pinT">PIN-код</h2><p class="dim" id="pinH"></p>
@@ -35,9 +35,9 @@ li{margin:6px 0}li button{min-height:36px;padding:5px 12px;margin-left:6px}ul{pa
 <section id="sAsk" hidden><form id="fAsk"><label for="q">Вопрос</label><textarea id="q" maxlength="500" placeholder="Что летит надо мной? Нарисуй маяк в шторм."></textarea>
 <div class="row"><button class="go" id="go">Спросить</button><button type="button" id="mic">Спросить голосом</button><button type="button" id="stop" hidden>Отменить</button><button type="button" class="keep" id="save" hidden>Сохранить</button><button type="button" id="mk" hidden>Сделать экраном</button><button type="button" id="off" hidden>Убрать с экрана</button>
 <label class="chk"><input type="checkbox" id="scr" checked>Показывать на панели</label><span class="dim" id="st" role="status"></span></div></form></section>
-<section id="sLog" hidden><h2>Ответы</h2><div id="log" aria-live="polite"></div></section>
+<section id="sLog" hidden><h2>Ответы</h2><div id="log" data-own aria-live="polite"></div></section>
 <section id="sAlb" hidden><h2>Альбом <span class="dim" id="albN"></span></h2><div id="alb"></div><p class="dim" id="albE">Пусто. Нажмите «Сохранить» после ответа с рисунком, и он останется здесь.</p><div class="row"><button type="button" id="albM" hidden>Показать ещё</button><span class="err" id="albS" role="status"></span></div></section>
-<section id="sMem" hidden><h2>Что агент помнит</h2><ul id="mem"></ul><p class="dim" id="memE">Пока ничего. Скажите: «Запомни, что…»</p></section>
+<section id="sMem" hidden><h2>Что агент помнит</h2><ul id="mem" data-own></ul><p class="dim" id="memE">Пока ничего. Скажите: «Запомни, что…»</p></section>
 <section id="sSet" hidden><h2>Настройки</h2><div class="row" style="margin-top:0"><button id="newPin">Сменить PIN</button><button id="newKey">Заменить ключ</button><button id="delKey">Удалить ключ</button><button id="lim">Сбросить лимит</button></div>
 <form id="fLim" hidden style="margin-top:14px"><p class="dim" id="limT"></p><label for="limP">Введите PIN ещё раз</label><input id="limP" type="password" inputmode="numeric" autocomplete="off" maxlength="12">
 <div class="row"><button class="go">Обнулить счётчик</button><button type="button" id="limX">Отмена</button><span class="err" id="limE" role="status"></span></div></form><p class="dim" id="limOk" role="status" style="margin:10px 0 0"></p></section>

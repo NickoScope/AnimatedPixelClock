@@ -1,5 +1,6 @@
 -- @name cloud_rose
 -- @ru Закатное облако
+-- @en A sunset cloud
 PERIOD = 2.8
 MOOD = "airy"
 local F = [[
