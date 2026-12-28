@@ -365,12 +365,17 @@ static const char PANEL_PAGES_HTML[] PROGMEM = R"PNL(<div id="panelRoot" data-f=
             <p class="field-hint">Turning the knob inside the page does the same.</p>
           </div>
           <div class="field">
+            <label class="field-label" for="yrKind">Show only</label>
+            <select id="yrKind"></select>
+            <p class="field-hint">How many there are now stands beside each. A second click on the panel, then a turn. The kind is what a vessel says of itself: the police and the navy often say nothing at all.</p>
+          </div>
+          <div class="field">
             <span class="field-label">Table order</span>
             <div class="mode-toggle pn-seg" role="group" aria-label="Table order" id="yrSort">
               <button type="button" data-v="0">Nearest</button>
               <button type="button" data-v="1">Biggest</button>
             </div>
-            <p class="field-hint">The panel keeps up to forty of a port: the yachts and the longest first.</p>
+            <p class="field-hint">The page lists the first forty; the panel walks through all.</p>
           </div>
           <div class="crt pn-board">
             <div class="pn-table pn-yr" id="yrRows"></div>

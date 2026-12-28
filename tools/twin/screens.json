@@ -860,8 +860,8 @@
       "en": "Knob press",
       "ru": "Нажатие ручки"
      },
-     "en": "Go in / come out. Inside, turning changes the port.",
-     "ru": "Войти / выйти. Внутри поворот меняет порт.",
+     "en": "Go in / come out. Inside, turning changes the port; after one more press, which vessels are shown.",
+     "ru": "Войти / выйти. Внутри поворот меняет порт, после второго нажатия вид судов.",
      "source": "src/main.cpp:679-681, 762-763, 1138-1141"
     },
     {

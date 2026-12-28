@@ -113,24 +113,39 @@ static void kmFrom(const YrVessel &v, uint32_t now, float *x, float *y) {      /
 }
 static float distKm(const YrVessel &v) { float x, y; kmFrom(v, millis(), &x, &y); return sqrtf(x * x + y * y); }
 
-// Is this the kind of vessel the page exists for? Unknown counts as yes: a
-// vessel that has not sent static data yet must not lose its slot for it.
-static bool looksLikeYacht(const YrVessel &v) {
-  if (v.ship_type == YR_TYPE_SAIL || v.ship_type == YR_TYPE_PLEASURE) return true;
-  if (v.ship_type == 0) return true;                 // no static data yet
-  return v.length_m >= YR_MIN_LENGTH_M;              // big enough to be one anyway
+// ---------------------------------------------------------------- the kinds
+// What the owner wants to see. By the type a vessel gives of itself (ITU-R M.1371, table 53) and its length: neither is checked by
+// anybody. A yacht of 24 m that says "other", or nothing, is a yacht here: at the Riviera most of those are.
+struct YrKind { const char *id, *name; };
+static const YrKind kKinds[] = {{"all", "ALL"}, {"yachts", "YACHTS"}, {"super", "YACHTS 24M+"}, {"mega", "YACHTS 60M+"}, {"sail", "SAIL"},
+  {"passenger", "PASSENGER"}, {"cargo", "CARGO"}, {"military", "MILITARY"}, {"police", "POLICE"}, {"rescue", "RESCUE"}, {"work", "WORK"}, {"fishing", "FISHING"}, {"moving", "UNDER WAY"}};
+static const uint8_t YR_KINDS = sizeof kKinds / sizeof kKinds[0];
+static uint8_t s_kind = 0;
+static bool ofKind(const YrVessel &v, uint8_t k) {
+  const uint8_t t = v.ship_type;
+  const bool vague = t < 20 || t >= 90;                              // not given, reserved, "other"
+  const bool yacht = t == YR_TYPE_SAIL || t == YR_TYPE_PLEASURE || (vague && v.length_m >= YR_MIN_LENGTH_M);
+  switch (k) {
+  case 0:  return true;
+  case 1:  return yacht;
+  case 2:  return yacht && v.length_m >= YR_MIN_LENGTH_M;
+  case 3:  return yacht && v.length_m >= 60;
+  case 4:  return t == YR_TYPE_SAIL;
+  case 5:  return (t >= 40 && t < 50) || (t >= 60 && t < 70);        // high speed craft are ferries here
+  case 6:  return t >= 70 && t < 90;                                 // cargo and tankers
+  case 7:  return t == 35;
+  case 8:  return t == 55;
+  case 9:  return t == 51 || t == 58;                                // search and rescue, medical
+  case 10: return (t >= 31 && t <= 34) || t == 50 || (t >= 52 && t <= 54) || t == 56 || t == 57 || t == 59;      // tugs, pilots, tenders, divers
+  case 11: return t == 30;
+  default: return v.sog >= 0.5f;
+  }
 }
 
-// The table is full: a ferry must not push out a yacht, and among equals the longer one stays, then the nearer one.
-static float worth(const YrVessel &v) { return (looksLikeYacht(v) ? 1000.0f : 0.0f) + v.length_m - distKm(v); }
-static YrVessel *slotFor(uint32_t mmsi, const YrVessel &in) {
+static YrVessel *slotFor(uint32_t mmsi) {
   if (YrVessel *v = find(mmsi)) return v;
-  YrVessel *v = nullptr;
-  if (s_count < YR_MAX_VESSELS) v = &s_v[s_count++];
-  else {
-    for (uint8_t i = 0; i < s_count; i++) if (!v || worth(s_v[i]) < worth(*v)) v = &s_v[i];
-    if (worth(in) <= worth(*v)) return nullptr;
-  }
+  if (s_count >= YR_MAX_VESSELS) return nullptr;            // as many as are asked for
+  YrVessel *v = &s_v[s_count++];
   memset(v, 0, sizeof(*v));
   v->mmsi = mmsi;
   v->first_seen = millis();
@@ -138,11 +153,16 @@ static YrVessel *slotFor(uint32_t mmsi, const YrVessel &in) {
   return v;
 }
 
+// The ones of the chosen kind, in the order of the list: made anew when something changed, not every frame.
+static uint8_t s_order[YR_MAX_VESSELS];
+static uint8_t s_shown = 0;
+static bool    s_stale = true;
 static void expire() {
   const uint32_t now = millis();
   uint8_t w = 0;
   for (uint8_t i = 0; i < s_count; i++)
     if (now - s_v[i].last_seen < YR_TTL_MS) s_v[w++] = s_v[i];
+  if (w != s_count) s_stale = true;
   s_count = w;
 }
 
@@ -166,7 +186,7 @@ static YrMotion motionOf(const YrVessel &v) {
 #define YR_ROOTS kAgentRootsPem
 #endif
 static const uint32_t YR_EVERY_MS = 32000;                  // two a minute, with a little to spare
-static const uint16_t YR_ASK_MAX  = 250;                    // 113 KB of the mailbox's 128
+static const uint16_t YR_ASK_MAX  = YR_MAX_VESSELS;                    // 113 KB of the mailbox's 128
 static uint32_t s_askMs[2] = {0, 0};                        // the last two questions: a third within a minute is refused there
 static uint32_t s_nextMs = 0, s_seq = 0;
 static uint8_t  s_askPort = 0, s_fails = 0;
@@ -210,7 +230,7 @@ static bool takeAnswer(const char *body, size_t len, uint32_t now) {
     YrVessel in = {};
     in.lat = p["lat"]; in.lon = p["lon"]; in.sog = p["sog"] | 0.0f; in.cog = p["cog"] | -1.0f; in.last_seen = now;
     in.length_m = s["length"] | 0; in.ship_type = s["type"] | 0;
-    YrVessel *v = slotFor(mmsi, in);
+    YrVessel *v = slotFor(mmsi);
     if (!v) continue;
     v->lat = in.lat; v->lon = in.lon; v->sog = in.sog; v->cog = in.cog;
     if (in.length_m)  v->length_m  = in.length_m;
@@ -227,6 +247,7 @@ static bool takeAnswer(const char *body, size_t len, uint32_t now) {
   for (uint8_t i = 0; i < s_count; i++) if (s_v[i].last_seen == now) s_v[w++] = s_v[i];
   s_count = w;
   s_heard[s_port] = heard;
+  s_stale = true;
   s_goodMs[s_port] = now ? now : 1;
   s_port = shown;
   return true;
@@ -281,11 +302,16 @@ void yachtRadarLoop() {
   const uint32_t now = millis();
   if (!read && now > 5000) {
     read = true;
-    if (LittleFS.exists(YR_PORT_FILE)) if (File f = LittleFS.open(YR_PORT_FILE, "r")) { const int c = f.read() - '0'; if (c >= 0 && c < YR_PORTS) s_port = (uint8_t)c; }
+    if (LittleFS.exists(YR_PORT_FILE)) if (File f = LittleFS.open(YR_PORT_FILE, "r")) {
+      const int c = f.read() - '0', k = f.read() - 'A';
+      if (c >= 0 && c < YR_PORTS) s_port = (uint8_t)c;
+      if (k >= 0 && k < YR_KINDS) s_kind = (uint8_t)k;
+      s_stale = true;
+    }
   }
   if (s_saveMs && (int32_t)(now - s_saveMs) >= 0) {
     s_saveMs = 0;
-    if (File f = LittleFS.open(YR_PORT_FILE, "w")) f.write((uint8_t)('0' + s_port));
+    if (File f = LittleFS.open(YR_PORT_FILE, "w")) { f.write((uint8_t)('0' + s_port)); f.write((uint8_t)('A' + s_kind)); }
   }
   if (s_busy) collect(now);
   if (s_open && !s_noKey && !s_busy && (int32_t)(now - s_nextMs) >= 0) askNow(now);
@@ -345,13 +371,18 @@ static void project(const YrVessel &v, float *px, float *py) {
 static float sortKey(uint8_t i) {
   return s_bySize ? -(float)s_v[i].length_m : distKm(s_v[i]);
 }
-static void sortRows(uint8_t *idx, uint8_t n) {
-  for (uint8_t i = 1; i < n; i++) {          // insertion sort, n <= 16
-    const uint8_t k = idx[i];
-    const float   d = sortKey(k);
-    int8_t j = (int8_t)i - 1;
-    while (j >= 0 && sortKey(idx[j]) > d) { idx[j + 1] = idx[j]; j--; }
-    idx[j + 1] = k;
+static void refreshOrder(uint32_t now) {
+  static uint32_t at = 0;
+  static PSRAM_ARRAY(float, key, [YR_MAX_VESSELS]);
+  if (!s_stale && (s_bySize || now - at < 2000)) return;       // the nearest change as they sail
+  s_stale = false; at = now; s_shown = 0;
+  for (uint16_t i = 0; i < s_count; i++) {
+    if (!ofKind(s_v[i], s_kind)) continue;
+    const float d = sortKey((uint8_t)i);
+    int16_t j = (int16_t)s_shown - 1;
+    for (; j >= 0 && key[j] > d; j--) { key[j + 1] = key[j]; s_order[j + 1] = s_order[j]; }
+    key[j + 1] = d; s_order[j + 1] = (uint8_t)i;
+    s_shown++;
   }
 }
 
@@ -381,6 +412,7 @@ bool yachtRadarPort(uint8_t i) {
   if (i >= YR_PORTS) return false;
   if (i == s_port) return true;
   s_port = i;
+  s_stale = true;
   s_scroll = 0;
   const uint32_t now = millis();
   s_scrollAnchor = now;
@@ -395,7 +427,29 @@ int yachtRadarPortNamed(const char *name) {               // "Nice", "st tropez"
   for (uint8_t i = 0; name && i < YR_PORTS; i++) if (!strcasecmp(name, kYrPorts[i].id) || !strcasecmp(name, kYrPorts[i].name)) return i;
   return -1;
 }
-void yachtRadarToggleSort() { s_bySize = !s_bySize; s_scroll = 0; s_scrollAnchor = millis(); }
+bool yachtRadarKind(uint8_t k) {
+  if (k >= YR_KINDS) return false;
+  if (k == s_kind) return true;
+  s_kind = k;
+  s_stale = true;
+  s_scroll = 0;
+  s_scrollAnchor = millis();
+  s_saveMs = millis() + 3000;
+  return true;
+}
+int yachtRadarKindNamed(const char *name) {
+  for (uint8_t i = 0; name && i < YR_KINDS; i++) if (!strcasecmp(name, kKinds[i].id) || !strcasecmp(name, kKinds[i].name)) return i;
+  return -1;
+}
+// The knob: a click chooses the port, one more which vessels, the third comes out.
+static uint8_t s_stop = 0;
+bool yachtRadarKnobClick(bool entered) { s_stop = entered ? s_stop + 1 : 1; if (s_stop > 2) s_stop = 0; return s_stop != 0; }
+const char *yachtRadarKnobHint() { return s_stop == 1 ? "TURN: PORT" : s_stop == 2 ? "TURN: VESSELS" : "TURN: PAGES"; }
+void yachtRadarKnob(int8_t d) {
+  if (s_stop == 2) yachtRadarKind((uint8_t)(((int)s_kind + d % (int)YR_KINDS + YR_KINDS) % YR_KINDS));
+  else yachtRadarTurn(d);
+}
+void yachtRadarToggleSort() { s_bySize = !s_bySize; s_stale = true; s_scroll = 0; s_scrollAnchor = millis(); }
 bool yachtRadarSortsBySize() { return s_bySize; }
 
 static float pingLevel(const YrVessel &v, uint32_t now) {
@@ -508,11 +562,11 @@ void yachtRadarRender() {
   display.setCursor(57, YR_CY - 3 + 4);     display.print('E');
 
   expire();
-  uint8_t idx[YR_MAX_VESSELS];
-  for (uint8_t i = 0; i < s_count; i++) idx[i] = i;
-  sortRows(idx, s_count);
+  refreshOrder(now);
+  const uint8_t *const idx = s_order;
+  const uint8_t n = s_shown;
 
-  for (uint8_t i = 0; i < s_count; i++) {
+  for (uint8_t i = n; i-- > 0;) {                     // the first of the list last, so on top
     YrVessel &v = s_v[idx[i]];
     float fx, fy; project(v, &fx, &fy);
     const int16_t ix = (int16_t)lroundf(fx), iy = (int16_t)lroundf(fy);
@@ -558,23 +612,23 @@ void yachtRadarRender() {
   // --- right: the table ---
   // Rows first, then the header over whatever slid up under it.
   if (s_fromTop) { s_fromTop = false; s_scroll = 0; s_scrollAnchor = now; }
-  const bool walking = s_count > YR_TABLE_ROWS;
+  const bool walking = n > YR_TABLE_ROWS;
   uint8_t first = 0;
   int16_t slide = 0;
   if (walking) {
     const uint32_t cycle = YR_ROW_HOLD_MS + YR_ROW_SLIDE_MS;
     const uint32_t t = (int32_t)(now - s_scrollAnchor) > 0 ? now - s_scrollAnchor : 0;
-    first = (uint8_t)((s_scroll + t / cycle) % s_count);
+    first = (uint8_t)((s_scroll + t / cycle) % n);
     const uint32_t in = t % cycle;
     if (in > YR_ROW_HOLD_MS) slide = (int16_t)((in - YR_ROW_HOLD_MS) * YR_ROW_H / YR_ROW_SLIDE_MS);
   } else {
     s_scroll = 0;
   }
-  const uint8_t rows = walking ? (uint8_t)(YR_TABLE_ROWS + 2) : s_count;
+  const uint8_t rows = walking ? (uint8_t)(YR_TABLE_ROWS + 2) : n;
   for (uint8_t i = 0; i < rows; i++) {
     const int16_t top = YR_Y_ROW0 + i * YR_ROW_H - slide;
     if (top >= 64) break;
-    drawRow(s_v[idx[(first + i) % s_count]], top, now, dim);
+    drawRow(s_v[idx[(first + i) % n]], top, now, dim);
   }
 
   display.fillRect(YR_X_TABLE - 2, 0, 128 - (YR_X_TABLE - 2), YR_Y_ROW0 - 1, 0);
@@ -590,8 +644,8 @@ void yachtRadarRender() {
   else if (!s_goodMs[s_port] && !s_busy && s_askMs[0] && now - s_askMs[0] < 61000) snprintf(sub, sizeof(sub), "IN %lu S", (unsigned long)((61999 - (now - s_askMs[0])) / 1000));
   else if (!s_goodMs[s_port])  strncpy(sub, "LOADING", sizeof(sub));
   else if (now - s_goodMs[s_port] > 180000) snprintf(sub, sizeof(sub), "%lu MIN AGO", (unsigned long)((now - s_goodMs[s_port]) / 60000));
-  else if (s_count == 0)       strncpy(sub, "NOBODY", sizeof(sub));
-  else snprintf(sub, sizeof(sub), "%u NOW  BY %s", (unsigned)s_heard[s_port], s_bySize ? "SIZE" : "RANGE");
+  else if (!s_kind)            snprintf(sub, sizeof(sub), "%u NOW  BY %s", (unsigned)n, s_bySize ? "SIZE" : "RANGE");
+  else                         snprintf(sub, sizeof(sub), "%s %u", kKinds[s_kind].name, (unsigned)n);
   sub[sizeof(sub) - 1] = '\0';
   display.setTextColor(dim);
   display.setCursor(YR_X_TABLE, YR_Y_SUB + 4);
@@ -627,8 +681,16 @@ void yachtRadarStatusJson(JsonObject out) {
   for (const YrPort &p : kYrPorts) { JsonObject o = ports.add<JsonObject>(); o["id"] = p.id; o["name"] = p.name; }
   out["open"]       = s_open;               // it asks only while the page is on screen
   out["connected"]  = s_goodMs[s_port] && millis() - s_goodMs[s_port] < 180000;
-  out["count"]      = s_count;
-  out["heard"]      = s_heard[s_port];      // in the port; the table keeps the ones that matter
+  refreshOrder(millis());
+  out["kind"]       = kKinds[s_kind].id;
+  JsonArray kinds = out["kinds"].to<JsonArray>();
+  for (uint8_t k = 0; k < YR_KINDS; k++) {
+    uint16_t many = 0;
+    for (uint8_t i = 0; i < s_count; i++) many += ofKind(s_v[i], k);
+    JsonObject o = kinds.add<JsonObject>(); o["id"] = kKinds[k].id; o["name"] = kKinds[k].name; o["count"] = many;
+  }
+  out["count"]      = s_shown;               // of the chosen kind
+  out["heard"]      = s_heard[s_port];      // in the port, of all kinds
   out["logged"]     = s_logged;
   out["asked"]      = s_asked;
   out["good"]       = s_good;
@@ -636,12 +698,9 @@ void yachtRadarStatusJson(JsonObject out) {
   if (s_err[0]) out["error"] = (const char *)s_err;
   out["bySize"]     = s_bySize;
   if (s_goodMs[s_port]) out["age"] = (millis() - s_goodMs[s_port]) / 1000UL;
-  uint8_t idx[YR_MAX_VESSELS];
-  for (uint8_t i = 0; i < s_count; i++) idx[i] = i;
-  sortRows(idx, s_count);
   JsonArray list = out["vessels"].to<JsonArray>();
-  for (uint8_t k = 0; k < s_count; k++) {
-    const YrVessel &v = s_v[idx[k]];
+  for (uint8_t k = 0; k < s_shown && k < 40; k++) {              // the first forty are enough for a page and for the agent
+    const YrVessel &v = s_v[s_order[k]];
     JsonObject o = list.add<JsonObject>();
     if (v.name[0]) o["name"] = (const char *)v.name;
     else           o["mmsi"] = v.mmsi;

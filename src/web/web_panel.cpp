@@ -992,13 +992,16 @@ static void handleYachtradar() {
   if (isPost()) {
     JsonDocument in(&s_alloc);
     if (!readBody(in)) return;
-    JsonVariantConst by = in["bySize"], at = in["port"];
-    if (by.isNull() && at.isNull()) REJECT(400, "bySize or port");
+    JsonVariantConst by = in["bySize"], at = in["port"], of = in["kind"];
+    if (by.isNull() && at.isNull() && of.isNull()) REJECT(400, "bySize, port or kind");
     if (!by.isNull() && !by.is<bool>()) REJECT(400, "bySize must be true or false");
     const int port = at.isNull() ? -1 : yachtRadarPortNamed(at | "");
     if (!at.isNull() && port < 0) REJECT(400, "there is no such port");
+    const int kind = of.isNull() ? -1 : yachtRadarKindNamed(of | "");
+    if (!of.isNull() && kind < 0) REJECT(400, "there is no such kind");
     if (!by.isNull()) yachtRadarSetSortBySize(by.as<bool>());
     if (port >= 0) yachtRadarPort((uint8_t)port);
+    if (kind >= 0) yachtRadarKind((uint8_t)kind);
   }
   JsonDocument doc(&s_alloc);
   doc["success"] = true;

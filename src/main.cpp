@@ -1320,6 +1320,13 @@ void loop() {
         continue;
       }
 #endif
+#if defined(YACHTRADAR_ENABLED)
+      if (ctrlPage == PAGE_YACHTRADAR) {               // PORT, VESSELS, out
+        ctrlEntered = yachtRadarKnobClick(ctrlEntered);
+        ctrlToast(yachtRadarKnobHint());
+        continue;
+      }
+#endif
       if (ctrlPageHasControls(ctrlPage)) {
         ctrlEntered = !ctrlEntered;
         ctrlToast(ctrlEntered ? ctrlEnterHint(ctrlPage) : "TURN: PAGES");
@@ -1342,7 +1349,7 @@ void loop() {
     case PAGE_FLIGHTBOARD: fbKnob(d); break;
 #endif
 #if defined(YACHTRADAR_ENABLED)
-    case PAGE_YACHTRADAR:  yachtRadarTurn(d); break;
+    case PAGE_YACHTRADAR:  yachtRadarKnob(d); break;
 #endif
 #if defined(RAILBOARD_ENABLED)
     // Inside the rail board the knob steps departures, arrivals, diagnostics;

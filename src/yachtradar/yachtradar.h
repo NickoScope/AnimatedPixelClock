@@ -13,7 +13,7 @@
 
 #if defined(YACHTRADAR_ENABLED)
 
-#define YR_MAX_VESSELS  40     // kept of each port, the yachts and the longest first; the radar plots all of them
+#define YR_MAX_VESSELS 250     // kept of each port, as many as are asked for; under 256: they are counted in bytes
 #define YR_TABLE_ROWS    6     // (64 - YR_Y_ROW0) / YR_ROW_H
 #define YR_NAME_LEN     20
 
@@ -31,7 +31,13 @@ void yachtRadarKeyChanged();                 // the portal's Keys page wrote or 
 
 void     yachtRadarRender();
 
-// The knob turns through the ports. The table, when it is longer than the screen, walks by itself.
+// The knob: a click, and it turns through the ports; one more, and through the kinds of vessels; the third comes out. The table,
+// when it is longer than the screen, walks by itself.
+bool     yachtRadarKnobClick(bool entered);          // the new "entered"
+const char *yachtRadarKnobHint();
+void     yachtRadarKnob(int8_t delta);
+bool     yachtRadarKind(uint8_t k);
+int      yachtRadarKindNamed(const char *name);
 void     yachtRadarTurn(int8_t delta);
 bool     yachtRadarPort(uint8_t i);
 int      yachtRadarPortNamed(const char *name);      // by its id or its name, -1: there is none

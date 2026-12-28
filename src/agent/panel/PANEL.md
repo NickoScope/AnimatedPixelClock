@@ -155,12 +155,12 @@ description: Главное руководство по этой панели, �
 ## 10.9 Яхты, YACHTS
 - **Зачем:** живая карта судов в шести портах: Монако, Вильфранш, Ницца, Антибы, Канны, Сен-Тропе.
 - **Когда:** «что за яхта», «кто в бухте», «покажи Монако».
-- **Команда:** panel show, name YACHTS или YACHTS и порт: YACHTS MONACO, VILLEFRANCHE, NICE, ANTIBES, CANNES, ST TROPEZ. nearby ships: суда выбранного порта.
+- **Команда:** panel show, name YACHTS или YACHTS и порт: YACHTS MONACO, VILLEFRANCHE, NICE, ANTIBES, CANNES, ST TROPEZ. После порта или вместо него вид судов: all, yachts, super (от 24 м), mega (от 60 м), sail, passenger, cargo, military, police, rescue, work, fishing, moving; например YACHTS MONACO mega. nearby ships: суда выбранного порта и вида.
 - **Нужно:** ключ Pelyr, начинается с pk_, владелец вводит его на портале.
-- **Пределы:** видны только суда с включённым передатчиком; хозяев яхт не угадывай.
+- **Пределы:** видны только суда с включённым передатчиком, вид они называют сами: полиция и военные часто молчат; хозяев яхт не угадывай.
 - **Проверка:** возраст данных в ответе, старше десяти минут не годятся.
 - **Если нет:** данные идут, только пока экран открыт: покажи его и подожди полминуты.
-- **У хозяина:** щелчок, потом поворот меняет порт; порядок, ближние или крупные, на портале.
+- **У хозяина:** щелчок и поворот: порт; второй щелчок и поворот: вид судов; порядок, ближние или крупные, на портале.
 
 ## 10.10 Визуализатор звука
 - **Зачем:** музыка на экране, четырнадцать видов: Classic EQ, Neon Mirror, Phosphor Waterfall, Purple LED Stage, Starfield Overdrive, Oscilloscope, Prism EQ, Neon Mirror+, Spectrogram, Radial Bloom, Beat Particles, Scope Afterglow, Twin VU, Synthwave Grid.

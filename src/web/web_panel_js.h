@@ -1253,11 +1253,13 @@ function renderYr(d) {
   var ps = $('yrPort');
   if (ps && !ps.options.length) (d.ports || []).forEach(function (p) { ps.add(new Option(p.name, p.id)); });
   if (ps && document.activeElement !== ps) ps.value = d.port;
+  var ks = $('yrKind');
+  if (ks && document.activeElement !== ks) { ks.innerHTML = (d.kinds || []).map(function (k) { return '<option value="' + esc(k.id) + '">' + esc(k.name) + ' (' + k.count + ')</option>'; }).join(''); ks.value = d.kind; }
   var led = $('yrLed'); if (led) { led.classList.toggle('online', !!d.connected); led.classList.toggle('offline', !d.connected); }
   setText('yrState', !d.keyPresent ? 'no Pelyr key' : (d.error ? d.error : d.open ? (d.connected ? 'up to date' : 'asking') : 'page not on screen'));
   setText('yrKey', d.keyPresent ? 'present' : 'not stored');
   setText('yrStream', d.portName);
-  setText('yrCount', d.heard + ' in the port, ' + d.count + ' on the plot');
+  setText('yrCount', d.heard + ' in the port, ' + d.count + ' of the chosen kind');
   setText('yrAge', d.age != null ? ago(d.age) : '--');
   setText('yrLogged', d.logged + ' since boot');
   segSet('yrSort', d.bySize ? '1' : '0');
@@ -1270,6 +1272,7 @@ function renderYr(d) {
   var rows = $('yrRows'); if (rows) rows.innerHTML = html;
 }
 if ($('yrPort')) $('yrPort').onchange = function (e) { api('/api/yachtradar', { port: e.target.value }).then(renderYr).catch(function () {}); };
+if ($('yrKind')) $('yrKind').onchange = function (e) { e.target.blur(); api('/api/yachtradar', { kind: e.target.value }).then(renderYr).catch(function () {}); };
 seg('yrSort', function (v) { api('/api/yachtradar', { bySize: v === '1' }).then(renderYr).catch(function () {}); });
 
 // ---------------------------------------------------------------- keys

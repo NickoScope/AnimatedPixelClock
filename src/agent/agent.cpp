@@ -725,9 +725,12 @@ struct PanelWorld : World, Card, Photos, Device {
       const auto one = [](const char *x, const char *y) { for (; *x && *y; x++, y++) if (tolower((uint8_t)(*x == '_' ? ' ' : *x)) != tolower((uint8_t)(*y == '_' ? ' ' : *y))) return false; return !*x && !*y; };      // laser_green is LASER GREEN in the list
 #if defined(YACHTRADAR_ENABLED)
       if (show && !strncasecmp(name.c_str(), "yachts ", 7)) {      // YACHTS and one of its ports
-        const int port = yachtRadarPortNamed(name.c_str() + 7);
-        if (port < 0) { out.put("такого порта нет, есть: MONACO, VILLEFRANCHE, NICE, ANTIBES, CANNES, ST TROPEZ"); return false; }
-        job([&] { yachtRadarPort((uint8_t)port); });
+        // "YACHTS MONACO", "YACHTS mega", "YACHTS MONACO mega"
+        const char *rest = name.c_str() + 7, *cut = strrchr(rest, ' ');
+        int port = yachtRadarPortNamed(rest), kind = port < 0 ? yachtRadarKindNamed(rest) : -1;
+        if (port < 0 && kind < 0 && cut) { kind = yachtRadarKindNamed(cut + 1); port = yachtRadarPortNamed(String(rest).substring(0, cut - rest).c_str()); if (port < 0 || kind < 0) port = kind = -1; }
+        if (port < 0 && kind < 0) { out.put("после YACHTS бывает порт: MONACO, VILLEFRANCHE, NICE, ANTIBES, CANNES, ST TROPEZ; и вид судов: all, yachts, super, mega, sail, passenger, cargo, military, police, rescue, work, fishing, moving"); return false; }
+        job([&] { if (port >= 0) yachtRadarPort((uint8_t)port); if (kind >= 0) yachtRadarKind((uint8_t)kind); });
         name.truncate(6);
       }
 #endif

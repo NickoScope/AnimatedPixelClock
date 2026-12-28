@@ -6,8 +6,11 @@ badge over each hull as the sweep crosses it, 128x64 has no room for that, so th
 
 ## The knob
 
-A click goes in, a turn changes the port (it is kept over a restart, `/yr_port`), a click comes out. The table walks by itself.
-The portal and the agent ("YACHTS MONACO") choose the port too; what the table is sorted by is the portal's.
+A click goes in, a turn changes the port; a second click, and a turn changes which vessels are shown (`kKinds`: all, yachts, from
+24 m, from 60 m, sail, passenger, cargo, military, police, rescue, work, fishing, under way); the third comes out. Both are kept over
+a restart (`/yr_port`). The table walks by itself. The kind is the type a vessel gives of itself, and its length: of 608 vessels on
+2026-12-28, 579 were pleasure and sailing craft, 261 motor yachts from 24 m, not one police or navy.
+The portal and the agent ("YACHTS MONACO mega") choose them too; what the table is sorted by is the portal's.
 
 ## Where the vessels come from
 
@@ -17,7 +20,7 @@ about the port on the screen every 32 s, only while the page is up, through the 
 no connection that stays, no task, no stack. A port only passed by the knob is not asked about, and a third one within a minute
 shows the seconds until it may be. Between two answers a vessel goes on by its course and speed. Measured 2026-12-28:
 36 (Nice) to 171 (Antibes) vessels, 450 B each, nearly all with a name and a length; half the positions younger than 3 minutes.
-The panel keeps 40 of a port: the yachts and the longest first.
+The panel keeps all of a port, 250 at the most.
 
 Until 2.24.0 it was a websocket to aisstream.io. That service ends on 2026-12-31 and had given nothing for Cannes since
 2 October; its key, if one is still there, is not sent to Pelyr.
