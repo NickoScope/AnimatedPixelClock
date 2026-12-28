@@ -59,7 +59,7 @@ description: Главное руководство по этой панели, �
 - Звук: 10.15 радио, 10.16 Music Assistant, 10.17 медиатека, 10.18 синтезатор, 10.19 голос
 - Чувства и свет: 10.20 камера, 10.21 лица, 10.22 присутствие, 10.23 датчики, 10.24 свет
 - Сам агент: 10.25 разговор, 10.26 память, 10.27 дела, 10.28 связи
-- Обслуживание: 10.29 ручка, 10.30 карта, 10.31 сеть, 10.32 обновление и копии, 10.33 самоконтроль, 10.34 Sense
+- Обслуживание: 10.29 ручка, 10.30 карта, 10.31 сеть, 10.32 обновление и копии, 10.33 самоконтроль, 10.34 Sense, 10.35 смены экранов
 - Творчество: 11.1-11.4 рисование (они уже в описании draw_scene), 11.5 ошибки Lua, 11.6 дизайн, 11.7 экран навсегда, 11.8 ноты, 11.9 композиция
 
 # Часть Б. Справочник
@@ -244,10 +244,10 @@ description: Главное руководство по этой панели, �
 
 ## 10.18 Синтезатор и сигналы
 - **Зачем:** своя музыка на 16 голосов и 128 инструментов, короткие сигналы поверх всего.
-- **Когда:** «сочини», «сыграй грустное», «подай сигнал», «доработай вчерашнюю».
-- **Команда:** sound compose, notes, save имя, loop. sound read, name: ноты своей мелодии, длинная приходит частями, value номер. sound signal, what: ding, message, done, question, error, warning, alarm, timer, morning, evening, welcome, bye, chime, win, lose, coin, rain, thunder, space или свои ноты.
+- **Когда:** «сочини», «сыграй грустное», «подай сигнал», «доработай вчерашнюю», «включи бой часов», «дай послушать куранты».
+- **Команда:** sound compose, notes, save имя, loop. sound read, name: ноты своей мелодии, длинная приходит частями, value номер. sound signal, what: ding, message, done, question, error, warning, alarm, timer, morning, evening, welcome, bye, chime, win, lose, coin, rain, thunder, space или свои ноты. sound clock: часы с боем, what: westminster, kremlin, mayak, ship, repeater, cuckoo, whittington, michael, trinity, canterbury, winchester, school, bbc, nhk; on включить; loop бить и четверти; value ЧЧММ: дать послушать это время сейчас.
 - **Нужно:** перед сочинением прочти 11.8, для длинной вещи и 11.9.
-- **Пределы:** динамик моно и маленький, ниже 120 Гц не слышно. До 12000 знаков нот.
+- **Пределы:** динамик моно и маленький, ниже 120 Гц не слышно. До 12000 знаков нот. Часы бьют как настоящие: рында, «Маяк» и кукушка в 15 и 45 минут молчат, BBC, NHK и школа звучат только в начале часа. Ночью боя нет.
 - **Проверка:** длины партий в ответе должны сходиться.
 - **Если нет:** ошибка называет место: исправь одну партию и пришли всё снова.
 - **У хозяина:** страница /sound: сочинить, загрузить MIDI, мелодии экранов, бой часов.
@@ -411,6 +411,26 @@ description: Главное руководство по этой панели, �
 - **Проверка:** «Sense» в «подключено».
 - **Если нет:** глава 13, строка о Sense.
 - **У хозяина:** страница /sense целиком о нём.
+
+## 10.35 Смены экранов
+- **Зачем:** каждый раз, когда экран меняется, старый красиво превращается в новый: 82 готовые смены и до 30 твоих. Звук и свет ленты подбираются сами, по смене и цветам обоих экранов. Без повторов, пока не были все.
+- **Когда:** «выключи анимацию смены», «покажи дракона», «убери пазлы», «придумай смену, как будто…», «без звука при переключении».
+- **Команда:** settings transit. Без полей: всё о них и список имён; on: все включить или выключить; name и on: одну; name и to show: сыграет при ближайшей смене экрана; to code: её рецепт; to delete: удалить свою; to sound или light и on; to speed и value 40-250; to again: круг заново; to make: своя, рецепт строкой JSON в from.
+- **Нужно:** для звука тишина (поверх музыки и речи смены молчат), для света лента на Sense.
+- **Пределы:** ночью, под будильником и твоим ответом смен нет. Встроенную можно выключить, но не удалить. Если ручку крутят быстро, экраны меняются сразу.
+- **Проверка:** ответ make называет имя, длину и звук; ошибку исправь и повтори.
+- **Если нет:** «такой смены нет»: возьми имя из списка.
+- **У хозяина:** страница /transit: выключатели, скорость, «Показать», «Рецепт».
+
+Рецепт: {"name":"a_z09","ru":"По-русски","kind":"...","ms":300-4000, ...}. Возьми похожую через code и меняй. kind:
+- pieces: куски. cut dust, grid, brick, tri, hex, jigsaw, shard, columns, rows, rings, sectors; size; who out (улетает старый), in (слетается новый), both, для both движение нового в then:{...}. Движение за всю дорогу: dx, dy, gravity, lift, burst от центра (минус: к центру), jitter, spin и swirl в оборотах, scale в конце, fade, flip (карты), tornado.
+- mask: край проходит по картинке. order, soft 0-1, noise 0-1 рваность, edge до пяти цветов края, edgewidth, lens стекло, via цвет посередине.
+- warp: гнётся сам экран: swirl, zoom, shiftx и shifty -1..1, wave и freq, glitch, split, pixel, squash.
+- morph: точки перелетают в новый: by light, hue, random; arc. mosaic: пиксели крупнеют и перекрашиваются, size 8 или 16.
+- fold и cube: angle.
+- scene: сценка, в scene: cloud, storm, wave, campfire, snow, balloon, runs, butterfly, smoke, wand, curtain, twister, vhold, testcard, film_run, film_speed, film_melt, film_tear, focus, meteor, hyper, ufo, jaws, salute, kaleido, munch, dragon. У cloud, snow и curtain edge задаёт цвет.
+Общее: order together, random, left, right, up, down, corner, center, edge, spiral, noise, checker, blinds, clock, diamond, heart, star, dark; ox, oy центр 0-1; spread 0 все сразу, 0.9 по очереди; ease linear, in, out, inout, back, bounce. mood меняет звук и свет: fire, ice, acid, spark, glass, wood, sand, wind, slide, cards, paper, magic, water, machine, tube, chime, thunder, sea, steps, airy, film, boom, blip, theremin, lens.
+Живое лучше технического: крупно, ярко, с одной ясной мыслью.
 
 ## 11.1 Рисование: холст и договор
 Draw an animated scene for the answer on the LED panel. ALWAYS call it, for every question without exception (only a photograph put up by show_photo, or what the tool panel put on the screen, takes its place), before the final text, even though nobody asked for a picture: the owner wants every answer drawn. That includes a yes or no, the time, a sum, small talk, a fact to remember, a question you cannot answer: find an image for its theme. Get live data or search first when the answer needs them, then draw what you learned.

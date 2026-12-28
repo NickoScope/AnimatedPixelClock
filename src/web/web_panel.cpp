@@ -136,6 +136,7 @@
 #include "../sdfiles/sd_files.h"
 #include "../link/link.h"
 #include "../link/sense.h"
+#include "../transit/transitions.h"
 #include "../fonts/pxfb_text.h"   // the Cyrillic advances the portal measures names with
 
 extern bool httpForceClock;
@@ -1738,6 +1739,9 @@ void panelWebBegin() {
 #endif
 #if defined(AGENT_ENABLED)
   agentWebBegin();                     // /agent, /api/agent
+#if defined(TRANSIT_ENABLED)
+  transitWebBegin();                   // /transit, /api/transit
+#endif
   sdJournalWebBegin();                 // /api/journal
   sdFilesWebBegin();                   // /sd, /api/sd
 #if defined(XIAO_LINK_ENABLED)

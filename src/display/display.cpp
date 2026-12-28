@@ -6,6 +6,7 @@
 
 #include "../night/night_clock.h"
 #include "display.h"
+#include "../util/psram_state.h"
 #include "../config/config.h"
 #include "../config/settings.h"
 #include <time.h>
@@ -216,6 +217,72 @@ struct Back { typedef volatile int MatrixPanel_I2S_DMA::*type; friend type membe
 template struct Open<Frames, &MatrixPanel_I2S_DMA::frame_buffer>;
 template struct Open<Back, &MatrixPanel_I2S_DMA::back_buffer_id>;
 }  // namespace
+static PSRAM_ARRAY(uint8_t, s_back, [4096]);          // from what the driver wrote to what it was given
+static PSRAM_ARRAY(uint8_t, s_there, [256]);           // and there: the driver's own curve
+static bool s_known = false;
+static void readRow(rowBitStruct &row, uint8_t (*v)[8], int width) {
+  static const uint32_t K[8] = {0, 1, 0x100, 0x101, 0x10000, 0x10001, 0x10100, 0x10101};
+  const int depth = row.colour_depth;
+  const uint16_t *w[12];
+  for (int d = 0; d < depth; d++) w[d] = row.getDataPtr(d);
+  for (int x = 0; x < width; x++) {
+    uint32_t up = 0, low = 0;                          // r g b in a byte each
+    for (int d = depth; d-- > 0;) { const uint32_t q = w[d][x]; up = up << 1 | K[q & 7]; low = low << 1 | K[q >> 3 & 7]; }
+    memcpy(v[x], &up, 4); memcpy(v[x] + 4, &low, 4);
+  }
+}
+// The driver's curve, read off a ramp nobody sees: the page draws over it. false: more than 8 planes, not known here.
+static bool displayLearn() {
+  if (s_known) return true;
+  MatrixPanel_I2S_DMA &panel = display;
+  const frameStruct &f = (panel.*member(Frames()))[panel.*member(Back())];
+  uint8_t line[SCREEN_WIDTH][8];
+  if (!f.rowBits.size() || f.rowBits[0]->colour_depth > 8) return false;
+  int last = 0;
+  for (int half = 0; half < 256; half += SCREEN_WIDTH) {
+    for (int x = 0; x < SCREEN_WIDTH; x++) display.drawPixelRGB888(x, 0, half + x, half + x, half + x);
+    readRow(*f.rowBits[0], line, SCREEN_WIDTH);
+    for (int x = 0; x < SCREEN_WIDTH && half + x < 256; x++) { const int q = s_there[half + x] = line[x][1]; for (int i = last; i <= q; i++) if (!s_back[i]) s_back[i] = (uint8_t)(half + x); last = max(last, q); }
+  }
+  for (int i = last + 1; i < 256; i++) s_back[i] = 255;
+  s_back[0] = 0;
+  return s_known = true;
+}
+bool displayRead(uint8_t *rgb, bool shown) {
+  if (!displayLearn()) return false;
+  MatrixPanel_I2S_DMA &panel = display;
+  const int back = panel.*member(Back());
+  const frameStruct &f = (panel.*member(Frames()))[shown ? back ^ 1 : back];
+  const int rows = (int)f.rowBits.size();
+  uint8_t line[SCREEN_WIDTH][8];
+  for (int y = 0; y < rows; y++) {
+    readRow(*f.rowBits[y], line, SCREEN_WIDTH);
+    uint8_t *up = rgb + y * SCREEN_WIDTH * 3, *low = up + rows * SCREEN_WIDTH * 3;
+    for (int x = 0; x < SCREEN_WIDTH; x++) for (int k = 0; k < 3; k++) { *up++ = s_back[line[x][k]]; *low++ = s_back[line[x][k + 4]]; }
+  }
+  return true;
+}
+void displayWrite(const uint8_t *rgb) {
+  if (!displayLearn()) { for (int y = 0; y < SCREEN_HEIGHT; y++) for (int x = 0; x < SCREEN_WIDTH; x++, rgb += 3) display.drawPixelRGB888(x, y, rgb[0], rgb[1], rgb[2]); return; }
+  MatrixPanel_I2S_DMA &panel = display;
+  const frameStruct &f = (panel.*member(Frames()))[panel.*member(Back())];
+  const int rows = (int)f.rowBits.size();
+  uint8_t there[256]; memcpy(there, s_there, sizeof there);           // near at hand: read 24,000 times
+  for (int y = 0; y < rows; y++) {
+    rowBitStruct &row = *f.rowBits[y];
+    const int depth = row.colour_depth;
+    uint16_t *w[8];
+    for (int d = 0; d < depth; d++) w[d] = row.getDataPtr(d);
+    const uint8_t *up = rgb + y * SCREEN_WIDTH * 3, *low = up + rows * SCREEN_WIDTH * 3;
+    for (int x = 0; x < SCREEN_WIDTH; x++, up += 3, low += 3) {
+      const uint32_t a = there[up[0]] | there[up[1]] << 8 | there[up[2]] << 16, b = there[low[0]] | there[low[1]] << 8 | there[low[2]] << 16;
+      for (int d = 0; d < depth; d++) {                // a bit of each colour into its plane; the other wires stay as they are
+        const uint32_t p = a >> d & 0x010101, q = b >> d & 0x010101;
+        w[d][x] = (uint16_t)((w[d][x] & ~63u) | ((p | p >> 7 | p >> 14) & 7) | ((q | q >> 7 | q >> 14) & 7) << 3);
+      }
+    }
+  }
+}
 void displayColumns(uint8_t *out, int columns) {
   MatrixPanel_I2S_DMA &panel = display;
   const frameStruct &front = (panel.*member(Frames()))[(panel.*member(Back())) ^ 1];

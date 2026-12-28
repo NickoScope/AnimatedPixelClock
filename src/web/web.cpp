@@ -37,6 +37,9 @@
 #if defined(SKY_ENABLED)
 #include "../sky/sky.h"
 #endif
+#if defined(TRANSIT_ENABLED)
+#include "../transit/transitions.h"
+#endif
 #if defined(PANEL_LUA_ENABLED)
 #include "../panel_lua/panel_lua.h"
 #endif
@@ -676,6 +679,9 @@ void handleDeviceInfo() {
  rtcInfoJson(doc["rtc"].to<JsonObject>());         // the board's PCF85063A: src/rtc
 #endif
  climateInfoJson(doc["climate"].to<JsonObject>());   // the board's SHTC3: src/climate
+#endif
+#if defined(TRANSIT_ENABLED)
+ transitInfo(doc["transit"].to<JsonObject>());   // the changes of screens: src/transit
 #endif
 #if defined(PANEL_LUA_ENABLED)
  panelLuaJson(doc["screenReads"].to<JsonObject>());   // what the screen asks of the panel: src/panel_lua

@@ -22,6 +22,9 @@
 #include "../night/night_clock.h"
 #include "../panel/panel.h"
 #include "../sound/sound.h"
+#if defined(TRANSIT_ENABLED)
+#include "../transit/transitions.h"
+#endif
 #include "../viz/visualizer.h"
 #include "../worldclock/worldclock.h"
 extern bool httpForceViz, httpForceClock, httpForceAmbient;
@@ -250,6 +253,9 @@ bool settingsAct(const String &op, const String &name, int value, int on, const 
     said = String("экран ") + stem + " удалён";
     return true;
   }
+#if defined(TRANSIT_ENABLED)
+  if (op == "transit") return transitAct(to, name, value, on, from, said);
+#endif
   said = "такого действия нет";
   return false;
 }

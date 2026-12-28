@@ -134,6 +134,7 @@ uint8_t     panelPageKey(uint8_t page);          // PANEL_KEY_CARDS for a card
 const char *panelPageName(uint8_t page);
 uint8_t     panelCurrentPage();
 bool        panelEnteredPage();                  // a click has entered the page
+void        panelNext();                         // the next one of the walk, held the same way
 bool        panelShowPage(uint8_t page);         // on screen now, held like a knob turn
 bool        panelShowStyle(uint8_t styleId);     // the clock page, in this style
 uint16_t    panelPageSeconds(uint8_t page);      // what the carousel gives it

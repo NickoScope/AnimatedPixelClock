@@ -40,6 +40,10 @@ void applyDisplayBrightness();
 // What is on the screen now, whoever drew it, as so many columns (24 at most) of r, g, b for the light of the case: the
 // bright parts count most, purer than they are, dim when the screen is mostly black. Under a millisecond.
 void displayColumns(uint8_t *rgb, int columns);
+// All of it, r g b by points: shown true what stands on the panel, false what is being drawn. A colour comes back as whoever drew it
+// wrote it, to the panel's own fineness. false: this driver's depth is not known here.
+bool displayRead(uint8_t *rgb, bool shown);
+void displayWrite(const uint8_t *rgb);         // a whole picture into the one being drawn, ten times quicker than by points
 int displayNightPercent();           // of the usual brightness: 100 by day, less while dimmed on schedule, 0 while the panel is dark
 void refreshDisplayBrightnessNow();
 void checkScheduledBrightness();

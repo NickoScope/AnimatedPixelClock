@@ -26,6 +26,7 @@
 #include "station_list.h"
 #include "voice_in.h"
 #include "../audio/audio_dsp.h"
+#include "../chimes/chimes_score.h"
 #include "../audio/audio_mic.h"
 #include "../debug/dbg_log.h"
 #include "../net/tls_client.h"
@@ -102,7 +103,7 @@ Session *newSession(size_t bytes) {
 }
 
 // ------------------------------------------------------------ orders for the audio task, and what it reports
-enum Op : uint8_t { STREAM, STREAM_NEXT, STREAM_STOP, VOICE, SONG, SONG_STOP, JINGLE, TONE, NOTE, QUIET, PAUSE, VOLUME, HUSH };
+enum Op : uint8_t { STREAM, STREAM_NEXT, STREAM_STOP, VOICE, SONG, SONG_STOP, JINGLE, TONE, NOTE, CHIME, QUIET, PAUSE, VOLUME, HUSH };
 struct Cmd { Op op; void *p; size_t n; int a; SndTone t; };
 enum Event : uint8_t { EV_HEAD, EV_LINK, EV_STARTED, EV_DECODED, EV_ENDED, EV_STARVED, EV_FAILED, EV_READ, EV_NEXT, EV_DONE };   // the last three: of a file
 const int kCmds = 32, kEvents = 32;
@@ -138,7 +139,8 @@ bool s_codecMissing = false;
 struct Config {
   int volume = 40;
   uint8_t look = 0;                                 // of the radio on the screen
-  bool screens = false, night = false, ma = true, hourly = false, speak = true;   // speak: once there is a voice
+  bool screens = false, night = false, ma = true, hourly = false, speak = true, quarters = true;
+  int clock = 0;                                    // of chimes::kClocks. speak: once there is a voice
   String maHost, name = "NickoScope-Matrix", sayUrl, sayVoice, sayHeader, saySecret, hearUrl, hearHeader, hearSecret;
 } C;
 std::atomic<int> s_volume{40};
@@ -702,6 +704,7 @@ struct Audio {                                      // what only the task touche
       case JINGLE: if (!s_core->jingle((uint8_t *)c.p, c.n, &why)) dbgLogf("[sound] signal: %s\n", why); break;
       case TONE: s_core->tone(c.t); break;
       case NOTE: s_core->note(c.a >> 16, c.a >> 8 & 127, c.a & 127, c.t.seconds, c.t.pan); break;
+      case CHIME: { const chimes::Score *x = (const chimes::Score *)c.p; if (!s_core->chime(x->s, x->n, (uint32_t)c.a)) dbgLogf("[sound] no memory for the bells\n"); psFree(c.p); break; }
       case QUIET: s_core->stopSignals(); s_core->voiceStop(); end(say); break;
       case PAUSE: s_core->streamPause(c.a != 0); s_core->songPause(c.a != 0); s_paused = c.a != 0; break;
       case VOLUME: s_core->volume(c.a); break;
@@ -763,7 +766,7 @@ void audioTask(void *) {
       if (!(block++ & 15)) {
         s_load = (uint32_t)(load * 1000);
         s_streaming = s_core->streamOn(); s_filling = s_core->streamFilling(); s_songOn = s_core->songOn();
-        s_signalOn = s_core->jingleOn(); s_voiceOn = s_core->voiceOn(); s_gaps = s_core->gaps();
+        s_signalOn = s_core->jingleOn() || s_core->chimeOn(); s_voiceOn = s_core->voiceOn(); s_gaps = s_core->gaps();
         s_playedMs = (uint32_t)(s_core->stream.played() / 48); s_songAt = (uint32_t)(s_core->songAt() * 1000); s_songLen = (uint32_t)(s_core->songLength() * 1000);
         s_rate = s_core->stream.rate(); s_kbps = s_core->stream.kbps(); strlcpy(s_codecName, s_core->stream.codec(), sizeof s_codecName);
       }
@@ -1044,6 +1047,7 @@ void analyse() {
 }
 
 // ------------------------------------------------------------ settings on LittleFS
+int clockOf(const char *id) { for (int i = 0; i < chimes::kClocksN; i++) if (!strcmp(chimes::kClocks[i].id, id)) return i; return -1; }
 void loadConfig() {
   size_t n = 0;
   uint8_t *t = readFile(kConfig, 8192, n);
@@ -1052,7 +1056,7 @@ void loadConfig() {
     if (!deserializeJson(d, (const char *)t, n)) {
       C.volume = constrain(d["volume"] | C.volume, 0, 100);
       C.look = constrain(d["look"] | 0, 0, 9);
-      C.screens = d["screens"] | C.screens; C.night = d["night"] | C.night; C.ma = d["ma"] | C.ma; C.hourly = d["hourly"] | C.hourly; C.speak = d["speak"] | C.speak;
+      C.screens = d["screens"] | C.screens; C.night = d["night"] | C.night; C.ma = d["ma"] | C.ma; C.hourly = d["hourly"] | C.hourly; C.quarters = d["quarters"] | true; C.clock = clockOf(d["clock"] | ""); if (C.clock < 0) C.clock = 0; C.speak = d["speak"] | C.speak;
       C.maHost = d["maHost"] | ""; C.name = d["name"] | C.name.c_str();
       C.sayUrl = d["sayUrl"] | ""; C.sayVoice = d["sayVoice"] | ""; C.sayHeader = d["sayHeader"] | ""; C.saySecret = d["saySecret"] | "";
       C.hearUrl = d["hearUrl"] | ""; C.hearHeader = d["hearHeader"] | ""; C.hearSecret = d["hearSecret"] | "";
@@ -1065,7 +1069,7 @@ void loadConfig() {
 }
 void saveConfig() {
   JsonDocument d(psramJson());
-  d["volume"] = C.volume; d["look"] = C.look; d["screens"] = C.screens; d["night"] = C.night; d["ma"] = C.ma; d["hourly"] = C.hourly; d["speak"] = C.speak; d["maHost"] = C.maHost; d["name"] = C.name;
+  d["volume"] = C.volume; d["look"] = C.look; d["screens"] = C.screens; d["night"] = C.night; d["ma"] = C.ma; d["hourly"] = C.hourly; d["quarters"] = C.quarters; d["clock"] = chimes::kClocks[C.clock].id; d["speak"] = C.speak; d["maHost"] = C.maHost; d["name"] = C.name;
   d["sayUrl"] = C.sayUrl; d["sayVoice"] = C.sayVoice; d["sayHeader"] = C.sayHeader; d["saySecret"] = C.saySecret;
   d["hearUrl"] = C.hearUrl; d["hearHeader"] = C.hearHeader; d["hearSecret"] = C.hearSecret;
   String s; serializeJson(d, s);
@@ -1177,6 +1181,66 @@ bool soundTone(const SndTone &t) {
   if (millis() - from > 1000) { from = millis(); many = 0; }
   if (++many > 30) return false;
   return post({TONE, nullptr, 0, 0, t});
+}
+
+static bool strikeAt(int clock, int h, int m, uint32_t delayMs, SoundBy by, String &why) {
+  if (!allowed(by, why)) return false;
+  chimes::Score *x = (chimes::Score *)psNew(sizeof(chimes::Score));
+  if (!x) { why = "нет памяти"; return false; }
+  if (!chimes::compose(clock, h, m, *x)) { psFree(x); why = "в это время эти часы молчат, как и настоящие"; return false; }
+  if (post({CHIME, x, 0, (int)delayMs, {}})) return true;
+  psFree(x); why = "панель занята";
+  return false;
+}
+bool soundClock(const char *id, int hours, int quarters, int hour, int minute, String &said) {
+  int i = id && id[0] ? clockOf(id) : C.clock;
+  if (i < 0) { said = "таких часов нет. Есть:"; for (const auto &k : chimes::kClocks) said += String(" ") + k.id + " (" + k.ru + ")"; return false; }
+  if (minute >= 0) {
+    struct tm t; if (hour < 0) hour = getLocalTime(&t, 0) ? t.tm_hour : 12;
+    if (!strikeAt(i, hour % 24, minute % 60, 0, SOUND_OWNER, said)) return false;
+    said = String("бьют часы «") + chimes::kClocks[i].ru + "»";
+    return true;
+  }
+  C.clock = i; if (hours >= 0) C.hourly = hours; if (quarters >= 0) C.quarters = quarters;
+  s_saveConfig = true; s_saveMs = millis();
+  said = String("часы с боем «") + chimes::kClocks[i].ru + "»: " + (C.hourly ? C.quarters ? "бьют часы и четверти" : "бьют только часы" : "выключены") + ". " + chimes::kClocks[i].what;
+  return true;
+}
+// Struck so that the original's own moment, Big Ben's first blow or the sixth pip, falls on the hour: asked for a second and a half
+// ahead, since the amplifier wakes in that time, and counted in samples from there.
+static void clockLoop() {
+  static uint32_t nextMs = 0; static time_t done = 0;
+  if (!C.hourly || (int32_t)(millis() - nextMs) < 0) return;
+  nextMs = millis() + 100;
+  timeval v; gettimeofday(&v, nullptr);
+  if (v.tv_sec < 1700000000) return;
+  const time_t at = v.tv_sec / 900 * 900 + 900;                       // the quarters of an hour are the same in every zone we live in
+  static time_t leadOf = 0; static uint32_t lead = 0; static bool strikes = false;
+  struct tm t; localtime_r(&at, &t);
+  if (leadOf != at) {
+    leadOf = at; strikes = false;
+    chimes::Score *x = (chimes::Score *)psNew(sizeof(chimes::Score));
+    if (x) { strikes = (C.quarters || !t.tm_min) && chimes::compose(C.clock, t.tm_hour, t.tm_min, *x); lead = x->lead; psFree(x); }
+  }
+  if (!strikes || done == at) return;
+  const int64_t left = ((int64_t)at - v.tv_sec) * 1000 - v.tv_usec / 1000 - lead;
+  if (left > 1500) return;
+  done = at;
+  if (left < -2000) return;                                           // the clock was set, or the panel was busy: a late hour is worse than none
+  String why;
+  if (!strikeAt(C.clock, t.tm_hour, t.tm_min, left > 0 ? (uint32_t)left : 0, SOUND_TIMER, why)) dbgLogf("[sound] the clock: %s\n", why.c_str());
+  else dbgLogf("[sound] %s strikes %02d:%02d, begins %u ms before, in %d ms\n", chimes::kClocks[C.clock].id, t.tm_hour, t.tm_min, (unsigned)lead, (int)left);
+}
+
+bool soundTouch(const SndTone *t, int program, int key, int velocity, float seconds, float pan) {
+  if (!S || s_codecMissing || s_streaming || s_songOn || s_voiceOn || s_paused || audioI2sBusy()) return false;
+#if defined(NIGHT_CLOCK_ENABLED)
+  if (nightHolds()) return false;
+#endif
+  { std::lock_guard<std::mutex> g(s_lock); if (s_now || s_say) return false; }
+  if (s_gone && !s_wanted && heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA) < 11 * 1024) return false;      // its task and driver take most of that; a busy network needs it more
+  if (t) return post({TONE, nullptr, 0, 0, *t});
+  return post({NOTE, nullptr, 0, program << 16 | key << 8 | velocity, {SND_SINE, 0, 0, seconds, 0, pan}});
 }
 
 // The station gives its connection up for a while; soundLoop() calls it again.
@@ -1606,7 +1670,7 @@ void soundJson(JsonObject o) {
   o["stackAudio"] = s_stackAudio; o["stackNet"] = s_stackNet; o["internalCost"] = s_costInternal;
   JsonObject m = o["ma"].to<JsonObject>();
   m["on"] = C.ma; m["up"] = s_ma && s_ma->up; m["host"] = s_ma ? s_ma->host : ""; m["set"] = C.maHost; m["name"] = C.name;
-  o["screens"] = C.screens; o["night"] = C.night; o["hourly"] = C.hourly; o["speak"] = C.speak;
+  o["screens"] = C.screens; o["night"] = C.night; o["hourly"] = C.hourly; o["quarters"] = C.quarters; o["clock"] = chimes::kClocks[C.clock].id; o["speak"] = C.speak;
   o["sayUrl"] = C.sayUrl; o["sayVoice"] = C.sayVoice; o["sayHeader"] = C.sayHeader; o["sayKey"] = C.saySecret.length() > 0;
   o["hearUrl"] = C.hearUrl; o["hearHeader"] = C.hearHeader; o["hearKey"] = C.hearSecret.length() > 0;
 }
@@ -1619,6 +1683,8 @@ void soundNames(JsonObject o) {
   while (File f = d ? d.openNextFile() : File()) if (!String(f.name()).endsWith(".part")) { JsonObject x = so.add<JsonObject>(); x["file"] = String(f.name()); x["bytes"] = f.size(); }
   JsonArray si = o["signals"].to<JsonArray>();
   for (const SoundSignal &k : kSignals) { JsonObject x = si.add<JsonObject>(); x["name"] = k.name; x["title"] = k.title; x["notes"] = k.notes; }
+  JsonArray cl = o["clocks"].to<JsonArray>();
+  for (const auto &k : chimes::kClocks) { JsonObject x = cl.add<JsonObject>(); x["id"] = k.id; x["ru"] = k.ru; x["what"] = k.what; }
 }
 
 // ============================================================ behind snd.* of a script
@@ -1867,15 +1933,7 @@ void soundLoop() {
   if (s_saveConfig && millis() - s_saveMs > 3000) { s_saveConfig = false; saveConfig(); }
   screenLoop();
   fadeLoop();
-  if (C.hourly) {                                    // the hour struck, as many times as it is
-    static int last = -1;
-    struct tm t;
-    if (getLocalTime(&t, 0) && t.tm_hour != last) {
-      const bool first = last < 0;
-      last = t.tm_hour;
-      if (!first && t.tm_min == 0) { String n = "t60 @15 o4 l2 v100 [c]" + String((t.tm_hour + 11) % 12 + 1), why; soundSignal(n.c_str(), SOUND_TIMER, why); }
-    }
-  }
+  clockLoop();
 }
 
 // ============================================================ the page
@@ -1926,6 +1984,7 @@ static void handle() {
   else if (!strcmp(op, "record")) ok = soundRecord(d["on"] | true, d["mix"] | false, why);
   else if (!strcmp(op, "dir")) { listCard(d["path"] | "/music"); return; }
   else if (!strcmp(op, "stop")) soundStop();
+  else if (!strcmp(op, "quiet")) soundQuiet();
   else if (!strcmp(op, "pause")) soundPause(d["on"] | true);
   else if (!strcmp(op, "volume")) soundVolume(d["value"] | 40);
   else if (!strcmp(op, "save")) ok = soundSave(d["name"] | "", d["text"] | "", why);
@@ -1952,6 +2011,8 @@ static void handle() {
     if (d["screens"].is<bool>()) C.screens = d["screens"];
     if (d["night"].is<bool>()) C.night = d["night"];
     if (d["hourly"].is<bool>()) C.hourly = d["hourly"];
+    if (d["quarters"].is<bool>()) C.quarters = d["quarters"];
+    if (d["clock"].is<const char *>()) { const int i = clockOf(d["clock"]); if (i >= 0) C.clock = i; }
     if (d["speak"].is<bool>()) C.speak = d["speak"];
     if (d["ma"].is<bool>()) C.ma = d["ma"];
     if (d["maHost"].is<const char *>()) { C.maHost = d["maHost"].as<const char *>(); s_ma->close("новый адрес"); s_ma->tryMs = millis(); }
@@ -1971,6 +2032,7 @@ static void handle() {
     if (C.sayHeader.indexOf('\n') >= 0 || C.sayHeader.indexOf('\r') >= 0 || C.saySecret.indexOf('\n') >= 0 || C.saySecret.indexOf('\r') >= 0) { C.sayHeader = C.saySecret = ""; ok = false; why = "в ключе перевод строки"; }
     s_saveConfig = true; s_saveMs = millis();
   }
+  else if (!strcmp(op, "clock")) ok = soundClock(d["clock"] | "", -1, -1, d["h"] | -1, d["m"] | -1, why);
   else if (!strcmp(op, "names")) { JsonDocument n(psramJson()); n["success"] = true; soundNames(n.as<JsonObject>()); String s; serializeJson(n, s); server.send(200, "application/json", s); return; }
   else { ok = false; why = "bad op"; }
   answer(ok, why);

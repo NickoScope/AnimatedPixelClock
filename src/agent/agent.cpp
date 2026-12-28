@@ -840,6 +840,11 @@ struct PanelWorld : World, Card, Photos, Device {
       if (ok && parts > 1) said = String("часть ") + k + " из " + parts + ": " + said.substring((k - 1) * most, min(k * most, len)); }
     else if (!strcmp(op, "signal")) { take("what"); if (!what.size()) take("notes"); ok = soundSignal(what.c_str(), SOUND_OWNER, why); }
     else if (!strcmp(op, "say")) { take("text"); ok = soundSay(what.c_str(), SOUND_OWNER, why); }
+    else if (!strcmp(op, "clock")) {
+      take("what"); const Span on = json_get(in, "on"), qs = json_get(in, "loop");
+      const int hm = json_int(json_get(in, "value"), -1);
+      ok = soundClock(what.c_str(), on.ok() ? yes("on") : -1, qs.ok() ? yes("loop") : -1, hm < 0 ? -1 : hm / 100, hm < 0 ? -1 : hm % 100, said); why = said;
+    }
     else if (!strcmp(op, "record")) { ok = soundRecord(!json_get(in, "on").ok() || yes("on"), false, why); said = yes("on") ? "запись идёт" : "запись закончена"; }
     else { ok = false; why = "такого действия нет"; }
     out.put(ok ? said.length() ? said.c_str() : "сделано" : why.c_str());

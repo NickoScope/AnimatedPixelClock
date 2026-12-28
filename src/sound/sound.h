@@ -29,6 +29,12 @@ bool soundSong(const char *file, bool loop, SoundBy by, String &why);        // 
 bool soundNotes(const char *text, bool loop, SoundBy by, String &why);       // *  MML or RTTTL, as a song
 bool soundSignal(const char *nameOrNotes, SoundBy by, String &why);          // *  over whatever plays
 bool soundTone(const SndTone &t);                                            // *  a picture's own; false: not now
+// A transition's own (src/transit): a tone, or with t null a live note. Never at night, never over music or speech, nor while
+// the microphone listens or internal RAM is short. false: not now.
+bool soundTouch(const SndTone *t, int program, int key, int velocity, float seconds, float pan);
+// The clock that strikes the quarters (src/chimes). id: which, "" as it is; hours, quarters: -1 as it is; minute >= 0: strike that
+// moment now, for the owner to hear. any task. false: said is why not.
+bool soundClock(const char *id, int hours, int quarters, int hour, int minute, String &said);   // *
 void soundScreen(const char *page);                                           //    a page chosen by hand: its musical signature, once the knob rests
 bool soundSay(const char *text, SoundBy by, String &why);                    // *  by the speech service
 bool soundFile(const char *path, SoundBy by, String &why);                   // *  a file of the card: "/music/a/b.flac"

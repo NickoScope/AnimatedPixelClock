@@ -217,7 +217,7 @@ String backup() {
   }
   { String s; if (linksSkill("panel_guide", s)) put("PANEL.md", (const uint8_t *)s.c_str(), s.length()); }      // the agent's guide, for the owner to read
   // What was made here and is nowhere else: the lights, the owner's screens, the composed music.
-  for (const char *folder : {"/lights", "/lua", "/music"}) {
+  for (const char *folder : {"/lights", "/lua", "/music", "/transit"}) {
     File d = LittleFS.open(folder);
     for (File o = d ? d.openNextFile() : File(); o; o = d.openNextFile()) {
       const size_t k = o.size();

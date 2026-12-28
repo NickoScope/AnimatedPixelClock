@@ -63,7 +63,20 @@ bool SndCore::jingle(uint8_t *mid, size_t len, const char **why) {
   engine_.silence();
   return true;
 }
+bool SndCore::chime(const chimes::Strike *s, int n, uint32_t delayMs) {
+  if (!bells_) {
+    void *p = ns32_synth::psram_calloc(sizeof(chimes::Bells)), *q = ns32_synth::psram_calloc(BLOWS * sizeof(chimes::Strike));
+    if (!p || !q) { ns32_synth::mem_free(p); ns32_synth::mem_free(q); return false; }
+    bells_ = new (p) chimes::Bells(); blow0_ = (chimes::Strike *)q;
+  }
+  if (n > BLOWS) n = BLOWS;
+  bells_->stop(); bellsOut_ = 0;
+  memcpy(blow0_, s, n * sizeof *s);
+  blows_ = n; blow_ = 0; blowAt_ = -(int64_t)delayMs * (RATE / 1000);
+  return true;
+}
 void SndCore::stopSignals() {
+  if (chimeOn()) { blow_ = blows_; bellsOut_ = RATE; }              // a hand on the bell
   for (int i = 0; i < TONES; i++) if (tone_[i].on && tone_[i].ek > .995f) tone_[i].ek = .995f;   // out in a few ms
   if (!jingle_) return;
   delete jingle_;
@@ -233,8 +246,14 @@ void SndCore::render(int16_t *speaker, int16_t *tap, int n) {
   const float loud = jingle_ || tail_ > 0 ? 3.f : 1.7f;   // the engine leaves room for an orchestra; a signal is one voice
   for (int i = 0; i < 2 * n; i++) { synGain_ += (loud - synGain_) * .002f; syn_[i] *= synGain_; }
   tones(syn_, n);
+  if (chimeOn()) {
+    while (blow_ < blows_ && (int64_t)blow0_[blow_].at * (RATE / 1000) <= blowAt_) bells_->strike(blow0_[blow_++], RATE);
+    blowAt_ += n;
+    if (bellsOut_ > 0) { bells_->fade(); if ((bellsOut_ -= n) <= 0) bells_->stop(); }
+    bells_->add(syn_, n);
+  }
   speech(say_, n);
-  const float want = hush_ ? .02f : von_ && !vfill_ ? .1f : jingleOn() ? .22f : 1.f, dk = want < duck_ ? 1.f / (.05f * RATE) : 1.f / (.7f * RATE);
+  const float want = hush_ ? .02f : von_ && !vfill_ ? .1f : jingleOn() ? .22f : chimeOn() ? .4f : 1.f, dk = want < duck_ ? 1.f / (.05f * RATE) : 1.f / (.7f * RATE);
   float top = 0;
   for (int i = 0; i < n; i++) {
     duck_ += duck_ < want ? (want - duck_ < dk ? want - duck_ : dk) : (duck_ - want < dk ? want - duck_ : -dk);
@@ -247,7 +266,7 @@ void SndCore::render(int16_t *speaker, int16_t *tap, int n) {
       if (tap) tap[2 * i + c] = (int16_t)(x * 32767);
     }
   }
-  quiet_ = top > 1e-4f || (on_ && !hold_) || (song_ && !songHold_) || jingle_ || von_ ? 0 : quiet_ + n;
+  quiet_ = top > 1e-4f || (on_ && !hold_) || (song_ && !songHold_) || jingle_ || blows_ > blow_ || von_ ? 0 : quiet_ + n;
   // ---- one loudspeaker: 120 Hz high-pass, volume, soft limit ----
   static const float b0 = .98895f, a1 = -1.97778f, a2 = .97803f;   // Butterworth, 120 Hz at 48 kHz
   const float dv = (vol_ - volNow_) / n;

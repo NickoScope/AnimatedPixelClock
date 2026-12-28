@@ -43,6 +43,12 @@
 #if defined(SKY_ENABLED)
 #include "sky/sky.h"
 #endif
+#if defined(TRANSIT_ENABLED)
+#include "transit/transitions.h"
+#if defined(AGENT_ENABLED)
+#include "agent/errands.h"
+#endif
+#endif
 #if defined(PANEL_LUA_ENABLED)
 #include "panel_lua/panel_lua.h"
 #define SCREEN_HEARS panelLuaHears()      // a screen reads the microphones, as the visualizer does
@@ -682,6 +688,9 @@ void setup() {
   MEMTRACE("weather");
 #if defined(CLIMATE_ENABLED)
 #if defined(SOUND_ENABLED)
+#if defined(TRANSIT_ENABLED)
+  transitBegin();
+#endif
   soundBegin();     // the amplifier off first of all; the codec waits for the first sound: src/sound
 #endif
   climateBegin();   // the board's SHTC3 on I2C; found and read from loop(): src/climate
@@ -995,6 +1004,8 @@ bool panelShowPage(uint8_t page) {
 #endif
   return true;
 }
+
+void panelNext() { panelShowPage(ctrlNextVisited(ctrlPage, +1)); }
 
 bool panelShowStyle(uint8_t styleId) {
   if (!clockStyleSelect(styleId)) return false;
@@ -1488,6 +1499,9 @@ void loop() {
   loopMark("climate ha");
 #endif
 #endif
+#if defined(TRANSIT_ENABLED)
+  transitLoop();             // the sounds of a change of screens
+#endif
 #if defined(PANEL_LUA_ENABLED)
   panelLuaLoop();            // what a screen asks of the panel
 #endif
@@ -1644,6 +1658,9 @@ void loop() {
 #if defined(FX3D_ENABLED)
   targetHz = fx3dRefreshHz(targetHz);   // 30 Hz for a 3D scene; under a 3D look, at most 30 Hz
 #endif
+#if defined(TRANSIT_ENABLED)
+  if (transitRunning() && targetHz < 30) targetHz = 30;
+#endif
   unsigned long frameInterval = 1000 / targetHz;
 
   if (millis() >= nextDisplayUpdate && displayAvailable && !isDisplayForcedOff()) {
@@ -1691,6 +1708,31 @@ void loop() {
     if (night) animFullRepaint = false;             // it draws its figures and nothing else
 #else
     const bool night = false;
+#endif
+#if defined(TRANSIT_ENABLED)
+    // Which screen this is, in one number; and may a change be played: not at night, not under an alarm, an answer, a message.
+    uint32_t screenKey = (uint32_t)ctrlPage << 8 | (ctrlPage == PAGE_CLOCK ? settings.clockStyle : 0) | (uint32_t)showViz << 16 | (uint32_t)ambientActive() << 17 | (uint32_t)showStats << 18 | (uint32_t)httpForceYachtRadar << 19;
+    bool mayChange = !night;
+#if defined(BOOT_SCREEN_ENABLED)
+    if (bootActive()) { mayChange = false; screenKey |= 1u << 20; }
+#endif
+#if defined(AGENT_ENABLED)
+    if (agentOnScreen() || ctrlPage == PAGE_AGENT) { mayChange = false; screenKey |= 1u << 21; }
+    if (errandsRinging()) mayChange = false;
+#endif
+#if defined(XIAO_LINK_ENABLED)
+    if (senseFlash() || ctrlPage == PAGE_CAMERA) mayChange = false;
+#endif
+#if defined(CARDS_ENABLED)
+    if (cardsNotifyActive()) mayChange = false;
+#endif
+    if (night) screenKey = 1u << 31;
+    if (transitBefore(screenKey, mayChange, millis() - ctrlLastEventMs < 1500)) {
+      // half way between two screens: the new one need not be drawn again yet
+    } else {
+#endif
+#if defined(BOOT_SCREEN_ENABLED)
+    if (bootActive()) animFullRepaint = false;      // it draws over nothing
 #endif
     if (!animFullRepaint) display.clearDisplay();
 
@@ -1840,6 +1882,14 @@ void loop() {
         break;
       }
     }
+#if defined(TRANSIT_ENABLED)
+    }
+    bool pageReady = true;
+#if defined(LUA_EFFECTS_ENABLED)
+    if (luaEffectOnScreen()) { int16_t id; uint32_t run, clicks; luaEffectsFx(&id, &run, &clicks, &pageReady); }      // its first picture comes when it comes
+#endif
+    transitAfter(pageReady);
+#endif
 
     loopMark("render");
     // The system corners - A/M and Wi-Fi, or the remote being heard - over every

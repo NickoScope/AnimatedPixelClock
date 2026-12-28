@@ -25,3 +25,5 @@ $C -std=c++11 -g -Wall -Wextra -fsanitize=address,undefined test/guide_merge_tes
 python3 ../web_assets_gen.py --check
 python3 ../sky/check_sky.py
 $C -std=c++11 -Wall -Wextra -fsanitize=address,undefined ../web/whole_request_test.cpp -o "$B/wr" && "$B/wr"
+AJ=$(ls -d ../../.pio/libdeps/*/ArduinoJson/src | head -1); $C -std=c++17 -g -O1 -Wall -Wextra -fsanitize=address,undefined -isystem "$AJ" ../transit/transit_host.cpp ../../src/transit/transit.cpp ../../src/transit/scenes.cpp -o "$B/tr" && "$B/tr" check
+$C -std=c++17 -g -O1 -Wall -Wextra -fsanitize=address,undefined ../chimes/chimes_host.cpp ../../src/chimes/bells.cpp -o "$B/ch" && "$B/ch" check

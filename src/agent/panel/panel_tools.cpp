@@ -377,9 +377,11 @@ const ToolDef TOOLS[] = {
       "signal: короткий звук поверх музыки. what: ding, message, done, question, error, warning, alarm, timer, morning, evening, welcome, bye, chime, win, lose, "
       "coin, rain, thunder, space, или свои ноты.\n"
       "say: произнести text вслух, если голос настроен. Обычный ответ хозяину панель озвучит сама, это не нужно.\n"
+      "clock: часы с боем каждые 15, 30, 45 и 00 минут. what: westminster (Биг-Бен), kremlin, mayak, ship (рында), repeater, cuckoo, whittington, michael, trinity, canterbury, "
+      "winchester, school, bbc, nhk; on: включить или выключить; loop: бить ли четверти; value: дать послушать сейчас, время ЧЧММ, например 1500.\n"
       "record: on true записать на карту то, что звучит, on false закончить.\n"
       "Включай звук, когда хозяин просит о музыке, звуке или голосе; без просьбы не шуми. Рисунок к ответу всё равно рисуй: музыка и картина вместе.",
-      "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"play\",\"library\",\"stop\",\"pause\",\"resume\",\"next\",\"prev\",\"volume\",\"look\",\"keep_station\",\"compose\",\"read\",\"signal\",\"say\",\"record\"]},"
+      "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"play\",\"library\",\"stop\",\"pause\",\"resume\",\"next\",\"prev\",\"volume\",\"look\",\"keep_station\",\"compose\",\"read\",\"signal\",\"say\",\"record\",\"clock\"]},"
       "\"what\":{\"type\":\"string\"},\"url\":{\"type\":\"string\"},\"path\":{\"type\":\"string\"},\"query\":{\"type\":\"string\"},\"shuffle\":{\"type\":\"boolean\"},\"value\":{\"type\":\"integer\"},"
       "\"notes\":{\"type\":\"string\"},\"save\":{\"type\":\"string\"},\"name\":{\"type\":\"string\"},\"loop\":{\"type\":\"boolean\"},\"text\":{\"type\":\"string\"},\"on\":{\"type\":\"boolean\"}},"
       "\"required\":[\"action\"],\"additionalProperties\":false}", 8, true, t_sound, false },
@@ -398,8 +400,10 @@ const ToolDef TOOLS[] = {
       "screen_edit: доработать экран, не рисуя заново: name, edits: до 24 замен {find: текст из кода дословно, put: чем заменить, all: true, если он встречается "
       "не раз}, to: имя копии латиницей, title: её название по-русски. Чужой экран меняется только копией, твой можно без to. Панель проверит код и пробно запустит. "
       "Так меняй цвета, скорость, надписи, размеры: остальное останется как было. Потом покажи: panel show. screen_delete: удалить экран, который рисовал ты, name, только по прямой просьбе.\n"
+      "transit: смены экранов, как один превращается в другой. Без полей: всё о них и список имён; on: включить или выключить все, с name одну; to: show, code, delete с name, "
+      "sound и light с on, speed с value 40-250, again круг заново, make: своя смена, рецепт строкой JSON в from. Слова рецепта: глава 10.35 в panel_guide, прочти её перед make.\n"
       "Сеть, ключи, PIN, обновление, перезапуск, сброс и удаление файлов здесь нет: это делает хозяин.",
-      "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"get\",\"brightness\",\"screen\",\"clock\",\"carousel\",\"walk\",\"night\",\"city\",\"airport\",\"station\",\"market\",\"visualizer\",\"saver\",\"clip\",\"drop_station\",\"screen_code\",\"screen_edit\",\"screen_delete\"]},"
+      "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"get\",\"brightness\",\"screen\",\"clock\",\"carousel\",\"walk\",\"night\",\"city\",\"airport\",\"station\",\"market\",\"visualizer\",\"saver\",\"clip\",\"drop_station\",\"screen_code\",\"screen_edit\",\"screen_delete\",\"transit\"]},"
       "\"name\":{\"type\":\"string\"},\"value\":{\"type\":\"integer\"},\"on\":{\"type\":\"boolean\"},\"from\":{\"type\":\"string\"},\"to\":{\"type\":\"string\"},\"title\":{\"type\":\"string\"},"
       "\"edits\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"find\":{\"type\":\"string\"},\"put\":{\"type\":\"string\"},\"all\":{\"type\":\"boolean\"}},"
       "\"required\":[\"find\",\"put\"],\"additionalProperties\":false}}},"

@@ -5,5 +5,5 @@ cd "$(dirname "$0")/../.."; O=${TMPDIR:-/tmp}/panel-sound-obj$SAN; mkdir -p "$O"
 I="-DMICRO_FLAC_DISABLE_OGG -Ilib/micro_flac/include -Ilib/micro_flac/src -Ilib/ns32_synth/src -Ilib/pvaac/src -Ilib/micro_mp3/include -Ilib/micro_mp3/src -Ilib/micro_mp3/src/opencore-mp3dec -Ilib/micro_mp3/src/opencore-mp3dec/oscl"
 export F I O
 for f in lib/micro_flac/src/*.cpp lib/ns32_synth/src/*.cpp lib/pvaac/src/*.cpp lib/micro_mp3/src/*.cpp lib/micro_mp3/src/opencore-mp3dec/*.cpp; do echo "$f"; done | xargs -P 8 -n 1 sh -c 'o=$O/$(echo $0 | tr / _).o; [ $o -nt $0 ] || c++ $F $I -c $0 -o $o'
-c++ -g -O2 -Wall -Wextra -std=gnu++17 $SANFLAGS $I src/sound/snd_stream.cpp src/sound/snd_core.cpp src/sound/radio_proto.cpp tools/sound/render.cpp "$O"/*.o -o "${1:-tools/sound/render}"
-[ "${SLIM:-}" ] && c++ -g -O2 -w -std=gnu++17 $SANFLAGS $I src/sound/snd_stream.cpp src/sound/snd_core.cpp src/sound/radio_proto.cpp src/sound/slim.cpp tools/sound/slim_host.cpp "$O"/*.o -o tools/sound/slim_host || true
+c++ -g -O2 -Wall -Wextra -std=gnu++17 $SANFLAGS $I src/sound/snd_stream.cpp src/sound/snd_core.cpp src/chimes/bells.cpp src/sound/radio_proto.cpp tools/sound/render.cpp "$O"/*.o -o "${1:-tools/sound/render}"
+[ "${SLIM:-}" ] && c++ -g -O2 -w -std=gnu++17 $SANFLAGS $I src/sound/snd_stream.cpp src/sound/snd_core.cpp src/chimes/bells.cpp src/sound/radio_proto.cpp src/sound/slim.cpp tools/sound/slim_host.cpp "$O"/*.o -o tools/sound/slim_host || true

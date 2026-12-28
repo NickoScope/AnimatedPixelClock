@@ -23,6 +23,7 @@
 #include <gm_engine.h>
 #include <smf.h>
 #include "snd_stream.h"
+#include "../chimes/bells.h"
 
 enum SndWave : uint8_t { SND_SINE, SND_TRIANGLE, SND_SQUARE, SND_NOISE };
 struct SndTone {
@@ -77,11 +78,15 @@ class SndCore {
   // A live note beside whatever plays. program 1..128, 0 a drum. On channels 11-16, which songs seldom use; a song or a
   // signal that begins cuts them.
   void note(int program, int key, int velocity, float seconds, float pan);
+  // A clock strikes (src/chimes): n blows, the first moment delayMs from now, each to the sample block. Copied. Over whatever plays.
+  bool chime(const chimes::Strike *s, int n, uint32_t delayMs);
+  bool chimeOn() const { return bells_ && (blows_ > blow_ || bells_->sounding()); }
   void stopSignals();                                 // the jingle and the tones
   void volume(int percent);                           // 0..100, evenly loud to the ear
   void streamGain(float g) { streamGain_ = g; }
   void hush(bool v) { hush_ = v; }                    // somebody speaks to the panel: the music all but gone
   void shed() { engine_.shedVoice(); }                // too slow: the quietest voice goes
+  static const int BLOWS = 96;
   int voices() const { return engine_.activeVoices(); }
 
  private:
@@ -112,6 +117,10 @@ class SndCore {
   Live live_[LIVE] = {};
   uint8_t liveCh_ = 0;
   void liveTick(int n);
+  chimes::Bells *bells_ = nullptr;
+  chimes::Strike *blow0_ = nullptr;                // PSRAM, 96 of them
+  int blows_ = 0, blow_ = 0, bellsOut_ = 0;
+  int64_t blowAt_ = 0;                             // samples since the first moment
   Tone tone_[TONES] = {};
   int tones_ = 0;
   uint32_t rng_ = 0x2545F491;
