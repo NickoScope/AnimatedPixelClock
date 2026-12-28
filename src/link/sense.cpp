@@ -41,7 +41,7 @@ bool     s_liveAsked = false;                  // by the agent: the page is ther
 uint32_t s_hearMs = 0, s_hearFor = 0, s_showBy = 0;
 
 // ---- what is being fetched. One piece asked for at a time: the wire's buffer here holds one.
-struct { bool on = false; lnk::Shot s; uint8_t *p = nullptr; uint32_t at = 0, askMs = 0, startMs = 0; } rx;
+struct { bool on = false; lnk::Shot s; uint8_t *p = nullptr; uint32_t at = 0, askMs = 0, startMs = 0, gotMs = 0; } rx;
 uint8_t *s_live = nullptr, *s_rgb = nullptr;
 uint16_t *s_pic = nullptr;
 uint32_t s_picMs = 0, s_pics = 0, s_lost = 0;
@@ -169,7 +169,7 @@ void begin(const lnk::Shot &s) {
     t->n = s.size;
   }
   if (!rx.p) return;
-  rx.s = s; rx.at = 0; rx.startMs = millis(); rx.on = true;
+  rx.s = s; rx.at = 0; rx.startMs = rx.gotMs = millis(); rx.on = true;
   ask();
 }
 
@@ -277,7 +277,7 @@ void see(Taken &t, const char *part, uint32_t patience) {
     if (t.kind == lnk::CLIP) { if (s_film.step == FAILED) fail(t, "no film"); return; }
     if (t.flash && now - t.sinceMs < 150) return;                   // the screen is white first
     if (!t.askMs || now - t.askMs > 1500) { t.askMs = lnk::moment(now); order(part, t.what, t.arg, t.id); }
-  } else if (t.step == COMING && (!rx.on || rx.s.kind != t.kind || now - rx.askMs > 6000 || now - t.sinceMs > 180000)) fail(t, "it broke off");
+  } else if (t.step == COMING && (!rx.on || rx.s.kind != t.kind || now - rx.gotMs > 6000 || now - t.sinceMs > 180000)) fail(t, "it broke off");
 }
 
 bool showNamed(const char *name) {
@@ -691,6 +691,7 @@ void senseTake(const lnk::Frame &f) {
     if (!rx.on || a.kind != rx.s.kind || a.id != rx.s.id || a.at != rx.at || n > rx.s.size - rx.at) return;
     memcpy(rx.p + rx.at, f.data + sizeof a, n);
     rx.at += n;
+    rx.gotMs = millis();
     ask();                                        // the next one; at the end, the thanks
     if (rx.at >= rx.s.size) whole();
   }
@@ -727,7 +728,7 @@ void senseLoop() {
   else s_mic = Said();
   if (rx.on) {
     if (rx.s.kind == lnk::LIVE && (!cam || now - rx.startMs > 3000)) { stopRx(); s_lost++; }
-    else if (now - rx.askMs > 200 && now - rx.askMs < 6000) { const uint32_t was = rx.askMs; ask(); rx.askMs = was + 200; }   // lost: again, and the clock of patience runs on
+    else if (now - rx.askMs > 200) ask();             // lost: again; patience counts from the last piece that came (see())
   }
   see(s_photo, "camera", 15000);
   see(s_rec, "sound", (s_rec.arg & 0xFF) * 1000u + 10000);

@@ -1107,15 +1107,16 @@ uint8_t s_askedAt = 0;
 
 // The panel's own answer, at once and with no Claude (quick.h). Asked the same again within three minutes, the
 // owner wants more than that, and the question goes the usual way. loop().
-size_t quickText(const char *text, const Around &a, char *out, size_t cap) {
+// known: only what it knows, and nothing done: Claude is at work, and may be busy with the same errands and lights.
+size_t quickText(const char *text, const Around &a, char *out, size_t cap, bool known = false) {
   static String last;
   static uint32_t lastMs = 0;
-  {
+  if (!known) {
     String said;
     if (errandsPhrase(text, said)) { strncpy(out, said.c_str(), cap - 1); out[cap - 1] = 0; out[utf8_cut(out, strlen(out), cap - 1)] = 0; return strlen(out); }
   }
 #if defined(XIAO_LINK_ENABLED)
-  if (linkPart("leds")) {                        // "make the strip red": done here and now
+  if (!known && linkPart("leds")) {              // "make the strip red": done here and now
     QuickLight l;
     if (quick_light(text, l)) {
       LightWish w;
@@ -1173,6 +1174,23 @@ uint16_t ask(const char *text, bool screen, uint32_t session, bool byClock = fal
     const size_t n = utf8_cut(text, strlen(text), sizeof r->text - 1);
     memcpy(r->text, text, n);
     const bool waiting = s_wantRun || s_again.load();
+    if (!byClock && (waiting || S->sink.busy.load())) {            // the hour is not worth a queue, nor Claude's price: to the page only
+      char *own = (char *)psAlloc(1600);
+      if (own && quickText(r->text, *a, own, 1600, true)) {
+        static uint16_t mine = 0;
+        r->id = id = 0x7000 + mine++ % 0x1000;                     // not the queue's: those run on from where they are
+        S->board.waiting(id);
+        S->board.on_text(id, own, strlen(own));
+        Outcome o;
+        memset(&o, 0, sizeof o);
+        o.code = Code::Ok;
+        S->board.on_end(id, o, strlen(own));
+        S->memory.talk_add(session, millis(), r->text, own);
+        sdJournalPrivate((String("Q ") + id + ": " + r->text).c_str());
+      }
+      psFree(own);
+      if (id) { psFree(a); psFree(r); return id; }
+    }
 #if defined(XIAO_LINK_ENABLED)
     if (!waiting && !S->sink.busy.load()) senseGlowClear();        // the light was the last answer's
 #endif
