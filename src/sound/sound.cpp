@@ -128,6 +128,7 @@ char s_song[64] = "";                               // under s_lock
 
 std::atomic<bool> s_wanted{false}, s_clock{false}, s_codec{false}, s_ending{false}, s_silenced{false}, s_gone{true};
 std::atomic<uint32_t> s_tapAt{0}, s_playedMs{0}, s_gaps{0}, s_load{0}, s_shed{0}, s_lastMs{0};
+std::atomic<bool> s_screens{false};      // what plays was started by a screen
 std::atomic<bool> s_streaming{false}, s_filling{false}, s_songOn{false}, s_signalOn{false}, s_voiceOn{false}, s_paused{false};
 std::atomic<uint32_t> s_songAt{0}, s_songLen{0};
 char s_codecName[12] = ""; std::atomic<uint32_t> s_rate{0}, s_kbps{0};
@@ -1097,7 +1098,7 @@ bool has(const char *text, const char *part) {
 
 // ============================================================ the interface
 bool soundUrl(const char *url, const char *name, SoundBy by, String &why) {
-  if (!allowed(by, why)) return false;
+  if (!allowed(by, why)) return false; s_screens = by == SOUND_SCREEN;
   ns32_radio::Url u;
   if (!ns32_radio::parse_url(url, u)) { why = "адрес не подходит"; return false; }
   Session *s = newSession(262144);
@@ -1113,7 +1114,7 @@ bool soundUrl(const char *url, const char *name, SoundBy by, String &why) {
 }
 
 bool soundSong(const char *file, bool loop, SoundBy by, String &why) {
-  if (!allowed(by, why)) return false;
+  if (!allowed(by, why)) return false; s_screens = by == SOUND_SCREEN;
   if (!fileName(file)) { why = "нет такой песни"; return false; }
   size_t n = 0;
   uint8_t *p = readFile((String(kMusic) + "/" + file).c_str(), 524288, n);
@@ -1127,7 +1128,7 @@ bool soundSong(const char *file, bool loop, SoundBy by, String &why) {
 }
 
 bool soundNotes(const char *text, bool loop, SoundBy by, String &why) {
-  if (!allowed(by, why)) return false;
+  if (!allowed(by, why)) return false; s_screens = by == SOUND_SCREEN;
   size_t n = 0;
   uint8_t *p = notesToMid(text, n, why);
   if (!p) return false;
@@ -1357,7 +1358,7 @@ static bool queueStep(int by, bool next, String &why) {
 }
 
 bool soundFile(const char *path, SoundBy by, String &why) {
-  if (!allowed(by, why)) return false;
+  if (!allowed(by, why)) return false; s_screens = by == SOUND_SCREEN;
   if (!cardPath(path)) { why = "только папки music, records и sounds"; return false; }
   if (s_ma) s_ma->yield();
   { std::lock_guard<std::mutex> g(s_lock); queueClear(); }
@@ -1365,7 +1366,7 @@ bool soundFile(const char *path, SoundBy by, String &why) {
 }
 
 bool soundFolder(const char *path, bool shuffle, SoundBy by, String &why) {
-  if (!allowed(by, why)) return false;
+  if (!allowed(by, why)) return false; s_screens = by == SOUND_SCREEN;
   if (!cardPath(path)) { why = "только папки music, records и sounds"; return false; }
 #if defined(AGENT_ENABLED)
   if (!sdCardIn()) { why = "нет SD-карты"; return false; }
@@ -1625,6 +1626,7 @@ void soundLibrary(const char *path, const char *query, String &out) {
 #endif
 }
 
+bool soundMusic() { return (s_streaming || s_songOn) && !s_paused && !s_screens; }
 bool soundHoldsI2s() { return !s_gone || s_wanted; }
 
 bool soundTap(int16_t *lr, int n) {

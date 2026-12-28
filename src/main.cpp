@@ -45,6 +45,7 @@
 #endif
 #if defined(TRANSIT_ENABLED)
 #include "transit/transitions.h"
+#include "home/home.h"
 #if defined(AGENT_ENABLED)
 #include "agent/errands.h"
 #endif
@@ -151,12 +152,18 @@ enum CtrlPage : uint8_t {
   PAGE_AGENT,                    // a QR code to /agent: src/agent
   PAGE_PHOTO,                    // a photograph under the knob: src/agent/photo_view.h
 #endif
+#if defined(HOME_ENABLED)
+  PAGE_VIZ,                      // the visualizer among the screens: src/home
+#endif
 #if defined(XIAO_LINK_ENABLED)
   PAGE_CAMERA,                   // what the Sense sees: src/link/sense.h
 #endif
   PAGE_COUNT
 };
 static uint8_t ctrlPage = PAGE_CLOCK;
+#if defined(HOME_ENABLED)
+#define ON_VIZ (ctrlPage == PAGE_VIZ)
+#endif
 #if defined(LUA_EFFECTS_ENABLED)
 // The effect a page shows, or -1 if it is not an effect page.
 static inline int16_t ctrlLuaEffect(uint8_t page) {
@@ -308,6 +315,12 @@ bool getTimeWithTimeout(struct tm *timeinfo, unsigned long timeout_ms) {
 }
 
 // Returns optimal refresh rate in Hz based on current display mode
+#if !defined(ON_VIZ)
+#define ON_VIZ false
+#endif
+// The visualizer is on the panel: asked for while it is fed, or a screen in its own right, which says itself that it hears nothing.
+static inline bool vizShown() { return ON_VIZ || (httpForceViz && vizShouldDisplay()); }
+
 int getOptimalRefreshRate() {
 #if defined(BOOT_SCREEN_ENABLED)
   if (bootActive()) return 30;
@@ -357,7 +370,7 @@ int getOptimalRefreshRate() {
   }
 
   // Audio visualizer: 60 Hz render smooths the ~25 Hz packet stream.
-  if (httpForceViz && vizShouldDisplay()) {
+  if (vizShown()) {
     return 60;
   }
 
@@ -610,6 +623,9 @@ void setup() {
 #if defined(TRANSIT_ENABLED)
   transitBegin();
 #endif
+#if defined(HOME_ENABLED)
+  homeBegin();
+#endif
   soundBegin();     // the amplifier off first of all; the codec waits for the first sound: src/sound
 #endif
   climateBegin();   // the board's SHTC3 on I2C; found and read from loop(): src/climate
@@ -713,6 +729,9 @@ static bool ctrlPageVisitable(uint8_t page) {
 #if defined(AGENT_ENABLED)
   if (page == PAGE_PHOTO) return photoViewIsOpen();
 #endif
+#if defined(HOME_ENABLED)
+  if (page == PAGE_VIZ) return homeVizVisited();     // always, or while music plays: /home
+#endif
 #if defined(XIAO_LINK_ENABLED)
   if (page == PAGE_CAMERA) return senseScreenOn();   // switched on in /sense, and the camera is there
 #endif
@@ -760,6 +779,9 @@ static const char *ctrlPageName(uint8_t page) {
 #if defined(AGENT_ENABLED)
   if (page == PAGE_AGENT) return "AGENT";
   if (page == PAGE_PHOTO) return "PHOTO";
+#endif
+#if defined(HOME_ENABLED)
+  if (page == PAGE_VIZ) return "VISUALIZER";
 #endif
 #if defined(XIAO_LINK_ENABLED)
   if (page == PAGE_CAMERA) return "CAMERA";
@@ -1317,6 +1339,24 @@ void loop() {
   if (bootActive()) carouselNote();
 #endif
   if (agentOnScreen()) carouselNote();
+#if defined(HOME_ENABLED)
+  {
+    // Music brings the visualizer and takes it away again. Not over the night, an answer, an alarm or a page the knob is inside.
+    static uint8_t before = PAGE_CLOCK, was = PAGE_CLOCK;
+    const bool busy = agentOnScreen() || errandsRinging() || ctrlEntered || httpForceAmbient
+#if defined(NIGHT_CLOCK_ENABLED)
+                      || nightOnScreen()
+#endif
+        ;
+    const int turn = homeVizTurn(ON_VIZ, busy);
+    if (turn > 0) { before = ctrlPage; ctrlPage = PAGE_VIZ; ctrlToast("VISUALIZER"); }
+    if (turn < 0 && ON_VIZ) ctrlPage = ctrlPageVisitable(before) ? before : (uint8_t)PAGE_CLOCK;
+    if (ON_VIZ && was != PAGE_VIZ) vizNoteForced();      // ten seconds for the first sound to come
+    if (ON_VIZ && homeVizHolds()) carouselNote();
+    if (ON_VIZ && !homeVizVisited() && !homeVizHolds()) ctrlPage = ctrlNextVisited(ctrlPage, +1);   // its music is over
+    was = ctrlPage;
+  }
+#endif
 #if defined(NIGHT_CLOCK_ENABLED)
   if (nightOnScreen()) carouselNote();     // nothing walks behind the night clock
 #endif
@@ -1508,9 +1548,9 @@ void loop() {
   // `wanted` goes false the moment httpForceViz does.
 #if defined(XIAO_LINK_ENABLED)
   if (ctrlPage != PAGE_PHOTO && photoViewIsOpen()) photoViewOpen(false);      // left: it is no page any more
-  senseWants(ctrlPage == PAGE_CAMERA && !agentOnScreen(), httpForceViz || SCREEN_HEARS);
+  senseWants(ctrlPage == PAGE_CAMERA && !agentOnScreen(), httpForceViz || ON_VIZ || SCREEN_HEARS);
 #endif
-  audioPoll((httpForceViz && vizShouldDisplay()) || SCREEN_HEARS, httpForceViz || SCREEN_HEARS);
+  audioPoll(((httpForceViz || ON_VIZ) && vizShouldDisplay()) || SCREEN_HEARS, httpForceViz || ON_VIZ || SCREEN_HEARS);
 #endif
 
   // Retry NTP sync periodically if not synced
@@ -1594,7 +1634,7 @@ void loop() {
 
     // Visualizer wins over everything while forced AND fed; when the packet
     // stream dies for 10s it falls through (and auto-resumes when it's back).
-    bool showViz = httpForceViz && vizShouldDisplay();
+    bool showViz = vizShown();
 
     // The DMA flip only takes effect at the end of the panel's current scan
     // (the library does not wait for the buffer to be free), so anything we

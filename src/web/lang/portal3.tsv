@@ -226,3 +226,13 @@ On the clock page each style gets a turn of its own before the next page.	На �
 no clip is chosen	клип не выбран
 no such clock style	такого стиля часов нет
 ARE YOU SURE? This permanently erases ALL settings: - WiFi credentials - Display & clock config - Network settings The device restarts into AP setup mode. This cannot be undone.	ВЫ УВЕРЕНЫ? Будут безвозвратно стёрты ВСЕ настройки: - данные Wi-Fi - настройки дисплея и часов - настройки сети Устройство перезапустится в режиме настройки точки доступа. Отменить это нельзя.
+# names of the clock styles, as Now showing writes them
+matrix rain	дождь из «Матрицы»
+space invaders	Space Invaders
+standard	обычные
+large	крупные
+weather	погода
+snake	змейка
+tetris	тетрис
+asteroids	астероиды
+arkanoid	арканоид

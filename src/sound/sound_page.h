@@ -17,7 +17,7 @@ label.c{display:flex;gap:9px;align-items:flex-start;color:var(--ink)}label.c inp
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.chips button{min-height:40px;font-size:14px}details{margin-top:14px}summary{cursor:pointer;color:var(--gold);min-height:32px}
 #now{font-size:20px;font-weight:650;overflow-wrap:anywhere}#vol{flex:1;min-width:140px}
 </style><script src="/lang.js"></script></head><body><main>
-<nav aria-label="Разделы"><a href="/agent">Агент</a><a href="/tasks">Дела</a><a href="/links">Связи</a><a href="/sound" aria-current="page">Звук</a><a href="/transit">Смены</a><a href="/sense">Sense</a><a href="/sd">SD card</a><a href="/">Портал</a></nav>
+<nav aria-label="Разделы"><a href="/agent">Агент</a><a href="/tasks">Дела</a><a href="/links">Связи</a><a href="/sound" aria-current="page">Звук</a><a href="/transit">Смены</a><a href="/home">Дом</a><a href="/sense">Sense</a><a href="/sd">SD card</a><a href="/">Портал</a></nav>
 <h1>Звук</h1><p class="err" id="err" role="status"></p>
 <section aria-live="polite"><div id="now">…</div><div class="dim" id="sub"></div>
 <div class="row"><button id="bP">Пауза</button><button id="bB" aria-label="Предыдущая" hidden>⏮</button><button id="bN" aria-label="Следующая" hidden>⏭</button><button id="bS">Стоп</button><button id="bR">Записать</button><label class="c" style="margin:0;flex:1;align-items:center"><span>Громкость</span><input type="range" id="vol" min="0" max="100" aria-label="Громкость"><output id="volN" for="vol"></output></label></div></section>

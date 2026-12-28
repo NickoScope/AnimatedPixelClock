@@ -137,6 +137,7 @@
 #include "../link/link.h"
 #include "../link/sense.h"
 #include "../transit/transitions.h"
+#include "../home/home.h"
 #include "../fonts/pxfb_text.h"   // the Cyrillic advances the portal measures names with
 
 extern bool httpForceClock;
@@ -1739,6 +1740,9 @@ void panelWebBegin() {
   agentWebBegin();                     // /agent, /api/agent
 #if defined(TRANSIT_ENABLED)
   transitWebBegin();                   // /transit, /api/transit
+#if defined(HOME_ENABLED)
+  homeWebBegin();                      // /home, /api/home
+#endif
 #endif
   sdJournalWebBegin();                 // /api/journal
   sdFilesWebBegin();                   // /sd, /api/sd

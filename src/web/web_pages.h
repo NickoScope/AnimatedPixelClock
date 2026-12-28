@@ -608,7 +608,7 @@ static const char PAGE_HTML[] PROGMEM = R"PAGE(<!doctype html>
             <h2 class="card-title">Identity</h2>
             <div class="field" style="margin-bottom:0">
               <label class="field-label" for="deviceName">Device name</label>
-              <input type="text" name="deviceName" id="deviceName" maxlength="31" pattern="^[a-zA-Z][a-zA-Z0-9-]*$">
+              <input type="text" name="deviceName" id="deviceName" maxlength="31" pattern="^[a-zA-Z][a-zA-Z0-9\-]*$">
               <p class="field-hint">Reachable at <code><span id="hostPreview"></span>.local</code>. Letters, numbers and hyphens only.</p>
             </div>
           </div>
@@ -938,7 +938,7 @@ o.textContent = a.name + ' (' + a.frames + ' frames, ' + Math.round(a.bytes / 10
 if (a.name === cur) o.selected = true;
 animSel.appendChild(o);
 });
-animStatus(Math.round(d.free / 1024) + ' KiB free. Upload budget: ' + Math.floor(d.maxUploadBytes / 1024) + ' KiB, up to ' + Math.min(360, d.maxFrames) + ' frames. Use the companion Animations page to convert and preview GIFs.');
+animStatus(Math.round(d.free / 1024) + ' KiB free. Upload budget: ' + Math.floor(d.maxUploadBytes / 1024) + ' KiB, up to ' + Math.min(360, d.maxFrames) + ' frames. tools/gif2pca.py makes a .pca of a GIF.');
 }).catch(function () { animStatus('Cannot read animation storage. Retry after checking the connection.'); });
 }
 var vizStyleSel = $('#vizStyle'), vizClassicC = $('#vizClassicColors'), vizScopeO = $('#vizScopeOptions'), vizOptCard = $('#vizOptionsCard');

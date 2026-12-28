@@ -33,6 +33,7 @@
 
 #include "../mqtt/mqtt_bus.h"
 #endif
+#include "../link/link.h"
 
 namespace {
 
@@ -77,8 +78,8 @@ bool     s_wanted = false;        // readingWanted() on the last climateLoop() p
 uint32_t s_wantedSinceMs = 0;     // when it last became true
 
 bool readingWanted() {
-#if defined(MQTT_BUS_ENABLED)
-  if (settings.climateHa) return true;
+#if defined(MQTT_BUS_ENABLED) && !defined(XIAO_LINK_ENABLED)
+  if (settings.climateHa) return true;      // with a Sense Home Assistant gets the room's air, not the board's
 #endif
   return s_everShown && millis() - s_shownMs <= kShownIdleMs;
 }
@@ -87,7 +88,9 @@ double hundredths(float v) { return std::round((double)v * 100.0) / 100.0; }
 
 #if defined(MQTT_BUS_ENABLED)
 // ── Home Assistant ──────────────────────────────────────────────────────────
-// Two sensors by MQTT discovery (home-assistant.io/integrations/mqtt/ and
+// The room by MQTT discovery. With the Sense it is its BME688, out of the panel's own warmth: temperature, humidity, pressure and
+// the purity of the air; the board's SHTC3 stands in the case and is not offered then. Without a Sense: the SHTC3, two sensors.
+// Discovery (home-assistant.io/integrations/mqtt/ and
 // /integrations/sensor.mqtt/): <prefix>/<component>/<node_id>/<object_id>/config,
 // prefix "homeassistant", node_id and object_id of [a-zA-Z0-9_-]. An empty
 // retained payload removes an entity.
@@ -130,15 +133,15 @@ bool haConfig(const char *object, const char *name, const char *deviceClass, con
   snprintf(topic, sizeof(topic), "homeassistant/sensor/%s/%s/config", s_node, object);
   if (!on) return mqttBusPublish(topic, "", true);
 
-  char uid[64], tpl[32];
+  char uid[64], tpl[56];
   snprintf(uid, sizeof(uid), "%s_%s", s_node, object);
-  snprintf(tpl, sizeof(tpl), "{{ value_json.%s }}", key);
+  snprintf(tpl, sizeof(tpl), "{{ value_json.%s | default('None') }}", key);
   JsonDocument d;
   d["name"] = name;
   d["unique_id"] = (const char *)uid;
   d["state_topic"] = (const char *)s_stateTopic;
   d["value_template"] = (const char *)tpl;
-  d["device_class"] = deviceClass;
+  if (deviceClass) d["device_class"] = deviceClass;
   d["unit_of_measurement"] = unit;
   d["state_class"] = "measurement";
   d["suggested_display_precision"] = precision;
@@ -157,8 +160,14 @@ bool haConfig(const char *object, const char *name, const char *deviceClass, con
 }
 
 void haLoop() {
-  if (s_reader.ever() != s_haEver) {   // found (the entities can go out now), or forgotten
-    s_haEver = s_reader.ever();
+#if defined(XIAO_LINK_ENABLED)
+  float rt = 0, rh = 0;
+  const bool room = linkRoom(rt, rh), found = room || s_haEver;
+#else
+  const bool found = s_reader.ever();
+#endif
+  if (found != s_haEver) {   // found (the entities can go out now), or forgotten
+    s_haEver = found;
     s_haDirty = true;
   }
   if (!mqttBusConnected() || !haTopics()) return;
@@ -167,11 +176,15 @@ void haLoop() {
   const uint32_t connects = mqttBusConnects();
 
   if (connects != s_haConnects || s_haDirty) {
-    if (want && !s_reader.ever()) return;                          // no entities for a sensor not found yet
+    if (want && !found) return;                          // no entities for a sensor not found yet
     if (s_haTryMs && now - s_haTryMs < kHaRetryMs) return;
     s_haTryMs = now | 1;
     bool ok = haConfig("indoor_temperature", "Indoor temperature", "temperature", "\xC2\xB0" "C", "t", 1, want);
     ok = haConfig("indoor_humidity", "Indoor humidity", "humidity", "%", "rh", 0, want) && ok;
+#if defined(XIAO_LINK_ENABLED)
+    ok = haConfig("indoor_pressure", "Indoor pressure", "atmospheric_pressure", "hPa", "p", 0, want) && ok;
+    ok = haConfig("air_purity", "Air purity", nullptr, "%", "air", 0, want) && ok;
+#endif
     if (!ok) return;
     s_haConnects = connects;
     s_haDirty = false;
@@ -179,14 +192,25 @@ void haLoop() {
     s_haT = s_haH = INT32_MIN;                            // the state goes out with the next reading
   }
 
+#if defined(XIAO_LINK_ENABLED)
+  if (!s_haOn || !room || now - s_haPubMs < 10000) return;
+  struct { float tempC, humidity; } r = {rt, rh};
+#else
   if (!s_haOn || !s_reader.takeFresh()) return;
   const ClimateReading r = climateGet();
   if (r.state != ClimateState::Ok) return;
+#endif
   const int32_t t10 = (int32_t)lroundf(r.tempC * 10.0f);
   const int32_t h = (int32_t)lroundf(r.humidity);
   if (t10 == s_haT && h == s_haH && now - s_haPubMs < kHaHeartbeatMs) return;
-  char payload[48];
-  snprintf(payload, sizeof(payload), "{\"t\":%.1f,\"rh\":%.1f}", r.tempC, r.humidity);
+  char payload[96];
+  int n = snprintf(payload, sizeof(payload), "{\"t\":%.1f,\"rh\":%.1f", r.tempC, r.humidity);
+#if defined(XIAO_LINK_ENABLED)
+  float v;
+  if (linkValue("i2c", "press", v, 60000) && !isnan(v)) n += snprintf(payload + n, sizeof(payload) - n, ",\"p\":%.0f", v);
+  if (linkValue("i2c", "air", v, 60000) && !isnan(v)) n += snprintf(payload + n, sizeof(payload) - n, ",\"air\":%.0f", v);
+#endif
+  snprintf(payload + n, sizeof(payload) - n, "}");
   if (mqttBusPublish(s_stateTopic, payload, false)) {
     s_haT = t10;
     s_haH = h;

@@ -1,0 +1,65 @@
+# the page /home, 2.32.0
+Home	Дом
+walk is 0, 1 or 2	walk: 0, 1 или 2
+What the panel and the house do for each other: news from Home Assistant, the visualizer with music, brightness by the sun, the climate of the room.	Панель и дом друг для друга: вести от Home Assistant, визуализатор под музыку, яркость по солнцу, климат комнаты.
+View	Вид
+Among the screens	Среди экранов
+While music plays	Пока играет музыка
+Always	Всегда
+Never	Никогда
+Come up by itself when music begins	Включать самому, когда началась музыка
+When the music is over, the screen before it comes back. Turn the knob and the visualizer goes, and does not come by itself until the next music. It does not come up at night.	Когда музыка кончится, вернётся прежний экран. Если повернуть ручку, визуализатор уйдёт и до следующей музыки сам не появится. Ночью он не включается.
+Show it now	Показать сейчас
+Brightness by the sun	Яркость по солнцу
+Two ordinary errands: one brightness at sunset, another at sunrise. They stand on the Errands page too.	Это два обычных дела: на закате одна яркость, на рассвете другая. Они видны и на странице «Дела».
+At sunset, %	На закате, %
+At sunrise, %	На рассвете, %
+Climate in Home Assistant	Климат в Home Assistant
+Give the climate of the room to Home Assistant	Отдавать климат комнаты в Home Assistant
+The numbers come from the sensor of the Sense module, not from the board, which the case warms. Temperature, humidity, pressure and air purity appear in Home Assistant by themselves. Switch it off and they leave.	Числа берутся с датчика модуля Sense, а не с платы: плату греет корпус. В Home Assistant сами появятся температура, влажность, давление и чистота воздуха. Если выключить, они оттуда уйдут.
+Notifications and cards	Уведомления и карточки
+Take running lines	Принимать бегущие строки
+Where the line runs	Где строка
+At the bottom	Внизу
+At the top	Вверху
+Trial line	Пробная строка
+Trial card	Пробная карточка
+An automation for Home Assistant	Автоматизация для Home Assistant
+Choose the case and write the name of your sensor. Paste the text into Home Assistant: Settings, Automations, Create, the menu at the top right, “Edit in YAML”. The panel itself changes nothing in Home Assistant.	Выберите случай и впишите имя вашего датчика. Готовый текст вставьте в Home Assistant: Настройки, Автоматизации, Создать, меню справа вверху, «Изменить в YAML». Панель в Home Assistant сама ничего не меняет.
+Case	Случай
+A door or window is open	Дверь или окно открыты
+The washing is done	Стирка кончилась
+A leak	Протечка
+Another event	Другое событие
+Sensor	Датчик
+The text	Готовый текст
+Copy	Скопировать
+Music is playing now.	Сейчас играет музыка.
+No music now.	Сейчас музыки нет.
+humidity	влажность
+hPa	гПа
+The Sense module’s sensor does not answer now.	Датчика модуля Sense сейчас нет на связи.
+No MQTT broker is set, so cards have no way to come.	Брокер MQTT не задан, карточкам прийти не по чему.
+The MQTT broker is connected.	Связь с брокером MQTT есть.
+The MQTT broker does not answer.	Брокер MQTT не отвечает.
+Cards now:	Сейчас карточек:
+No cards now.	Карточек сейчас нет.
+The portal’s brightness schedule works from	Расписание яркости на портале работает с
+o’clock and comes first in those hours.	часов и в это время главнее.
+The visualizer is on the panel. With no sound, the screen before it comes back in ten seconds.	Визуализатор на экране. Если звука нет, через десять секунд вернётся прежний экран.
+Taken off	Убран
+Trial line from the Home page	Пробная строка от страницы «Дом»
+The line is running.	Строка бежит по экрану.
+Sunset:	Закат:
+Sunrise:	Рассвет:
+The time appears once the panel knows the weather and the sun.	Время появится, когда панель узнает погоду и солнце.
+Off now.	Сейчас выключено.
+Brightness at sunset	Яркость на закате
+Brightness at sunrise	Яркость на рассвете
+Saved: the brightness follows the sun.	Сохранено: яркость пойдёт за солнцем.
+Switched off	Выключено
+Copied	Скопировано
+no connection to the MQTT broker	нет связи с брокером MQTT
+not sent	не отправилось
+The card is sent: it stands among the screens for a minute.	Карточка отправлена, она стоит среди экранов минуту.
+nothing to change	нечего менять

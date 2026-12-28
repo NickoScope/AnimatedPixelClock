@@ -239,7 +239,7 @@ Storage unavailable	Хранилище недоступно
 KiB)	КиБ)
 KiB free. Upload budget:	КиБ свободно. Лимит загрузки:
 KiB, up to	КиБ, не более
-frames. Use the companion Animations page to convert and preview GIFs.	кадров. Преобразовать и посмотреть GIF можно на странице Animations приложения для ПК.
+frames. tools/gif2pca.py makes a .pca of a GIF.	кадров. Файл .pca из GIF делает tools/gif2pca.py.
 Cannot read animation storage. Retry after checking the connection.	Не удаётся прочитать хранилище анимаций. Проверьте соединение и повторите.
 Choose a .pca file first (made by tools/gif2pca.py).	Сначала выберите файл .pca (создаётся tools/gif2pca.py).
 Uploading...	Загрузка...

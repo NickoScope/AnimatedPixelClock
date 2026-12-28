@@ -64,6 +64,7 @@ void soundBrief(String &out);                                                // 
 void soundJson(JsonObject o);
 void soundNames(JsonObject o);                                               // stations, songs, signals
 
+bool soundMusic();                                                          // *  a station, a file or a song plays, and not a screen's own
 bool soundHoldsI2s();                                                        // the microphones must wait
 // The stereo that plays now, for pictures: the newest n frames, L R; false when nothing does.
 bool soundTap(int16_t *lr, int n);                                           // *

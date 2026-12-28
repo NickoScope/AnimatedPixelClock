@@ -1,0 +1,9 @@
+# words that go to the panel by Home Assistant, in the ready text
+ДВЕРЬ
+СТИРКА
+КУХНЯ
+СОБЫТИЕ
+ПРОТЕЧКА
+Открыто
+Началось
+{"title":"ПРОБА","text":"Карточка дошла","color":"#FFC87F","lifetime":60}
