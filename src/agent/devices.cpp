@@ -17,7 +17,7 @@
 namespace {
 const char *known(const char *name) {
   static const char *const N[][2] = {{"camera", "камера"}, {"sound", "микрофон"}, {"knob", "ручка с кнопкой"}, {"i2c", "разъём датчиков I2C"},
-                                     {"sense", "модуль Sense"}, {"presence", "датчик присутствия"}, {"air", "датчик воздуха"}, {"ir", "ИК-передатчик"}, {"leds", "светодиодная лента"}, {"radar", "радар присутствия"}};
+                                     {"sense", "модуль Sense"}, {"presence", "датчик присутствия"}, {"air", "датчик воздуха"}, {"ir", "ИК-передатчик"}, {"leds", "светодиодная лента"}, {"radar", "радар присутствия"}, {"pipe", "Wi-Fi_Pipe (интернет панели через Wi-Fi модуля Sense)"}};
   for (auto &n : N) if (!strcmp(n[0], name)) return n[1];
   return name;
 }
