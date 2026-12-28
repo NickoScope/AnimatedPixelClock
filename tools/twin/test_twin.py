@@ -387,14 +387,16 @@ class TwinFlasherPage(unittest.TestCase):
             fl = os.path.join(dest, "flasher")
             self.assertEqual(get(os.path.join(dest, "panel.html")), b"<html>panel</html>")
             self.assertTrue(os.path.exists(os.path.join(dest, T.GENERATED)))
-            for name in ("flasher.js", "styles.css"):
-                self.assertEqual(get(os.path.join(fl, name)), get(os.path.join(T.DOCS, name)))
+            self.assertEqual(get(os.path.join(fl, "styles.css")), get(os.path.join(T.DOCS, "styles.css")))
             for name in ("twin-serial.js", "twin-lang.js", "selftest.html"):
                 self.assertEqual(get(os.path.join(fl, name)), get(os.path.join(T.FLASHER_SRC, name)))
             self.assertEqual(tree_digest(os.path.join(fl, "img")), tree_digest(os.path.join(T.DOCS, "img")))
             fw = os.path.join(fl, "firmware", "latest")
             names = [f"AnimatedPixelClock-waveshare-{version}-bootloader.bin", f"AnimatedPixelClock-waveshare-{version}-partitions.bin",
                      f"AnimatedPixelClock-waveshare-{version}-otadata.bin", f"OTA_ONLY_firmware-{version}-waveshare.bin"]
+            js, sense = get(os.path.join(fl, "flasher.js")).decode(), any(n.endswith("-sense.bin") for n in names)
+            self.assertEqual("part('sense')" in js, sense)                       # asked for only if it is there
+            self.assertEqual(js.count("offset: 0x"), 5 if sense else 4)
             # the files the page asks for (docs/flasher.js buildManifest), as the release has them; no Full.bin
             self.assertEqual(sorted(os.listdir(fw)), sorted(names + ["SHA256SUMS.txt", "VERSION"]))
             for name in names:
@@ -456,7 +458,16 @@ class TwinFlasherPage(unittest.TestCase):
         self.assertIsNone(T.image_length(b"\xff" * 64))
 
     def test_merged_parts_refuses_another_layout(self):
-        self.assertEqual(T.merged_parts(merged(*self.PARTS), "x"), list(self.PARTS))
+        four = [*self.PARTS[:3], None, self.PARTS[3]]
+        self.assertEqual(T.merged_parts(merged(*self.PARTS), "x"), four)
+        # with the Sense module's firmware behind the rest, and the partition it lies in
+        row = b"\xaa\x50\x01\x40" + T.SENSE_AT.to_bytes(4, "little") + (0x400000).to_bytes(4, "little") + b"sense".ljust(16, b"\0") + bytes(4)
+        end = next(i for i in range(0, 0xC00, 32) if PARTITIONS.ljust(0xC00, b"\xff")[i:i + 2] != b"\xaa\x50")
+        table = (PARTITIONS[:end] + row).ljust(0xC00, b"\xff")
+        five = merged(self.PARTS[0], table, *self.PARTS[2:]).ljust(T.SENSE_AT, b"\xff") + b"XIAO" * 9
+        self.assertEqual(T.merged_parts(five, "x"), [self.PARTS[0], table, self.PARTS[2], b"XIAO" * 9, self.PARTS[3]])
+        with self.assertRaises(SystemExit):                                      # the same, and no partition for it
+            T.merged_parts(merged(*self.PARTS).ljust(T.SENSE_AT, b"\xff") + b"XIAO", "x")
         other_ota = TABLE.replace((0xE000).to_bytes(4, "little"), (0xD000).to_bytes(4, "little"))
         big_boot = esp_image([(0x403C9000, b"b" * 0x8000)])
         for img in (merged(self.PARTS[0], other_ota, *self.PARTS[2:]),              # otadata elsewhere
@@ -474,13 +485,15 @@ class TwinFlasherPage(unittest.TestCase):
         full = get(os.path.join(LATEST, f"AnimatedPixelClock-waveshare-{version}-Full.bin"))
         v, parts = T.flasher_parts()
         self.assertEqual(v, version)
-        self.assertEqual([p[0] for p in T.FLASHER_PARTS], [0x0, 0x8000, 0xE000, T.APP0])
-        for (offset, _, _), (name, data) in zip(T.FLASHER_PARTS, parts):
+        self.assertEqual([p[0] for p in T.FLASHER_PARTS], [0x0, 0x8000, 0xE000, T.SENSE_AT, T.APP0])
+        self.assertEqual(any(name.endswith("-sense.bin") for name, _ in parts), len(full) > T.SENSE_AT)
+        at = {name.format(fid="waveshare", version=version): offset for offset, name, _ in T.FLASHER_PARTS}
+        for offset, name, data in ((at[name], name, data) for name, data in parts):
             self.assertEqual(data, get(os.path.join(LATEST, name)), name)
             self.assertEqual(full[offset:offset + len(data)], data, name)
         # and nothing else of Full.bin is lost: between the parts it is blank
         covered = bytearray(len(full))
-        for (offset, _, _), (_, data) in zip(T.FLASHER_PARTS, parts):
+        for offset, data in ((at[name], data) for name, data in parts):
             covered[offset:offset + len(data)] = b"\1" * len(data)
         self.assertEqual({b for b, c in zip(full, covered) if not c}, {0xFF})
 
@@ -750,7 +763,7 @@ class TwinScreenHelp(unittest.TestCase):
             # a script that never reads its button says so
             if 'rawget(px, "button")' not in text and "px.button(" not in text:
                 self.assertEqual([m.group(2) for m in controls["en"]],
-                                 ["Nothing: this effect does not use the button."], path)
+                                 [m.group(2) for m in controls["en"] if re.fullmatch(r"Nothing: this (effect|screen) does not use the button\.", m.group(2))], path)
             self.assertEqual(len(by.get(("function", "en"), [])), len(by.get(("function", "ru"), [])), path)
         self.assertGreater(tagged, 25)
 

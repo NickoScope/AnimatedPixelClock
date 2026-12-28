@@ -334,9 +334,13 @@ FLASHER_PARTS = (
     (0x0, "AnimatedPixelClock-{fid}-{version}-bootloader.bin", "{ path: part('bootloader'), offset: 0x0 }"),
     (0x8000, "AnimatedPixelClock-{fid}-{version}-partitions.bin", "{ path: part('partitions'), offset: 0x8000 }"),
     (0xE000, "AnimatedPixelClock-{fid}-{version}-otadata.bin", "{ path: part('otadata'), offset: 0xE000 }"),
+    (0xF10000, "AnimatedPixelClock-{fid}-{version}-sense.bin", "{ path: part('sense'), offset: 0xF10000 }"),
     (0x10000, "OTA_ONLY_firmware-{version}-{fid}.bin",
      "{ path: url(`OTA_ONLY_firmware-${version}-${board.firmware}.bin`), offset: 0x10000 }"),
 )
+# The Sense module's firmware lies in a partition of its own since the layout of 2.22; a release before that has
+# neither. Its part is then left out here, and its line out of the twin's copy of flasher.js (flasher_js).
+SENSE_AT = 0xF10000
 # What must stand in docs/flasher.js, once each, for FLASHER_PARTS to be the files it asks for: the
 # board's firmware id, the directory, how part() names the first three, and each part's line. A
 # flasher.js that asks for other files stops the build (flasher_js_check), as FLASHER_EDITS does for
@@ -461,6 +465,14 @@ def flasher_js_check(js: str) -> None:
                          "update FLASHER_PARTS in tools/twin/twin.py")
 
 
+def flasher_js(js: str, sense: bool) -> str:
+    """The twin's copy of docs/flasher.js: as it is, or without the line of the Sense's part."""
+    if sense:
+        return js
+    word = next(line for at, _, line in FLASHER_PARTS if at == SENSE_AT)
+    return "".join(x for x in js.splitlines(keepends=True) if word not in x)
+
+
 def image_length(data: bytes, at: int = 0):
     """The length of the ESP32-S3 image (a bootloader or an app) at AT in DATA, read the way esptool 4.9.0
     reads one (esptool/bin_image.py, ESP32FirmwareImage.__init__ and read_checksum): the 8-byte header
@@ -486,8 +498,9 @@ def merged_parts(img: bytes, what: str) -> list:
     """The parts of the merged image IMG (named WHAT in messages), in FLASHER_PARTS' order, as release.py
     writes them from the build: the bootloader to its image's end; the partition table, 0xC00 bytes
     (ESP_PARTITION_TABLE_MAX_LEN, the size of the release's partitions.bin); the otadata partition; the
-    app to its image's end. release.py's Full.bin is these four at their offsets with 0xFF between them
-    (merge_segments), so they come back byte for byte. Exits when IMG is laid out otherwise than the
+    Sense module's firmware, which ends the image, or None if it has none (before 2.22); the app to its image's end.
+    release.py's Full.bin is these at their offsets with 0xFF between them (merge_segments), so they come
+    back byte for byte. Exits when IMG is laid out otherwise than the
     page writes it: the page's offsets are fixed."""
     boot = image_length(img, 0)
     table = partitions(img)
@@ -502,7 +515,10 @@ def merged_parts(img: bytes, what: str) -> list:
         sys.exit(f"{what}: no ota_0 partition at {APP0:#x}, where the page writes the app")
     if app is None or app > apps[0][3]:
         sys.exit(f"{what}: no whole ESP32-S3 app image at {APP0:#x} that fits {apps[0][4]}")
-    return [img[:boot], img[0x8000:0x8C00], img[0xE000:0x10000], img[APP0:APP0 + app]]
+    sense = next((p for p in table if p[0] == 1 and p[4] == "sense"), None)
+    if len(img) > SENSE_AT and (sense is None or sense[2] != SENSE_AT or len(img) > SENSE_AT + sense[3]):
+        sys.exit(f"{what}: goes on past {SENSE_AT:#x}, but there is no sense partition there that holds it")
+    return [img[:boot], img[0x8000:0x8C00], img[0xE000:0x10000], img[SENSE_AT:] or None, img[APP0:APP0 + app]]
 
 
 def release_sums(latest: str) -> dict:
@@ -572,15 +588,16 @@ def flasher_parts(image=None, version=None):
     image, version = flasher_firmware(image, version)
     with open(image, "rb") as f:
         cut = merged_parts(f.read(), image)
-    names = [name.format(fid=FIRMWARE_ID, version=version) for _, name, _ in FLASHER_PARTS]
+    rows = [(at, name.format(fid=FIRMWARE_ID, version=version), part)
+            for (at, name, _), part in zip(FLASHER_PARTS, cut) if part is not None]
     if release:
         latest = os.path.dirname(image)
         sums = release_sums(latest)
-        for (offset, _, _), name, part in zip(FLASHER_PARTS, names, cut):
+        for offset, name, part in rows:
             if checked(latest, name, sums) != part:
                 sys.exit(f"{os.path.join(latest, name)} is not the part at {offset:#x} of {image}: the release's files "
                          "disagree, so the page and a new chip would get different firmware")
-    return version, list(zip(names, cut))
+    return version, [(name, part) for _, name, part in rows]
 
 
 def build_web(dest, image=None, version=None):
@@ -594,7 +611,9 @@ def build_web(dest, image=None, version=None):
     with open(os.path.join(DOCS, "index.html"), encoding="utf-8") as f:
         page = flasher_index(f.read())
     with open(os.path.join(DOCS, "flasher.js"), encoding="utf-8") as f:
-        flasher_js_check(f.read())
+        js = f.read()
+    flasher_js_check(js)
+    js = flasher_js(js, any(name.endswith("-sense.bin") for name, _ in parts))
     if os.path.lexists(dest):
         if not os.path.exists(os.path.join(dest, GENERATED)):
             sys.exit(f"{dest} exists and was not made by twin.py; move it away (it is rebuilt on every run)")
@@ -608,8 +627,9 @@ def build_web(dest, image=None, version=None):
     os.makedirs(fw)
     with open(os.path.join(fl, "index.html"), "w", encoding="utf-8") as f:
         f.write(page)
-    for name in ("flasher.js", "styles.css"):
-        shutil.copy2(os.path.join(DOCS, name), fl)
+    shutil.copy2(os.path.join(DOCS, "styles.css"), fl)
+    with open(os.path.join(fl, "flasher.js"), "w", encoding="utf-8") as f:
+        f.write(js)
     shutil.copytree(os.path.join(DOCS, "img"), os.path.join(fl, "img"))
     for name in FLASHER_FILES:
         shutil.copy2(os.path.join(FLASHER_SRC, name), fl)

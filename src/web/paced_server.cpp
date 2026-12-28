@@ -23,6 +23,30 @@ static PSRAM_ARRAY(char, s_seen, [2048]);
 static volatile int      s_longFd = -1;                      // the socket of the request being read, -1 none
 static volatile uint32_t s_aliveMs = 0;
 void webAlive() { s_aliveMs = millis(); esp_task_wdt_reset(); }
+
+// The library's _parseForm looks for the lines of a form for ever, whether there is a connection or not. All its lines come
+// through Stream::readStringUntil, which the linker hands to us (-Wl,--wrap, platformio.ini). When nothing has come for long,
+// or the connection is gone, we give it the end of the form: a nameless field and the last boundary, in turns, and it is out
+// in a few lines. The handler then finds what it does when a form had no file, or a whole one.
+static WiFiClient *s_formOf = nullptr;                       // the client being read, for as long as it is
+static char        s_boundary[80] = "";
+static bool        s_turn = false;
+#if defined(FORM_END_ENABLED)
+extern "C" String __real__ZN6Stream15readStringUntilEc(Stream *self, char end);
+extern "C" String __wrap__ZN6Stream15readStringUntilEc(Stream *self, char end) {
+  if (!s_formOf || self != static_cast<Stream *>(s_formOf)) return __real__ZN6Stream15readStringUntilEc(self, end);
+  if (s_boundary[0] && !s_formOf->available() && (!s_formOf->connected() || millis() - s_aliveMs > 8000)) {
+    if (end != '\r') return String();
+    s_turn = !s_turn;
+    return s_turn ? String("Content-Disposition: form-data; name=\"\"") : String(s_boundary) + "--";
+  }
+  String l = __real__ZN6Stream15readStringUntilEc(self, end);
+  if (l.length()) s_aliveMs = millis();
+  if (!s_boundary[0] && end == '\r' && l.startsWith("--") && l.length() < sizeof s_boundary - 1) strcpy(s_boundary, l.c_str());
+  return l;
+}
+#endif
+
 static void guard(void *) {
   const int fd = s_longFd;
   if (fd >= 0 && millis() - s_aliveMs > 20000) { s_longFd = -1; shutdown(fd, SHUT_RDWR); }
@@ -58,11 +82,12 @@ public:
       esp_task_wdt_init(kLongS, true);                     // a wait of its 5000 ticks takes up to three times that on a busy panel
       if (!timer) { esp_timer_create_args_t a = {}; a.callback = guard; a.name = "web_guard"; if (esp_timer_create(&a, &timer) != ESP_OK) timer = nullptr; }
       s_longFd = _currentClient.fd();
+      s_formOf = &_currentClient; s_boundary[0] = 0; s_turn = false;
       if (timer) esp_timer_start_periodic(timer, 1000000);
     }
     WebServer::handleClient();
     if (slow) {
-      s_longFd = -1;
+      s_longFd = -1; s_formOf = nullptr;
       if (timer) esp_timer_stop(timer);
       esp_task_wdt_reset(); esp_task_wdt_init(kLoopS, true);
     }

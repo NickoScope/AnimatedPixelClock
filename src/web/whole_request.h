@@ -33,26 +33,16 @@ static inline WrVerdict wholeRequest(const char *b, size_t n, size_t cap, size_t
   if (b[0] < 'A' || b[0] > 'Z') return WR_REFUSE;                      // a method is capitals; https says 0x16
   size_t head = 0;
   for (size_t i = 3; i < n && !head; i++) if (b[i] == '\n' && b[i - 1] == '\r' && b[i - 2] == '\n' && b[i - 3] == '\r') head = i + 1;
-  if (!head) return n >= cap ? WR_READ_LONG : WR_WAIT;                 // more headers than fit here: let the library see to it
+  // Not to be seen here to the end: more headers than fit, or they came in two pieces - the socket shows only the first of them.
+  if (!head) return n >= cap || there > n ? WR_READ_LONG : WR_WAIT;
   uint32_t body = 0;
   if (const size_t at = wrFind(b, head, "\r\ncontent-length:")) {
     size_t i = at;
     if (b[i] < '0' || b[i] > '9') return WR_REFUSE;
     for (; b[i] >= '0' && b[i] <= '9'; i++) { body = body * 10 + (uint32_t)(b[i] - '0'); if (body > WR_BODY_MAX) return WR_REFUSE; }
   }
-  const bool all = there >= head + body, form = wrFind(b, head, "\r\ncontent-type: multipart/") != 0;
-  if (!all && head + body <= WR_SEEN_AHEAD) return WR_WAIT;
-  if (form) {                                                          // the library looks for a form's lines for ever, connection or none
-    size_t part = 0;
-    for (size_t i = head + 3; i < n && !part; i++) if (b[i] == '\n' && b[i - 1] == '\r' && b[i - 2] == '\n' && b[i - 3] == '\r') part = i + 1;
-    if (!part && n < cap) return all ? WR_REFUSE : WR_WAIT;
-    if (all && n >= head + body) {                                     // the last boundary has two dashes after it
-      size_t e = head + body;
-      while (e > head && (b[e - 1] == '\r' || b[e - 1] == '\n')) e--;
-      if (e < head + 2 || b[e - 1] != '-' || b[e - 2] != '-') return WR_REFUSE;
-    }
-  }
-  return all ? WR_READ : WR_READ_LONG;
+  if (there < head + body) return head + body <= WR_SEEN_AHEAD ? WR_WAIT : WR_READ_LONG;
+  return wrFind(b, head, "\r\ncontent-type: multipart/") ? WR_READ_LONG : WR_READ;       // what a form holds is not looked at here
 }
 
 // How long to wait for the rest. A browser opens connections ahead of need and says nothing on them: with others at the door such

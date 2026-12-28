@@ -33,5 +33,22 @@ up, _, d = info(); print("version", d["version"], "up", up); worst = 0; bad = 0
 for name, b, stay, drip in CASES:
     s = raw(b, stay, drip); u, took, d = info(); s.close(); worst = max(worst, took); again = u < up; bad += again; up = u
     print("  %-26s then an answer in %4.1f s%s" % (name, took, "  RESTARTED: %s" % (d.get("lastCrash") or {}).get("causeName") if again else ""), flush=True)
+# And what a browser does send, in pieces: headers and body apart, headers cut in two, a form line by line.
+def pieces(ps):
+    s = socket.create_connection((H, PORT), 8); s.settimeout(30)
+    for p in ps: s.sendall(p); time.sleep(.12)
+    r = b""
+    try:
+        while True:
+            x = s.recv(4096)
+            if not x: break
+            r += x
+    except OSError: pass
+    s.close(); return r
+F = b"--q\r\nContent-Disposition: form-data; name=\"f\"; filename=\"x.lua\"\r\n\r\n%%% not lua\r\n--q--\r\n"; FH = b"POST /api/lua/upload?name=crash_test&bytes=11 HTTP/1.1\r\nHost: x\r\nContent-Type: multipart/form-data; boundary=q\r\nContent-Length: %d\r\n\r\n" % len(F)
+N = b'{"show":{"page":99999}}'; NH = J + b"%d\r\n\r\n" % len(N)
+for name, ps, want in (("GET, headers in two", [G[:30], G[30:] + b"\r\n\r\n"], b" 200 "), ("JSON, body apart", [NH, N], b"out of range"), ("JSON, all in three", [NH[:40], NH[40:], N], b"out of range"),
+                       ("form, body apart", [FH, F], b'"success":false'), ("form in small pieces", [FH] + [F[i:i + 25] for i in range(0, len(F), 25)], b'"success":false')):
+    r = pieces(ps); ok = want in r; bad += not ok; print("  %-26s %s" % (name, "ok" if ok else "WRONG: %r" % r[:90]), flush=True)
 S = [socket.create_connection((H, PORT), 8) for _ in range(4)]; u, took, d = info(); bad += u < up; worst = max(worst, took); [s.close() for s in S]
-print("  %-26s then an answer in %4.1f s" % ("four that say nothing", took)); print("crash: %s, the longest wait %.1f s" % ("FAILED, %d restarts" % bad if bad else "ok", worst)); sys.exit(bad > 0)
+print("  %-26s then an answer in %4.1f s" % ("four that say nothing", took)); print("crash: %s, the longest wait %.1f s" % ("FAILED, %d" % bad if bad else "ok", worst)); sys.exit(bad > 0)

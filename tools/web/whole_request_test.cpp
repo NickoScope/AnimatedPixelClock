@@ -17,10 +17,8 @@ int main() {
   is("https", "\x16\x03\x01", WR_REFUSE); is("zeros", std::string(3, '\0'), WR_REFUSE); is("bare line ends", "GET / HTTP/1.1\n\n", WR_WAIT);
   is("long headers", "GET / HTTP/1.1\r\nCookie: " + std::string(4000, 'a') + "\r\n\r\n", WR_READ_LONG);
   is("a body that fits the window", "POST /a HTTP/1.1\r\nContent-Length: 4000\r\n\r\n" + std::string(3000, 'a'), WR_WAIT); is("there though not shown", "POST /a HTTP/1.1\r\nContent-Length: 4000\r\n\r\n" + std::string(4000, 'a'), WR_READ);
-  const std::string M = "POST /update HTTP/1.1\r\nContent-Type: multipart/form-data; boundary=q\r\nContent-Length: ", D = "--q\r\nContent-Disposition: form-data; name=\"f\"; filename=\"x\"\r\n\r\n";
-  for (size_t i = 0; i < D.size(); i++) is("form, first part cut", M + "900000\r\n\r\n" + D.substr(0, i), WR_WAIT);
-  is("form on its way", M + "900000\r\n\r\n" + D + "abc", WR_READ_LONG); is("form, a long name", M + "900000\r\n\r\n" + D.substr(0, 40) + std::string(3000, 'a'), WR_READ_LONG);
-  const std::string W = D + "abc\r\n--q--\r\n"; is("small form", M + std::to_string(W.size()) + "\r\n\r\n" + W, WR_READ); is("small form, not all", M + std::to_string(W.size()) + "\r\n\r\n" + D, WR_WAIT);
-  is("form without its end", M + std::to_string(D.size() + 3) + "\r\n\r\n" + D + "abc", WR_REFUSE); is("form of nothing", M + "0\r\n\r\n", WR_REFUSE); is("form of rubbish", M + "3\r\n\r\nabc", WR_REFUSE);
+  const std::string M = "POST /update HTTP/1.1\r\nContent-Type: multipart/form-data; boundary=q\r\nContent-Length: ";
+  is("form on its way", M + "900000\r\n\r\n--q", WR_READ_LONG); is("small form, not all", M + "9\r\n\r\n--q", WR_WAIT); is("small form", M + "3\r\n\r\n--q", WR_READ_LONG);
+  is("small form, the body in a second piece", M + "300\r\n\r\n", WR_READ_LONG, 2048, M.size() + 7 + 300); is("headers in two pieces", G.substr(0, 20), WR_READ_LONG, 2048, G.size());
   puts(bad ? "whole_request: FAILED" : "whole_request: ok"); return bad != 0;
 }
