@@ -103,7 +103,7 @@ Session *newSession(size_t bytes) {
 }
 
 // ------------------------------------------------------------ orders for the audio task, and what it reports
-enum Op : uint8_t { STREAM, STREAM_NEXT, STREAM_STOP, VOICE, SONG, SONG_STOP, JINGLE, TONE, NOTE, CHIME, QUIET, PAUSE, VOLUME, HUSH };
+enum Op : uint8_t { STREAM, STREAM_NEXT, STREAM_STOP, VOICE, SONG, SONG_STOP, JINGLE, TONE, NOTE, CHIME, QUIET, PAUSE, VOLUME, HUSH, BANK, INSTRUMENT };
 struct Cmd { Op op; void *p; size_t n; int a; SndTone t; };
 enum Event : uint8_t { EV_HEAD, EV_LINK, EV_STARTED, EV_DECODED, EV_ENDED, EV_STARVED, EV_FAILED, EV_READ, EV_NEXT, EV_DONE };   // the last three: of a file
 const int kCmds = 32, kEvents = 32;
@@ -710,6 +710,8 @@ struct Audio {                                      // what only the task touche
       case PAUSE: s_core->streamPause(c.a != 0); s_core->songPause(c.a != 0); s_paused = c.a != 0; break;
       case VOLUME: s_core->volume(c.a); break;
       case HUSH: s_core->hush(c.a != 0); break;
+      case BANK: if (!s_core->bank((const uint8_t *)c.p, c.n)) dbgLogf("[sound] the recorded instruments do not open\n"); break;
+      case INSTRUMENT: psFree((void *)s_core->instrument(c.a, (const uint8_t *)c.p, c.n)); break;
     }
   }
   void watch() {                                    // after each block
@@ -858,7 +860,9 @@ void recordTask(void *) {
 // Whoever has put a session where others can let go of it holds it himself until he is done with it.
 struct Hold { Session *s; explicit Hold(Session *x) : s(x) { s->refs++; } ~Hold() { drop(s); } Hold(const Hold &) = delete; };
 void letGo(Session *&s) { if (s) { s->stop = true; drop(s); s = nullptr; } }   // under s_lock
-void forgetAll() { letGo(s_now); letGo(s_then); s_song[0] = 0; }
+// A song that waits for its instruments from the card. Under s_lock.
+struct Waiting { uint8_t *mid = nullptr; size_t n = 0; bool loop = false; uint8_t want[8]; int wants = 0; } s_wait;
+void forgetAll() { letGo(s_now); letGo(s_then); s_song[0] = 0; psFree(s_wait.mid); s_wait = Waiting(); }
 
 uint8_t *readFile(const char *path, size_t max, size_t &n) {
   File f = LittleFS.open(path, "r");
@@ -868,6 +872,131 @@ uint8_t *readFile(const char *path, size_t max, size_t &n) {
   if (p && f.read(p, n) != (int)n) { psFree(p); p = nullptr; }
   return p;
 }
+// ------------------------------------------------------------ recorded instruments
+// The panel's own set lies in the flash, /sound/synth.bank: read into PSRAM once, a piece at a turn of loop(). Without it the
+// synthesizer reckons every timbre as before. The card holds as many more as one likes, a file an instrument, named by its
+// General MIDI number: /sounds/instruments/066.bank. Before a song starts, those it plays are fetched, and they stay for the next one.
+const char *kBank = "/sound/synth.bank", *kCardBanks = "/sounds/instruments";
+struct Instruments {
+  static const size_t kHop = 4096, kPiece = 16384, kCardMost = 3u << 20, kLeave = 2u << 20;      // of PSRAM: for the card's, and what others keep
+  uint8_t *p = nullptr; size_t n = 0, at = 0; uint32_t crc = 0; int program = 0;     // being read; 0: the panel's own
+  File flash; FILE *card = nullptr; uint8_t *hop = nullptr;      // the card reads into PSRAM a sector at a time, into inner memory eight
+  bool own = false, tried = false;
+  struct Kept { int program; size_t n; uint32_t used; } kept[8] = {};
+  uint32_t turn = 0, began = 0, spent = 0;
+
+  void close() { if (flash) flash.close(); if (card) fclose(card); card = nullptr; heap_caps_free(hop); hop = nullptr; }
+  void fail(const char *why) { dbgLogf("[sound] instrument %d: %s\n", program, why); close(); psFree(p); p = nullptr; }
+  void open(int prog) {
+    program = prog; n = at = crc = 0; began = millis(); spent = 0;
+    if (!prog) {
+      tried = true;
+      flash = LittleFS.open(kBank, "r");
+      if (!flash || flash.isDirectory()) { close(); return; }
+      n = flash.size();
+    } else {
+#if defined(AGENT_ENABLED)
+      char path[80]; struct stat st;
+      snprintf(path, sizeof path, "%s%s/%03d.bank", sdRoot(), kCardBanks, prog);
+      if (!sdCardIn() || stat(path, &st) != 0 || !(card = fopen(path, "rb"))) return;
+      setvbuf(card, nullptr, _IONBF, 0);
+      hop = (uint8_t *)heap_caps_malloc(kHop, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+      n = st.st_size;
+      size_t all = n; for (const Kept &k : kept) all += k.n;
+      for (;;) {                                      // room: the one unused the longest goes
+        Kept *old = nullptr; int busy = 0;
+        for (Kept &k : kept) if (k.program) { busy++; if (k.used != turn && (!old || k.used < old->used)) old = &k; }
+        if (all <= kCardMost && busy < 8) break;
+        if (!old || !post({INSTRUMENT, nullptr, 0, old->program - 1, {}})) { fail("no room beside the others"); return; }
+        all -= old->n; *old = Kept();
+      }
+#else
+      return;
+#endif
+    }
+    if (n < 100 || n > 5u << 20) { fail("a strange size"); return; }
+    if (heap_caps_get_free_size(MALLOC_CAP_SPIRAM) < n + kLeave || !(p = (uint8_t *)psNew(n))) fail("no memory");
+  }
+  void read() {
+    const size_t k = n - at < kPiece ? n - at : kPiece;
+    size_t got = 0;
+    if (!card) got = flash.read(p + at, k);
+    else if (!hop) got = fread(p + at, 1, k, card);
+    else for (size_t m; got < k; got += m) { m = fread(hop, 1, k - got < kHop ? k - got : kHop, card); if (!m) break; memcpy(p + at + got, hop, m); }
+    if (got != k) { fail("does not read"); return; }
+    const size_t head = sizeof(ns32_synth::BankHead), from = at < head ? head : at;
+    crc = ns32_synth::SampleBank::crc(crc, p + from, at + k - from);
+    if ((at += k) < n) return;
+    close();
+    ns32_synth::BankHead h; memcpy(&h, p, sizeof h);
+    ns32_synth::SampleBank b;
+    if (h.crc != crc || !b.open(p, n)) { fail("damaged"); return; }
+    if (!program) { if (!post({BANK, p, n, 0, {}})) { fail("busy"); tried = false; return; } own = true; dbgLogf("[sound] recorded instruments: %u in %u KB\n", (unsigned)h.count, (unsigned)(n >> 10)); }
+    else {
+      if (!post({INSTRUMENT, p, n, program - 1, {}})) { fail("busy"); return; }
+      for (Kept &x : kept) if (!x.program) { x = {program, n, turn}; break; }
+      dbgLogf("[sound] instrument %d from the card: %u KB in %u ms, %u of them reading\n", program, (unsigned)(n >> 10), (unsigned)(millis() - began), (unsigned)spent);
+    }
+    p = nullptr;                                      // the audio task's now
+  }
+  void loop() {
+    int want = 0; bool waits;
+    { std::lock_guard<std::mutex> g(s_lock); waits = s_wait.mid; }
+    if (!p) {
+      if (!tried && (waits || millis() > 12000)) open(0);
+      else if (waits) {
+        { std::lock_guard<std::mutex> g(s_lock); if (s_wait.wants) want = s_wait.want[--s_wait.wants]; }
+        for (const Kept &x : kept) if (x.program == want) want = -1;      // it came meanwhile, for a song that was stopped
+        if (want > 0) open(want);
+        else if (want < 0) return;
+        else {
+          std::unique_lock<std::mutex> g(s_lock);
+          Waiting w = s_wait; s_wait = Waiting(); g.unlock();
+          if (w.mid && !post({SONG, w.mid, w.n, w.loop, {}})) psFree(w.mid);
+        }
+      }
+    }
+    const uint32_t t0 = millis();
+    do { if (p) read(); } while (p && waits && millis() - t0 < 40);      // a song waits: the picture may slow down for a moment
+    spent += millis() - t0;
+  }
+  // Which of the song's instruments lie on the card and are not here yet.
+  int missing(const uint8_t *mid, size_t len, uint8_t *want) {
+    int k = 0;
+#if defined(AGENT_ENABLED)
+    if (!sdCardIn()) return 0;
+    uint8_t there[17] = {};
+    const String dir = String(sdRoot()) + kCardBanks;
+    DIR *d = opendir(dir.c_str());
+    if (!d) return 0;
+    while (dirent *e = readdir(d)) { const int g = atoi(e->d_name); const char *x = strrchr(e->d_name, '.'); if (g >= 1 && g <= 128 && x && !strcasecmp(x, ".bank")) there[g >> 3] |= 1 << (g & 7); }
+    closedir(d);
+    struct Look : ns32_synth::MidiSink {
+      uint8_t prog[16] = {}, seen[17] = {};
+      void midi(uint8_t st, uint8_t a, uint8_t b) override { const int c = st & 15; if ((st & 0xF0) == 0xC0) prog[c] = a & 127; else if ((st & 0xF0) == 0x90 && b && c != 9) { const int g = prog[c] + 1; seen[g >> 3] |= 1 << (g & 7); } }
+    } look;
+    ns32_synth::SmfPlayer song;
+    if (!song.load(mid, len, SndCore::RATE, false)) return 0;
+    for (int i = 0; i < 60000 && !song.finished(); i++) { song.fire(look); song.advance(song.framesToNext(1 << 26)); }
+    turn++;
+    for (int g = 1; g <= 128; g++) if (look.seen[g >> 3] & there[g >> 3] & 1 << (g & 7)) {
+      bool have = false; for (Kept &x : kept) if (x.program == g) { x.used = turn; have = true; }
+      if (!have && k < 8) want[k++] = g;
+    }
+#endif
+    return k;
+  }
+} s_instr;
+// The song now, or as soon as its instruments are here. It takes the memory if it says true.
+bool postSong(uint8_t *mid, size_t n, bool loop) {
+  uint8_t want[8]; const int k = s_instr.missing(mid, n, want);
+  if (!k) return post({SONG, mid, n, loop, {}});
+  std::lock_guard<std::mutex> g(s_lock);
+  psFree(s_wait.mid);
+  s_wait.mid = mid; s_wait.n = n; s_wait.loop = loop; s_wait.wants = k; memcpy(s_wait.want, want, sizeof want);
+  return true;
+}
+
 bool writeFile(const char *path, const uint8_t *p, size_t n) {
   const String tmp = String(path) + ".part";
   File f = LittleFS.open(tmp, "w");
@@ -1122,7 +1251,7 @@ bool soundSong(const char *file, bool loop, SoundBy by, String &why) {
   if (String(file).endsWith(".mml")) { uint8_t *m = notesToMid((const char *)p, n, why); psFree(p); if (!m) return false; p = m; }
   if (s_ma) s_ma->yield();
   { std::lock_guard<std::mutex> g(s_lock); forgetAll(); strlcpy(s_song, file, sizeof s_song); }
-  if (post({SONG, p, n, loop, {}})) return true;
+  if (postSong(p, n, loop)) return true;
   psFree(p); why = "панель занята";
   return false;
 }
@@ -1134,7 +1263,7 @@ bool soundNotes(const char *text, bool loop, SoundBy by, String &why) {
   if (!p) return false;
   if (s_ma) s_ma->yield();
   { std::lock_guard<std::mutex> g(s_lock); forgetAll(); strlcpy(s_song, "мелодия", sizeof s_song); }
-  if (post({SONG, p, n, loop, {}})) return true;
+  if (postSong(p, n, loop)) return true;
   psFree(p); why = "панель занята";
   return false;
 }
@@ -1322,7 +1451,7 @@ static bool playPath(const char *rel, bool next, bool listed, String &why) {
     if (!ok) { psFree(p); why = "файл не читается"; return false; }
     if (!strcasecmp(ext, ".mml")) { uint8_t *m = notesToMid((const char *)p, n, why); psFree(p); if (!m) return false; p = m; }
     { std::lock_guard<std::mutex> g(s_lock); forgetAll(); strlcpy(s_song, base, sizeof s_song); }
-    if (!post({SONG, p, n, 0, {}})) { psFree(p); return false; }
+    if (!postSong(p, n, false)) { psFree(p); return false; }
     return true;
   }
   Session *s = newSession(262144);
@@ -1669,6 +1798,7 @@ void soundJson(JsonObject o) {
   if (s_far.s) { o["ahead"] = (int32_t)(s_far.to - s_far.at); o["lost"] = s_far.lost; }       // what the Sense has for us; pieces asked for again
 #endif
   o["on"] = !s_gone; o["codecMissing"] = s_codecMissing; o["load"] = s_load / 10.0f; o["gaps"] = (uint32_t)s_gaps; o["shed"] = (uint32_t)s_shed; o["gave"] = (uint32_t)s_gave;
+  o["recorded"] = s_instr.own; { JsonArray k = o["fromCard"].to<JsonArray>(); for (const auto &x : s_instr.kept) if (x.program) k.add(x.program); }
   o["stackAudio"] = s_stackAudio; o["stackNet"] = s_stackNet; o["internalCost"] = s_costInternal;
   JsonObject m = o["ma"].to<JsonObject>();
   m["on"] = C.ma; m["up"] = s_ma && s_ma->up; m["host"] = s_ma ? s_ma->host : ""; m["set"] = C.maHost; m["name"] = C.name;
@@ -1903,6 +2033,7 @@ void soundLoop() {
       drop(s);
     }
   }
+  s_instr.loop();
   if (s_ending && !s_silenced) { digitalWrite(kAmp, LOW); es8311::end(); s_silenced = true; }
   s_ma->loop();
   for (int i = 0; i < 8; i++) {
@@ -2047,11 +2178,11 @@ static void upload() {
   if (u.status == UPLOAD_FILE_START) {
     s_upWhy = ""; s_upSize = 0; s_upName = u.filename;
     if (webOriginForeign()) s_upWhy = "foreign";
-    else if (!fileName(s_upName.c_str()) || !(s_upName.endsWith(".mid") || s_upName.endsWith(".mml"))) s_upWhy = "нужен файл .mid или .mml, имя латиницей";
+    else if (s_upName != "synth.bank" && (!fileName(s_upName.c_str()) || !(s_upName.endsWith(".mid") || s_upName.endsWith(".mml")))) s_upWhy = "нужен файл .mid или .mml, имя латиницей";
     else if (!(s_up = LittleFS.open(part, "w"))) s_upWhy = "не записывается";
   } else if (u.status == UPLOAD_FILE_WRITE && !s_upWhy.length()) {
     s_upSize += u.currentSize;
-    if (s_upSize > 524288) s_upWhy = "больше 512 КБ";
+    if (s_upSize > (s_upName == "synth.bank" ? 5u << 20 : 524288u)) s_upWhy = "файл слишком велик";
     else if (s_up.write(u.buf, u.currentSize) != u.currentSize) s_upWhy = "не хватило места";
   } else if (u.status == UPLOAD_FILE_END || u.status == UPLOAD_FILE_ABORTED) {
     if (s_up) s_up.close();
@@ -2061,7 +2192,8 @@ static void upload() {
       ns32_synth::SmfPlayer t;
       if (!p || !t.load(p, n, 48000, true)) s_upWhy = "это не MIDI";
     }
-    if (s_upWhy.length()) LittleFS.remove(part); else if (!LittleFS.rename(part, String(kMusic) + "/" + s_upName)) s_upWhy = "не записалось";
+    if (s_upWhy.length()) LittleFS.remove(part); else if (!LittleFS.rename(part, s_upName == "synth.bank" ? String(kBank) : String(kMusic) + "/" + s_upName)) s_upWhy = "не записалось";
+    else if (s_upName == "synth.bank" && !s_instr.own) s_instr.tried = false;        // read at once; a newer one after the next start
   }
 }
 void soundWebBegin() {

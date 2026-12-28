@@ -11,6 +11,7 @@ $C -std=c++17 -g -O1 -Wall -Wextra -fsanitize=address,undefined -I../../src/agen
 $C -std=c++17 -g -O1 -Wall -Wextra -fsanitize=address,undefined -I../../src/agent/panel -I../../src/agent/core test/links_test.cpp ../../src/agent/panel/links.cpp ../../src/agent/core/nc_json.cpp ../../src/agent/core/nc_mem.cpp ../../src/agent/core/nc_stream.cpp -o "$B/l" && "$B/l"
 [ -x ../luasim/fxhost ] || python3 host/scene_try.py --build >/dev/null
 $C -std=c++11 -Wall -Wextra -fsanitize=address,undefined ../link/ap_choice_test.cpp -o "$B/ap" && "$B/ap"
+bash ../sound/synth_test.sh
 $C -std=c++11 -Wall -Wextra -fsanitize=address,undefined ../link/road_test.cpp -o "$B/rd" && "$B/rd"
 $C -std=c++11 -Wall -Wextra -fsanitize=address,undefined ../link/cam_watch_test.cpp -o "$B/cw" && "$B/cw"
 $C -std=gnu++11 -Wall -Wextra -fsanitize=address,undefined -I../../src/agent/panel -I../../src/agent/core test/look_test.cpp -o "$B/lk" && "$B/lk"

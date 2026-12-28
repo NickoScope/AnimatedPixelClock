@@ -154,7 +154,7 @@ bool SndCore::feed(SmfPlayer *p, ns32_synth::GmEngine &e, float *mix, int n) {
   for (int i = 0; i < n;) {
     p->fire(e);
     const int k = p->framesToNext(n - i);
-    e.render(mix + 2 * i, k);
+    e.render(mix + 2 * i, k, room_ + i);
     p->advance(k);
     i += k;
   }
@@ -173,7 +173,7 @@ void SndCore::synth(float *mix, int n) {
     return;
   }
   if (waiting_) {                                     // the song comes back where it stopped
-    engine_.render(mix, n);
+    engine_.render(mix, n, room_);
     tail_ -= n;
     if (tail_ > 0 && engine_.activeVoices()) return;
     waiting_ = false;
@@ -189,7 +189,37 @@ void SndCore::synth(float *mix, int n) {
     return;
   }
   if (tail_ > 0) tail_ -= n;
-  if (engine_.activeVoices()) engine_.render(mix, n);
+  if (engine_.activeVoices()) engine_.render(mix, n, room_);
+}
+
+// What a studio does last. A compressor: over -17 dB every 1.8 dB become one, 8 ms in and 180 ms out, and all of it 4 dB up: quiet
+// notes come forward, loud ones do not jump out. And the bass: the loudspeaker gives nothing under 120 Hz, but an ear that
+// hears 160, 240 and 320 Hz hears a note of 80. So what lies under 150 Hz is bent, which makes those, and only they are added.
+void SndCore::master(int n) {
+  static const float kLo = 1 - expf(-6.2832f * 150 / (RATE / 4)), kUp = 1 - expf(-6.2832f * 700 / (RATE / 4)), kDc = 1 - expf(-6.2832f * 140 / (RATE / 4)), kAir = 1 - expf(-6.2832f * 1800 / RATE);
+  static const float kIn = 1 - expf(-BLOCK / (.008f * RATE)), kOut = 1 - expf(-BLOCK / (.18f * RATE));
+  float top = 0;
+  for (int i = 0; i < 2 * n; i++) top = fmaxf(top, fabsf(syn_[i]));
+  level_ += (top - level_) * (top > level_ ? kIn : kOut);
+  const float want = level_ > .14f ? powf(level_ * (1 / .14f), -.45f) : 1, dg = (want - cg_) / n * 1.6f;
+  float g = cg_ * 1.6f, a0 = air_[0], a1 = air_[1]; cg_ = want;
+  for (int i = 0; i < n; i++) {
+    g += dg;
+    const float l = syn_[2 * i] * g, r = syn_[2 * i + 1] * g;
+    a0 += (l - a0) * kAir; a1 += (r - a1) * kAir;                      // 3 dB more from 1.8 kHz up: closer, words of a melody
+    syn_[2 * i] = 1.45f * l - .45f * a0; syn_[2 * i + 1] = 1.45f * r - .45f * a1;
+  }
+  air_[0] = a0; air_[1] = a1;
+  for (int i = 0; i + 4 <= n; i += 4) {                                // all under 700 Hz: a quarter of the rate is plenty
+    const float *p = syn_ + 2 * i, was = up_[1];
+    lo_[0] += ((p[0] + p[1] + p[2] + p[3] + p[4] + p[5] + p[6] + p[7]) * .125f - lo_[0]) * kLo; lo_[1] += (lo_[0] - lo_[1]) * kLo;
+    const float a = fabsf(lo_[1]); low_ += (a - low_) * (a > low_ ? .08f : .0016f);      // by its own strength, so soft and loud bass are bent alike
+    const float x = lo_[1] / (low_ + 1e-4f), y = (.8f * fabsf(x) + (x > .6f ? .6f : x < -.6f ? -.6f : x)) * low_;      // even ones, and odd
+    dc_ += (y - dc_) * kDc;
+    up_[0] += (y - dc_ - up_[0]) * kUp; up_[1] += (up_[0] - up_[1]) * kUp;
+    const float d = (up_[1] - was) * .3f; float b = was * 1.2f;
+    for (int k = 0; k < 4; k++) bass_[i + k] = b += d;
+  }
 }
 
 // Speech: brought to one loudness by its own peaks, whatever the service sends.
@@ -217,6 +247,8 @@ void SndCore::render(int16_t *speaker, int16_t *tap, int n) {
   memset(mix_, 0, sizeof mix_);
   memset(syn_, 0, sizeof syn_);
   memset(say_, 0, sizeof say_);
+  memset(room_, 0, sizeof room_);
+  memset(bass_, 0, sizeof bass_);
   // ---- the stream ----
   if (on_ && !hold_) {
     if (filling_ && (ring_->used() >= enough_ || last_)) filling_ = false;
@@ -242,7 +274,8 @@ void SndCore::render(int16_t *speaker, int16_t *tap, int n) {
   // ---- the synthesizer and the tones, over it ----
   synth(syn_, n);
   if (engine_.activeVoices()) echo_ = RATE * 2;     // the room rings on for two seconds; under a stream alone it costs nothing
-  if (echo_ > 0) { fx_.process(syn_, n); echo_ -= n; }
+  if (echo_ > 0) { fx_.process(syn_, n, room_); echo_ -= n; }
+  if (echo_ > 0 && !jingle_) master(n);
   const float loud = jingle_ || tail_ > 0 ? 3.f : 1.7f;   // the engine leaves room for an orchestra; a signal is one voice
   for (int i = 0; i < 2 * n; i++) { synGain_ += (loud - synGain_) * .002f; syn_[i] *= synGain_; }
   tones(syn_, n);
@@ -271,7 +304,7 @@ void SndCore::render(int16_t *speaker, int16_t *tap, int n) {
   static const float b0 = .98895f, a1 = -1.97778f, a2 = .97803f;   // Butterworth, 120 Hz at 48 kHz
   const float dv = (vol_ - volNow_) / n;
   for (int i = 0; i < n; i++) {
-    const float x = (mix_[2 * i] + mix_[2 * i + 1]) * .5f + 1e-15f;
+    const float x = (mix_[2 * i] + mix_[2 * i + 1]) * .5f + bass_[i] * synGain_ * (hush_ || (von_ && !vfill_) ? duck_ : 1) + 1e-15f;
     float y = b0 * (x - 2 * hx_[0] + hx_[1]) - a1 * hy_[0] - a2 * hy_[1];
     hx_[1] = hx_[0]; hx_[0] = x; hy_[1] = hy_[0]; hy_[0] = y;
     volNow_ += dv;

@@ -22,6 +22,7 @@ int main(int c, char **v) {
     if (a == "--tap") { tapOut = true; continue; }
     std::string x = i + 1 < c ? v[++i] : "";
     double at = 0; const size_t q = x.rfind('@'); if ((a == "--jingle" || a == "--tone") && q != std::string::npos) { at = atof(x.c_str() + q + 1); x.resize(q); }
+    if (a == "--bank") { static std::vector<uint8_t> k = slurp(x.c_str()); if (!core.bank(k.data(), k.size())) { fprintf(stderr, "bank?\n"); return 1; } }
     if (a == "--vol") vol = atoi(x.c_str());
     if (a == "--pcm") { sscanf(x.c_str(), "%u,%u", &rate, &ch); fmt = SND_PCM_LE; }
     if (a == "--stream") { in = slurp(x.c_str()); stream = true; }

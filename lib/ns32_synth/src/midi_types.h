@@ -13,7 +13,7 @@ struct MidiSink {
 
 // Звуковой движок: добавляет n (<=128) кадров в стереобуфер L,R,L,R...
 struct SoundEngine : MidiSink {
-  virtual void render(float* lr, int n) = 0;
+  virtual void render(float* lr, int n, float* room = nullptr) = 0;      // room: моно, что уходит в реверберацию
   virtual void silence() = 0;           // немедленная тишина и сброс каналов
   virtual int  activeVoices() const = 0;
   virtual void shedVoice() {}           // снять самый тихий голос (защита от перегрузки CPU)

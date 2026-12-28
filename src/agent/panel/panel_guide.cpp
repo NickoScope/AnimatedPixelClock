@@ -247,10 +247,10 @@ description: Главное руководство по этой панели, �
 - **У хозяина:** страница /sound; файлы загружают на /sd.
 
 ## 10.18 Синтезатор и сигналы
-- **Зачем:** своя музыка на 16 голосов и 128 инструментов, короткие сигналы поверх всего.
+- **Зачем:** своя музыка на 16 голосов: настоящие гитара, скрипки, труба и ударные, остальные из 128 инструментов расчётные; сигналы поверх всего.
 - **Когда:** «сочини», «сыграй грустное», «подай сигнал», «доработай вчерашнюю», «включи бой часов», «дай послушать куранты».
 - **Команда:** sound compose, notes, save имя, loop. sound read, name: ноты своей мелодии, длинная приходит частями, value номер. sound signal, what: ding, message, done, question, error, warning, alarm, timer, morning, evening, welcome, bye, chime, win, lose, coin, rain, thunder, space или свои ноты. sound clock: часы с боем, what: westminster, kremlin, mayak, ship, repeater, cuckoo, whittington, michael, trinity, canterbury, winchester, school, bbc, nhk; on включить; loop бить и четверти; value ЧЧММ: дать послушать это время сейчас.
-- **Нужно:** перед сочинением прочти 11.8, для длинной вещи и 11.9.
+- **Нужно:** перед сочинением прочти 11.8 (команды, инструменты) и 11.9 (композиция).
 - **Пределы:** динамик моно и маленький, ниже 120 Гц не слышно. До 12000 знаков нот. Часы бьют как настоящие: рында, «Маяк» и кукушка в 15 и 45 минут молчат, BBC, NHK и школа звучат только в начале часа. Ночью боя нет.
 - **Проверка:** длины партий в ответе должны сходиться.
 - **Если нет:** ошибка называет место: исправь одну партию и пришли всё снова.
@@ -612,19 +612,39 @@ P.photo(n[, a]) -> true, когда снимок n (1..count, последний
 
 ## 11.8 Ноты и инструменты (MML)
 ### The instrument
-A 16-voice General MIDI synthesizer and one small loudspeaker: nothing below 120 Hz is heard. Bass lives in octaves 2-3 of a bright sound (@34, @39, @33), never in octave 1. Notes are text (MML).
+A 16-voice synthesizer, 48 kHz. Some timbres are recordings, the rest are reckoned. One small loudspeaker: bass in octave 2 is heard, in octave 1 not.
 
 ### Notes
 - `t120` tempo. `#1`..`#16` channel; each keeps its own time from 0, so write a part, then the next. `#10` is drums.
-- `@1`..`@128` instrument. `o4` octave, `>` up, `<` down. `l8` length: 1 2 4 8 16 32, `.` dotted. `c d e f g a b`, `+` sharp, `-` flat: `f+8.` `r4` rest.
-- `v90` strength 1-127, `q80` how much of its length a note sounds (staccato 40, legato 100), `p64` pan 0-127, `z100` channel volume.
-- `{ceg}2` chord. `[ ... ]4` repeats four times, nested up to 8. `k-2` transpose.
-- Drums: k kick, s snare, x clap, h closed hat, i open hat, c crash, y ride, j rim, w m u low to high tom. `{kh}` together.
+- `@1`..`@128` instrument. `o4` octave, `>` up, `<` down. `l8` length: 1 2 4 8 16 32, `.` dotted, `c4&8` tied. `c d e f g a b`, `+` sharp, `-` flat: `f+8.` `r4` rest.
+- `v90` strength 1-127, `q80` how much of its length a note sounds (staccato 40, legato 100), `p64` pan 0-127, `z100` channel volume, `k-2` transpose.
+- `{ceg}2` chord; octave signs inside a chord end with it. `[ ... ]4` repeats four times, nested up to 8. `o` does not reset in a loop: `[c >c]4` climbs four octaves, write `[c >c<]4`.
 - The bars of all channels must add up to the same length: a wrong sum is the usual mistake. The panel answers with the beats of each channel; if they differ and you did not mean it, mend the part.
-- `o` does not reset in a loop: `[c >c]4` climbs four octaves. Write `[c >c<]4`.
 
-### Instruments that sound well here
-Piano 1, e-piano 5, music box 11, vibraphone 12, marimba 13, bells 15, organ 17, accordion 22, nylon guitar 25, steel 26, bass 34, synth bass 39, violin 41, strings 49, choir 53, trumpet 57, brass 62, sax 66, clarinet 72, flute 74, square lead 81, saw lead 82, warm pad 90, glass pad 93, kalimba 109.
+### Expression: capitals, for one channel, from this moment on. Use them in every piece
+- `X100` how loud the player plays, 0-127. `X50>115:1` a swell from 50 to 115 over a whole note while the notes go on; `:2.` any length.
+- `M60` vibrato 0-127, `M0>70:2` grows on a long note; then `M0`.
+- `G12` glide from note to note, 0 off, 8-15 a singer, 40 a trombone. For one melody at a time, with `q95`.
+- `S1` pedal down, `S0` up: piano, e-piano, harp, vibraphone. Change it with every chord: `S0 S1`.
+- `B64` brightness: 40 dark, 90 open. `B40>95:1` opens a filter: pads, synth bass, brass.
+- `R64` how much room: 20 close, 100 far. Lead 70-90, pads 90-110, drums 30.
+- `H25` alive: small chance in time and strength; 15 bass, 20-35 the rest, 0 machines.
+- `W62` swing for eighths: 50 straight, 58 a hint, 62-66 jazz. The same number in every part.
+- `!c` an accent on one note or chord.
+
+### Real instruments, recorded: take these first
+Nylon guitar 25, the same brighter 26, darker 27. Solo violin 41, viola 42. Cello and double bass 43 44. String group 45 49 50. Trumpet 57, two or three of them make a brass section 62. Drums on `#10`, the whole kit.
+- Violins and strings have their own vibrato: `M` only at a climax. Slow to start: `q98`, no runs faster than eighths at 120.
+- Trumpet: o4-o5, `q80`; a fanfare is triads in repeated notes, three channels `@57 @57 @62` close together.
+- Guitar: `S1`, broken chords, the bass note accented.
+- Soft is darker, loud is brighter: use `v` and `X`.
+
+### Every timbre, by the numbers that have it; within one group they sound alike
+Piano 1-4. E-piano 5 6. Clavinet, harpsichord 7 8. Bells 9 10 11 15 99 113 114. Mallets: vibraphone 12, marimba 13 14 48 109 117-119. Organ 17-21. Accordion, harmonica 22-24 110. Nylon guitar, harp 25 28 47. Steel guitar 26 27 29. Driven guitar 30 31. Bass 33-36. Synth bass 37-40. Solo bow 41-43 111. Bowed group 44 45 49. Slow strings 50-52. Pizzicato 46. Choir 53-55 86 92. Orchestra hit 56. Brass 57-64. Sax, oboe, reeds 65-71 112. Clarinet 72. Flute, whistle 73-80 83. Square lead 81. Saw lead 82 84 85 87 88. Warm pad 90 91 94-96 98 101 102 104. Glass pad 89 93 97 100. Plucked: 16 105-108 115. Noises: 103 120-128.
+Weak spots: a loud piano, sax, trombone 58 and horn 61 sound synthetic; e-piano, bells, mallets, pads, flute, clarinet, basses and organ sound good.
+
+### Drums, `#10`
+k kick, s snare, x clap, h closed hat, i open hat, c crash, y ride, j rim, w m u low to high tom. `{kh}` together, `!s` accent, soft ones `v35`. By number, `n54,8`: 35 deep kick, 40 other snare, 44 pedal hat, 53 ride bell, 54 tambourine, 55 splash, 56 cowbell, 60 61 bongos, 62-64 congas, 65 66 timbales, 67 68 agogo, 69 cabasa, 70 maracas, 75 claves, 76 77 wood blocks, 80 81 triangle.
 
 ## 11.9 Композиция музыки
 ### Before a note is written
@@ -646,7 +666,7 @@ One line each: mood, what it is for, key and mode, tempo, metre, form in bars, w
 - Four parts are enough: melody, countermelody or arpeggio, chords, bass; drums make five. More is mud on one speaker.
 - Each in its own octave: bass 2-3, chords 3-4, melody 5, bells 6. Strengths: melody 90-105, bass 85, chords 50-60, hats 45-60.
 - Something changes every 4 bars: a part enters, leaves, or goes up an octave. Build A A' B A'': start with two parts, fullest at B.
-- Alive, not a machine: strengths a little different from note to note, accents on 1 and 3 (or 2 and 4), the last bar slower or a fill: `k s s s`.
+- Alive, not a machine: `H` in every part, accents with `!`, swells with `X`, the pedal, a glide in the melody, the last bar slower or a fill. A piece without capitals is a draft.
 
 ### Forms and lengths
 - Signal: 1-6 notes, under 1.5 s, one bright sound (@12, @11, @14). Rising = begins, good; falling = ends, bad; the same note twice = look. Leave the last note ringing.
@@ -664,12 +684,12 @@ Save under a clear Latin name, tell the owner its name. To change a piece: read 
 
 ### Two examples
 Evening by the sea, D Dorian, loops:
-`t84 #1 @5 o4 v64 [l8 d a >d f< a >d< a f c g >c e< g >c< g e]4 #2 @90 o4 l1 v48 [{dfa}{ceg}]4 #3 @34 o2 l4. v84 [d d8 a4 r4 c c8 g4 r4]4 #4 @74 o5 v80 l8 r1 r1 a4. g f e d4 e2. r4 r1 r1 >c4. <b a g f4 g2. r4`
-A cheerful jingle:
-`t132 #1 @12 o5 l8 v96 c e g >c4 <b g4 a f d <b >c2 #2 @26 o4 l4 v60 {ceg}{ceg}{<b>dg}{<b>dg}{fa>c<}{<g>bd}{ceg}2 #3 @34 o2 l4 v88 c g <g >d f <g >c2 #10 l8 v72 [{kh} h {sh} h]4`
+`t84 #1 @5 o4 v62 H30 R70 l8 S1 [d a >d f< S0 S1 a >d< a f S0 S1 c g >c e< S0 S1 g >c< g e S0 S1]4 S0 #2 @90 o4 l1 v46 R100 X50>100:1 [{dfa} X100>60:1 {ceg} X60>105:1]4 #3 @34 o2 l4. v84 H15 [!d d8 a4 r4 !c c8 g4 r4]4 #4 @74 o5 v84 H20 R90 G14 q96 l8 r1 r1 X60>115:2. a4. M0>50:4 g M0 f e X105>60:2 d4 M0>60:2 e2. M0 r4 r1 r1 X70>125:2 >c4. M0>55:4 <b M0 a g X110>70:1 f4 M0>70:2. g2. M0 r4`
+Night club, F major, swing, 8 bars:
+`t112 #1 @1 o4 v62 H35 W64 R60 q70 l8 r4 r8 {fb->d} r4 {fb->d}4 r4 r8 {eb->d} r4 {eb->d}4 r4 r8 {ea>c} r4 {ea>c}4 r4 r8 {f+a>c} r4 {f+a>c}4 r4 r8 {fb->d} r4 {fb->d}4 r4 r8 {eb->d} r4 {eb->d}4 r4 r8 {ea>c} r4 {ea>c}4 {ea>c}2 r2 #2 @67 o4 v88 H25 W64 R85 G10 q94 l8 X70>115:1 r8 d f a >c4.< b- a4 g f e4 r4 M0>70:2. a2. M0 r8 c X90>120:2 d f+ a >c !e-4 d4< >d4.< b- g4 r4 X80>120:1 r8 e g b- >d c< b- g X120>55:1 M10>80:1 a1 M0 X100 f2 r2 #3 @33 o2 l4 v92 H20 q92 g b- >d f< >c< b- g e f a >c e< >d c< a f+ g >d< b- g >c< g e c f >c< a f f2 r2 #10 v46 H30 W64 [!y4 {yh}8 y8 !y4 {yh}8 y8]8`
 
 ### Before saving
-1. Do all channels end together? 2. Is there a motif one can hum? 3. One peak? 4. Does something rest? 5. Does the loop close? 6. Remove one part and listen again: is it missed?
+1. Do all channels end together? 2. Is there a motif one can hum? 3. One peak? 4. Does something rest? 5. Does the loop close? 6. Remove one part and listen again: is it missed? 7. Has every part its capitals: H, R, and X or S?
 
 ## 12. Сценарии
 - **Доброе утро:** дело daily: шаги light тёплый, sound станция тихо, brief.

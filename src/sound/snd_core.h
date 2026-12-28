@@ -39,6 +39,8 @@ class SndCore {
   SndCore(SndStream::Alloc a, SndStream::Free f) : stream(a, f), voice(a, f) {}
   ~SndCore();
   bool begin(int voices);
+  const uint8_t *instrument(int program, const uint8_t *p, size_t n) { return engine_.instrument(program, p, n); }   // one from the card; gives the old memory back
+  bool bank(const uint8_t *p, size_t n) { return engine_.bank(p, n); }   // the recordings, kept by the caller for good
 
   // n frames, at most BLOCK: speaker and tap are L R L R, 2 * n numbers each
   void render(int16_t *speaker, int16_t *tap, int n);
@@ -94,7 +96,8 @@ class SndCore {
   void synth(float *mix, int n);
   void speech(float *mix, int n);
   void tones(float *mix, int n);
-  static bool feed(ns32_synth::SmfPlayer *p, ns32_synth::GmEngine &e, float *mix, int n);
+  bool feed(ns32_synth::SmfPlayer *p, ns32_synth::GmEngine &e, float *mix, int n);
+  void master(int n);                                 // the synthesizer's own last stage: evened out, and bass a small loudspeaker can say
 
   ns32_synth::GmEngine engine_;
   ns32_synth::Effects fx_;
@@ -127,5 +130,6 @@ class SndCore {
   float vol_ = 0, volNow_ = 0;
   float hx_[2] = {0, 0}, hy_[2] = {0, 0};             // the loudspeaker's high-pass
   uint32_t quiet_ = 0;
-  float mix_[2 * BLOCK], syn_[2 * BLOCK], say_[2 * BLOCK];
+  float mix_[2 * BLOCK], syn_[2 * BLOCK], say_[2 * BLOCK], room_[BLOCK], bass_[BLOCK];
+  float level_ = 0, cg_ = 1, lo_[2] = {0, 0}, up_[2] = {0, 0}, dc_ = 0, low_ = 0, air_[2] = {0, 0};
 };

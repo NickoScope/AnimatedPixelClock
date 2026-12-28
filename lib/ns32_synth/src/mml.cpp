@@ -12,7 +12,7 @@ namespace {
 constexpr uint32_t PPQ = 480, WHOLE = PPQ * 4;
 constexpr size_t MAX_EVENTS = 20000;
 
-struct Chan { uint32_t t = 0; int oct = 4, len = 8, dots = 0, vel = 100, gate = 90, tr = 0; };
+struct Chan { uint32_t t = 0; int oct = 4, len = 8, dots = 0, vel = 100, gate = 90, tr = 0, human = 0, swing = 50; bool accent = false; };
 
 int semitone(char c) { switch (c) { case 'c': return 0; case 'd': return 2; case 'e': return 4; case 'f': return 5; case 'g': return 7; case 'a': return 9; case 'b': return 11; } return -1; }
 int drumKey(char c) {
@@ -82,6 +82,17 @@ class Mml {
           break;
         }
         case '|': break;
+        // Заглавные буквы: выразительность. M вибрато, X экспрессия, S педаль, G скольжение, R реверберация, B яркость,
+        // H живость, W свинг, ! акцент следующей ноты.
+        case 'M': if (!ramp(1, 127)) return false; break;
+        case 'X': if (!ramp(11, 127)) return false; break;
+        case 'B': if (!ramp(74, 127)) return false; break;
+        case 'R': if (!num(v, 0, 127)) return false; add(k.t, 0xB0 | cn_, 91, v); break;
+        case 'S': if (!num(v, 0, 1)) return false; add(k.t, 0xB0 | cn_, 64, v ? 127 : 0); break;
+        case 'G': if (!num(v, 0, 127)) return false; add(k.t, 0xB0 | cn_, 5, v); add(k.t, 0xB0 | cn_, 65, v ? 127 : 0); break;
+        case 'H': if (!num(v, 0, 100)) return false; k.human = v; break;
+        case 'W': if (!num(v, 50, 75)) return false; k.swing = v; break;
+        case '!': k.accent = true; break;
         default: { char m[32]; snprintf(m, sizeof m, "unknown command '%c'", c >= 32 && c < 127 ? c : '?'); return fail(m); }
       }
       if (ev_.size() > MAX_EVENTS) return fail("composition too long");
@@ -133,18 +144,40 @@ class Mml {
     while (*p_ == '&' || *p_ == '^') { p_++; uint32_t x; if (!one(x)) return false; d += x; }
     return true;
   }
+  // X90 сразу; X40>110:1 от 40 к 110 за целую ноту, пока ноты идут дальше: шаг 1/32.
+  bool ramp(int cc, int hi) {
+    int a, b; if (!num(a, 0, hi)) return false;
+    Chan& k = ch_[cn_];
+    if (*p_ != '>') { add(k.t, 0xB0 | cn_, cc, a); return true; }
+    p_++; if (!num(b, 0, hi)) return false;
+    if (*p_ != ':') return fail("a ramp is X40>110:1, with its length");
+    p_++; uint32_t d; if (!isdigit((unsigned char)*p_) || !dur(d)) return fail("a ramp is X40>110:1, with its length");
+    const int n = std::max<int>(1, d / (WHOLE / 32));
+    for (int i = 0, was = -1; i <= n; i++) { const int v = a + (b - a) * i / n; if (v != was) add(k.t + (uint32_t)((uint64_t)d * i / n), 0xB0 | cn_, cc, was = v); }
+    return ev_.size() <= MAX_EVENTS || fail("composition too long");
+  }
+  int chance(int most) { rnd_ ^= rnd_ << 13; rnd_ ^= rnd_ >> 17; rnd_ ^= rnd_ << 5; return most ? (int)(rnd_ % (2 * most + 1)) - most : 0; }
   void add(uint32_t t, int st, int a, int b) { ev_.push_back({t, (uint8_t)st, (uint8_t)a, (uint8_t)b, 0}); }
   bool note(const int* key, int n) {
     uint32_t d; if (!dur(d)) return false;
     Chan& k = ch_[cn_];
     uint32_t g = std::max<uint32_t>(1, d * k.gate / 100);
-    for (int i = 0; i < n; i++) { add(k.t, 0x90 | cn_, key[i], k.vel); add(k.t + g, 0x80 | cn_, key[i], 0); }
+    // Свинг задерживает вторую восьмую доли; живость сдвигает ноту и её силу. Конец ноты не выходит за её место:
+    // длина партии остаётся той, что написана.
+    const uint32_t late = k.swing > 50 && k.t % PPQ == PPQ / 2 ? (k.swing - 50) * PPQ / 100 : 0;
+    for (int i = 0; i < n; i++) {
+      const int32_t at = (int32_t)(k.t + late) + chance(k.human * 14 / 100), start = at < 0 ? 0 : at;
+      const int vel = std::min(127, std::max(1, k.vel + (k.accent ? 22 : 0) + chance(k.human * 12 / 100)));
+      add(start, 0x90 | cn_, key[i], vel);
+      add(std::max<uint32_t>(start + 1, std::min<uint32_t>(start + g, k.t + d)), 0x80 | cn_, key[i], 0);
+    }
+    k.accent = false;
     k.t += d;
     if (ev_.size() > MAX_EVENTS) return fail("composition too long");
     return true;
   }
   const char *s_, *p_; std::string& err_;
-  Chan ch_[16]; int cn_ = 0; uint32_t steps_ = 0;
+  Chan ch_[16]; int cn_ = 0; uint32_t steps_ = 0, rnd_ = 0x9E3779B9;      // одно и то же каждый раз
   PsVec<MidiEvent> ev_;
 };
 }  // namespace

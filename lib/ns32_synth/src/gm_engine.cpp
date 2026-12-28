@@ -50,6 +50,24 @@ static const Patch kP[] = {
 /*26 solo bow */ {SAW, SAW, .35f, 1,   4,   0,   0,   2400, .5f, .9f, .12f,.8f, .014f,.5f, .75f,.08f,9,  .90f},
 /*27 sect bow */ {SAW, SAW, .5f,  1,   10,  0,   0,   1900, .45f,.9f, .12f,.7f, .018f,.5f, .75f,.08f,5,  .85f},
 };
+// Струна вместо осцилляторов: сколько звучит до ля первой октавы (с), яркость щипка и самой струны, где щипнули (доля длины).
+struct Pluck { uint8_t patch; float ring, pick, string, pos, level; };
+static const Pluck kS[] = {
+  { 2, 2.6f, .85f, .62f, .10f, .62f},   // клавесин: перо у самого порожка
+  { 7, 3.2f, .34f, .42f, .24f, 1.00f},  // нейлон: подушечка пальца
+  { 8, 4.5f, .62f, .58f, .16f, .80f},   // сталь
+  {10, 3.6f, .30f, .36f, .20f, 1.25f},  // бас
+  {13, .45f, .40f, .34f, .28f, 1.15f},  // пиццикато
+  {24, 1.8f, .75f, .55f, .09f, .85f}};  // банджо, кото, ситар
+// Что играется записями: программа GM (с нуля) -> набор, сдвиг яркости, отпускание (с), вибрато (центы; у смычка оно уже в записи), уровень.
+struct FromBank { uint8_t prog, set; float bright, r, vib, level; };
+static const FromBank kB[] = {
+  {24, SET_GUITAR, 1.8f, .10f, 0, .80f}, {25, SET_GUITAR, 3.f, .10f, 0, .75f}, {26, SET_GUITAR, .45f, .10f, 0, 1.10f},
+  {40, SET_VIOLIN, 1.f, .10f, 0, 1.00f}, {41, SET_VIOLIN, .75f, .12f, 0, 1.05f}, {42, SET_STRINGS, .9f, .14f, 0, 1.10f}, {43, SET_STRINGS, .6f, .14f, 0, 1.20f},
+  {44, SET_STRINGS, 1.f, .20f, 0, 1.00f}, {48, SET_STRINGS, 1.f, .22f, 0, 1.00f}, {49, SET_STRINGS, .8f, .35f, 0, 1.00f},
+  {56, SET_TRUMPET, 1.f, .07f, 7, .75f}, {61, SET_TRUMPET, 1.f, .08f, 4, .75f}};
+static const FromBank* banked(int prog) { for (auto& b : kB) if (b.prog == prog) return &b; return nullptr; }
+static const Pluck* string(const Patch* p) { for (auto& s : kS) if (p == &kP[s.patch]) return &s; return nullptr; }
 // Программа GM (0..127) -> патч
 static const uint8_t kMap[128] = {
   0,0,0,0,1,1,2,2,  3,3,3,4,4,4,3,24, 5,5,5,5,5,6,6,6,  7,8,8,7,8,9,9,8,
@@ -153,14 +171,16 @@ bool GmEngine::begin(float sr, int voices) {
   for (int i = 0; i < 1025; i++) sinTab[i] = sinf(6.2831853f * i / 1024.f);
   mem_free(v_); v_ = (Voice*)internal_calloc(nv_ * sizeof(Voice));  // голоса: быстрая память, ~4,5 КБ
   if (!v_) { nv_ = 0; return false; }
+  mem_free(str_); str_ = (float*)psram_calloc((size_t)nv_ * STRING * sizeof(float));      // не дали: щипки по-старому, осцилляторами
   silence();
   return true;
 }
-GmEngine::~GmEngine() { mem_free(v_); }
+GmEngine::~GmEngine() { mem_free(v_); mem_free(str_); }
 
 static void setPan(uint8_t v, uint8_t& pan, float& l, float& r) { pan = v; l = sqrtf(1.f - v / 127.f); r = sqrtf(v / 127.f); }
 void GmEngine::resetCh(Channel& c) {
   c.vol = 100; c.expr = 127; setPan(64, c.pan, c.panL, c.panR); c.mod = 0; c.rpnL = c.rpnM = 127; c.sus = false; c.bend = 0; c.range = 2;
+  c.porta = 0; c.glide = false; c.room = 64; c.last = 255; c.bright = 1;
 }
 void GmEngine::silence() {
   for (int i = 0; i < nv_; i++) v_[i].stage = OFF;
@@ -209,11 +229,60 @@ void GmEngine::noteOn(int ch, int key, int vel) {
   v.fenv = 1; v.fmenv = p.fm * (.4f + .6f * vel / 127.f);
   v.cut = p.cut * exp2f((key - 60) / 12.f * p.track) * (.6f + .6f * vel / 127.f);
   v.ph2 = .25f; v.out = v.gain;
+  // Две одинаковые ноты подряд у живого инструмента не одинаковы: до трёх центов в сторону.
+  rng_ ^= rng_ << 13; rng_ ^= rng_ >> 17; rng_ ^= rng_ << 5;
+  v.drift = (float)(int32_t)rng_ * 1.4e-9f;
+  if (c.glide && c.porta && c.last != 255 && c.last != key) { v.slide = (c.last - key) * 100.f; v.slideK = c.porta * .0025f; }
+  c.last = key;
+  v.rate = 4.9f + (rng_ >> 24) * .0035f;
+  for (auto& x : extra_) if (x.b && x.prog == c.prog) if (const Sample* s = x.b.find(SET_CARD, key, vel, rng_)) {
+    sampled(v, *s, vel); v.pcm = x.b.pcm(*s); v.rel = s->rel * .01f; v.own = s->vib; v.open = 1; v.gain = vg * s->level * 1.15f; return;
+  }
+  if (const FromBank* b = bank_ ? banked(c.prog) : nullptr) if (const Sample* s = bank_.find(b->set, key, vel, rng_)) { sampled(v, *s, vel); v.rel = b->r; v.own = b->vib; v.open = b->bright; v.gain = vg * b->level * s->level * 1.15f; return; }
+  if (str_ && string(v.p) && v.base * STRING > sr_ * 1.1f) pluck(v, vel, c.bright);
+}
+
+const uint8_t* GmEngine::instrument(int prog, const uint8_t* p, size_t n) {
+  SampleBank b; if (p && !b.open(p, n)) return p;
+  int at = -1; for (int i = 0; i < EXTRA; i++) if (extra_[i].b && extra_[i].prog == prog) at = i;
+  if (at < 0) { if (!p) return nullptr; for (int i = 0; i < EXTRA; i++) if (!extra_[i].b) { at = i; break; } }
+  if (at < 0) return p;                                    // все места заняты: память возвращается сразу
+  const uint8_t* old = extra_[at].b.data();
+  if (old) for (int i = 0; i < nv_; i++) if (v_[i].smp && (const uint8_t*)v_[i].smp >= old && v_[i].stage != OFF && !v_[i].drum && v_[i].smp->set == SET_CARD) v_[i].stage = OFF;
+  extra_[at].b = b; extra_[at].prog = prog;
+  return old;
+}
+
+void GmEngine::sampled(Voice& v, const Sample& s, int vel) {
+  v.smp = &s; v.pcm = bank_.pcm(s); v.at = 0; v.frac = 0; v.stage = DECAY; v.env = 1;
+  v.fenv = vel / 127.f;                                    // сила удара: ею же открывается фильтр
+}
+
+// Щипок: одна длина струны шума, тем ярче, чем сильнее; место щипка вычитает свои гармоники.
+void GmEngine::pluck(Voice& v, int vel, float bright) {
+  const Pluck& s = *string(v.p);
+  float* b = str_ + (&v - v_) * STRING; const int len = (int)(sr_ / v.base), back = (int)(len * s.pos) + 1;
+  float k = s.pick * (.2f + 1.0f * vel / 127.f) * bright; if (k > .97f) k = .97f; if (k < .06f) k = .06f;
+  float a = 0, c = 0, mean = 0, top = 1e-6f;
+  for (int i = 0; i < len; i++) { rng_ ^= rng_ << 13; rng_ ^= rng_ >> 17; rng_ ^= rng_ << 5; a += ((int32_t)rng_ * 4.6566e-10f - a) * k; c += (a - c) * k; b[i] = c; mean += c; }
+  mean /= len;
+  for (int i = len - 1; i >= 0; i--) b[i] = b[i] - mean - (i >= back ? (b[i - back] - mean) * .9f : 0);
+  for (int i = 0; i < len; i++) top = fmaxf(top, fabsf(b[i]));
+  for (int i = 0; i < len; i++) b[i] *= .8f / top;
+  for (int i = len; i < STRING; i++) b[i] = 0;
+  v.at = len; v.lp = 0; v.dly = 0; v.gain *= s.level; v.stage = DECAY; v.env = 1; v.fmenv = -1;      // -1: это струна
 }
 
 void GmEngine::drumOn(Voice& v, int key, float vel) {
   const Drum* d = kD; for (auto& x : kD) if (x.key == key) d = &x;
   v.drum = true; v.gain = vel * .75f; v.stage = DECAY; v.out = v.gain;
+  rng_ ^= rng_ << 13; rng_ ^= rng_ >> 17; rng_ ^= rng_ << 5;
+  const int hard = (int)(sqrtf(vel) * 127.f + .5f);
+  if (const Sample* s = bank_ ? bank_.find(SET_DRUMS, key, hard, rng_) : nullptr) {
+    sampled(v, *s, hard); v.fenv = d->pan; v.gain = vel * s->level;
+    v.base = fastExp2((key - s->key) / 12.f + (int32_t)rng_ * 4e-12f);      // два соседних удара чуть разной высоты
+    return;
+  }
   v.nTone = d->tone; v.nNoise = d->noise;
   v.toneK = d->tDec; v.noiseK = d->nDec; v.sweep = d->f0 - d->f1; v.base = d->f1; v.sweepK = d->sweep;
   v.nHP = 1.f - expf(-6.2832f * d->hp * isr_); v.nLP = 1.f - expf(-6.2832f * fminf(d->lp, sr_ * .45f) * isr_);
@@ -245,6 +314,10 @@ void GmEngine::midi(uint8_t st, uint8_t a, uint8_t b) {
         case 7: c.vol = b; break;
         case 10: setPan(b, c.pan, c.panL, c.panR); break;
         case 11: c.expr = b; break;
+        case 5: c.porta = b; break;
+        case 65: c.glide = b >= 64; break;
+        case 74: c.bright = exp2f((b - 64) / 32.f); break;
+        case 91: c.room = b; break;
         case 64:
           c.sus = b >= 64;
           if (!c.sus) for (int i = 0; i < nv_; i++) if (v_[i].ch == ch && !v_[i].drum && !v_[i].held && v_[i].stage != OFF && v_[i].stage < RELEASE) v_[i].stage = RELEASE;
@@ -259,15 +332,50 @@ void GmEngine::midi(uint8_t st, uint8_t a, uint8_t b) {
   }
 }
 
-void GmEngine::renderVoice(Voice& v, float* lr, int n) {
-  float buf[32];
+void GmEngine::renderVoice(Voice& v, float* lr, int n, float* room) {
+  float buf[CHUNK];
   const Channel& c = ch_[v.ch];
-  const float dt = n * isr_, in = n == 32 ? .03125f : 1.f / n;   // деление на S3 стоит ~30 команд
+  const float dt = n * isr_, in = n == CHUNK ? 1.f / CHUNK : 1.f / n;   // деление на S3 стоит ~30 команд
   float cg = c.vol * c.expr * 6.200012e-5f; cg *= cg;
   float pan = c.pan / 127.f; float e0 = v.env, e1;
 
-  if (v.drum) {
-    pan += v.fenv * .4f; pan = pan < 0 ? 0 : pan > 1 ? 1 : pan;
+  if (v.drum) { pan += v.fenv * .4f; pan = pan < 0 ? 0 : pan > 1 ? 1 : pan; }
+  if (v.smp) {
+    const Sample& s = *v.smp; v.t += dt;
+    float step, dyn = 1, bright = c.bright;
+    if (v.drum) step = v.base * s.rate * isr_;
+    else {
+      bright *= v.open;
+      float cents = c.bend * c.range * 100.f + v.drift;
+      if (v.slide != 0) { cents += v.slide; v.slide *= fastExp(-dt / v.slideK); if (fabsf(v.slide) < 1.f) v.slide = 0; }
+      const float vib = c.mod * .24f + (v.t < .3f ? 0 : v.t > .8f ? 1 : (v.t - .3f) * 2) * v.own;
+      if (vib > 0) { v.lfo = wrap1(v.lfo + v.rate * dt); cents += vib * sin01(v.lfo); }
+      step = v.base / s.hz * s.rate * isr_ * (cents != 0 ? fastExp2(cents * 8.333333e-4f) : 1.f);
+      dyn = v.fenv * (.35f + .65f * c.expr * .007874f);
+      e1 = v.stage == RELEASE ? e0 * fastExp(-dt / (v.rel * .4f + .002f)) : 1;
+    }
+    if (v.drum) e1 = 1;
+    if (v.stage == KILL) e1 = 0;
+    if (step > 2) step = 2;
+    // Нужный кусок разжимаем разом, а потом тянем по нему кривую через четыре точки (Эрмит): верх не тускнеет и не звенит.
+    float src[2 * CHUNK + 8]; float x = v.frac; const int len = (int)s.len, back = len - (int)s.loop;
+    SampleBank::read(s, v.pcm, v.at - 1, src, (int)(x + step * n) + 4);
+    const float* q = src;
+    for (int i = 0; i < n; i++) {
+      const float a = q[0], b = q[1], e = q[2], f = q[3], c1 = .5f * (e - a), c3 = 1.5f * (b - e) + .5f * (f - a), c2 = a - b + c1 - c3;
+      buf[i] = ((c3 * x + c2) * x + c1) * x + b;
+      x += step; const int k = (int)x; q += k; x -= k;
+    }
+    v.at += (int)(q - src); v.frac = x; bool over = false;
+    if (v.at >= len) { if (back) v.at = (int)s.loop + (v.at - len) % back; else over = true; }
+    // Тихо = темнее: одна запись играет от шёпота до полной силы.
+    if (!v.drum) {
+      const float fc = (900.f + 11000.f * dyn * dyn) * bright * isr_;
+      if (fc < .2f) { const float k = 1 - fastExp(-6.2832f * fc); float s1 = v.ic1, s2 = v.ic2; for (int i = 0; i < n; i++) { s1 += (buf[i] - s1) * k; s2 += (s1 - s2) * k; buf[i] = s2; } v.ic1 = s1; v.ic2 = s2; }
+    }
+    v.env = e1; v.out = v.gain * e1 * cg * (v.drum ? fastExp(-v.t * 3) : .3f);
+    if (v.stage == KILL || over || e1 < 2e-4f) v.stage = OFF;
+  } else if (v.drum) {
     float tn = v.nTone * fastExp(-dt / v.toneK), nn = v.nNoise * fastExp(-dt / v.noiseK);
     float f = (v.base + v.sweep) * isr_; v.sweep *= fastExp(-dt / v.sweepK);
     float g = v.nTone, dg = (tn - v.nTone) * in, h = v.nNoise, dh = (nn - v.nNoise) * in, p = v.ph1, s1 = v.ic1, s2 = v.ic2;
@@ -283,6 +391,30 @@ void GmEngine::renderVoice(Voice& v, float* lr, int n) {
     e0 = 1; e1 = v.stage == KILL ? 0 : 1; v.env = 1;
     v.out = v.gain * (tn + nn);
     if (v.stage == KILL || tn + nn < 5e-4f) v.stage = OFF;
+  } else if (v.fmenv == -1) {
+    const Pluck& s = *string(v.p);
+    v.t += dt;
+    float cents = c.bend * c.range * 100.f + v.drift;
+    if (v.slide != 0) { cents += v.slide; v.slide *= fastExp(-dt / v.slideK); if (fabsf(v.slide) < 1.f) v.slide = 0; }
+    if (c.mod) { v.lfo = wrap1(v.lfo + v.rate * dt); cents += c.mod * .315f * sin01(v.lfo); }
+    const float f = v.base * (cents != 0 ? fastExp2(cents * 8.333333e-4f) : 1.f);
+    // Фильтр струны сам задерживает: на столько линия короче. Высокие ноты гаснут быстрее, как у настоящих.
+    const float k = s.string + (1 - s.string) * (v.key - 40) * .008f, kk = k > .92f ? .92f : k < .2f ? .2f : k;
+    float want = sr_ / f - (1 - kk) / kk; if (want > STRING - 4) want = STRING - 4;
+    if (v.dly == 0) v.dly = want;
+    const float ring = v.stage == RELEASE ? .09f + v.p->r * .5f : s.ring * fastExp2((57 - v.key) * .045f);
+    const float loss = fastExp(-6.908f / (f * ring)), dd = (want - v.dly) * in;
+    float* b = str_ + (&v - v_) * STRING; int w = v.at; float z = v.lp, d = v.dly, most = 0;
+    for (int i = 0; i < n; i++) {
+      const float r = (float)w - d + STRING; int j = (int)r; const float x = r - j; if (j >= STRING) j -= STRING;
+      const int j1 = j + 1 == STRING ? 0 : j + 1;
+      const float y = b[j] + (b[j1] - b[j]) * x;
+      z += (y - z) * kk; b[w] = z * loss + 1e-20f; if (++w == STRING) w = 0;
+      buf[i] = y; most = fmaxf(most, fabsf(y)); d += dd;
+    }
+    v.at = w; v.lp = z; v.dly = want;
+    e1 = v.stage == KILL ? 0 : 1; v.env = 1; v.out = v.gain * most * cg;
+    if (v.stage == KILL || (v.t > .05f && most < 3e-4f)) v.stage = OFF;
   } else {
     const Patch& p = *v.p;
     v.t += dt;
@@ -292,9 +424,12 @@ void GmEngine::renderVoice(Voice& v, float* lr, int n) {
       case RELEASE: e1 = e0 * fastExp(-dt / (p.r * .4f)); break;
       default: e1 = 0;
     }
-    float vibAmt = c.mod / 127.f * 40.f + (v.t > .35f ? p.vib : 0);
-    float cents = c.bend * c.range * 100.f;
-    if (vibAmt > 0) { v.lfo = wrap1(v.lfo + 5.2f * dt); cents += vibAmt * sin01(v.lfo); }
+    // Своё вибрато входит не сразу и не рывком: с четверти секунды за полсекунды.
+    const float in2 = v.t < .25f ? 0 : v.t > .75f ? 1 : (v.t - .25f) * 2;
+    float vibAmt = c.mod / 127.f * 40.f + in2 * p.vib;
+    float cents = c.bend * c.range * 100.f + v.drift;
+    if (v.slide != 0) { cents += v.slide; v.slide *= fastExp(-dt / v.slideK); if (fabsf(v.slide) < 1.f) v.slide = 0; }
+    if (vibAmt > 0) { v.lfo = wrap1(v.lfo + v.rate * dt); cents += vibAmt * sin01(v.lfo); }
     float f = v.base * (cents != 0 ? fastExp2(cents * 8.333333e-4f) : 1.f) * isr_;
     if (f > .45f) f = .45f;
     float f2 = f * p.ratio2; if (p.cents != 0) f2 *= 1.f + p.cents * 5.7779e-4f;
@@ -315,7 +450,7 @@ void GmEngine::renderVoice(Voice& v, float* lr, int n) {
       if (p.mix2 > 0) oscT<true>(p.w2, buf, n, v.ph2, f2, p.mix2);
     }
     if (p.cut > 0) {                                        // ФНЧ 12 дБ/окт (SVF, трапецеидальный)
-      float fc = v.cut * fastExp2(v.fenv * p.envOct) * isr_; if (fc > .40f) fc = .40f;
+      float fc = v.cut * c.bright * fastExp2(v.fenv * p.envOct) * isr_; if (fc > .40f) fc = .40f;
       if (p.envT > 0) v.fenv *= fastExp(-dt / p.envT);
       float g = fastTan(3.14159f * fc), k = 1.f / p.q, a1 = 1.f / (1.f + g * (g + k)), a2 = g * a1, a3 = g * a2;
       float s1 = v.ic1, s2 = v.ic2;
@@ -332,15 +467,20 @@ void GmEngine::renderVoice(Voice& v, float* lr, int n) {
   const float g = v.gain * cg, L = g * (v.drum ? sqrtf(1.f - pan) : c.panL), R = g * (v.drum ? sqrtf(pan) : c.panR);
   if (v.age == clock_) { v.panL = L; v.panR = R; }
   float l = v.panL * e0, r = v.panR * e0, dl = (L * e1 - l) * in, dr = (R * e1 - r) * in;
+  if (room) {
+    // Бас и бочка в реверберации превращаются в гул: им её вчетверо меньше.
+    const float s = c.room * .0078125f * (v.drum ? (v.key < 42 && v.key != 38 && v.key != 39 && v.key != 40 && v.key != 37 ? .25f : .7f) : v.key < 48 ? .25f : 1.f);
+    for (int i = 0; i < n; i++) { l += dl; r += dr; const float a = buf[i] * l, b = buf[i] * r; lr[2 * i] += a; lr[2 * i + 1] += b; room[i] += (a + b) * s; }
+  } else
   for (int i = 0; i < n; i++) { l += dl; r += dr; lr[2 * i] += buf[i] * l; lr[2 * i + 1] += buf[i] * r; }
   v.panL = L; v.panR = R;
 }
 
-void GmEngine::render(float* lr, int n) {
+void GmEngine::render(float* lr, int n, float* room) {
   int act = 0;
-  for (int o = 0; o < n; o += 32) {
-    int k = n - o < 32 ? n - o : 32; act = 0;
-    for (int i = 0; i < nv_; i++) if (v_[i].stage != OFF) { renderVoice(v_[i], lr + 2 * o, k); act++; }
+  for (int o = 0; o < n; o += CHUNK) {
+    int k = n - o < CHUNK ? n - o : CHUNK; act = 0;
+    for (int i = 0; i < nv_; i++) if (v_[i].stage != OFF) { renderVoice(v_[i], lr + 2 * o, k, room ? room + o : nullptr); act++; }
     clock_ += k;
   }
   active_ = act;

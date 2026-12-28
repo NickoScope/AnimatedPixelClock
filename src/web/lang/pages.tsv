@@ -668,7 +668,7 @@ new address	новый адрес
 line break in the key	в ключе перевод строки
 a .mid or .mml file is needed, name in Latin letters	нужен файл .mid или .mml, имя латиницей
 cannot write	не записывается
-larger than 512 KB	больше 512 КБ
+the file is too large	файл слишком велик
 not enough space	не хватило места
 aborted	прервано
 this is not MIDI	это не MIDI
