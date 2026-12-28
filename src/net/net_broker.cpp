@@ -409,6 +409,7 @@ void publish(uint8_t who, int32_t code, uint32_t tag, uint32_t startMs) {
 
 std::atomic<NbLongFn> s_longFn{nullptr};
 void *s_longCtx = nullptr;          // written before s_longFn is
+std::atomic<NbStreamFn> s_streamFn{nullptr};
 
 void brokerTask(void *) {
   for (;;) {
@@ -432,7 +433,15 @@ void brokerTask(void *) {
         dbgLogf("[nb] long job done, stack low-water %u B free\n", (unsigned)freeMin);
         continue;
       }
-      xSemaphoreTake(s_wake, pdMS_TO_TICKS(kIdleWaitMs));
+      const NbStreamFn stream = s_streamFn.load(std::memory_order_acquire);
+      const bool live = stream && stream();
+      if (live) {
+        const uint32_t freeMin = (uint32_t)uxTaskGetStackHighWaterMark(nullptr);
+        portENTER_CRITICAL(&s_mux);
+        if (freeMin < s_stackFreeMin) s_stackFreeMin = freeMin;
+        portEXIT_CRITICAL(&s_mux);
+      }
+      xSemaphoreTake(s_wake, pdMS_TO_TICKS(live ? 10 : kIdleWaitMs));
       continue;
     }
 
@@ -570,6 +579,13 @@ bool nbRunLong(NbLongFn fn, void *ctx) {
   return true;
 }
 
+bool nbStream(NbStreamFn fn) {
+  if (!s_task) return false;
+  s_streamFn.store(fn, std::memory_order_release);
+  return true;
+}
+void nbWake() { if (s_task) xSemaphoreGive(s_wake); }
+
 bool nbAllMigrated() {
   for (uint8_t i = 0; i < NB_CALLER_COUNT; i++)
     if (!nbReady(i)) return false;
@@ -644,6 +660,8 @@ void nbGetStats(NbStats *out) {
 // and a submit is simply refused, so nothing changes for a build without it.
 bool nbBegin() { return false; }
 bool nbRunLong(NbLongFn, void *) { return false; }
+bool nbStream(NbStreamFn) { return false; }
+void nbWake() {}
 bool nbUp() { return false; }
 bool nbReady(uint8_t) { return false; }
 bool nbAllMigrated() { return false; }

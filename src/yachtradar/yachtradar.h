@@ -26,14 +26,14 @@ enum YrMotion : uint8_t {      // what the hull is doing, drives colour
   YR_UNDERWAY,                 // > 3 kn
 };
 
-// Open the AIS stream: starts the task that holds the websocket, so neither the
+// Open the AIS stream, on the network broker's task, so neither the
 // TLS handshake nor the traffic runs in loop(). Cheap to call repeatedly.
 // Returns false when no key is stored, which the page renders as a message.
 bool yachtRadarBegin();
 
 // Close the stream. Called when the page is left, so the stream is not held
-// open for a display nobody is looking at - the same gating fx34 uses. The task
-// disconnects and ends on its own, and its stack goes with it.
+// open for a display nobody is looking at - the same gating fx34 uses. The
+// broker's task disconnects at its next turn.
 void yachtRadarStop();
 // The portal's Keys page wrote or removed NVS yr/ais. Closes the stream if it
 // is open; yachtRadarKeyPoll (loop, every pass) waits for its task to end,

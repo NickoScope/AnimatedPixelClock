@@ -10,10 +10,14 @@
 #include <freertos/task.h>
 #include "../config/key_file.h"
 #include <WebSocketsClient.h>
+#include <new>
 #include <math.h>
 #include <string.h>
 
 #include "../display/display.h"
+#include "../net/net_broker.h"
+#include "../net/tls_client.h"
+#include "../network/net_lock.h"
 #include "basemap.h"
 #include "../fonts/picopixel_fb.h"
 
@@ -99,9 +103,40 @@ static String       s_key;
 static bool         s_keyDirty = false;
 static bool         s_reopen   = false;
 static int8_t       s_keyKnown = -1;       // keyStored(): -1 not read yet
-static WebSocketsClient s_ws;             // touched only by the stream task
+// The library's client, but connected here: with TlsClient, whose context lies in PSRAM, which gives up a handshake after 12 s
+// and not after 120, and which closes nobody else's file (src/net/tls_client.h). The library's loop() never connects by itself:
+// its pause between two tries is endless.
+class AisSocket : public WebSocketsClient {
+public:
+  void prepare() {
+    beginSSL("stream.aisstream.io", 443, "/v0/stream");
+    setReconnectInterval(0xFFFFFFFFUL);
+    enableHeartbeat(15000, 3000, 2);
+    tried_ = false;
+  }
+  bool up() { return clientIsConnected(&_client); }
+  void dial() {                              // up to 5 s for the connection and 12 for the handshake
+    if (tried_ && millis() - triedMs_ < 5000) return;
+    const NetLockGuard net(20);              // one handshake at a time on this board
+    if (!net.held()) return;
+    if (TlsClient *c = new (std::nothrow) TlsClient(false, false)) {
+      c->setInsecure();                      // no CA bundle is carried, as on the NickoScope32's S3
+      c->setHandshakeTimeout(12);
+      _client.ssl = c;
+      _client.tcp = c;
+      if (c->connect(_host.c_str(), _port, WEBSOCKETS_TCP_TIMEOUT)) connectedCb();
+      else clientDisconnect(&_client, "no connection");
+    }
+    tried_ = true;
+    triedMs_ = millis();
+  }
+private:
+  bool tried_ = false;
+  uint32_t triedMs_ = 0;
+};
+static AisSocket s_ws;                    // touched only by the broker's task
 
-// The websocket runs on a task of its own (wsTask, below). Pumped from loop(),
+// The websocket runs on the network broker's task (streamStep, below). Pumped from loop(),
 // its TLS handshake to aisstream.io held the whole panel: entering the page
 // took 636 ms in loop() on 2026-09-14. The vessel table is written by that
 // task and read and edited (pings, expiry) by the render, so both hold s_mx.
@@ -331,54 +366,37 @@ static void onEvent(WStype_t type, uint8_t *payload, size_t len) {
   }
 }
 
-// ---------------------------------------------------------------- stream task
-// Core 0 below the Lua effect task, like the other network work: a handshake is
-// hundreds of milliseconds of maths. 12 KB, as the rail and flight fetches: the
-// TLS handshake and the JSON parse run on it, and stackFree in the portal shows
-// the margin. It exists only while the page is up.
-static const uint32_t    YR_TASK_STACK = 12 * 1024;
-static TaskHandle_t      s_task      = nullptr;
-static portMUX_TYPE      s_taskMux   = portMUX_INITIALIZER_UNLOCKED;
-static bool              s_stopReq   = false;   // these three under s_taskMux
-static bool              s_exiting   = false;   // the task has committed to closing
-static bool              s_restart   = false;   // ...and the page came back meanwhile
+// ---------------------------------------------------------------- the stream
+// A turn of it on the network broker's task (nbStream, src/net/net_broker.h): no task and no stack of its own.
+static portMUX_TYPE      s_mux    = portMUX_INITIALIZER_UNLOCKED;
+static bool              s_want   = false;   // the page is up; these two under s_mux
+static bool              s_live   = false;   // the socket is in use, s_key may be read
 static volatile uint32_t s_stackFree = 0;
 
-static void wsTask(void *) {
-  for (;;) {
-    // Empty fingerprint makes the library call setInsecure() internally, so no
-    // CA bundle is carried. Same call the NickoScope32 S3 has been running on.
-    s_ws.beginSSL("stream.aisstream.io", 443, "/v0/stream");
-    s_ws.onEvent(onEvent);
-    s_ws.setReconnectInterval(5000);
-    s_ws.enableHeartbeat(15000, 3000, 2);
-    for (;;) {
-      bool stop;
-      portENTER_CRITICAL(&s_taskMux);
-      stop = s_stopReq;
-      if (stop) s_exiting = true;
-      portEXIT_CRITICAL(&s_taskMux);
-      if (stop) break;
-      s_ws.loop();
-      s_stackFree = uxTaskGetStackHighWaterMark(nullptr);
-      vTaskDelay(pdMS_TO_TICKS(10));
-    }
+static bool streamStep() {
+  portENTER_CRITICAL(&s_mux);
+  const bool want = s_want, was = s_live;
+  if (want) s_live = true;
+  portEXIT_CRITICAL(&s_mux);
+  if (want) {
+    if (!was) { s_ws.onEvent(onEvent); s_ws.prepare(); }
+    if (s_ws.up()) s_ws.loop(); else s_ws.dial();
+    s_stackFree = uxTaskGetStackHighWaterMark(nullptr);
+    return true;
+  }
+  if (was) {
     s_ws.disconnect();
     s_conn = s_subbed = false;
-    bool again;
-    portENTER_CRITICAL(&s_taskMux);
-    again = s_restart;
-    s_restart = s_stopReq = s_exiting = false;
-    if (!again) s_task = nullptr;
-    portEXIT_CRITICAL(&s_taskMux);
-    if (!again) break;
+    portENTER_CRITICAL(&s_mux);
+    s_live = false;                          // wanted again meanwhile: the next turn begins anew
+    portEXIT_CRITICAL(&s_mux);
   }
-  vTaskDelete(nullptr);
+  return false;
 }
 
 bool yachtRadarBegin() {
   if (s_open) return !s_noKey;
-  // A key change is pending (yachtRadarKeyChanged): the old stream task may
+  // A key change is pending (yachtRadarKeyChanged): the old stream may
   // still be ending, and restarting it here would reconnect with the old key.
   // yachtRadarKeyPoll opens the stream once the task is gone.
   if (s_keyDirty) { s_reopen = true; return false; }
@@ -392,19 +410,15 @@ bool yachtRadarBegin() {
   if (s_key.isEmpty()) { s_noKey = true; return false; }
   s_noKey = false;
   if (!s_mx) s_mx = xSemaphoreCreateMutex();
-  bool create = false;
-  portENTER_CRITICAL(&s_taskMux);
-  if (!s_task)        create = true;
-  else if (s_exiting) s_restart = true;     // still closing the last visit: it reopens
-  else                s_stopReq = false;    // left and back before it noticed
-  portEXIT_CRITICAL(&s_taskMux);
-  if (create && (!s_mx || xTaskCreatePinnedToCore(wsTask, "aisws", YR_TASK_STACK, nullptr, 0,
-                                                  &s_task, 0) != pdPASS)) {
-    s_task = nullptr;
-    strncpy(s_err, "no memory for the AIS stream task", sizeof(s_err) - 1);
+  if (!s_mx || !nbStream(streamStep)) {
+    strncpy(s_err, "no network task for the AIS stream", sizeof(s_err) - 1);
     s_err[sizeof(s_err) - 1] = '\0';
     return false;
   }
+  portENTER_CRITICAL(&s_mux);
+  s_want = true;
+  portEXIT_CRITICAL(&s_mux);
+  nbWake();
   s_open = true;
   return true;
 }
@@ -412,9 +426,10 @@ bool yachtRadarBegin() {
 void yachtRadarStop() {
   if (!s_open) return;
   s_open = false;
-  portENTER_CRITICAL(&s_taskMux);
-  if (s_task) { s_stopReq = true; s_restart = false; }
-  portEXIT_CRITICAL(&s_taskMux);
+  portENTER_CRITICAL(&s_mux);
+  s_want = false;
+  portEXIT_CRITICAL(&s_mux);
+  nbWake();
 }
 
 
@@ -746,9 +761,9 @@ void yachtRadarKeyChanged() {
 void yachtRadarKeyPoll(bool wanted) {
   if (!s_keyDirty) return;
   bool busy;
-  portENTER_CRITICAL(&s_taskMux);
-  busy = s_task != nullptr;
-  portEXIT_CRITICAL(&s_taskMux);
+  portENTER_CRITICAL(&s_mux);
+  busy = s_live || s_want;
+  portEXIT_CRITICAL(&s_mux);
   if (busy) return;                          // the stream task may still read s_key
   s_keyDirty = false;
   if (s_key.length()) memset(const_cast<char *>(s_key.c_str()), 0, s_key.length());
@@ -765,8 +780,8 @@ void yachtRadarKeyPoll(bool wanted) {
 void yachtRadarStatusJson(JsonObject out) {
   YrLock lock;
   out["keyPresent"] = keyStored();
-  out["task"]       = s_task != nullptr;    // the stream task, while the page is up
-  out["stackFree"]  = s_stackFree;          // its stack high-water mark, bytes
+  out["task"]       = s_live;               // the stream is in use, while the page is up
+  out["stackFree"]  = s_stackFree;          // the broker's stack high-water mark, bytes
   out["open"]       = s_open;               // only while the page is on screen
   out["connected"]  = s_conn;
   out["count"]      = s_count;

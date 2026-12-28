@@ -4,16 +4,16 @@
 -- @name.ru Радар
 -- @about.en Who is in the room, by the LD2410 radar on the Sense. On the left the radar itself: a wave runs out,
 -- @about.en and an arc lights up as far away as the person is. On the right how long somebody was here: today by
--- @about.en the hour, and the last seven days.
+-- @about.en the hour, and the last seven days. Beside it, in violet, the same by the movement the camera sees.
 -- @about.ru Есть ли кто в комнате, по радару LD2410 на модуле Sense. Слева сам радар: бежит волна, и на том
 -- @about.ru расстоянии, где человек, загорается дуга. Справа сколько времени в комнате кто-то был: сегодня
--- @about.ru по часам и за последние семь дней.
+-- @about.ru по часам и за последние семь дней. Рядом фиолетовым то же по движению, которое видит камера.
 -- @control.en knob press: Nothing: this screen does not use the button.
 -- @control.ru knob press: Ничего: этот экран кнопку не использует.
 -- @function.en An arc, not a dot: this radar knows how far somebody is, not on which side
--- @function.en Orange moves, green keeps still
+-- @function.en Orange moves, green keeps still; violet is the camera, it sees movement only and nothing in the dark
 -- @function.ru Дуга, а не точка: этот радар знает расстояние, но не сторону
--- @function.ru Оранжевый движется, зелёный неподвижен
+-- @function.ru Оранжевый движется, зелёный неподвижен; фиолетовый это камера, она видит только движение и не видит в темноте
 --
 -- radar.lua - `radar` is bound by the panel (src/link/room_radar.cpp). In the simulator, where there is none, a
 -- made-up evening plays. A panel without a radar says so and shows the week it has.
@@ -31,11 +31,12 @@ if not R then
     return 3, 2.1 + (t - 42) * .33
   end
   R = { now = function() local s, d = at(px.t() * PERIOD_S) return s, d, s > 1 and 0 or 1260, s == 3 and 80 or 5, s == 2 and 64 or 20 end,
-        piece = function(d, i) local h = i / 6
+        camera = function() local s = at(px.t() * PERIOD_S) return s == 3 and 2 or 1, s == 3 and 18 or .4, s == 3 and 0 or 25 end,
+        piece = function(d, i, eye) local h = i / 6
           if d == 0 and h > 19.4 then return nil end
-          if (h > 7 and h < 9.2) or (h > 12.5 and h < 14) or (h > 17.2 and h < 23.4) then return floor(400 + 200 * math.sin(i * 1.7)) end
+          if (h > 7 and h < 9.2) or (h > 12.5 and h < 14) or (h > 17.2 and h < 23.4) then return floor((400 + 200 * math.sin(i * 1.7)) * (eye and .45 or 1)) end
           return h < 7 and i % 23 == 0 and 60 or 0 end,
-        total = function(d) return ({ 20400, 31000, 18600, 27800, 9400, 36800, 24100 })[d + 1] end,
+        total = function(d, eye) return floor(({ 20400, 31000, 18600, 27800, 9400, 36800, 24100 })[d + 1] * (eye and .4 + d * .04 or 1)) end,
         weekday = function(d) return (0 - d) % 7 + 1 end }
 end
 
@@ -72,7 +73,8 @@ local function trail()                             -- once a second is enough
   end
 end
 
-local function fan(state, dist)
+local sway = 0                                    -- the camera's movement, 0..1; it glides
+local function fan(state, dist, eye, motion)
   local T = px.t() * PERIOD_S
   local here = state >= 2
   if here then
@@ -85,16 +87,19 @@ local function fan(state, dist)
   local wave = (T % 3) / 3 * (FAR + 1.2)           -- a wave out every three seconds
   local beat = heat > .5 and .8 + .2 * math.sin(T * 9) or .85 + .15 * math.sin(T * 1.6)       -- quick steps, slow breath
   local ar, ag, ab = 40 + 215 * heat, 235 - 95 * heat, 110 - 80 * heat
+  sway = sway + ((eye == 2 and min(1, .35 + motion / 25) or 0) - sway) * .12
+  local all = state == 0 and eye > 0 and sway or 0   -- it does not know how far: the whole fan
   local on = state > 0 and 1 or .35
   for q = 0, QN do
     local d = q / 4 / PPM
     local w = wave - d
-    local tail = state > 0 and w > 0 and w < 2 and (1 - w / 2) * (1 - w / 2) or 0
+    local tail = (state > 0 or all > .02) and w > 0 and w < 2 and (1 - w / 2) * (1 - w / 2) or 0
     local g = GRID[q]
     local r0, g0, b0 = (4 + 16 * g) * on, (16 + 48 * g) * on + 46 * tail, (20 + 44 * g) * on + 52 * tail
     local e = (d - shown) * PPM
     local a = e * e < 16 and lit * beat * exp(-e * e / 3.2) or 0
     if TRAIL[q] > a then a = TRAIL[q] end
+    if all > .02 then local v = all * (.25 + .75 * tail) r0, g0, b0 = r0 + 120 * v, g0 * (1 - all), b0 + 190 * v end
     RED[q], GREEN[q], BLUE[q] = floor(min(255, r0 + ar * a)), floor(min(255, g0 + ag * a)), floor(min(255, b0 + ab * a))
   end
   local pixel = px.pixel
@@ -102,6 +107,12 @@ local function fan(state, dist)
     if SH[i] == 2 then pixel(X[i], Y[i], floor(26 * on) + RED[q] // 2, floor(84 * on) + GREEN[q] // 2, floor(78 * on) + BLUE[q] // 2)
     else pixel(X[i], Y[i], RED[q], GREEN[q], BLUE[q]) end end
   px.rect(30, 60, 4, 3, 150, 235, 215, true)       -- the radar itself
+  if eye > 0 then                                  -- the camera, in the corner under the fan: how much of the view moves
+    local k = .4 + .6 * sway
+    local cr, cg, cb = floor(190 * k), floor(110 * k), floor(255 * k)
+    px.rect(1, 50, 7, 5, cr, cg, cb) px.pixel(8, 51, cr, cg, cb) px.pixel(8, 53, cr, cg, cb) px.pixel(4, 52, cr, cg, cb)
+    px.text(1, 55, floor(motion + .5) .. "%", cr, cg, cb, "pico")
+  end
 end
 
 local function ago(s)
@@ -114,7 +125,12 @@ local function mid(s, cx, y, r, g, b, f) px.text(floor(cx - px.width(s, f) / 2 +
 
 local function int(...) local a, b, c = ... return floor(a), floor(b), floor(c) end
 local FAR_BIG = { h = 13, w = 2, align = "c" }
-local function words(state, dist, since)
+local function words(state, dist, since, eye, moved)
+  if state == 0 and eye > 0 then
+    if eye == 2 then mid("ДВИЖЕНИЕ", 32, 3, 200, 130, 255, "5x7") else mid("ТИХО", 32, 3, 130, 110, 165, "5x7") end
+    mid(eye == 2 and "КАМЕРА" or ago(moved), 32, 14, 110, 85, 140, "small")
+    return
+  end
   if state == 0 then mid("НЕТ РАДАРА", 32, 6, 170, 90, 70, "small") return end
   if state == 1 then mid("НИКОГО", 32, 3, 120, 150, 165, "5x7") mid(ago(since), 32, 14, 80, 105, 120, "small") return end
   local r, g, b = 60 + 195 * heat, 235 - 75 * heat, 130 - 90 * heat
@@ -125,53 +141,59 @@ local function words(state, dist, since)
   mid(state == 3 and "ДВИЖЕТСЯ" or "НЕПОДВИЖНО", 32, 17, r7, g7, b7, "small")
 end
 
--- ---- the right half: today and the week. Counted anew every ten seconds.
+-- ---- the right half: today and the week, twice: the radar's in teal, upwards, the camera's in violet, downwards. Counted anew
+-- every ten seconds.
 local X0 = 70                                      -- 48 columns of half an hour
-local HALF, WEEK, WD, today, TOP = {}, {}, {}, nil, 1
 local LETTER = { "П", "В", "С", "Ч", "П", "С", "В" }
+local EYE = { { half = {}, week = {} }, { half = {}, week = {}, no = 1 } }
+local WD, TOP = {}, 1
 local function count()
-  for h = 0, 47 do
-    local s, any = 0, false
-    for i = h * 3, h * 3 + 2 do local v = R.piece(0, i) if v then s, any = s + v, true end end
-    HALF[h] = any and s / 1800 or -1
+  TOP = 3600
+  for _, e in ipairs(EYE) do
+    for h = 0, 47 do
+      local s, any = 0, false
+      for i = h * 3, h * 3 + 2 do local v = R.piece(0, i, e.no) if v then s, any = s + v, true end end
+      e.half[h] = any and s / 1800 or -1
+    end
+    for d = 0, 6 do e.week[d] = R.total(d, e.no) or -1 TOP = max(TOP, e.week[d]) end
   end
-  today, TOP = R.total(0), 3600
-  for d = 0, 6 do WEEK[d] = R.total(d) or -1 WD[d] = R.weekday(d) TOP = max(TOP, WEEK[d]) end
+  for d = 0, 6 do WD[d] = R.weekday(d) end
 end
 count()
 
-local DAY_BIG = { h = 13, w = 2, pal = px.palette{ { 0, 150, 255, 225 }, { 255, 30, 170, 150 } } }
+local function hours(s) return s >= 0 and string.format("%d:%02d", s // 3600, s // 60 % 60) or "--:--" end
 local function stats()
   px.line(65, 0, 65, 63, 16, 30, 40)
-  px.text(X0, 1, "СЕГОДНЯ", 95, 125, 150, "small")
-  local s = today
-  local t = s and string.format("%d:%02d", s // 3600, s // 60 % 60) or "--:--"
-  px.big(X0, 9, t, DAY_BIG)
-  if s then px.text(X0 + floor(px.bigwidth(t, DAY_BIG)) + 3, 14, "Ч", 95, 125, 150, "small") end
+  px.text(X0, -1, "СЕГОДНЯ", 95, 125, 150, "small")
+  local a, c = EYE[1], EYE[2]
+  px.text(X0, 7, "РАДАР", 40, 120, 105, "small") px.text(X0, 15, "КАМЕРА", 95, 65, 130, "small")
+  local ta, tc = hours(a.week[0]), hours(c.week[0])
+  px.text(X0 + 58 - px.width(ta, "5x7"), 7, ta, 110, 255, 215, "5x7") px.text(X0 + 58 - px.width(tc, "5x7"), 15, tc, 200, 130, 255, "5x7")
   local n = px.now()
   local cur = n and n.hour * 2 + n.min // 30 or -1
-  for h = 0, 47 do local v, x = HALF[h], X0 + h
-    if v > 0 then local k = max(1, floor(v * 10 + .5))
-      for y = 0, k - 1 do px.pixel(x, 36 - y, 20 + 5 * y, 120 + 13 * y, 110 + 4 * y) end
-    else px.pixel(x, 36, 14, v == 0 and 38 or 18, v == 0 and 44 or 22) end
-    if h == cur and frame % 15 < 9 then px.pixel(x, 38, 255, 190, 70) end
+  for h = 0, 47 do local x, v, w = X0 + h, a.half[h], c.half[h]
+    px.pixel(x, 33, 14, v >= 0 and 44 or 20, v >= 0 and 50 or 26)
+    if v > 0 then for y = 1, max(1, floor(v * 8 + .5)) do px.pixel(x, 33 - y, 20 + 5 * y, 130 + 14 * y, 118 + 6 * y) end end
+    if w > 0 then for y = 1, max(1, floor(w * 5 + .5)) do px.pixel(x, 33 + y, 110 + 14 * y, 62 + 9 * y, 170 + 14 * y) end end
+    if h == cur and frame % 15 < 9 then px.pixel(x, 33, 255, 190, 70) end
   end
-  for h = 0, 48, 12 do px.pixel(X0 + min(h, 47), 37, 70, 95, 115) end
-  px.text(X0, 39, "0", 70, 95, 115, "pico") mid("12", X0 + 24, 39, 70, 95, 115, "pico") px.text(X0 + 41, 39, "24", 70, 95, 115, "pico")
-  for d = 0, 6 do local x, v = X0 + (6 - d) * 7, WEEK[d]
-    local now = d == 0
-    if v >= 0 then local k = max(1, floor(v / TOP * 9 + .5)) px.rect(x, 56 - k, 5, k, now and 255 or 50, now and 180 or 120, now and 70 or 170, true)
-    else px.rect(x, 55, 5, 1, 18, 26, 34, true) end
-    local w = WD[d]
-    if w then px.text(x + 1, 56, LETTER[w], now and 255 or 85, now and 200 or 110, now and 110 or 130, "small") end
+  px.text(X0, 37, "0", 70, 95, 115, "pico") mid("12", X0 + 24, 37, 70, 95, 115, "pico") px.text(X0 + 41, 37, "24", 70, 95, 115, "pico")
+  for d = 0, 6 do local x, v, w = X0 + (6 - d) * 7, a.week[d], c.week[d]
+    local b = d == 0 and 1 or .62
+    if v < 0 and w < 0 then px.rect(x, 55, 5, 1, 18, 26, 34, true) end
+    if v >= 0 then local k = max(1, floor(v / TOP * 10 + .5)) px.rect(x, 56 - k, 3, k, floor(50 * b), floor(230 * b), floor(195 * b), true) end
+    if w >= 0 then local k = max(1, floor(w / TOP * 10 + .5)) px.rect(x + 3, 56 - k, 2, k, floor(185 * b), floor(115 * b), floor(250 * b), true) end
+    if WD[d] then px.text(x + 1, 56, LETTER[WD[d]], d == 0 and 255 or 85, d == 0 and 200 or 110, d == 0 and 110 or 130, "small") end
   end
 end
 
 function draw()
   local state, dist, since = R.now()
+  local eye, motion, moved = 0, 0, -1
+  if R.camera then eye, motion, moved = R.camera() end
   px.clear(0, 0, 0)
-  fan(state, dist)
-  words(state, dist, since)
+  fan(state, dist, eye, motion)
+  words(state, dist, since, eye, moved)
   frame = frame + 1
   if frame % 150 == 0 then count() end
   stats()

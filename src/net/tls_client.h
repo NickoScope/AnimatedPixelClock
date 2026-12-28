@@ -38,7 +38,8 @@ inline void soundRoomDone() {}
 class TlsClient : public WiFiClientSecure {
 public:
   // The context, 3 KB of it, in PSRAM: the library's constructor has taken it from the internal memory.
-  explicit TlsClient(bool askForRoom = true) : ask_(askForRoom) {
+  // bySense false: never by the Sense, whose pipe carries one at a time: for a connection that stays.
+  explicit TlsClient(bool askForRoom = true, bool bySense = true) : ask_(askForRoom), may_(bySense) {
     if (void *p = heap_caps_malloc(sizeof(sslclient_context), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)) {
       memcpy(p, sslclient, sizeof(sslclient_context));
       delete sslclient;                      // the library's destructor deletes this one: free() takes both kinds
@@ -51,7 +52,7 @@ public:
   // The base's connect() with a time calls the one without, which is virtual: calling the former from here goes round for ever.
   int connect(const char *host, uint16_t port) override { return connect(host, port, _timeout > 0 ? _timeout : 10000); }
   int connect(const char *host, uint16_t port, int32_t ms) override {
-    if (pipeCan() && bySense(host, port, ms)) return 1;
+    if (may_ && pipeCan() && bySense(host, port, ms)) return 1;
     const Room r(ask_);
     _timeout = ms;
     return WiFiClientSecure::connect(host, port);
@@ -79,7 +80,7 @@ private:
     ~Room() { if (on) soundRoomDone(); }
     Room(const Room &) = delete;
   };
-  const bool ask_;
+  const bool ask_, may_;
   bool piped_ = false;
   // What start_ssl_client() of the library does, but the bytes go to the pipe and there is no socket.
   bool begin(const char *host) {
