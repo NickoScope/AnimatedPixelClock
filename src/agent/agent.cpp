@@ -41,6 +41,9 @@
 #include "../sdfiles/sd_files.h"
 #include "panel_photo.h"
 #include "screen_edit.h"
+#if defined(TRANSIT_ENABLED)
+#include "../transit/transitions.h"
+#endif
 #include "photo.h"
 #include "photo_view.h"
 #include "../night/night_clock.h"
@@ -791,6 +794,19 @@ struct PanelWorld : World, Card, Photos, Device {
     luaStoreRelease(src);
     return ok;
   }
+#if defined(TRANSIT_ENABLED)
+  // A transition changed in places, as a screen is.
+  bool transitWork(const char *name, Span in, Buf &out) {
+    char *src = nullptr; size_t n = 0; char err[300] = "";
+    if (!job([&] { src = transitRead(name, n); })) { out.put("панель занята"); return false; }
+    if (!src) { out.put("такой смены на панели нет"); return false; }
+    Buf body(pool, SCREEN_MOST); bool ok = false; String said = "панель занята";
+    if (!body.put(src, n) || !screen_edit(pool, body, json_get(in, "edits"), err, sizeof err)) out.put(err[0] ? err : "не хватило памяти");
+    else { job([&] { ok = transitAct("make", name, -1, -1, String(body.c_str()), said); }); out.put(said.c_str()); }
+    heap_caps_free(src);
+    return ok;
+  }
+#endif
   bool settings(Span in, Buf &out) override {
     Buf op(pool), name(pool), from(pool), to(pool);
     json_str(json_get(in, "action"), op); json_str(json_get(in, "name"), name); json_str(json_get(in, "from"), from); json_str(json_get(in, "to"), to);
@@ -799,7 +815,14 @@ struct PanelWorld : World, Card, Photos, Device {
     String said = "панель занята";
     bool ok = false;
     if (!strcmp(op.c_str(), "screen_edit") || (!strcmp(op.c_str(), "screen_code") && from.size())) return screenWork(op.c_str()[7] == 'e', name.c_str(), from.c_str(), to.c_str(), in, out);
+#if defined(TRANSIT_ENABLED)
+    if (!strcmp(op.c_str(), "transit") && !strcmp(to.c_str(), "edit")) return transitWork(name.c_str(), in, out);
+#endif
     job([&] { ok = settingsAct(op.c_str(), name.c_str(), json_int(json_get(in, "value"), -1), on, from.c_str(), to.c_str(), said); });
+    if (ok && !strcmp(to.c_str(), "code") && said.length() > 5600) {             // an answer to the model holds 6 KB
+      const int most = 5600, len = said.length(), parts = (len + most - 1) / most, k = constrain(json_int(json_get(in, "value"), 1), 1, parts);
+      said = String("часть ") + k + " из " + parts + ", другая: value\n" + said.substring((k - 1) * most, min(k * most, len));
+    }
     if (ok && (!strcmp(op.c_str(), "clock") || !strcmp(op.c_str(), "clip") || ((!strcmp(op.c_str(), "visualizer") || !strcmp(op.c_str(), "saver")) && on))) yields.store(true);
     out.put(said.c_str());
     return ok;

@@ -410,8 +410,7 @@ void change(const Recipe &r, Room &m, const uint8_t *a, const uint8_t *b, float 
 void begin(const Recipe &r, Room &m, const uint8_t *a, const uint8_t *b, uint32_t seed) {
   m.seed = seed;
   m.pieces = 0;
-  if (r.kind == SCENE) sceneBegin(m);
-  else if (r.kind == PIECES && r.cut != DUST) cutUp(r, m);
+  if (r.kind == PIECES && r.cut != DUST) cutUp(r, m);
   else for (int i = 0; i < N; i++) {
     float v = r.order == DARK ? 1 - (a[i * 3] * 3 + a[i * 3 + 1] * 6 + a[i * 3 + 2]) / 2550.f : turnOf(r, i % W, i / W, seed);
     m.delay[i] = (uint8_t)(clamp(v, 0, 1) * 255);
@@ -438,37 +437,16 @@ void draw(const Recipe &r, Room &m, const uint8_t *a, const uint8_t *b, float t,
   case WARP: bend(r, m, a, b, t, out); break;
   case MORPH: change(r, m, a, b, t, out); break;
   case FOLD: leaf(r, a, b, t, out); break;
-  case SCENE: sceneDraw(r, m, a, b, t, out); break;
   case MOSAIC: mosaic(r, m, a, b, t, out); break;
   default: cube(r, a, b, t, out);
   }
 }
 
-// ================================================================ a recipe from its text
 namespace {
-const char *const kKind[] = {"pieces", "mask", "warp", "morph", "fold", "cube", "mosaic", "scene", nullptr};
-const char *const kCut[] = {"dust", "grid", "brick", "tri", "hex", "jigsaw", "shard", "columns", "rows", "rings", "sectors", nullptr};
-const char *const kOrder[] = {"together", "random", "left", "right", "up", "down", "corner", "center", "edge", "spiral", "noise", "checker", "blinds", "clock", "diamond", "heart", "star", "dark", nullptr};
-const char *const kEase[] = {"linear", "in", "out", "inout", "back", "bounce", nullptr};
-const char *const kWho[] = {"out", "in", "both", nullptr};
-const char *const kMood[] = {"auto", "fire", "ice", "acid", "spark", "glass", "wood", "sand", "wind", "slide", "cards", "paper", "magic", "water", "machine", "tube", "chime", "thunder", "sea", "steps", "airy", "film", "boom", "blip", "theremin", "lens", nullptr};
-const char *const kScene[] = {"cloud", "storm", "wave", "campfire", "snow", "balloon", "runs", "butterfly", "smoke", "wand", "curtain", "twister", "vhold", "testcard", "film_run", "film_speed", "film_melt", "film_tear", "focus", "meteor", "hyper", "ufo", "jaws", "salute", "kaleido", "munch", "dragon", nullptr};
-const char *const kBy[] = {"light", "hue", "random", nullptr};
-int word(JsonVariantConst v, const char *const *list, int def) {
-  if (v.isNull()) return def;
-  const char *s = v | "";
-  for (int i = 0; list[i]; i++) if (!strcmp(list[i], s)) return i;
-  return -1;
-}
-float num(JsonObjectConst o, const char *k, float def, float lo, float hi) { return clamp(o[k] | def, lo, hi); }
-int32_t colour(JsonVariantConst v) {
-  const char *s = v | "";
-  if (*s == '#') s++;
-  uint32_t c = 0; int n = 0;
-  for (; s[n]; n++) { const char q = s[n] | 32; const int d = q >= '0' && q <= '9' ? q - '0' : q >= 'a' && q <= 'f' ? q - 'a' + 10 : -1; if (d < 0) return -2; c = c << 4 | d; }
-  return n == 6 ? (int32_t)c : -2;
-}
-// What it is like, by what it does: how it sounds and what the strip shows (transit_score.h).
+const char *const kMood[] = {"auto", "fire", "ice", "acid", "spark", "glass", "wood", "sand", "wind", "slide", "cards", "paper", "magic", "water", "machine", "tube", "chime", "thunder", "sea", "steps", "airy", "film", "boom", "blip", "theremin", "lens", "shutter", "bursts", "jaws", "jump", nullptr};
+}  // namespace
+const char *nameOf(Mood m) { return m < MOODS ? kMood[m] : "?"; }
+Mood moodNamed(const char *s) { for (int i = 1; i < MOODS; i++) if (!strcmp(kMood[i], s)) return (Mood)i; return AUTO; }
 Mood moodOf(const Recipe &r) {
   const Motion &g = r.who == COMES ? r.come : r.go;
   switch (r.kind) {
@@ -493,76 +471,21 @@ Mood moodOf(const Recipe &r) {
     if (r.glitch != 0 || r.pixel != 0) return MACHINE;
     return r.wave != 0 ? WATER : WIND;
   case MORPH: case MOSAIC: return MAGIC;
-  case SCENE: {
-    static const Mood kOf[] = {AIRY, THUNDER, SEA, FIRE, ICE, AIRY, STEPS, MAGIC, SAND, MAGIC, PAPER, WIND, TUBE, TUBE, FILM, FILM, FILM, FILM, LENS, BOOM, BOOM, THEREMIN, BOOM, BOOM, MAGIC, BLIP, FIRE};
-    return kOf[r.scene];
-  }
   case FOLD: return PAPER;
   default: return SLIDE;
   }
 }
-const char *motion(JsonObjectConst o, Motion &g) {
-  g.dx = num(o, "dx", 0, -300, 300); g.dy = num(o, "dy", 0, -300, 300); g.gravity = num(o, "gravity", 0, -400, 400); g.burst = num(o, "burst", 0, -200, 300);
-  g.jitter = num(o, "jitter", 0, 0, 200); g.lift = num(o, "lift", 0, -80, 80); g.spin = num(o, "spin", 0, -6, 6); g.swirl = num(o, "swirl", 0, -6, 6); g.scale = num(o, "scale", 1, 0, 6);
-  g.fade = o["fade"] | false; g.flip = o["flip"] | false; g.tornado = o["tornado"] | false;
-  const int e = word(o["ease"], kEase, IN);
-  if (e < 0) return "ease: linear, in, out, inout, back или bounce";
-  g.ease = (Ease)e;
-  return nullptr;
-}
-}  // namespace
 
-const char *read(JsonObjectConst o, Recipe &r) {
-  memset(&r, 0, sizeof r);
-  const char *n = o["name"] | "";
-  if (strlen(n) < 2 || strlen(n) >= sizeof r.name) return "name: от 2 до 31 знака";
-  strcpy(r.name, n);
-  const char *ru = o["ru"] | n;
-  size_t len = strlen(ru);
-  if (len >= sizeof r.ru) { len = sizeof r.ru - 1; while (len && (ru[len] & 0xC0) == 0x80) len--; }      // on a letter's border
-  memcpy(r.ru, ru, len);
-  int k;
-  if ((k = word(o["kind"], kKind, -1)) < 0) return "kind: pieces, mask, warp, morph, fold, cube, mosaic или scene";
-  r.kind = (Kind)k;
-  r.ms = (uint16_t)num(o, "ms", 1300, 300, 4000);
-  if ((k = word(o["order"], kOrder, r.kind == MASK ? LEFT : TOGETHER)) < 0) return "order: together, random, left, right, up, down, corner, center, edge, spiral, noise, checker, blinds, clock, diamond, heart, star, dark";
-  r.order = (Order)k;
-  r.ox = num(o, "ox", .5f, -.5f, 1.5f); r.oy = num(o, "oy", .5f, -.5f, 1.5f);
-  r.spread = num(o, "spread", r.order == TOGETHER ? 0 : .5f, 0, .92f);
-  r.noise = num(o, "noise", 0, 0, 1);
-  r.via = -1;
-  if (!o["via"].isNull() && (r.via = colour(o["via"])) < 0) return "via: цвет вида #FFFFFF";
-  if ((k = word(o["ease"], kEase, r.kind == PIECES ? IN : INOUT)) < 0) return "ease: linear, in, out, inout, back или bounce";
-  r.ease = (Ease)k;
-  if (r.kind == PIECES) {
-    if ((k = word(o["cut"], kCut, GRID)) < 0) return "cut: dust, grid, brick, tri, hex, jigsaw, shard, columns, rows, rings, sectors";
-    r.cut = (Cut)k;
-    r.size = (uint8_t)num(o, "size", r.cut == DUST ? 1 : 16, r.cut == DUST ? 1 : r.cut == COLUMNS || r.cut == ROWS || r.cut == RINGS ? 1 : 6, 64);
-    if (r.cut == TRI && r.size < 8) r.size = 8;
-    if (r.cut == DUST && r.size > 4) r.size = 4;
-    if ((k = word(o["who"], kWho, LEAVES)) < 0) return "who: out, in или both";
-    r.who = (Who)k;
-    if (const char *e = motion(o, r.go)) return e;
-    if (const char *e = motion(o["then"].is<JsonObjectConst>() ? o["then"].as<JsonObjectConst>() : o, r.come)) return e;
-    const Motion &g = r.who == COMES ? r.come : r.go;
-    if (!g.flip && !g.tornado && !g.fade && !g.dx && !g.dy && !g.gravity && !g.burst && !g.jitter && !g.swirl && g.scale > .1f) return "куски никуда не деваются: нужен dx, dy, gravity, burst, swirl, scale 0, fade, flip или tornado";
+void cloudOf(uint8_t *out, uint32_t seed) {                          // noise in three sizes, joined at the edges
+  for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
+    float v = 0;
+    static const struct { uint8_t z; float k; } O[] = {{16, .55f}, {8, .3f}, {4, .15f}};
+    for (const auto &o : O) {
+      const int nx = W / o.z, ny = H / o.z, i = x / o.z, j = y / o.z; const float fx = smooth((float)(x % o.z) / o.z), fy = smooth((float)(y % o.z) / o.z);
+      const auto g = [&](int p, int q) { return rnd(seed + o.z * 100003u + (q % ny) * 131 + p % nx); };
+      v += o.k * mix(mix(g(i, j), g(i + 1, j), fx), mix(g(i, j + 1), g(i + 1, j + 1), fx), fy);
+    }
+    out[y * W + x] = (uint8_t)(clamp((v - .5f) * 1.5f + .5f, 0, 1) * 255);
   }
-  if ((k = word(o["scene"], kScene, 0)) < 0) return "scene: cloud, storm, wave, campfire, snow, balloon, runs, butterfly, smoke, wand, curtain, twister, vhold, testcard, film_run, film_speed, film_melt, film_tear"
-    ", focus, meteor, hyper, ufo, jaws, salute, kaleido, munch, dragon";
-  r.scene = (Scene)k; r.rare = o["rare"] | false;
-  if (r.kind == MOSAIC) r.size = (o["size"] | 16) <= 8 ? 8 : 16;
-  r.soft = num(o, "soft", .06f, 0, 1); r.lens = num(o, "lens", 0, -30, 30); r.count = (uint8_t)num(o, "count", 8, 1, 32); r.edgeWidth = num(o, "edgewidth", .1f, .01f, .4f);
-  for (JsonVariantConst c : o["edge"].as<JsonArrayConst>()) { const int32_t v = colour(c); if (v < 0) return "edge: до пяти цветов вида #FF8800"; if (r.edges < 5) r.edge[r.edges++] = (uint32_t)v; }
-  if (r.kind == MASK && r.order == TOGETHER) r.soft = 1;
-  r.swirl = num(o, "swirl", 0, -4, 4); r.zoom = num(o, "zoom", 0, -8, 8); r.shiftx = num(o, "shiftx", 0, -1, 1); r.shifty = num(o, "shifty", 0, -1, 1);
-  r.wave = num(o, "wave", 0, 0, 24); r.freq = num(o, "freq", .2f, .02f, 1.5f); r.glitch = num(o, "glitch", 0, 0, 90); r.split = num(o, "split", 0, 0, 20); r.pixel = num(o, "pixel", 0, 0, 31);
-  r.squash = (o["squash"] | false) ? 1 : 0;
-  r.angle = num(o, "angle", 0, -180, 180); r.arc = num(o, "arc", 0, -60, 60);
-  if ((k = word(o["by"], kBy, 0)) < 0) return "by: light, hue или random";
-  r.by = (uint8_t)k;
-  if ((k = word(o["mood"], kMood, AUTO)) < 0) return "mood: auto, fire, ice, acid, spark, glass, wood, sand, wind, slide, cards, paper, magic, water, machine, tube, chime, thunder, sea, steps, airy, film, boom, blip, theremin, lens";
-  r.mood = k == AUTO ? moodOf(r) : (Mood)k;
-  return nullptr;
 }
-const char *nameOf(Mood m) { return m < MOODS ? kMood[m] : "?"; }
 }  // namespace transit

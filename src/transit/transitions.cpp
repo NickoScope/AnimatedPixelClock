@@ -2,120 +2,106 @@
 #if defined(TRANSIT_ENABLED)
 #include <LittleFS.h>
 #include <WebServer.h>
+#include <esp_heap_caps.h>
 #include <esp_random.h>
+#include <esp_task_wdt.h>
 #include "../debug/dbg_log.h"
-#include "../agent/agent.h"
 #include "../display/display.h"
 #include "../link/lights.h"
 #include "../link/link.h"
 #include "../link/sense.h"
+#include "../lua/lua_effects.h"
 #include "../night/night_clock.h"
 #include "../panel/panel.h"
 #include "../sound/sound.h"
 #include "../util/psram_json.h"
 #include "../util/psram_state.h"
 #include "../web/web.h"
-#include "transit.h"
-#include "transit_book.h"
+#include "tr_lua.h"
 #include "transit_page.h"
 #include "transit_score.h"
 extern WebServer server;
 
 namespace {
 using namespace transit;
-const int kOwn = 30, kAll = kTransitBookN + kOwn;
+const int kMost = 240; const size_t kBytes = 49152;
 const char *const kFolder = "/transit", *const kState = "/transit/.state";
-static_assert(kTransitBookN + kOwn <= 128, "the marks are 128 bits");
 
-struct Pictures { uint8_t a[N * 3], b[N * 3], out[N * 3]; Room room; Recipe r, trial; Score score; char own[kOwn][32]; };
+struct Item { char name[32], ru[96]; uint16_t ms; uint32_t bytes; bool plain, agent, off, used, broken; };
+struct Pictures { uint8_t a[N * 3], b[2][N * 3]; Score score; Item item[kMost]; };
 PSRAM_OBJECT(Pictures, P);
 struct {
-  uint32_t off[4], used[4];                           // a bit each: the book's by its place, then the own by theirs
-  uint32_t key, changeMs, startMs, waitMs, newMs, saveMs;
-  uint32_t runs, frames, us, worstUs;
+  uint32_t key, changeMs, startMs, waitMs, newMs, saveMs, runs, frames, us, worstUs;
   uint16_t ms, speed;
-  int16_t  last, forced;
-  uint8_t  owns, said, round;                         // round: how many times all have been; the plain ones come in every third
-  bool     on, sound, light, waiting, running, hand, dirty;
-} S = {{}, {}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 100, -1, -1, 0, 0, 1, true, true, true, false, false, false, false};
+  int16_t  n, now, last, forced;
+  uint8_t  said, round, b;                            // round: how many times all have been; the plain ones come in every third
+  bool     on, sound, light, waiting, running, hand, dirty, scored;
+} S = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 100, 0, -1, -1, -1, 0, 1, 0, true, true, true, false, false, false, false, false};
 
-bool marked(const uint32_t *w, int i) { return w[i >> 5] >> (i & 31) & 1; }
-void set(uint32_t *w, int i, bool v) { if (v) w[i >> 5] |= 1u << (i & 31); else w[i >> 5] &= ~(1u << (i & 31)); }
-bool plain(int i) { return i < kTransitBookN && strstr(kTransitBook[i], "\"rare\":true"); }
-bool open(int i) { return !marked(S.off, i) && !marked(S.used, i) && !(S.round % 3 && plain(i)); }
-int  count() { return kTransitBookN + S.owns; }
-String file(const char *name) { return String(kFolder) + "/" + name + ".json"; }
-bool textOf(int i, String &t) {
-  if (i < kTransitBookN) { t = kTransitBook[i]; return true; }
-  File f = LittleFS.open(file(P.own[i - kTransitBookN]), "r");
-  if (!f) return false;
-  t = f.readString();
-  return t.length() > 0;
-}
-const char *load(int i, Recipe &r) {
-  String t;
-  JsonDocument d(psramJson());
-  if (!textOf(i, t) || deserializeJson(d, t)) return "не читается";
-  return read(d.as<JsonObjectConst>(), r);
-}
-int inBook(const String &name) {
-  for (int i = 0; i < kTransitBookN; i++) if (!strncasecmp(kTransitBook[i] + 9, name.c_str(), name.length()) && kTransitBook[i][9 + name.length()] == '"') return i;      // {"name":"
-  return -1;
-}
-int find(const String &name) {
-  const int b = inBook(name);
-  if (b >= 0) return b;
-  for (int i = 0; i < S.owns; i++) if (name.equalsIgnoreCase(P.own[i])) return kTransitBookN + i;
-  if (name.length() && (uint8_t)name[0] >= 0xC0) for (int i = 0; i < count(); i++) if (!load(i, P.trial) && name.equalsIgnoreCase(P.trial.ru)) return i;      // by its Russian name; P.trial is another afterwards
-  return -1;
-}
-void nameOfOne(int i, char *out) {
-  if (i >= kTransitBookN) { strlcpy(out, P.own[i - kTransitBookN], 32); return; }
-  const char *p = kTransitBook[i] + 9; int n = 0;
-  while (p[n] != '"' && n < 31) { out[n] = p[n]; n++; }
-  out[n] = 0;
-}
+String file(const char *name) { return String(kFolder) + "/" + name + ".lua"; }
+bool goodName(const char *n) { const size_t k = strlen(n); if (k < 2 || k > 31) return false; for (; *n; n++) if (!((*n >= 'a' && *n <= 'z') || (*n >= '0' && *n <= '9') || *n == '_')) return false; return true; }
+int find(const String &name) { for (int i = 0; i < S.n; i++) if (name.equalsIgnoreCase(P.item[i].name) || (name.length() && name.equalsIgnoreCase(P.item[i].ru))) return i; return -1; }
 
+// What a script says of itself: "-- @ru ..." in its head, and its PERIOD.
+void head(const char *t, Item &x) {
+  const auto after = [&](const char *key, char *o, size_t cap) {
+    const char *p = strstr(t, key); o[0] = 0; if (!p) return;
+    p += strlen(key); while (*p == ' ') p++;
+    size_t k = 0; while (p[k] && p[k] != '\n' && p[k] != '\r' && k < cap - 1) { o[k] = p[k]; k++; }
+    while (k && (o[k - 1] & 0xC0) == 0x80 && k == cap - 1) k--;      // on a letter's border
+    o[k] = 0;
+  };
+  after("-- @ru ", x.ru, sizeof x.ru); if (!x.ru[0]) strlcpy(x.ru, x.name, sizeof x.ru);
+  x.plain = strstr(t, "-- @plain") != nullptr; x.agent = strstr(t, "-- @by agent") != nullptr;
+  const char *p = strstr(t, "\nPERIOD"); if (p && (p = strchr(p, '='))) x.ms = (uint16_t)constrain((int)(atof(p + 1) * 1000), 300, 8000); else x.ms = 1500;
+}
+void scan() {                                                        // names and heads; what is known of them stays
+  File d = LittleFS.open(kFolder);
+  int n = 0;
+  char *t = (char *)heap_caps_malloc(1025, MALLOC_CAP_SPIRAM); Item *was = (Item *)heap_caps_malloc(sizeof P.item, MALLOC_CAP_SPIRAM); const int had = S.n;
+  if (t && was) {
+    memcpy(was, P.item, sizeof P.item);
+    for (File f = d ? d.openNextFile() : File(); f && n < kMost; f = d.openNextFile()) {
+      const String s = f.name(); if (!s.endsWith(".lua") || s.length() > 35) continue;
+      Item &x = P.item[n]; memset(&x, 0, sizeof x); strlcpy(x.name, s.substring(0, s.length() - 4).c_str(), sizeof x.name);
+      if (!goodName(x.name)) continue;
+      x.bytes = f.size(); const int k = f.read((uint8_t *)t, 1024); t[k > 0 ? k : 0] = 0; head(t, x);
+      for (int i = 0; i < had; i++) if (!strcmp(was[i].name, x.name)) { x.off = was[i].off; x.used = was[i].used; }
+      n++; esp_task_wdt_reset();
+    }
+    S.n = n; S.last = S.now = S.forced = -1;
+  }
+  heap_caps_free(t); heap_caps_free(was);
+}
 void save() {
   JsonDocument d(psramJson());
   d["on"] = S.on; d["sound"] = S.sound; d["light"] = S.light; d["speed"] = S.speed; d["round"] = S.round;
   JsonArray off = d["off"].to<JsonArray>(), used = d["used"].to<JsonArray>();
-  char n[32];
-  for (int i = 0; i < count(); i++) { nameOfOne(i, n); if (marked(S.off, i)) off.add(n); if (marked(S.used, i)) used.add(n); }      // by name: a new firmware may have them in another order
+  for (int i = 0; i < S.n; i++) { if (P.item[i].off) off.add(P.item[i].name); if (P.item[i].used) used.add(P.item[i].name); }
   File f = LittleFS.open("/transit/.new", "w");
   const bool ok = f && serializeJson(d, f) > 0;
   f.close();
   if (ok) LittleFS.rename("/transit/.new", kState);
   S.dirty = false; S.saveMs = millis();
 }
-void owns() {
-  S.owns = 0;
-  File d = LittleFS.open(kFolder);
-  for (File f = d ? d.openNextFile() : File(); f && S.owns < kOwn; f = d.openNextFile()) {
-    const String n = f.name(), own = n.substring(0, n.length() - 5);
-    if (n.endsWith(".json") && n.length() > 5 && n.length() < 37 && inBook(own) < 0) strlcpy(P.own[S.owns++], own.c_str(), 32);      // a new firmware may bring one of the same name
-  }
-}
 
 // One that has not been yet, by chance; when all have, all are new again but the last.
+bool open(int i) { const Item &x = P.item[i]; return !x.off && !x.used && !x.broken && !(S.round % 3 && x.plain); }
 int pick() {
-  if (S.forced >= 0) { const int i = S.forced; S.forced = -1; return i < count() ? i : -1; }
+  if (S.forced >= 0) { const int i = S.forced; S.forced = -1; return i < S.n ? i : -1; }
   for (int again = 0; again < 4; again++) {
     int n = 0;
-    for (int i = 0; i < count(); i++) n += open(i);
-    if (n) {
-      int k = esp_random() % n;
-      for (int i = 0; i < count(); i++) if (open(i) && !k--) return i;
-    }
-    memset(S.used, 0, sizeof S.used); S.round++;
+    for (int i = 0; i < S.n; i++) n += open(i);
+    if (n) { int k = esp_random() % n; for (int i = 0; i < S.n; i++) if (open(i) && !k--) return i; }
+    S.round++;
     int free = 0;
-    for (int i = 0; i < count(); i++) free += !marked(S.off, i);
-    if (free > 1 && S.last >= 0) set(S.used, S.last, true);
+    for (int i = 0; i < S.n; i++) { P.item[i].used = false; free += !P.item[i].off && !P.item[i].broken; }
+    if (!free) return -1;
+    if (free > 1 && S.last >= 0) P.item[S.last].used = true;
   }
   return -1;
 }
-void blit(const uint8_t *p) { displayWrite(p); }
-void stop() { S.running = S.waiting = false; S.said = 255; }
+void stop() { if (S.running || S.waiting) luaTransitClose(); S.running = S.waiting = false; S.said = 255; }
 
 void play(const Sound &s) {
 #if defined(SOUND_ENABLED)
@@ -123,40 +109,54 @@ void play(const Sound &s) {
   soundTouch(s.wave < 0 ? nullptr : &t, s.program, s.key, s.velocity, s.seconds, s.pan);
 #endif
 }
-void start() {
-  begin(P.r, P.room, P.a, P.b, esp_random());
-  const Look from = look(P.a), to = look(P.b);
-  S.said = 255;
-  if (S.sound) { score(P.r, P.room, P.b, from, to, esp_random(), P.score); S.said = 0; }
+// Sound and light, once the script has drawn its first frame: by then tr.run has cut its pieces.
+void accompany() {
+  S.scored = true;
+  char mood[16]; float climax, seconds; bool silent;
+  luaTransitWords(mood, sizeof mood, &climax, &silent, &seconds);
+  const TransitStage *g = luaTransitStage();
+  Script x = {moodNamed(mood), (float)S.ms, climax, g ? &g->recipe : nullptr, g ? &g->room : nullptr};
+  if (x.mood == AUTO) x.mood = g ? moodOf(g->recipe) : MAGIC;
+  const Look from = look(P.a), to = look(P.b[S.b]);
+  if (S.sound && !silent) { score(x, P.b[S.b], from, to, esp_random(), P.score); S.said = 0; }
 #if defined(XIAO_LINK_ENABLED)
-  if (S.light && linkPart("leds") && (senseAuto() & AUTO_EVENTS)) {
-    const Glow g = glow(P.r, from, to);
-    LightWish w; w.effect = lights::byName(g.effect); w.rgb = (int)g.a; w.rgb2 = (int)g.b; w.bright = g.bright; w.speed = g.speed;
+  if (S.light && !silent && linkPart("leds") && (senseAuto() & AUTO_EVENTS)) {
+    const Glow l = glow(x, from, to);
+    LightWish w; w.effect = lights::byName(l.effect); w.rgb = (int)l.a; w.rgb2 = (int)l.b; w.bright = l.bright; w.speed = l.speed;
     String said;
     if (w.effect > 0) senseLightFor(w, nullptr, (S.ms + 900) / 1000, said);
   }
 #endif
-  S.waiting = false; S.running = true; S.startMs = S.newMs = millis(); S.runs++; S.frames = 0; S.us = 0;
 }
 }  // namespace
 
 bool transitRunning() { return S.running || S.waiting; }
+char *transitRead(const char *name, size_t &n) {
+  n = 0;
+  File f = LittleFS.open(file(name), "r");
+  if (!f || f.size() > kBytes) return nullptr;
+  char *p = (char *)heap_caps_malloc(f.size() + 1, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  if (!p) return nullptr;
+  n = f.read((uint8_t *)p, f.size()); p[n] = 0;
+  return p;
+}
 
 void transitBegin() {
   if (!LittleFS.exists(kFolder)) LittleFS.mkdir(kFolder);
-  owns();
+  scan();
   File f = LittleFS.open(kState, "r");
   JsonDocument d(psramJson());
   if (f && !deserializeJson(d, f)) {
     S.on = d["on"] | true; S.sound = d["sound"] | true; S.light = d["light"] | true; S.speed = constrain(d["speed"] | 100, 40, 250); S.round = d["round"] | 1;
-    for (JsonVariant v : d["off"].as<JsonArray>()) { const int i = find(v | ""); if (i >= 0) set(S.off, i, true); }
-    for (JsonVariant v : d["used"].as<JsonArray>()) { const int i = find(v | ""); if (i >= 0) set(S.used, i, true); }
+    for (JsonVariant v : d["off"].as<JsonArray>()) { const int i = find(v | ""); if (i >= 0) P.item[i].off = true; }
+    for (JsonVariant v : d["used"].as<JsonArray>()) { const int i = find(v | ""); if (i >= 0) P.item[i].used = true; }
   }
+  dbgLogf("[transit] %d scripts\n", S.n);
 }
 
 void transitLoop() {
   if (S.running && S.said < P.score.n) {
-    const uint32_t at = (millis() - S.startMs) * P.r.ms / S.ms;
+    const uint32_t at = millis() - S.startMs;
     while (S.said < P.score.n && P.score.s[S.said].ms <= at) play(P.score.s[S.said++]);
   }
   if (S.dirty && !S.running && millis() - S.saveMs > 1800000) save();      // the marks: twice an hour, the flash wears
@@ -169,114 +169,123 @@ bool transitBefore(uint32_t key, bool may, bool hand) {
     S.key = key; S.changeMs = now;
     stop();
     if (may && S.on && !quick) {
-      const int i = pick();
-      if (i >= 0 && !load(i, P.r)) {
-        S.last = i; S.hand = hand;
-        S.ms = (uint16_t)constrain(P.r.ms * 100 / S.speed * (hand ? 3 : 4) / 4, 250, 6000);
-        S.waiting = displayRead(P.a, true); S.waitMs = now;
-        set(S.used, i, true); S.dirty = true;
+      const int i = pick(); size_t n = 0;
+      char *src = i >= 0 ? transitRead(P.item[i].name, n) : nullptr;
+      if (src && !displayRead(P.a, true)) { heap_caps_free(src); src = nullptr; }
+      if (src && luaTransitOpen(P.item[i].name, src, n, P.a, esp_random())) {
+        S.last = S.now = i; S.hand = hand; S.waiting = true; S.waitMs = now; P.item[i].used = true; S.dirty = true;
       }
     }
   }
   if (!may || !S.on) { stop(); return false; }
   if (S.running && now - S.startMs >= S.ms) {
-    S.running = false;
-    dbgLogf("[transit] %s: %u ms, %u frames of %u us, the longest %u\n", P.r.name, (unsigned)S.ms, (unsigned)S.frames, (unsigned)(S.us / (S.frames ? S.frames : 1)), (unsigned)S.worstUs);
-    S.worstUs = 0;
+    dbgLogf("[transit] %s: %u ms, %u frames shown, %u us each here, the longest %u\n", P.item[S.now].name, (unsigned)S.ms, (unsigned)S.frames, (unsigned)(S.us / (S.frames ? S.frames : 1)), (unsigned)S.worstUs);
+    stop();
   }
   return S.running && now - S.newMs < 160;                          // the new page moves meanwhile, six pictures a second
 }
 
 void transitAfter(bool ready) {
   if (S.waiting) {
-    if (!ready) {
-      if (millis() - S.waitMs > 4000) { stop(); return; }
-      blit(P.a);                                                    // the old screen stays until the new one has something to show
-      return;
-    }
-    displayRead(P.b, false);
-    start();
+    const int st = luaTransitState(); const uint32_t for_ = millis() - S.waitMs;
+    if (st < 0) { P.item[S.now].broken = true; stop(); return; }     // not again until the panel starts or the file is changed
+    if (for_ > 4000 || (ready && for_ > 2500)) { stop(); return; }
+    if (!ready || st != 2) { displayWrite(P.a); return; }             // the old screen stays until the new one has something to show
+    displayRead(P.b[S.b = 0], false);
+    char mood[16]; float climax, seconds; bool silent;
+    luaTransitWords(mood, sizeof mood, &climax, &silent, &seconds);
+    S.ms = (uint16_t)constrain(seconds * 1000 * 100 / S.speed * (S.hand ? .75f : 1.f), 250.f, 8000.f);
+    luaTransitPlay(P.b[0], S.ms);
+    S.waiting = false; S.running = true; S.scored = false; S.said = 255; S.startMs = S.newMs = millis(); S.runs++; S.frames = S.us = S.worstUs = 0;
   }
   if (!S.running) return;
+  if (luaTransitState() < 0) { P.item[S.now].broken = true; stop(); return; }
   const uint32_t us = micros(), now = millis();
-  if (now - S.newMs >= 160) { displayRead(P.b, false); S.newMs = now; }
-  draw(P.r, P.room, P.a, P.b, (float)(now - S.startMs) / S.ms, P.out);
-  blit(P.out);
+  if (now - S.newMs >= 160) { S.b ^= 1; displayRead(P.b[S.b], false); luaTransitPlay(P.b[S.b], S.ms); S.newMs = now; }
+  const uint8_t *f = luaTransitFrame();
+  displayWrite(f ? f : P.a);
+  if (f && !S.scored) accompany();
   const uint32_t took = micros() - us;
   S.frames++; S.us += took; if (took > S.worstUs) S.worstUs = took;
 }
 
+namespace {
+// Checked, tried between two pictures on the panel itself, and only then kept: as a screen is.
+bool keep(const String &name, const String &text, String &said) {
+  if (!goodName(name.c_str())) { said = "имя: от 2 до 31 знака, только a-z, 0-9 и _"; return false; }
+  if (text.length() < 20 || text.length() > kBytes) { said = "скрипт пуст или длиннее 48 КБ"; return false; }
+  int i = find(name); if (i >= 0 && name != P.item[i].name) i = -1;
+  if (i < 0 && S.n >= kMost) { said = "на панели уже 240 смен, удалите лишние"; return false; }
+  stop();
+  char err[200] = ""; uint16_t ms = 0;
+  if (!displayRead(P.a, true)) memset(P.a, 60, sizeof P.a);
+  for (int k = 0; k < N * 3; k++) P.b[0][k] = P.a[(k * 7 + 300) % (N * 3)];      // any other picture will do
+  if (!luaTransitTryStart(text.c_str(), text.length(), P.a, P.b[0], err, sizeof err)) { said = String("не принято: ") + err; return false; }
+  int r; while (!(r = luaTransitTryEnd(err, sizeof err, &ms))) { esp_task_wdt_reset(); vTaskDelay(pdMS_TO_TICKS(10)); }
+  if (r < 0) { said = String("не принято: ") + err; return false; }
+  File f = LittleFS.open("/transit/.part", "w");
+  const bool ok = f && f.print(text) == text.length();
+  f.close();
+  if (!ok || !LittleFS.rename("/transit/.part", file(name.c_str()))) { LittleFS.remove("/transit/.part"); said = "не записалось: нет места"; return false; }
+  if (i < 0) { i = S.n++; memset(&P.item[i], 0, sizeof(Item)); strlcpy(P.item[i].name, name.c_str(), sizeof P.item[i].name); }
+  Item &x = P.item[i]; x.bytes = text.length(); x.broken = x.used = false; head(text.c_str(), x);
+  said = String("смена ") + name + " («" + x.ru + "») на панели, кадр рисуется за " + ms + " мс" + (ms > 60 ? ", это медленно: будет идти рывками" : "");
+  return true;
+}
+}  // namespace
+
 bool transitAct(const String &op, const String &name, int value, int on, const String &text, String &said) {
-  const int i = name.length() ? find(name) : -1;
-  if (op == "make") {
-    JsonDocument d(psramJson());
-    if (deserializeJson(d, text) || !d.is<JsonObject>()) { said = "рецепт не читается как JSON"; return false; }
-    if (const char *e = read(d.as<JsonObjectConst>(), P.trial)) { said = e; return false; }
-    char n[32]; strlcpy(n, P.trial.name, sizeof n);
-    for (const char *p = n; *p; p++) if (!((*p >= 'a' && *p <= 'z') || (*p >= '0' && *p <= '9') || *p == '_')) { said = "name: только a-z, 0-9 и _"; return false; }
-    int k = find(n);
-    if (k >= 0 && k < kTransitBookN) { said = "такое имя у встроенной смены, возьми другое"; return false; }
-    if (k < 0 && S.owns >= kOwn) { said = "своих смен уже 30, удали лишнюю"; return false; }
-    String whole; serializeJson(d, whole);
-    if (whole.length() > 1500) { said = "рецепт длиннее 1500 знаков"; return false; }
-    File f = LittleFS.open(file(n), "w");
-    const bool ok = f && f.print(whole) == whole.length();
-    f.close();
-    if (!ok) { LittleFS.remove(file(n)); said = "не записалось"; return false; }
-    if (k < 0) { k = kTransitBookN + S.owns; strlcpy(P.own[S.owns++], n, 32); set(S.off, k, false); }
-    set(S.used, k, false); S.forced = (int16_t)k; save();
-    said = String("смена ") + n + " («" + P.trial.ru + "», " + P.trial.ms + " мс, звук и свет: " + nameOf(P.trial.mood) + ") сохранена и сыграет при ближайшей смене экрана";
-    return true;
-  }
-  if (op == "again") { memset(S.used, 0, sizeof S.used); save(); said = "все смены снова новые"; return true; }
+  if (op == "make") { if (!keep(name, text, said)) return false; S.forced = (int16_t)find(name); save(); said += "; сыграет при ближайшей смене экрана"; return true; }
+  if (op == "again") { for (int i = 0; i < S.n; i++) P.item[i].used = false; save(); said = "все смены снова новые"; return true; }
   if (op == "sound" && on >= 0) { S.sound = on; save(); said = on ? "смены звучат" : "смены без звука"; return true; }
   if (op == "light" && on >= 0) { S.light = on; save(); said = on ? "лента светит вместе со сменами" : "лента на смены не отвечает"; return true; }
   if (op == "speed") { if (value < 40 || value > 250) { said = "value от 40 до 250, 100 обычная"; return false; } S.speed = value; save(); said = String("скорость смен ") + value + " %"; return true; }
-  if (name.length() && i < 0) { said = "такой смены нет"; return false; }
+  const int i = name.length() ? find(name) : -1;
+  if (name.length() && i < 0) { said = "такой смены на панели нет"; return false; }
   if (i >= 0) {
-    char n[32]; nameOfOne(i, n);
-    if (op == "show") { S.forced = (int16_t)i; said = String("смена ") + n + " сыграет при ближайшей смене экрана"; return true; }
-    if (op == "code") return textOf(i, said);
+    Item &x = P.item[i];
+    if (op == "show") { S.forced = (int16_t)i; x.broken = false; said = String("смена ") + x.name + " сыграет при ближайшей смене экрана"; return true; }
+    if (op == "code") { size_t n; char *p = transitRead(x.name, n); if (!p) { said = "не читается"; return false; } said = p; heap_caps_free(p); return true; }
     if (op == "delete") {
-      if (i < kTransitBookN) { said = "она встроенная: её можно только выключить, on false"; return false; }
-      LittleFS.remove(file(n));
-      const int last = count() - 1;                                 // the last one takes its place
-      if (i != last) { strlcpy(P.own[i - kTransitBookN], P.own[last - kTransitBookN], 32); set(S.off, i, marked(S.off, last)); set(S.used, i, marked(S.used, last)); }
-      set(S.off, last, false); set(S.used, last, false); S.owns--; S.last = S.forced = -1; save();
-      said = String("смена ") + n + " удалена";
+      stop();
+      if (!LittleFS.remove(file(x.name))) { said = "не удалилась"; return false; }
+      said = String("смена ") + x.name + " удалена с панели; в галерее на GitHub она остаётся";
+      for (int k = i; k + 1 < S.n; k++) P.item[k] = P.item[k + 1];
+      S.n--; S.last = S.now = S.forced = -1; save();
       return true;
     }
-    if (on >= 0) { set(S.off, i, !on); save(); said = String("смена ") + n + (on ? " снова в игре" : " выключена"); return true; }
+    if (on >= 0) { x.off = !on; save(); said = String("смена ") + x.name + (on ? " снова в игре" : " выключена"); return true; }
   }
   if (!name.length() && on >= 0) { S.on = on; stop(); save(); said = on ? "смены экранов включены" : "экраны меняются сразу, без смен"; return true; }
   int off = 0, used = 0;
-  for (int k = 0; k < count(); k++) { off += marked(S.off, k); used += marked(S.used, k); }
-  said = String("смены ") + (S.on ? "включены" : "выключены") + ", скорость " + S.speed + " %, звук " + (S.sound ? "есть" : "нет") + ", лента " + (S.light ? "есть" : "нет") + "; всего " + count() + ", своих " + S.owns + ", выключено " + off + ", уже показано " + used + ":";
-  for (int k = 0; k < count(); k++) { char n[32]; nameOfOne(k, n); said += String(k ? ", " : " ") + n; if (marked(S.off, k)) said += " (выключена)"; if (k >= kTransitBookN) said += " (своя)"; }
+  for (int k = 0; k < S.n; k++) { off += P.item[k].off; used += P.item[k].used; }
+  said = String("смены ") + (S.on ? "включены" : "выключены") + ", скорость " + S.speed + " %, звук " + (S.sound ? "есть" : "нет") + ", лента " + (S.light ? "есть" : "нет") + "; на панели " + S.n + ", выключено " + off + ", в этом круге показано " + used + ":";
+  for (int k = 0; k < S.n; k++) { said += String(k ? ", " : " ") + P.item[k].name; if (P.item[k].off) said += " (выключена)"; if (P.item[k].agent) said += " (твоя)"; if (P.item[k].broken) said += " (с ошибкой)"; }
   return true;
 }
 
 void transitInfo(JsonObject o) {
-  o["on"] = S.on; o["runs"] = S.runs; o["all"] = count(); o["own"] = S.owns;
-  char n[32] = ""; if (S.last >= 0) nameOfOne(S.last, n);
-  o["last"] = n; o["frames"] = S.frames; o["frameUs"] = S.frames ? S.us / S.frames : 0;
+  o["on"] = S.on; o["runs"] = S.runs; o["all"] = S.n; o["last"] = S.last >= 0 ? P.item[S.last].name : "";
+  o["frames"] = S.frames; o["ms"] = S.ms; o["frameUs"] = S.frames ? S.us / S.frames : 0;
+  int bad = 0; for (int i = 0; i < S.n; i++) bad += P.item[i].broken;
+  o["broken"] = bad; if (bad) o["error"] = luaTransitError();
 }
 
 namespace {
 void refuse(int code, const char *why) { JsonDocument d; d["success"] = false; d["error"] = why; String s; serializeJson(d, s); server.send(code, "application/json", s); }
-void list() {
+void list(const char *said = nullptr) {
   JsonDocument d(psramJson());
-  d["success"] = true; d["on"] = S.on; d["sound"] = S.sound; d["light"] = S.light; d["speed"] = S.speed; d["most"] = kOwn;
+  d["success"] = true; if (said) d["said"] = said;
+  d["on"] = S.on; d["sound"] = S.sound; d["light"] = S.light; d["speed"] = S.speed; d["most"] = kMost;
   JsonArray a = d["list"].to<JsonArray>();
-  for (int i = 0; i < count(); i++) {
-    if (load(i, P.trial)) continue;
-    JsonObject o = a.add<JsonObject>();
-    char n[32]; nameOfOne(i, n);
-    o["name"] = n; o["ru"] = P.trial.ru; o["mood"] = nameOf(P.trial.mood); o["ms"] = P.trial.ms; o["kind"] = (int)P.trial.kind;
-    if (P.trial.rare) o["rare"] = true;
-    if (marked(S.off, i)) o["off"] = true;
-    if (marked(S.used, i)) o["used"] = true;
-    if (i >= kTransitBookN) o["own"] = true;
+  for (int i = 0; i < S.n; i++) {
+    const Item &x = P.item[i]; JsonObject o = a.add<JsonObject>();
+    o["name"] = x.name; o["ru"] = x.ru; o["ms"] = x.ms; o["bytes"] = x.bytes;
+    if (x.plain) o["plain"] = true;
+    if (x.agent) o["agent"] = true;
+    if (x.off) o["off"] = true;
+    if (x.used) o["used"] = true;
+    if (x.broken) o["broken"] = true;
   }
   String s; serializeJson(d, s);
   server.sendHeader("Cache-Control", "no-store");
@@ -286,36 +295,27 @@ void post() {
   if (webOriginForeign() || webHostForeign()) return refuse(403, "refused: this request came from another origin");
   if (!server.header("Content-Type").startsWith("application/json")) return refuse(415, "Content-Type must be application/json");
   JsonDocument in(psramJson());
-  if (server.clientContentLength() > 4096 || deserializeJson(in, server.arg("plain")) || !in.is<JsonObject>()) return refuse(400, "invalid JSON");
-#if defined(AGENT_ENABLED)
-  if (!agentPinOk(in["pin"] | (const char *)nullptr)) return;
-#endif
-  const String op = in["op"] | "", name = in["name"] | "";
+  if (server.clientContentLength() > 120000 || deserializeJson(in, server.arg("plain")) || !in.is<JsonObject>()) return refuse(400, "invalid JSON");
+  const String op = in["op"] | "", name = in["name"] | "", text = in["text"] | ""; String said;
+  if (op == "put") { if (!keep(name, text, said)) return refuse(400, said.c_str()); save(); return list(said.c_str()); }      // kept, not shown: for many in a row
   if (op.length() || name.length() || in["on"].is<bool>()) {
-    String text = in["text"] | "", said;
     if (!transitAct(op, name, in["value"] | -1, in["on"].is<bool>() ? in["on"].as<bool>() : -1, text, said)) return refuse(400, said.c_str());
-    if (op == "code") { JsonDocument d; d["success"] = true; d["text"] = said; String s; serializeJson(d, s); server.send(200, "application/json", s); return; }
     if (op == "show" || op == "make") panelNext();
   }
-  list();
+  list(said.c_str());
+}
+void source() {                                                      // as /api/lua/source: the file as it is
+  if (webHostForeign()) return refuse(403, "wrong host");
+  const int i = find(server.arg("name")); if (i < 0) return refuse(404, "no such transition");
+  File f = LittleFS.open(file(P.item[i].name), "r"); if (!f) return refuse(404, "no such file");
+  server.sendHeader("Cache-Control", "no-store");
+  server.streamFile(f, "text/plain; charset=utf-8");
 }
 }  // namespace
 void transitWebBegin() {
   server.on("/transit", HTTP_GET, []() { webSendPage(kTransitPage); });
   server.on("/api/transit", HTTP_GET, []() { if (webHostForeign()) return refuse(403, "wrong host"); list(); });
   server.on("/api/transit", HTTP_POST, post);
-#if defined(AGENT_TEST_HOST)
-  server.on("/api/transit/time", HTTP_GET, []() {                   // the test build only: how long a frame of each takes, from ?from= on, for 6 s
-    String o; const uint32_t t0 = millis();
-    for (int i = server.arg("from").toInt(); i < count() && millis() - t0 < 6000; i++) {
-      if (load(i, P.r)) continue;
-      const uint32_t u = micros(); begin(P.r, P.room, P.a, P.b, 5); const uint32_t b = micros() - u; uint32_t sum = 0, most = 0;
-      for (int k = 1; k < 6; k++) { const uint32_t v = micros(); draw(P.r, P.room, P.a, P.b, k / 6.f, P.out); const uint32_t d = micros() - v; sum += d; if (d > most) most = d; }
-      o += String(i) + " " + P.r.name + " " + b / 1000 + " " + sum / 5000 + " " + most / 1000 + "\n";
-    }
-    const uint32_t v = micros(); blit(P.out); o += String("blit ") + (micros() - v) / 1000; const uint32_t w = micros(); displayRead(P.b, false); o += String(" read ") + (micros() - w) / 1000 + "\n";
-    server.send(200, "text/plain", o);
-  });
-#endif
+  server.on("/api/transit/source", HTTP_GET, source);
 }
 #endif

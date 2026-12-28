@@ -64,6 +64,10 @@ public:
   bool        isOpen() const { return L_ != nullptr; }
   const char *error() const  { return err_; }
 
+  // A global of the script, after the load: a word, a number, or true. false: there is none such.
+  bool globalWord(const char *name, char *out, size_t cap);
+  bool globalNumber(const char *name, double *out);
+
   // Read once after the load. PERIOD: seconds that px.t() spans, default 60.
   // FPS: the effect's own frame cap, default LUA_FX_DEFAULT_FPS, 1..30.
   double  periodSeconds() const { return period_; }

@@ -42,18 +42,23 @@ struct Pen {
   void note(float t, int program, int key, float loud, float seconds, float pan) { put({at(t), -1, (uint8_t)program, (uint8_t)(key < 24 ? 24 : key > 108 ? 108 : key), (uint8_t)(20 + loud * 70), 0, 0, seconds, 0, pan}); }
   void tone(float t, int wave, float f0, float f1, float seconds, float vol, float pan) { put({at(t), (int8_t)wave, 0, 0, 0, f0, f1, seconds, vol, pan}); }
 };
-inline void score(const Recipe &r, const Room &m, const uint8_t *b, const Look &from, const Look &to, uint32_t seed, Score &o) {
+// What the panel knows of a script: its mood, how long it lasts, when it strikes (-1: it did not say), and the pieces if tr.run cuts any.
+struct Script { Mood mood; float ms, climax; const Recipe *r; const Room *m; };
+inline void score(const Script &a, const uint8_t *b, const Look &from, const Look &to, uint32_t seed, Score &o) {
+  static const Recipe kNone = {}; const Recipe &r = a.r ? *a.r : kNone;
   static const uint8_t kMajor[5] = {0, 2, 4, 7, 9}, kMinor[5] = {0, 3, 5, 7, 10};
   o.n = 0;
-  Pen p = {o, seed, (float)r.ms};
+  Pen p = {o, seed, a.ms};
   const uint8_t *scale = to.light > .28f ? kMajor : kMinor;         // a dark screen comes in a minor key
   const int root = 48 + (int)(to.hue * 11.99f);
   const auto key = [&](int step) { const int oct = step >= 0 ? step / 5 : -((4 - step) / 5); return root + oct * 12 + scale[step - oct * 5]; };
-  const float s = r.ms / 1000.f;
+  const float s = a.ms / 1000.f;
   int bell = 12;                                                     // of the last chord: a vibraphone
   // what is heard at each piece's own time
-  const bool comes = r.who == COMES, pieces = r.kind == PIECES && r.cut != DUST && m.pieces > 0;
+  const bool comes = r.who == COMES, pieces = a.r && a.m && r.kind == PIECES && r.cut != DUST && a.m->pieces > 0;
   const auto each = [&](int most, bool land, void (*hit)(Pen &, const Room::Piece &, float t, int key, float light)) {
+    if (!pieces) return;
+    const Room &m = *a.m;
     const int every = m.pieces / most + 1, first = every > 1 ? (int)(p.any() * every) : 0;
     for (int i = first; i < m.pieces; i += every) {
       const Room::Piece &q = m.p[i];
@@ -65,7 +70,7 @@ inline void score(const Recipe &r, const Room &m, const uint8_t *b, const Look &
       hit(p, q, t > .96f ? .96f : t, key(5 + (int)((H - q.cy) / H * 9)), light);
     }
   };
-  switch (r.mood) {
+  switch (a.mood) {
   case FIRE:
     p.tone(0, 3, 240, 700, s * .9f, .16f, 0);
     for (int i = 0; i < 22; i++) { const float t = .05f + .85f * p.any(); p.tone(t, 3, 2500 + 7000 * p.any(), 1200, .02f + .04f * p.any(), .10f + .16f * p.any(), p.any() * 1.6f - .8f); }
@@ -137,21 +142,19 @@ inline void score(const Recipe &r, const Room &m, const uint8_t *b, const Look &
     for (int i = 0; i < 16; i++) p.tone(i / 17.f, 2, 440 * powf(2, (key((int)(p.any() * 12)) - 57) / 12.f), 60 + 400 * p.any(), .04f, .06f, p.any() * 1.8f - .9f);
     break;
   case FILM: {                                                      // the claw pulls the film: a chatter, uneven where the film is
-    const float rate = r.scene == FILM_SPEED ? .5f : 0;
-    for (int i = 0; i < 24; i++) { float t = i / 25.f; t += rate * .06f * sinf(i * 1.9f); p.tone(t, 3, i & 1 ? 3600 : 2600, 900, .022f, r.scene >= FILM_MELT && t > .22f && t < .62f ? .05f : .15f, .2f); }
-    p.tone(0, 0, 96, r.scene == FILM_SPEED ? 60 : 104, s * .8f, .07f, 0);
-    if (r.scene == FILM_MELT) { p.tone(.14f, 3, 1200, 7000, s * .45f, .13f, 0); p.tone(.6f, 0, 240, 50, .3f, .2f, 0); }
-    if (r.scene == FILM_TEAR) { p.tone(.19f, 3, 13000, 1500, .10f, .42f, 0); for (int i = 0; i < 5; i++) p.tone(.25f + i * .06f, 3, 1500, 400, .05f, .22f, .5f); }      // the end slaps round
+    const float cut = a.climax;
+    for (int i = 0; i < 24; i++) { float t = i / 25.f; t += .012f * sinf(i * 1.9f); p.tone(t, 3, i & 1 ? 3600 : 2600, 900, .022f, cut >= 0 && t > cut && t < cut + .4f ? .05f : .15f, .2f); }
+    p.tone(0, 0, 96, 104, s * .8f, .07f, 0);
+    if (cut >= 0) { p.tone(cut, 3, 13000, 1500, .10f, .42f, 0); for (int i = 0; i < 5; i++) p.tone(cut + .06f + i * .06f, 3, 1500, 400, .05f, .22f, .5f); }      // the end slaps round
     break;
   }
-  case BOOM: {                                                      // it comes, it strikes at the picture's own moment, it rolls away
-    if (r.scene == SALUTE) {
-      for (int i = 0; i < 5; i++) { const float t = .20f + i * .115f, q = i & 1 ? .6f : -.6f; p.tone(t - .15f, 0, 700, 2600, s * .15f, .06f, q); p.tone(t, 3, 2400, 90, .5f, .36f, q); p.tone(t, 0, 95, 38, .3f, .3f, q); for (int k = 0; k < 3; k++) p.tone(t + .05f + .03f * k, 3, 9000, 3000, .03f, .12f, q); }
-      break;
-    }
-    const float at = r.scene == METEOR ? .36f : r.scene == HYPER ? .72f : r.scene == JAWS ? .40f : .45f;
-    p.tone(0, 3, r.scene == HYPER ? 300 : 3000, r.scene == HYPER ? 9000 : 700, s * at, .2f, .4f); p.tone(0, 0, r.scene == JAWS ? 55 : 900, r.scene == JAWS ? 75 : r.scene == HYPER ? 2400 : 160, s * at, .15f, 0);
-    if (r.scene == JAWS) for (int i = 0; i < 5; i++) { p.tone(i * i * .014f + i * .025f, 0, i & 1 ? 98 : 92, i & 1 ? 98 : 92, .13f, .3f, 0); }      // two notes, nearer and nearer
+  case BURSTS:
+    for (int i = 0; i < 5; i++) { const float t = .20f + i * .115f, q = i & 1 ? .6f : -.6f; p.tone(t - .15f, 0, 700, 2600, s * .15f, .06f, q); p.tone(t, 3, 2400, 90, .5f, .36f, q); p.tone(t, 0, 95, 38, .3f, .3f, q); for (int k = 0; k < 3; k++) p.tone(t + .05f + .03f * k, 3, 9000, 3000, .03f, .12f, q); }
+    break;
+  case BOOM: case JAWS: case JUMP: {                                // it comes, it strikes at the picture's own moment, it rolls away
+    const float at = a.climax >= 0 ? a.climax : .45f; const bool jaws = a.mood == JAWS, jump = a.mood == JUMP;
+    p.tone(0, 3, jump ? 300 : 3000, jump ? 9000 : 700, s * at, .2f, .4f); p.tone(0, 0, jaws ? 55 : 900, jaws ? 75 : jump ? 2400 : 160, s * at, .15f, 0);
+    if (jaws) for (int i = 0; i < 5; i++) p.tone(i * i * .014f + i * .025f, 0, i & 1 ? 98 : 92, i & 1 ? 98 : 92, .13f, .3f, 0);      // two notes, nearer and nearer
     p.tone(at, 3, 12000, 300, .25f, .5f, 0); p.tone(at, 3, 900, 45, s * .55f, .5f, 0); p.tone(at, 0, 120, 28, s * .4f, .5f, 0);
     for (int i = 0; i < 9; i++) p.tone(at + .06f + .04f * i, 3, 2600 + 4000 * p.any(), 800, .04f, .12f, p.any() * 1.8f - .9f);
     break;
@@ -164,16 +167,21 @@ inline void score(const Recipe &r, const Room &m, const uint8_t *b, const Look &
     for (int i = 0; i < 12; i++) p.tone(.19f + i * .045f, 0, 620 + (i & 1 ? 90 : -60) + i * 22, 620 + (i & 1 ? -60 : 90) + i * 22, s * .05f, .13f, 0);
     p.tone(.28f, 3, 400, 2400, s * .4f, .08f, 0); p.tone(.73f, 0, 700, 3200, s * .22f, .13f, .7f);
     bell = 99; break;
+  case SHUTTER:                                                     // steel over steel, the mirror, the curtain, and steel again
+    for (int i = 0; i < 9; i++) p.tone(i * .04f, 3, 5200 + 300 * i, 3800, .03f, .05f + .008f * i, i * .15f - .6f);
+    p.tone(.40f, 3, 9000, 900, .035f, .5f, 0); p.tone(.41f, 0, 210, 90, .05f, .35f, 0);
+    p.tone(.46f, 3, 7000, 1500, .03f, .42f, .2f); p.tone(.47f, 1, 900, 500, .03f, .15f, 0);
+    for (int i = 0; i < 9; i++) p.tone(.56f + i * .035f, 3, 6800 - 250 * i, 3600, .03f, .10f - .007f * i, .6f - i * .15f);
+    break;
   case LENS:                                                        // the motor of a lens, and a soft click when it has it
     p.tone(0, 1, 170, 240, s * .4f, .05f, 0); p.tone(.46f, 1, 240, 165, s * .3f, .05f, 0); p.tone(.80f, 1, 200, 230, .12f, .05f, 0);
     for (int i = 0; i < 7; i++) p.note(i * .11f, 90, key(i < 4 ? 6 - i : i - 1), .2f, .9f, 0);
     p.tone(.97f, 3, 7000, 2500, .02f, .2f, 0);
     break;
   case TUBE:
-    if (r.kind == SCENE) {
-      p.tone(0, 3, 9000, 11000, .12f * r.ms / 1000, .1f, 0);
-      if (r.scene == TESTCARD) { p.tone(.17f, 0, 1000, 1000, s * .8f, .12f, 0); p.tone(.17f, 0, 1000, 1000, s * .8f, .12f, 0); p.tone(.70f, 3, 11000, 6000, .4f, .15f, 0); }
-      else { p.tone(.25f, 3, 6000, 12000, s * .6f, .15f, 0); for (int i = 0; i < 8; i++) p.tone(.08f + i * .1f, 0, 70 + 40 * p.any(), 45, .09f, .24f, 0); }
+    if (!a.r) {
+      p.tone(0, 3, 9000, 11000, .12f * a.ms / 1000, .1f, 0);
+      { p.tone(.25f, 3, 6000, 12000, s * .6f, .15f, 0); for (int i = 0; i < 8; i++) p.tone(.08f + i * .1f, 0, 70 + 40 * p.any(), 45, .09f, .24f, 0); }
       break;
     }
     p.tone(0, 0, 1800, 60, s * .45f, .14f, 0); p.tone(.45f, 3, 6000, 300, .05f, .2f, 0); p.tone(.5f, 0, 60, 1600, s * .4f, .08f, 0);
@@ -189,16 +197,20 @@ inline void score(const Recipe &r, const Room &m, const uint8_t *b, const Look &
 
 // The strip meanwhile, in the words of src/link/lights.h.
 struct Glow { const char *effect; uint32_t a, b; int bright, speed; };
-inline Glow glow(const Recipe &r, const Look &from, const Look &to) {
+inline Glow glow(const Script &a_, const Look &from, const Look &to) {
+  static const Recipe kNone = {}; const Recipe &r = a_.r ? *a_.r : kNone;
   const uint32_t a = (uint32_t)from.r << 16 | from.g << 8 | from.b, b = (uint32_t)to.r << 16 | to.g << 8 | to.b;
   const uint32_t e = r.edges ? r.edge[r.edges / 2] : r.via > 0 ? (uint32_t)r.via : b;
   const int bright = 35 + (int)(30 * (to.light > from.light ? to.light : from.light));
-  switch (r.mood) {
-  case FIRE: return {"fireplace", e, b, bright, 90};
-  case ICE: case GLASS: case SPARK: case SAND: return {"twinkle", r.edges ? e : a, b, bright, r.mood == SPARK ? 100 : 80};
-  case BOOM: return {r.scene == SALUTE ? "fireworks" : r.scene == HYPER ? "comet" : r.scene == METEOR ? "fire" : "beats", 0xFFB060, b, 70, 100};
+  switch (a_.mood) {
+  case FIRE: return {"fireplace", r.edges ? e : 0xFF6000, b, bright, 90};
+  case ICE: case GLASS: case SPARK: case SAND: return {"twinkle", r.edges ? e : a, b, bright, a_.mood == SPARK ? 100 : 80};
+  case BURSTS: return {"fireworks", 0xFFB060, b, 70, 100};
+  case JUMP: return {"comet", 0x80B0FF, b, 75, 100};
+  case BOOM: case JAWS: return {"fire", 0xFFB060, b, 70, 100};
   case BLIP: return {"comet", 0xFFD800, b, bright, 100};
   case THEREMIN: return {"wave", 0x30FF90, 0x20A0FF, bright, 100};
+  case SHUTTER: return {"breathe", 0xFFFFFF, b, 75, 100};
   case LENS: return {"breathe", a, b, bright, 100};
   case THUNDER: return {"twinkle", 0xC0D8FF, b, 65, 100};
   case SEA: return {"wave", 0x0060FF, 0x30FFE0, bright, 100};

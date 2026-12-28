@@ -30,6 +30,10 @@
 // header is #pragma once, so it has to come before the first include.
 #define LUA_EFFECTS_TABLE
 
+#if defined(TRANSIT_ENABLED)
+#include <new>
+#include "../transit/tr_lua.h"
+#endif
 #include "lua_effects_page.h"
 
 #if defined(LUA_EFFECTS_ENABLED)
@@ -231,7 +235,71 @@ const uint8_t  kTrialFrames  = 4;
 const uint8_t  kSweepFrames  = 8;      // luaEffectsTry: spread over the whole PERIOD
 const uint8_t  kTrialOverMax = 1;      // frames over the budget a trial forgives (Wi-Fi shares the core)
 const uint32_t kTrialWaitMs  = 15000;  // load deadline 3 s + 4 frames x 0.5 s, with room
+#if defined(TRANSIT_ENABLED)
+// ── the script between two screens ──
+struct Between {
+  LuaFx fx; LuaPxCanvas canvas; TransitStage stage;
+  uint8_t pic[3][LUA_PX_BYTES];          // drawn into, ready, shown
+  uint8_t work, ready, shown; bool fresh, any;     // under s_mux
+  char name[32]; char err[160]; char mood[16];
+  char *src; size_t len; const uint8_t *a; uint32_t seed;
+  const uint8_t *volatile b; volatile uint32_t startMs, ms;
+  volatile uint32_t asked;               // loop: a new one, or 0 none; the task answers with done
+  volatile uint32_t done; volatile int8_t state;
+  float climax, seconds; bool silent;
+};
+Between *s_tr = nullptr;                  // PSRAM, 260 KB
+const LuaFxLimits kBetweenLimits = {20000000u, 2000000u, 1500u, 300u, 2u * 1024u * 1024u};
+// true: a transition is being drawn, and the screen under it has to stand back.
+bool betweenStep() {
+  Between *t = s_tr;
+  if (!t) return false;
+  const uint32_t asked = t->asked;
+  if (asked != t->done) {
+    t->fx.close();
+    portENTER_CRITICAL(&s_mux); t->fresh = t->any = false; portEXIT_CRITICAL(&s_mux);
+    char *src = nullptr; size_t len = 0;
+    portENTER_CRITICAL(&s_mux); src = t->src; len = t->len; t->src = nullptr; portEXIT_CRITICAL(&s_mux);
+    int8_t state = 0;
+    if (src) {
+      transitStageReset(&t->stage, t->seed);
+      t->stage.a = t->a; t->stage.b = t->a;
+      t->canvas = LuaPxCanvas(); t->canvas.rgb = t->pic[t->work]; t->canvas.transit = &t->stage;
+      memcpy(t->canvas.rgb, t->a, LUA_PX_BYTES);
+      fillClock(t->canvas.clock, 60.0); t->canvas.clock.phase = 0;
+      const int64_t t0 = esp_timer_get_time();
+      if (t->fx.open(t->name, src, len, &t->canvas, kBetweenLimits)) {
+        state = 2; double n = 0;
+        if (!t->fx.globalWord("MOOD", t->mood, sizeof t->mood)) t->mood[0] = 0;
+        t->climax = t->fx.globalNumber("CLIMAX", &n) ? (float)n : -1;
+        t->silent = t->fx.globalNumber("SILENT", &n) && n;
+        t->seconds = (float)t->fx.periodSeconds();
+      } else { state = -1; snprintf(t->err, sizeof t->err, "%s", t->fx.error()); dbgLogf("[transit] %s: %s\n", t->name, t->err); }
+      heap_caps_free(src);
+      if (state == 2 && esp_timer_get_time() - t0 > 150000) dbgLogf("[transit] %s opened in %u ms\n", t->name, (unsigned)((esp_timer_get_time() - t0) / 1000));
+    }
+    if (t->asked == asked) t->state = state;
+    t->done = asked;
+  }
+  if (t->state != 2 || !t->ms) return false;
+  const float at = (float)(millis() - t->startMs) / t->ms;
+  if (at >= 1) return false;
+  t->stage.b = t->b;
+  t->canvas.clock.phase = at < .001f ? .001f : at;
+  if (!t->fx.draw()) { snprintf(t->err, sizeof t->err, "%s", t->fx.error()); dbgLogf("[transit] %s: %s\n", t->name, t->err); t->fx.close(); t->state = -1; return false; }
+  portENTER_CRITICAL(&s_mux);
+  const uint8_t w = t->work; t->work = t->ready; t->ready = w; t->fresh = t->any = true;
+  portEXIT_CRITICAL(&s_mux);
+  memcpy(t->pic[t->work], t->pic[w], LUA_PX_BYTES);          // a script draws over what it drew, as a screen does
+  t->canvas.rgb = t->pic[t->work];
+  return true;
+}
+#endif
+
 struct Trial {
+#if defined(TRANSIT_ENABLED)
+  const uint8_t *a = nullptr, *b = nullptr;     // a script between two screens is tried between these
+#endif
   char    *src = nullptr;
   size_t   len = 0;
   bool     ok = false;
@@ -259,6 +327,13 @@ void runTrial() {
   s_canvas.clicks = s_clicks.load(std::memory_order_relaxed);
   fillWorld(s_canvas);
   int64_t t0 = esp_timer_get_time();
+#if defined(TRANSIT_ENABLED)
+  if (t.a && s_tr) {                       // the stage is the one the real thing uses: whatever ran there is over
+    s_tr->fx.close(); s_tr->state = 0;
+    transitStageReset(&s_tr->stage, 7); s_tr->stage.a = t.a; s_tr->stage.b = t.b;
+    s_canvas.transit = &s_tr->stage; memcpy(s_work, t.a, LUA_PX_BYTES);
+  }
+#endif
   bool ok = s_fx.open("upload", t.src, t.len, &s_canvas, kLuaFxPanelLimits);
   t.openMs = (uint32_t)((esp_timer_get_time() - t0) / 1000);
   heap_caps_free(t.src);   // compiled into the state; the text is finished with
@@ -270,7 +345,7 @@ void runTrial() {
     const uint8_t frames = t.sweep ? kSweepFrames : kTrialFrames;
     for (uint8_t k = 0; k < frames && ok; k++) {
       fillClock(s_canvas.clock, s_fx.periodSeconds());
-      if (t.sweep) s_canvas.clock.phase = (float)k / (float)frames;
+      if (t.sweep) s_canvas.clock.phase = (float)(s_canvas.transit ? k + .5f : k) / (float)frames;
       s_canvas.clicks = s_clicks.load(std::memory_order_relaxed);
       fillWorld(s_canvas);
       t0 = esp_timer_get_time();
@@ -298,6 +373,10 @@ void runTrial() {
     }
     s_fx.close();
   }
+#if defined(TRANSIT_ENABLED)
+  s_canvas.transit = nullptr;
+  s_canvas.rgb = s_work;
+#endif
   t.ok = ok;
   dbgLogf("[luafx] trial of an upload: %s, load %u ms, frames %u %u %u %u ms%s%s\n",
           ok ? "passed" : "REFUSED", (unsigned)t.openMs, t.ms[0], t.ms[1], t.ms[2], t.ms[3],
@@ -409,6 +488,7 @@ void effectTask(void *) {
   uint32_t reportAt = 0, frames = 0, drawMaxUs = 0, instrMax = 0, lastPublishMs = 0;
   uint8_t  overruns = 0;
   uint64_t drawSumUs = 0;
+  uint32_t drawLastMs = 0;
 
   for (;;) {
     if (s_trialState == 1) {
@@ -418,6 +498,18 @@ void effectTask(void *) {
       lastWake = xTaskGetTickCount();
       continue;
     }
+#if defined(TRANSIT_ENABLED)
+    {
+      static uint32_t underMs = 0, underTook = 0;
+      if (betweenStep()) {
+        // The screen under it moves on meanwhile, if its frames are light; and it opens first of all, or there is nothing to turn into.
+        const bool stand = s_wantWord == runningWord && (running < 0 || failed || underTook > 40 || millis() - underMs < 170);
+        if (stand) { vTaskDelay(1); lastWake = xTaskGetTickCount(); continue; }
+        underMs = millis();
+      }
+      if (lastPublishMs && !failed) underTook = drawLastMs;
+    }
+#endif
     const bool filming = filmStep(running >= 0 && !failed ? 400 : 0);
     const uint32_t asked = s_wantWord;
     const uint32_t want = s_filmOn && selIndex(asked) == LUA_FX_RAM ? 0 : asked;   // a film needs nobody to draw it
@@ -558,6 +650,7 @@ void effectTask(void *) {
     }
     overruns = 0;
     const uint32_t us = (uint32_t)(esp_timer_get_time() - t0);
+    drawLastMs = us / 1000;
     if (s_fx.dither()) pxdi_copy(s_spare, s_work, LUA_PX_W, LUA_PX_H);
     else memcpy(s_spare, s_work, LUA_PX_BYTES);
     portENTER_CRITICAL(&s_mux);
@@ -597,6 +690,9 @@ void effectTask(void *) {
     // One frame per 1/FPS, and never without a tick of sleep: IDLE0 is watched
     // by the task watchdog, and Wi-Fi shares this core.
     const TickType_t period = pdMS_TO_TICKS(1000 / s_fx.fps());
+#if defined(TRANSIT_ENABLED)
+    if (s_tr && s_tr->state == 2 && s_tr->ms) { vTaskDelay(1); lastWake = xTaskGetTickCount(); continue; }     // no rest while one is drawn
+#endif
     if (xTaskGetTickCount() - lastWake >= period) {
       vTaskDelay(1);
       lastWake = xTaskGetTickCount();
@@ -749,7 +845,7 @@ uint32_t luaEffectsStackFreeMin() {
 
 // ---------------------------------------------------------------- the trial
 static uint32_t s_trialFromMs = 0;
-static bool trialStart(const char *src, size_t len, char *err, size_t errlen, bool sweep) {
+static bool trialStart(const char *src, size_t len, char *err, size_t errlen, bool sweep, const uint8_t *a = nullptr, const uint8_t *b = nullptr) {
   if (s_trialState != 0) { snprintf(err, errlen, "another upload is being tried: send it again"); return false; }
   char *copy = (char *)heap_caps_malloc(len + 1, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   if (!copy) { snprintf(err, errlen, "no PSRAM to try it"); return false; }
@@ -759,6 +855,9 @@ static bool trialStart(const char *src, size_t len, char *err, size_t errlen, bo
   s_trial.src = copy;
   s_trial.len = len;
   s_trial.sweep = sweep;
+#if defined(TRANSIT_ENABLED)
+  s_trial.a = a; s_trial.b = b;
+#endif
   s_trialState = 1;
   s_trialFromMs = millis();
   xTaskNotifyGive(s_task);
@@ -790,6 +889,45 @@ static bool runTrialOf(const char *src, size_t len, char *err, size_t errlen, bo
     vTaskDelay(pdMS_TO_TICKS(20));
   }
 }
+
+#if defined(TRANSIT_ENABLED)
+bool luaTransitOpen(const char *name, char *src, size_t len, const uint8_t *a, uint32_t seed) {
+  if (!s_tr || !s_task) { heap_caps_free(src); return false; }
+  Between &t = *s_tr;
+  portENTER_CRITICAL(&s_mux); char *was = t.src; t.src = src; t.len = len; portEXIT_CRITICAL(&s_mux);
+  heap_caps_free(was);
+  snprintf(t.name, sizeof t.name, "%s", name); t.a = a; t.b = a; t.seed = seed; t.ms = 0; t.state = 1;
+  t.asked = t.asked + 1;
+  xTaskNotifyGive(s_task);
+  return true;
+}
+int luaTransitState() { return !s_tr ? 0 : s_tr->asked != s_tr->done ? 1 : s_tr->state; }
+const char *luaTransitError() { return s_tr ? s_tr->err : ""; }
+void luaTransitPlay(const uint8_t *b, uint32_t ms) { if (!s_tr) return; s_tr->b = b; if (!s_tr->ms) { s_tr->startMs = millis(); s_tr->ms = ms; } xTaskNotifyGive(s_task); }
+const uint8_t *luaTransitFrame() {
+  Between *t = s_tr; if (!t || !t->any) return nullptr;
+  portENTER_CRITICAL(&s_mux); if (t->fresh) { const uint8_t s = t->shown; t->shown = t->ready; t->ready = s; t->fresh = false; } portEXIT_CRITICAL(&s_mux);
+  return t->pic[t->shown];
+}
+void luaTransitClose() { if (!s_tr || (!s_tr->ms && !s_tr->state && s_tr->asked == s_tr->done)) return; s_tr->ms = 0; s_tr->state = 0; s_tr->asked = s_tr->asked + 1; if (s_task) xTaskNotifyGive(s_task); }
+const TransitStage *luaTransitStage() { return s_tr && s_tr->stage.begun ? &s_tr->stage : nullptr; }
+void luaTransitWords(char *mood, size_t cap, float *climax, bool *silent, float *seconds) { snprintf(mood, cap, "%s", s_tr->mood); *climax = s_tr->climax; *silent = s_tr->silent; *seconds = s_tr->seconds; }
+bool luaTransitTryStart(const char *src, size_t len, const uint8_t *a, const uint8_t *b, char *err, size_t errlen) {
+  if (!luaStoreValidate(src, len, err, errlen)) return false;
+  if (!s_task || !s_tr) { snprintf(err, errlen, "the effects are not running"); return false; }
+  s_tr->ms = 0;
+  if (!trialStart(src, len, err, errlen, true, a, b)) return false;
+  return true;
+}
+int luaTransitTryEnd(char *err, size_t errlen, uint16_t *ms) {
+  const int r = trialEnd(err, errlen);
+  if (!r) return 0;
+  uint32_t sum = 0; for (uint8_t k = 0; k < s_trial.n; k++) sum += s_trial.ms[k];
+  *ms = s_trial.n ? (uint16_t)(sum / s_trial.n) : 0;
+  if (r > 0 && *ms > 150) { snprintf(err, errlen, "too slow: a frame takes %u ms, a change needs under 150 and looks smooth under 50", (unsigned)*ms); return -1; }
+  return r;
+}
+#endif
 
 static bool luaEffectsTrial(const char *src, size_t len, char *err, size_t errlen) { return runTrialOf(src, len, err, errlen, false); }
 
@@ -906,6 +1044,9 @@ void luaEffectsBegin() {
       return;
     }
   }
+#if defined(TRANSIT_ENABLED)
+  if (void *p = heap_caps_calloc(1, sizeof(Between), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)) { s_tr = static_cast<Between *>(p); new (&s_tr->fx) LuaFx(); s_tr->ready = 1; s_tr->shown = 2; }
+#endif
   if (xTaskCreatePinnedToCore(effectTask, "luafx", kStackBytes, nullptr, kPriority, &s_task, kCore) != pdPASS) {
     s_task = nullptr;
     dbgLogf("[luafx] task create failed (%u B stack, internal largest block %u) - effects unavailable\n",

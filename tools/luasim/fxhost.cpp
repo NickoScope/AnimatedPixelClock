@@ -28,6 +28,9 @@
 
 #include "lua_fx.h"
 #include "lua_px.h"
+#if defined(FXHOST_TRANSIT)
+#include "../../src/transit/tr_lua.h"
+#endif
 
 namespace {
 
@@ -53,6 +56,7 @@ struct Job {
   std::string clicks;   // --clicks f1,f2,...: px.button counts these frames once reached
   // --weather T and --city NAME: px.weather() and px.city() as luasim gives them
   bool haveWeather = false; float weatherT = 0; std::string city;
+  std::string old, neu; unsigned seed = 7;   // --old a.raw --new b.raw: a transition between the two (src/transit)
   int rc = 0;
 };
 
@@ -79,6 +83,14 @@ void *run(void *arg) {
     canvas.weather.humidity = 60; canvas.weather.windKmh = 10; canvas.weather.code = 1;
   }
   snprintf(canvas.city, sizeof(canvas.city), "%s", j.city.c_str());
+#if defined(FXHOST_TRANSIT)
+  static TransitStage stage; static uint8_t pic[2][LUA_PX_BYTES];
+  if (!j.old.empty()) {
+    for (int k = 0; k < 2; k++) { FILE *p = fopen((k ? j.neu : j.old).c_str(), "rb"); if (!p || fread(pic[k], 1, LUA_PX_BYTES, p) != LUA_PX_BYTES) { fprintf(stderr, "no picture\n"); j.rc = 1; return nullptr; } fclose(p); }
+    stage.a = pic[0]; stage.b = pic[1]; transitStageReset(&stage, j.seed); canvas.transit = &stage;
+    memcpy(canvasBytes, pic[0], LUA_PX_BYTES);
+  }
+#endif
   const LuaFxLimits generous = {400000000u, 400000000u, 600000u, 600000u, 256u * 1024u * 1024u};
   LuaFx fx;
   if (j.exact) fx.setHookStep(1);
@@ -102,6 +114,7 @@ void *run(void *arg) {
   for (int fr = 0; fr < j.frames; fr++) {
     LuaPxClock &c = canvas.clock;
     c.phase = j.frames > 1 ? (double)fr / (double)j.frames : 0.0;
+    if (!j.old.empty()) c.phase = (fr + 1.0) / (j.frames + 1.0);
     if (!j.clicks.empty()) {                  // as luasim: how many listed frames have come
       uint32_t n = 0;
       for (const char *p = j.clicks.c_str(); *p;) {
@@ -169,6 +182,9 @@ int main(int argc, char **argv) {
     else if (!strcmp(argv[a], "--clicks") && a + 1 < argc) j.clicks = argv[++a];
     else if (!strcmp(argv[a], "--weather") && a + 1 < argc) { j.haveWeather = true; j.weatherT = (float)atof(argv[++a]); }
     else if (!strcmp(argv[a], "--city") && a + 1 < argc)   j.city = argv[++a];
+    else if (!strcmp(argv[a], "--old") && a + 1 < argc)    j.old = argv[++a];
+    else if (!strcmp(argv[a], "--new") && a + 1 < argc)    j.neu = argv[++a];
+    else if (!strcmp(argv[a], "--seed") && a + 1 < argc)   j.seed = (unsigned)atoi(argv[++a]);
     else if (!strcmp(argv[a], "--exact"))                  j.exact = true;
     else if (!strcmp(argv[a], "--incremental"))            j.gen = false;
     else if (!strcmp(argv[a], "--panel-limits"))           j.panel = true;

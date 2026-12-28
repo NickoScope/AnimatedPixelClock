@@ -83,4 +83,24 @@ bool        luaEffectsSetInput(const char *text);   // its global INPUT, while i
 bool        luaEffectsThumb(uint8_t *out);          // 64 x 32 x RGB565 of what is on screen
 bool        luaEffectRamFailed();         // the one from memory has stopped with an error
 bool        luaEffectsTrying();           // an upload has its trial now: nobody sees it, nobody should hear it
+#if defined(TRANSIT_ENABLED)
+// A script that turns one screen into the next (src/transit): it runs beside the one on screen, on the same task, drawn as fast
+// as it goes, while the screen under it draws six frames a second. loop() only.
+//   Open   src in PSRAM, from here on ours; a: the old picture. The new one is not there yet: Play brings it
+//   State  0 none, 1 opening, 2 ready, -1 it failed (luaTransitError)
+//   Play   begins it now, for so many ms; b: the new picture. Again with a newer b while it runs: from 0 on nothing starts anew
+//   Frame  the newest it drew, nullptr before the first
+bool        luaTransitOpen(const char *name, char *src, size_t len, const uint8_t *a, uint32_t seed);
+int         luaTransitState();
+const char *luaTransitError();
+void        luaTransitPlay(const uint8_t *b, uint32_t ms);
+const uint8_t *luaTransitFrame();
+void        luaTransitClose();
+struct TransitStage;
+const TransitStage *luaTransitStage();            // once tr.run has cut the picture: its pieces, for the sound; else nullptr
+void        luaTransitWords(char *mood, size_t cap, float *climax, bool *silent, float *seconds);     // what the script says of itself, once ready
+// The checks and the trial of an upload, between two pictures: ask End until it is not 0. ms: the mean of its frames.
+bool        luaTransitTryStart(const char *src, size_t len, const uint8_t *a, const uint8_t *b, char *err, size_t errlen);
+int         luaTransitTryEnd(char *err, size_t errlen, uint16_t *ms);
+#endif
 bool        luaEffectOnScreen();          // a page's effect or the one from memory

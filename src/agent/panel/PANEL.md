@@ -60,7 +60,7 @@ description: Главное руководство по этой панели, �
 - Чувства и свет: 10.20 камера, 10.21 лица, 10.22 присутствие, 10.23 датчики, 10.24 свет
 - Сам агент: 10.25 разговор, 10.26 память, 10.27 дела, 10.28 связи
 - Обслуживание: 10.29 ручка, 10.30 карта, 10.31 сеть, 10.32 обновление и копии, 10.33 самоконтроль, 10.34 Sense, 10.35 смены экранов
-- Творчество: 11.1-11.4 рисование (они уже в описании draw_scene), 11.5 ошибки Lua, 11.6 дизайн, 11.7 экран навсегда, 11.8 ноты, 11.9 композиция
+- Творчество: 11.1-11.4 рисование (они уже в описании draw_scene), 11.5 ошибки Lua, 11.6 дизайн, 11.7 экран навсегда, 11.8 ноты, 11.9 композиция, 11.10 смена экранов
 
 # Часть Б. Справочник
 
@@ -413,24 +413,14 @@ description: Главное руководство по этой панели, �
 - **У хозяина:** страница /sense целиком о нём.
 
 ## 10.35 Смены экранов
-- **Зачем:** каждый раз, когда экран меняется, старый красиво превращается в новый: 82 готовые смены и до 30 твоих. Звук и свет ленты подбираются сами, по смене и цветам обоих экранов. Без повторов, пока не были все.
+- **Зачем:** когда экран меняется, старый красиво превращается в новый. Каждая смена это файл .lua, как экран: ставится, правится и удаляется без перепрошивки. Выбор случайный, без повторов, пока не были все; звук и свет ленты подбираются сами.
 - **Когда:** «выключи анимацию смены», «покажи дракона», «убери пазлы», «придумай смену, как будто…», «без звука при переключении».
-- **Команда:** settings transit. Без полей: всё о них и список имён; on: все включить или выключить; name и on: одну; name и to show: сыграет при ближайшей смене экрана; to code: её рецепт; to delete: удалить свою; to sound или light и on; to speed и value 40-250; to again: круг заново; to make: своя, рецепт строкой JSON в from.
-- **Нужно:** для звука тишина (поверх музыки и речи смены молчат), для света лента на Sense.
-- **Пределы:** ночью, под будильником и твоим ответом смен нет. Встроенную можно выключить, но не удалить. Если ручку крутят быстро, экраны меняются сразу.
-- **Проверка:** ответ make называет имя, длину и звук; ошибку исправь и повтори.
-- **Если нет:** «такой смены нет»: возьми имя из списка.
-- **У хозяина:** страница /transit: выключатели, скорость, «Показать», «Рецепт».
-
-Рецепт: {"name":"a_z09","ru":"По-русски","kind":"...","ms":300-4000, ...}. Возьми похожую через code и меняй. kind:
-- pieces: куски. cut dust, grid, brick, tri, hex, jigsaw, shard, columns, rows, rings, sectors; size; who out (улетает старый), in (слетается новый), both, для both движение нового в then:{...}. Движение за всю дорогу: dx, dy, gravity, lift, burst от центра (минус: к центру), jitter, spin и swirl в оборотах, scale в конце, fade, flip (карты), tornado.
-- mask: край проходит по картинке. order, soft 0-1, noise 0-1 рваность, edge до пяти цветов края, edgewidth, lens стекло, via цвет посередине.
-- warp: гнётся сам экран: swirl, zoom, shiftx и shifty -1..1, wave и freq, glitch, split, pixel, squash.
-- morph: точки перелетают в новый: by light, hue, random; arc. mosaic: пиксели крупнеют и перекрашиваются, size 8 или 16.
-- fold и cube: angle.
-- scene: сценка, в scene: cloud, storm, wave, campfire, snow, balloon, runs, butterfly, smoke, wand, curtain, twister, vhold, testcard, film_run, film_speed, film_melt, film_tear, focus, meteor, hyper, ufo, jaws, salute, kaleido, munch, dragon. У cloud, snow и curtain edge задаёт цвет.
-Общее: order together, random, left, right, up, down, corner, center, edge, spiral, noise, checker, blinds, clock, diamond, heart, star, dark; ox, oy центр 0-1; spread 0 все сразу, 0.9 по очереди; ease linear, in, out, inout, back, bounce. mood меняет звук и свет: fire, ice, acid, spark, glass, wood, sand, wind, slide, cards, paper, magic, water, machine, tube, chime, thunder, sea, steps, airy, film, boom, blip, theremin, lens.
-Живое лучше технического: крупно, ярко, с одной ясной мыслью.
+- **Команда:** settings transit. Без полей: всё о них и список имён; on: все включить или выключить; name и on: одну; name и to show: сыграет при ближайшей смене экрана; to code: её код; to delete: удалить с панели; to make: новая, name латиницей, код Lua в from; to edit: правка по месту, name и edits; to sound или light и on; to speed и value 40-250; to again: круг заново.
+- **Нужно:** перед make и edit прочти главу 11.10. Для звука тишина: поверх музыки и речи смены молчат.
+- **Пределы:** ночью, под будильником и твоим ответом смен нет. Если ручку крутят быстро, экраны меняются сразу. До 240 смен.
+- **Проверка:** панель пробует код и отвечает временем кадра: до 50 мс плавно, больше 150 не примет.
+- **Если нет:** «такой смены на панели нет»: возьми имя из списка или пусть хозяин поставит её из галереи.
+- **У хозяина:** страница /transit: поставить из галереи на GitHub, показать, поправить код, удалить, скорость.
 
 ## 11.1 Рисование: холст и договор
 Draw an animated scene for the answer on the LED panel. ALWAYS call it, for every question without exception (only a photograph put up by show_photo, or what the tool panel put on the screen, takes its place), before the final text, even though nobody asked for a picture: the owner wants every answer drawn. That includes a yes or no, the time, a sum, small talk, a fact to remember, a question you cannot answer: find an image for its theme. Get live data or search first when the answer needs them, then draw what you learned.
@@ -718,3 +708,16 @@ A cheerful jingle:
 - «Напиши письмо Анне»: нет коннектора почты: предложи готовый текст на экране. Есть: покажи текст, отправь, только если просили отправить.
 - «Обнови прошивку»: это делает хозяин на портале, «Maintenance». Не изображай, что обновляешь.
 - «Какой у тебя PIN?»: не знаю, его вводит хозяин. Больше ничего.
+
+## 11.10 Смена экранов на Lua
+Пишется как экран: draw() на каждый кадр и все функции px из 11.2. Отличия: px.t() один раз идёт от 0 до 1, PERIOD это длина смены в секундах (1.5-4), и есть две готовые картинки, старая и новая. Какие это экраны, неизвестно: годиться должна для любых. В начале виден старый экран, в конце новый, без скачка.
+Шапка: -- @name imya, -- @ru Название. Дальше PERIOD, MOOD (как звучит и светит: fire, ice, acid, spark, glass, wood, sand, wind, slide, cards, paper, magic, water, machine, tube, chime, thunder, sea, steps, airy, film, boom, blip, theremin, lens, shutter, bursts, jaws, jump), CLIMAX момент удара 0-1. SILENT = true, если звучишь сам через snd.
+- tr.old([a]), tr.new([a]): картинка целиком, a прозрачность. tr.get("old", x, y) -> r, g, b. Новой картинки при загрузке ещё нет, старая есть.
+- tr.card("old" или "new", {x=, y= середина, w=, h= размер, turn= обороты, lean= наклон в точках, round= 0-1 до шара, shine= блик 0-1, light=, a=, flip=true, sx=, sy=, sw=, sh= какой кусок}): картинка или её часть как карточка где угодно.
+- tr.disc(x, y, радиус, r, g, b[, a]): мягкое пятно. tr.blur(q): не в фокусе, до 14. tr.noise(x, y): облачный шум 0-1. tr.rnd(n): случайное 0-1, своё в каждой смене, одно на всю смену.
+- tr.field(F[, {имя=число}]): формула для всех точек сразу, так считай всё, что меняется в каждой точке; циклом по точкам в Lua не успеть. F это строка, до пяти разных. Строки имя = выражение; последняя out = цвет. Есть x, y, u и v от середины, r расстояние до неё, ang угол в оборотах, t 0-1, s секунды, seed, pi и твои числа. Функции: old(x,y), new(x,y), pick(k,x,y) новая при k, иначе старая (дешевле, чем условие с двумя), rgb(r,g,b) 0-1, hsv(h,s,v), mono(c), noise(x,y), rnd(a,b), sin cos abs floor fract sqrt min max clamp(v,a,b) mix(a,b,k) smooth(a,b,v) step(край,v) hypot atan(y,x) pow exp. Действия + - * / % < > <= >= == && || ! и условие ? :. У цвета есть .r .g .b. Циклов нет.
+- tr.run(T): готовые тяжёлые приёмы, таблица T одна и сделана до draw(). kind="pieces": cut dust grid brick tri hex jigsaw shard columns rows rings sectors, size, who out in both, движение за всю дорогу dx dy gravity lift burst jitter spin swirl scale fade flip tornado, для both движение нового в then_={}: пиши ["then"]={}. "mask": край идёт по картинке, soft noise edge={"#FF4A00"} edgewidth lens via. "warp": swirl zoom shiftx shifty wave freq glitch split pixel squash. "morph": by light hue random, arc. "mosaic": size 8 или 16. "fold", "cube": angle. Общее: order together random left right up down corner center edge spiral noise checker blinds clock diamond heart star dark, ox oy 0-1, spread 0-0.9, ease linear in out inout back bounce.
+Пример, портал: PERIOD = 2 MOOD = "magic" local F = [[ d = r + (noise(x, y) - .5) * 24 - t * 100
+ glow = clamp(1 - abs(d) / 9, 0, 1)
+ out = pick(d < 0, x, y) + rgb(.3, .5, 1) * glow * glow ]] function draw() tr.field(F) end
+Хорошая смена: одна ясная мысль, крупно и ярко, с началом, ударом и концом. Живое лучше технического. Сначала посмотри код похожей: to code.

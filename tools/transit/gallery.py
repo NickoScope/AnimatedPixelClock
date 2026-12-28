@@ -1,64 +1,69 @@
 #!/usr/bin/env python3
-"""The gallery of screen transitions, as gallery/ is for the screens: a recipe, a moving preview and a line in the README each.
+"""The gallery of screen transitions, as gallery/ is for the screens: a script, a moving preview and a line in the README each.
 
     python3 tools/transit/gallery.py build DIR                     all of them into DIR (transitions/)
     python3 tools/transit/gallery.py publish [--dry-run]           the same into gallery/transitions of the main branch, one commit, pushed
-    python3 tools/transit/gallery.py publish --add my.json --by nickol    one of your own beside them
+    python3 tools/transit/gallery.py publish --add my.lua       one of your own beside them
 
 The pictures go from one public screen of the gallery (AQUARIUM) to another (AUTUMN): never a photograph of people. Needs Pillow
 with WebP and tools/luasim/fxhost."""
 import concurrent.futures as cf, json, pathlib, re, subprocess, sys, tempfile
 from PIL import Image
 R = pathlib.Path(__file__).resolve().parents[2]
-FAMILY = [("dragon", "Little scenes", "Сценки"), ("dust_wind", "Dust and sand", "Пыль и песок"), ("puzzle_fall", "Pieces", "Кусочки"),
-          ("burn_corner", "Fire, light, water", "Огонь, свет, вода"), ("slide_left", "The picture bends", "Гнётся сам экран"), ("page_turn", "Paper, cube, magic", "Бумага, куб, волшебство")]
-def book(): return [json.loads(x) for x in re.findall(r'^R"\((.*)\)",$', (R / "src/transit/transit_book.h").read_text(encoding="utf-8"), re.M)]
+S = R / "tools/transit/scripts"
+def read(p):
+    x = p.read_text(encoding="utf-8"); g = lambda k, d="": (re.search(k, x, re.M) or [0, d])[1]
+    return {"name": p.stem, "ru": g(r"^-- @ru (.*)$", p.stem).strip(), "ms": int(float(g(r"^PERIOD = ([\d.]+)", "1.5")) * 1000), "plain": "-- @plain" in x, "kind": "scene" if "tr.run(" not in x else g(r'kind = "(\w+)"'), "path": p}
 def tool(t):
-    aj = sorted((R / ".pio/libdeps").glob("*/ArduinoJson/src"))[0]
-    subprocess.run(["c++", "-std=c++17", "-O2", "-isystem", aj, R / "tools/transit/transit_host.cpp", R / "src/transit/transit.cpp", R / "src/transit/scenes.cpp", "-o", t / "h"], check=True)
-    if not (R / "tools/luasim/fxhost").exists(): sys.exit("build tools/luasim/fxhost first")
+    subprocess.run(["sh", R / "tools/transit/build.sh"], check=True)
     for n in ("aquarium", "autumn"):
         (t / f"{n}.lua").write_bytes(subprocess.run(["git", "-C", R, "show", f"origin/main:gallery/{n}.lua"], check=True, capture_output=True).stdout)
-        subprocess.run([R / "tools/luasim/fxhost", t / f"{n}.lua", "60", t / f"{n}.all", "--start", "12:34"], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.run([R / "tools/transit/trhost", t / f"{n}.lua", "60", t / f"{n}.all", "--start", "12:34"], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         raw = (t / f"{n}.all").read_bytes(); (t / f"{n}.raw").write_bytes(raw[-24576:])
 def leds(raw): return Image.frombytes("RGB", (128, 64), raw).resize((256, 128), 0)      # plain points: a grid between them made the files four times as big
 def preview(t, r, dst):
-    n = max(12, min(34, r.get("ms", 1300) // 85)); f = t / (r["name"] + ".json"); f.write_text(json.dumps(r)); o = t / (r["name"] + ".raw")
-    subprocess.run([t / "h", "strip", t / "aquarium.raw", t / "autumn.raw", o, f, str(n)], check=True); raw = o.read_bytes(); o.unlink()
+    n = max(12, min(34, r["ms"] // 85)); o = t / (r["name"] + ".raw")
+    p = subprocess.run([R / "tools/transit/trhost", r["path"], str(n), o, "--old", t / "aquarium.raw", "--new", t / "autumn.raw", "--panel-limits"], capture_output=True, text=True)
+    if p.returncode: sys.exit(f"{r['name']}: {p.stderr.strip().splitlines()[0]}")
+    raw = o.read_bytes(); o.unlink()
     a, b = ((t / f"{k}.raw").read_bytes() for k in ("aquarium", "autumn"))
     pics = [leds(a)] + [leds(raw[i * 24576:(i + 1) * 24576]) for i in range(n)] + [leds(b)]
     pics[0].save(dst, save_all=True, append_images=pics[1:], duration=[500] + [85] * n + [900], loop=0, quality=40, method=4)
+ORDER = {"scene": 0, "pieces": 1, "mask": 2, "mosaic": 3, "morph": 3, "warp": 4, "fold": 5, "cube": 5}
+TITLES = ["Little scenes · Сценки", "Pieces, dust, sand · Кусочки, пыль, песок", "Fire, light, water · Огонь, свет, вода", "Magic · Волшебство", "The picture bends · Гнётся сам экран", "Paper and cube · Бумага и куб"]
 def build(out, extra=()):
-    out = pathlib.Path(out); (out / "preview").mkdir(parents=True, exist_ok=True); all_ = book() + list(extra); names = [r["name"] for r in all_]
-    assert len(set(names)) == len(names), "a name twice"
+    out = pathlib.Path(out); (out / "preview").mkdir(parents=True, exist_ok=True)
+    all_ = sorted((read(p) for p in {**{p.stem: p for p in extra}, **{p.stem: p for p in S.glob("*.lua")}}.values()), key=lambda r: (ORDER[r["kind"]], r["name"]))
     with tempfile.TemporaryDirectory() as t:
         t = pathlib.Path(t); tool(t)
         with cf.ThreadPoolExecutor(6) as ex: list(ex.map(lambda r: preview(t, r, out / "preview" / (r["name"] + ".webp")), all_))
-    for r in all_: (out / (r["name"] + ".json")).write_text(json.dumps(r, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    (out / "index.json").write_text(json.dumps({"transitions": [{"name": r["name"], "ru": r["ru"], "ms": r["ms"], "kind": r["kind"], "file": r["name"] + ".json", "preview": f"preview/{r['name']}.webp"} for r in all_]}, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    guide = (R / "src/agent/panel/PANEL.md").read_text(encoding="utf-8"); i = guide.index("\nРецепт: {", guide.index("## 10.35 ")); words = guide[i:guide.index("\n## ", i)].strip()
+    for r in all_:
+        if r["path"].parent != out: (out / (r["name"] + ".lua")).write_bytes(r["path"].read_bytes())
+    (out / "index.json").write_text(json.dumps({"transitions": [{"name": r["name"], "ru": r["ru"], "ms": r["ms"], "file": r["name"] + ".lua", "preview": f"preview/{r['name']}.webp"} for r in all_]}, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    guide = (R / "src/agent/panel/PANEL.md").read_text(encoding="utf-8"); i = guide.index("## 11.10 "); words = guide[guide.index("\n", i):].split("\n## ")[0].strip()
     t = f"""# Gallery of screen transitions
 
-How one screen of the panel turns into the next: {len(all_)} of them. When the screen changes the panel takes one by chance and never
-repeats it until all have been shown. Each has its own sound and its own light on the LED strip, made up from the two pictures.
+How one screen of the panel turns into the next: {len(all_)} of them, each a Lua file, as the screens are. The panel takes one by chance
+and never repeats it until all have been shown. A transition knows nothing of screens: it is given two pictures, the old and the new,
+so any of them works between any two screens. Its sound and its light on the LED strip come from the two pictures.
 
-*Как один экран превращается в другой. Панель берёт смену наугад и не повторяет, пока не показаны все. Звук и свет ленты
-складываются сами, по смене и цветам обоих экранов.*
+*Как один экран превращается в другой. Каждая смена это файл .lua, как экран. Она ничего не знает об экранах: ей дают две картинки,
+старую и новую, поэтому любая смена работает между любыми экранами. Панель берёт их наугад и не повторяет, пока не показаны все.*
 
-A transition is not a program but a recipe of a few lines of JSON. All of these come with the firmware from 2.29.0 on; the page
-`/transit` of the panel switches them, shows them and takes new ones: press "Рецепт", change the numbers, save. Or ask the panel's
-agent: "invent a transition as if the screen freezes over".
+**Onto the panel, without flashing:** the page `/transit` of the panel lists this gallery; press "Поставить" or "Поставить все", and
+"Удалить" to take one off. The panel tries a script first and refuses one with an error. Needs firmware 2.30.0, not released yet.
 
-Firmware 2.29.0 is not released yet.
+**Your own:** "Код" on that page opens any of them; change it and save it under a new name. Or ask the panel's agent: "invent a
+transition as if the screen freezes over".
 
-<details><summary>The words of a recipe · Слова рецепта</summary>
+<details><summary>How to write one · Как написать свою</summary>
 
 {words}
 
 </details>
 
 """
-    starts = {n: (en, ru) for n, en, ru in FAMILY}; starts[all_[0]["name"]] = starts.pop("dragon"); cell = []
+    cell, group = [], -1
     def flush():
         nonlocal t
         for i in range(0, len(cell), 3):
@@ -66,25 +71,25 @@ Firmware 2.29.0 is not released yet.
             t += "| " + " | ".join(c[0] for c in row) + " |\n" + ("|---|---|---|\n" if i == 0 else "") + "| " + " | ".join(c[1] for c in row) + " |\n"
         cell.clear()
     for r in all_:
-        if r["name"] in starts: flush(); t += f"\n## {starts[r['name']][0]} · {starts[r['name']][1]}\n\n"
-        cell.append((f"![{r['name']}](preview/{r['name']}.webp)", f"[`{r['name']}`]({r['name']}.json)<br>{r['ru']}"))
+        if ORDER[r["kind"]] != group: flush(); group = ORDER[r["kind"]]; t += f"\n## {TITLES[group]}\n\n"
+        cell.append((f"![{r['name']}](preview/{r['name']}.webp)", f"[`{r['name']}`]({r['name']}.lua)<br>{r['ru']}"))
     flush(); (out / "README.md").write_text(t, encoding="utf-8"); return all_
 def main():
     a = sys.argv[1:]
     if len(a) == 2 and a[0] == "build": print(len(build(a[1])), "built"); return
     if not a or a[0] != "publish": sys.exit(__doc__)
-    extra = [json.loads(pathlib.Path(a[a.index("--add") + 1]).read_text(encoding="utf-8"))] if "--add" in a else []; dry = "--dry-run" in a
+    extra = [pathlib.Path(a[a.index("--add") + 1])] if "--add" in a else []; dry = "--dry-run" in a
     git = lambda cwd, *x: subprocess.run(["git", "-C", str(cwd), *x], check=True, capture_output=True, text=True).stdout.strip()
     git(R, "fetch", "-q", "origin", "main")
     with tempfile.TemporaryDirectory() as t:
         wt = pathlib.Path(t) / "wt"; git(R, "worktree", "add", "-q", "--detach", wt, "origin/main")
         try:
             g = wt / "gallery/transitions"
-            mine = {r["name"] for r in book() + extra}                       # what others added stays
-            others = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(g.glob("*.json")) if p.name != "index.json" and p.stem not in mine] if g.exists() else []
+            for p in list(g.glob("*.json")): p.unlink()                      # the first gallery was of recipes
+            others = [p for p in g.glob("*.lua") if not (S / p.name).exists()] if g.exists() else []      # what others added stays
             n = len(build(g, others + extra)); r = wt / "gallery/README.md"; x = r.read_text(encoding="utf-8")
             if "transitions/README.md" not in x: r.write_text(x.replace("\n---\n", f"\n**How one screen turns into the next** has a gallery of its own: [transitions](transitions/README.md).\n\n---\n", 1), encoding="utf-8")
-            git(wt, "add", "gallery/transitions", "gallery/README.md"); st = git(wt, "status", "--short"); bad = [l for l in st.splitlines() if " gallery/" not in l]
+            git(wt, "add", "-A", "gallery/transitions", "gallery/README.md"); st = git(wt, "status", "--short"); bad = [l for l in st.splitlines() if " gallery/" not in l]
             if bad: sys.exit(f"touches more than the gallery: {bad}")
             if not st: print("nothing new"); return
             subprocess.run(["git", "-C", str(wt), "commit", "-q", "-F", "-"], input=f"gallery: {n} screen transitions\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n", text=True, check=True)

@@ -52,6 +52,7 @@ struct LuaPxCanvas {
     bool  fahrenheit;  // the owner's unit in the portal
   } weather;
   char       city[33]; // the world clock's home, capitals; "" when there is none
+  void      *transit;  // a TransitStage: this script turns one screen into another (src/transit/tr_lua.h)
   bool       weatherAsked;   // set by px.weather(): the host keeps the fetch alive
 };
 

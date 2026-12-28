@@ -24,6 +24,9 @@ extern "C" {
 
 #include "nslua_sandbox.h"
 
+#if defined(TRANSIT_ENABLED) || defined(FXHOST_TRANSIT)
+#include "../transit/tr_lua.h"
+#endif
 #if defined(PANEL_LUA_ENABLED)
 #include "../panel_lua/panel_lua.h"
 #endif
@@ -138,6 +141,9 @@ int libsProtected(lua_State *L) {
   OpenCtx *c = static_cast<OpenCtx *>(lua_touserdata(L, 1));
   nslua_sandbox_open(L);
   luaPxOpen(L, c->canvas);
+#if defined(TRANSIT_ENABLED) || defined(FXHOST_TRANSIT)
+  transitLuaOpen(L, c->canvas);          // `tr`: the two pictures, for a script that turns one into the other (src/transit)
+#endif
 #if defined(PRESENCE_ENABLED)
   // The room radar's real targets, bound before the chunk runs so the script
   // can read the scale at load. Not the P&P registry (nslua_bindings.h): that
@@ -202,6 +208,29 @@ bool LuaFx::setGlobal(const char *name, const char *value) {
   const bool ok = lua_pcall(L_, 1, 0, 0) == LUA_OK;
   if (!ok) lua_pop(L_, 1);
   return ok;
+}
+
+// Raw reads: a script's own __index on _G is not asked, so nothing can raise here.
+static int rawGlobal(lua_State *L, const char *name) {
+  lua_rawgeti(L, LUA_REGISTRYINDEX, LUA_RIDX_GLOBALS);
+  lua_pushstring(L, name);
+  const int t = lua_rawget(L, -2);
+  lua_remove(L, -2);
+  return t;
+}
+bool LuaFx::globalWord(const char *name, char *out, size_t cap) {
+  if (!L_) return false;
+  const bool is = rawGlobal(L_, name) == LUA_TSTRING;
+  if (is) snprintf(out, cap, "%s", lua_tostring(L_, -1));
+  lua_pop(L_, 1);
+  return is;
+}
+bool LuaFx::globalNumber(const char *name, double *out) {
+  if (!L_) return false;
+  const int t = rawGlobal(L_, name);
+  if (t == LUA_TNUMBER) *out = lua_tonumber(L_, -1); else if (t == LUA_TBOOLEAN) *out = lua_toboolean(L_, -1);
+  lua_pop(L_, 1);
+  return t == LUA_TNUMBER || t == LUA_TBOOLEAN;
 }
 
 bool LuaFx::open(const char *name, const char *src, size_t len, LuaPxCanvas *canvas,

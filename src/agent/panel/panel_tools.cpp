@@ -400,8 +400,8 @@ const ToolDef TOOLS[] = {
       "screen_edit: доработать экран, не рисуя заново: name, edits: до 24 замен {find: текст из кода дословно, put: чем заменить, all: true, если он встречается "
       "не раз}, to: имя копии латиницей, title: её название по-русски. Чужой экран меняется только копией, твой можно без to. Панель проверит код и пробно запустит. "
       "Так меняй цвета, скорость, надписи, размеры: остальное останется как было. Потом покажи: panel show. screen_delete: удалить экран, который рисовал ты, name, только по прямой просьбе.\n"
-      "transit: смены экранов, как один превращается в другой. Без полей: всё о них и список имён; on: включить или выключить все, с name одну; to: show, code, delete с name, "
-      "sound и light с on, speed с value 40-250, again круг заново, make: своя смена, рецепт строкой JSON в from. Слова рецепта: глава 10.35 в panel_guide, прочти её перед make.\n"
+      "transit: смены экранов, как один превращается в другой, каждая файл Lua. Без полей: всё о них и список; on: включить или выключить все, с name одну; to: show, code, delete с name, "
+      "sound и light с on, speed с value 40-250, again круг заново, make: новая, name латиницей, код Lua в from, edit: правка по месту, name и edits. Перед make и edit прочти главу 11.10 в panel_guide.\n"
       "Сеть, ключи, PIN, обновление, перезапуск, сброс и удаление файлов здесь нет: это делает хозяин.",
       "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"get\",\"brightness\",\"screen\",\"clock\",\"carousel\",\"walk\",\"night\",\"city\",\"airport\",\"station\",\"market\",\"visualizer\",\"saver\",\"clip\",\"drop_station\",\"screen_code\",\"screen_edit\",\"screen_delete\",\"transit\"]},"
       "\"name\":{\"type\":\"string\"},\"value\":{\"type\":\"integer\"},\"on\":{\"type\":\"boolean\"},\"from\":{\"type\":\"string\"},\"to\":{\"type\":\"string\"},\"title\":{\"type\":\"string\"},"
