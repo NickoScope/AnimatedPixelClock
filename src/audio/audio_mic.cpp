@@ -431,7 +431,17 @@ bool audioStartPending() {
 
 static bool s_remote = false;                 // the Sense's microphone is there: the panel's own rest
 bool audioRemote(bool there) { s_remote = there; return micFeedsViz(); }
-void audioRemotePacket(const uint8_t *p, int n) { if (s_remote && micFeedsViz()) vizIngest(p, n); }
+static uint8_t s_far[32];
+static uint32_t s_farMs = 0;
+void audioRemotePacket(const uint8_t *p, int n) {
+  if (n >= 36) { memcpy(s_far, p + 4, 32); s_farMs = millis() | 1; }
+  if (s_remote && micFeedsViz()) vizIngest(p, n);
+}
+bool audioRemoteBands(uint8_t out[32]) {
+  if (!s_farMs || millis() - s_farMs > 500) return false;
+  memcpy(out, s_far, 32);
+  return true;
+}
 
 void audioOwnFrame(const audiodsp::Frame &a, bool newPacket) {
   if (newPacket) vizIngestMic(a.packet, audiodsp::kPacketLen);

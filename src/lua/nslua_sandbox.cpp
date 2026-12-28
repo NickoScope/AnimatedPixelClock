@@ -11,6 +11,7 @@
 
 #if defined(ARDUINO)
 #include <Arduino.h>
+#include "../debug/dbg_log.h"
 #endif
 
 extern "C" {
@@ -21,7 +22,11 @@ extern "C" {
 
 static void consoleLine(const char *s) {
 #if defined(ARDUINO)
-    Serial.printf("[lua] %s\n", s);
+    // To the panel's log, where the portal shows it: twenty lines at once, then five a second.
+    static uint32_t from = 0; static int left = 20;
+    const uint32_t now = millis(), more = (now - from) / 200;
+    if (more) { from += more * 200; left = more > 20 || left + (int)more > 20 ? 20 : left + (int)more; }
+    if (left > 0) { left--; dbgLogf("[lua] %s\n", s); }
 #else
     fprintf(stderr, "[lua] %s\n", s);
 #endif

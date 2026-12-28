@@ -57,6 +57,7 @@ bool audioI2sBusy();
 // are not started. The answer: a microphone is what the visualizer should hear now, not the PC.
 bool audioRemote(bool there);
 void audioRemotePacket(const uint8_t *p, int n);   // its "FFT1" packet
+bool audioRemoteBands(uint8_t out[32]);            // the bands of the newest one, 0..255; false: none within half a second
 
 // The panel's own loudspeaker (src/sound): each frame of what it plays, for the visualizer. loop() only.
 void audioOwnFrame(const audiodsp::Frame &a, bool newPacket);

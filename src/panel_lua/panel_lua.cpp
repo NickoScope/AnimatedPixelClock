@@ -137,10 +137,13 @@ bool build(uint8_t t, JsonObject o, uint32_t &ageS) {
     }
     JsonArray l = o["indices"].to<JsonArray>();
     for (uint8_t i = 0; i < m.nIdx && i < 4; i++) {
-      const market::Series &s = m.idx[i].p[market::P_1M];
-      if (!s.have) continue;
+      static const uint8_t kFirst[] = {market::P_1M, market::P_3M, market::P_YTD, market::P_6M, market::P_1Y, market::P_MTD, market::P_WTD, market::P_3Y, market::P_5Y, market::P_10Y, market::P_MAX};
+      int w = -1;                                                 // the window the panel has, a month if it can be
+      for (const uint8_t k : kFirst) if (w < 0 && m.idx[i].p[k].have) w = k;
+      if (w < 0) continue;
+      const market::Series &s = m.idx[i].p[w];
       JsonObject x = l.add<JsonObject>();
-      x["name"] = (const char *)m.idx[i].name; x["last"] = s.last; x["month"] = s.chg * 100;
+      x["name"] = (const char *)m.idx[i].name; x["last"] = s.last; x["change"] = s.chg * 100; x["window"] = market::kPresetKeys[w];
       JsonArray p = x["line"].to<JsonArray>();                    // 0..255, evenly over the month
       for (int k = 0; k < market::kPoints; k += 2) p.add(s.pts[k] >> 8);
     }
@@ -154,6 +157,17 @@ bool build(uint8_t t, JsonObject o, uint32_t &ageS) {
   case MIC: {
     static audiodsp::Frame *room = nullptr;                       // PSRAM: 800 B
     static uint32_t beats = 0;
+    uint8_t far[32];
+    if (audioRemoteBands(far)) {                                  // the microphone of the Sense: its bands, and from them the rest
+      static float mean = 0;
+      float s[3] = {0, 0, 0};
+      JsonArray b = o["bands"].to<JsonArray>();
+      for (int i = 0; i < 32; i++) { const float v = far[i] / 255.f; b.add(v); s[i < 8 ? 0 : i < 24 ? 1 : 2] += v; }
+      const float bass = s[0] / 8;
+      o["bass"] = bass; o["mid"] = s[1] / 16; o["treble"] = s[2] / 8; o["beat"] = bass > .25f && bass > mean * 1.35f;
+      mean += (bass - mean) * .12f;
+      return true;
+    }
     if (!room) { void *p = heap_caps_malloc(sizeof *room, MALLOC_CAP_SPIRAM); if (p) room = new (p) audiodsp::Frame(); }
     if (!room || !audioSnapshot(*room)) return false;
     const audiodsp::Frame &f = *room;
