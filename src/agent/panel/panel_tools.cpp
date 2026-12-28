@@ -394,7 +394,7 @@ const ToolDef TOOLS[] = {
       "night: ночные часы, on, from и to ЧЧ:ММ, value яркость 1-18.\n"
       "city: домашний город мировых часов, name. airport: табло самолётов, name или код, from: arrivals, departures, пусто по очереди. "
       "station: табло поездов, name код из трёх букв. market: окно времени биржи, name: 1M, YTD, 1Y и другие.\n"
-      "visualizer: name вид, on. saver: заставка, on. clip: клип с карты, name; без name список; on false остановить.\n"
+      "visualizer: name вид, on. clip: клип с карты, name; без name список; on false остановить.\n"
       "drop_station: убрать радиостанцию из избранного, name.\n"
       "screen_code: прочитать код установленного экрана, name, value номер части; с from (слова через |, например rgb|255) только строки, где они есть.\n"
       "screen_edit: доработать экран, не рисуя заново: name, edits: до 24 замен {find: текст из кода дословно, put: чем заменить, all: true, если он встречается "
@@ -403,7 +403,7 @@ const ToolDef TOOLS[] = {
       "transit: смены экранов, как один превращается в другой, каждая файл Lua. Без полей: всё о них и список; on: включить или выключить все, с name одну; to: show, code, delete с name, "
       "sound и light с on, speed с value 40-250, again круг заново, make: новая, name латиницей, код Lua в from, edit: правка по месту, name и edits. Перед make и edit прочти главу 11.10 в panel_guide.\n"
       "Сеть, ключи, PIN, обновление, перезапуск, сброс и удаление файлов здесь нет: это делает хозяин.",
-      "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"get\",\"brightness\",\"screen\",\"clock\",\"carousel\",\"walk\",\"night\",\"city\",\"airport\",\"station\",\"market\",\"visualizer\",\"saver\",\"clip\",\"drop_station\",\"screen_code\",\"screen_edit\",\"screen_delete\",\"transit\"]},"
+      "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"get\",\"brightness\",\"screen\",\"clock\",\"carousel\",\"walk\",\"night\",\"city\",\"airport\",\"station\",\"market\",\"visualizer\",\"clip\",\"drop_station\",\"screen_code\",\"screen_edit\",\"screen_delete\",\"transit\"]},"
       "\"name\":{\"type\":\"string\"},\"value\":{\"type\":\"integer\"},\"on\":{\"type\":\"boolean\"},\"from\":{\"type\":\"string\"},\"to\":{\"type\":\"string\"},\"title\":{\"type\":\"string\"},"
       "\"edits\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"find\":{\"type\":\"string\"},\"put\":{\"type\":\"string\"},\"all\":{\"type\":\"boolean\"}},"
       "\"required\":[\"find\",\"put\"],\"additionalProperties\":false}}},"

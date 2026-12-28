@@ -81,11 +81,9 @@ static int brightnessPercent() {
 }
 
 #if defined(CONTROL_ENCODER_ENABLED)
-// The style after the current one, in the order the knob walks them. The last
-// table entry is Custom rotation, a mode rather than a look, so the walk stops
-// before it and wraps to the first style, as clockStyleCarouselNext() does.
+// The style after the current one, in the order the knob walks them, round and round.
 static uint8_t nextStyleId() {
-  const int last = CLOCK_STYLE_COUNT - 2;
+  const int last = CLOCK_STYLE_COUNT - 1;
   int at = -1;
   for (int i = 0; i <= last; i++)
     if (kClockStyles[i].id == settings.clockStyle) at = i;

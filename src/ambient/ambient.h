@@ -1,11 +1,11 @@
 /*
- * AnimatedPixelClock - Ambient Screensaver Module
+ * A clip on the panel instead of the clock: between set hours, or when asked
+ * for (/api/mode/ambient, the remote, the agent). An uploaded .pca or a film
+ * from the card, one frame per call at 30 Hz: a full redraw and flip at 60 Hz
+ * beats against the DMA scan as rolling dim bands.
  *
- * Full-screen ambient effects shown instead of the clock during a scheduled
- * window (or when forced via /api/mode/ambient). Each effect keeps its own
- * file-local state and renders one frame per call at the 30 Hz ambient rate
- * (a full-panel redraw+flip at 60 Hz beats against the DMA scan as rolling
- * dim bands, so ambient is gated to 30 in getOptimalRefreshRate()).
+ * The drawn screensavers (Space Invaders, Pac-Man chase, Starfield) were taken
+ * out at the owner's word, 2026-12-28: the carousel does their work.
  */
 
 #ifndef AMBIENT_H
@@ -13,16 +13,12 @@
 
 #include <Arduino.h>
 
-// True while the ambient screen should replace the clock (schedule or forced).
+// True while a clip should replace the clock. Never without a clip chosen.
 bool ambientActive();
 
-// Render one frame of the selected ambient style (plus the optional corner clock).
+// Render one frame of it (plus the optional corner clock).
 void displayAmbient();
 
-// Per-effect frames (called by displayAmbient's dispatcher).
-void ambientInvadersFrame();
-void ambientPacmanChaseFrame();
-void ambientStarsFrame();
 void ambientCustomFrame();
 
 // Drop the custom player's cached file/buffers (after upload/delete/save).

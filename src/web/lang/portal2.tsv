@@ -30,7 +30,6 @@ Seconds since the last choice. Default 60.	Секунды с последнег�
 Time per page	Время на экран
 0 lets each page keep its own: clock 25 s, world clock and rail board 20 s, the rest 15 s. A card may ask for its own time.	При 0 у каждого экрана своё время: часы 25 с, мировые часы и табло поездов 20 с, остальные 15 с. Карточка может задать своё.
 Walk every clock style	Обходить все стили часов
-On the clock page each style gets a turn of its own before the next page. Custom rotation is left out: it is a mode, not a look.	На экране часов каждый стиль показывается по очереди, затем следующий экран. Своя ротация не входит: это режим, а не вид.
 Order of your screens	Порядок ваших экранов
 By name, A to Z	По названию, от А до Я
 As they were made, a new one last	В порядке создания, новые в конце

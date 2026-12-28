@@ -18,6 +18,7 @@
 
 #include "../config/config.h"
 #include "../display/display.h"
+#include "clock_look.h"
 #include "clocks.h"
 #include "clock_globals.h"
 
@@ -91,7 +92,7 @@ static bool dino_init_done = false;
 
 // ========== Helpers ==========
 static int dinoTimeY() {
-  return settings.dinoShowDate ? DINO_TIME_Y_TOP : DINO_TIME_Y_CENTER;
+  return look::dinoShowDate ? DINO_TIME_Y_TOP : DINO_TIME_Y_CENTER;
 }
 
 static float dinoRandf(float lo, float hi) {
@@ -99,11 +100,11 @@ static float dinoRandf(float lo, float hi) {
 }
 
 static float dinoScrollSpeed() {
-  return 30.0f * (settings.dinoSpeed / 10.0f);  // px/s, default 36
+  return 30.0f * (look::dinoSpeed / 10.0f);  // px/s, default 36
 }
 
 static void dinoCactusGap(float &lo, float &hi) {
-  switch (settings.dinoCactusFreq) {
+  switch (look::dinoCactusFreq) {
     case 0:  lo = 8.0f;  hi = 16.0f; break;  // rare
     case 2:  lo = 3.0f;  hi = 6.0f;  break;  // frequent
     default: lo = 5.0f;  hi = 10.0f; break;  // normal
@@ -314,7 +315,7 @@ static void updateDinoAnimation(struct tm *timeinfo) {
   }
 
   // Leg + wing animation clocks (run off wall time, scale with speed)
-  unsigned long legMs = (unsigned long)(140.0f / (settings.dinoSpeed / 10.0f));
+  unsigned long legMs = (unsigned long)(140.0f / (look::dinoSpeed / 10.0f));
   if (now - last_leg_toggle > legMs) {
     last_leg_toggle = now;
     dino_leg_frame ^= 1;
@@ -426,7 +427,7 @@ void displayClockWithDino() {
   int gy = dinoTimeY();
 
   // Background: clouds drift behind everything
-  if (settings.dinoShowClouds) {
+  if (look::dinoShowClouds) {
     for (int i = 0; i < DINO_MAX_CLOUDS; i++) drawCloud(dino_clouds[i]);
   }
 
@@ -484,7 +485,7 @@ void displayClockWithDino() {
   display.setTextColor(DISPLAY_WHITE);  // restore for date/meridiem chrome
 
   // Optional date row (top)
-  if (settings.dinoShowDate) {
+  if (look::dinoShowDate) {
     display.setTextSize(1);
     char dateStr[12];
     switch (settings.dateFormat) {

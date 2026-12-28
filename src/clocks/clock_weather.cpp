@@ -45,7 +45,7 @@ void displayClockWithWeather() {
   s.iconColor = SPRITE_COLOR(COL_WEATHER_ICON);
   s.accentColor = SPRITE_COLOR(COL_WEATHER_ACCENT);
   s.tempColor = SPRITE_COLOR(COL_WEATHER_TEMP);
-  s.fahrenheit = settings.weatherUseFahrenheit;
+  s.fahrenheit = false;
 
   weatherNoteShown();   // fetches run only while this page is drawn
   const WeatherData wx = getWeather();

@@ -21,6 +21,7 @@
 
 #include "../config/config.h"
 #include "../display/display.h"
+#include "clock_look.h"
 #include "clocks.h"
 #include "clock_globals.h"
 #include "../util/psram_state.h"
@@ -81,7 +82,7 @@ static float mxRandf(float lo, float hi) {
 }
 
 static int mxTimeY() {
-  return settings.matrixShowDate ? MX_TIME_Y_TOP : MX_TIME_Y_CENTER;
+  return look::matrixShowDate ? MX_TIME_Y_TOP : MX_TIME_Y_CENTER;
 }
 
 static bool mxDecodeActive() {
@@ -93,13 +94,13 @@ static bool mxDecodeActive() {
 
 // Base head speed in rows/s from the user setting (tenths, default 12 = 1.2)
 static float mxBaseSpeed() {
-  int v = constrain((int)settings.matrixRainSpeed, 5, 30);
+  int v = constrain((int)look::matrixRainSpeed, 5, 30);
   return 4.5f * (v / 10.0f);
 }
 
 // Column respawn delay range per density setting
 static float mxRespawnDelay() {
-  switch (settings.matrixRainDensity) {
+  switch (look::matrixRainDensity) {
     case 0: return mxRandf(1.5f, 4.0f);   // Sparse
     case 2: return mxRandf(0.0f, 0.8f);   // Dense
     default: return mxRandf(0.5f, 2.0f);  // Normal
@@ -314,7 +315,7 @@ void displayClockWithMatrixRain() {
 
   for (int i = 0; i < 5; i++) {
     int dx = DIGIT_X[i];
-    if (!settings.matrixTransparent) {
+    if (!look::matrixTransparent) {
       display.fillRect(dx - 1, gy - 1, MX_DIGIT_W + 2, MX_DIGIT_H + 2,
                        DISPLAY_BLACK);
     }
@@ -331,7 +332,7 @@ void displayClockWithMatrixRain() {
   display.setTextColor(DISPLAY_WHITE);  // restore for date chrome
 
   // Optional date row (top), on its own plate
-  if (settings.matrixShowDate) {
+  if (look::matrixShowDate) {
     display.setTextSize(1);
     char dateStr[12];
     switch (settings.dateFormat) {
@@ -341,14 +342,14 @@ void displayClockWithMatrixRain() {
       case 3: sprintf(dateStr, "%02d.%02d.%04d", timeinfo.tm_mday, timeinfo.tm_mon + 1, timeinfo.tm_year + 1900); break;
     }
     int dateX = (SCREEN_WIDTH - 60) / 2;
-    if (!settings.matrixTransparent) {
+    if (!look::matrixTransparent) {
       display.fillRect(dateX - 1, 3, 62, 9, DISPLAY_BLACK);
     }
     display.setCursor(dateX, 4);
     display.print(dateStr);
   }
   if (!settings.use24Hour) {
-    if (!settings.matrixTransparent) {
+    if (!look::matrixTransparent) {
       display.fillRect(109, 3, 14, 10, DISPLAY_BLACK);
     }
     drawMeridiemIndicator(110, 4, displayed_is_pm);

@@ -21,6 +21,7 @@
 
 #include "../config/config.h"
 #include "../display/display.h"
+#include "clock_look.h"
 #include "clocks.h"
 #include "clock_globals.h"
 #include "../util/psram_state.h"
@@ -153,30 +154,30 @@ static const uint8_t TET_PIECE_ROT[7][2] = {
 };
 
 // ========== Helpers ==========
-static int tetBlockSize() { return settings.tetrisBlockStyle == 1 ? TET_PITCH : 2; }
+static int tetBlockSize() { return look::tetrisBlockStyle == 1 ? TET_PITCH : 2; }
 
 // Small corner clock mode: the clock shrinks to a top corner and the block game
 // takes the whole panel (a much taller well). It also implies the block game is on.
-static bool tetSmall() { return settings.tetrisSmallClock; }
+static bool tetSmall() { return look::tetrisSmallClock; }
 // The block game runs when the idle-tumble game is on, or Small corner clock mode
 // is on (which pushes the clock aside to make room for it).
-static bool tetGameOn() { return settings.tetrisIdleTumble || settings.tetrisSmallClock; }
+static bool tetGameOn() { return look::tetrisIdleTumble || look::tetrisSmallClock; }
 // Live well geometry (arrays are always sized for the larger, TET_WELL_ROWS_MAX).
 static int tetWellRows() { return tetSmall() ? TET_WELL_ROWS_MAX : TET_WELL_ROWS_NORMAL; }
 static int tetWellTop() { return tetSmall() ? TET_WELL_TOP_SMALL : TET_WELL_TOP_NORMAL; }
 
 static int tetDateY() {
-  return settings.tetrisDatePosition == 1 ? TET_DATE_Y_BOTTOM : TET_DATE_Y_TOP;
+  return look::tetrisDatePosition == 1 ? TET_DATE_Y_BOTTOM : TET_DATE_Y_TOP;
 }
 
 // The block game owns the panel, so when it is on the clock is forced centred
 // (or shrunk to a corner) and dateless regardless of the date settings.
 static bool tetDateShown() {
-  return settings.tetrisShowDate && !tetGameOn();
+  return look::tetrisShowDate && !tetGameOn();
 }
 
 static int tetTimeY() {
-  if (tetDateShown() && settings.tetrisDatePosition == 0) return TET_TIME_Y_LOW;
+  if (tetDateShown() && look::tetrisDatePosition == 0) return TET_TIME_Y_LOW;
   return TET_TIME_Y_CENTER;
 }
 
@@ -332,14 +333,14 @@ static int tetScorePlacement(int rot, int leftCol, int oy, bool smooth, int *out
 // Default play takes the best-scoring spot, holes and all - that real-game feel
 // where it sometimes can't fix the stack.
 //
-// Smooth Play (settings.tetrisSmoothGame): same random pieces, but it scores
+// Smooth Play (look::tetrisSmoothGame): same random pieces, but it scores
 // spots to keep the stack LOW and every column covered AND refuses any drop
 // that would bury a NEW hole (relaxed fallback only if nothing hole-free fits),
 // so the wide bottom row actually fills across and clears instead of piling up
 // one side. A small share of drops (TET_SLIP_PCT) still allow a hole - a "human
 // slip" - so it is not suspiciously perfect.
 static bool tetGamePickPiece() {
-  bool smart = settings.tetrisSmoothGame;
+  bool smart = look::tetrisSmoothGame;
   bool avoidHoles = smart && (random(100) >= TET_SLIP_PCT);
 
   int piece = random(7);                       // random shape -> natural variety
@@ -437,7 +438,7 @@ static void tetGameUpdate() {
   else if (tet_pc_curCol > tet_pc_destCol)
     tet_pc_curCol = max(tet_pc_curCol - 0.4f, (float)tet_pc_destCol);
 
-  float vstep = (settings.tetrisFallSpeed / 10.0f) * 0.6f;
+  float vstep = (look::tetrisFallSpeed / 10.0f) * 0.6f;
   if (vstep < 0.24f) vstep = 0.24f;
   tet_pc_py += vstep;
 
@@ -485,12 +486,12 @@ static void tetStartDigitAnim(int seqPos) {
   tet_active = tet_seq_idx[seqPos];
   tet_active_val = tet_seq_val[seqPos];
 
-  if (settings.tetrisAnimStyle == 1) {
+  if (look::tetrisAnimStyle == 1) {
     // Falling dots: build the lit-pixel list bottom-up so the digit fills
     // from the bottom (lower rows are released first).
     dot_n = 0;
     dot_frame = 0;
-    int startY = (tetDateShown() && settings.tetrisDatePosition == 0)
+    int startY = (tetDateShown() && look::tetrisDatePosition == 0)
                      ? (TET_DATE_Y_TOP + 10) // just below a top date row
                      : 0;                     // top of screen otherwise
     // Collect the lit pixels, bottom row first, left to right.
@@ -509,12 +510,12 @@ static void tetStartDigitAnim(int seqPos) {
     // Release the dots ONE AT A TIME so each falls separately and the digit
     // assembles dot by dot. Dot Fall Speed sets the gap between releases
     // (lower = slower, more separated). Order is bottom-up or random.
-    int gap = (int)(225.0f / settings.tetrisDotSpeed);
+    int gap = (int)(225.0f / look::tetrisDotSpeed);
     if (gap < 10) gap = 10;
     if (gap > 45) gap = 45;
     int order[TET_MAX_DOTS];
     for (int k = 0; k < dot_n; k++) order[k] = k;
-    if (settings.tetrisDotOrder == 1) {           // random build order
+    if (look::tetrisDotOrder == 1) {           // random build order
       for (int k = dot_n - 1; k > 0; k--) {
         int j = random(k + 1);
         int tmp = order[k]; order[k] = order[j]; order[j] = tmp;
@@ -533,7 +534,7 @@ static void tetStartDigitAnim(int seqPos) {
 // Lock the active digit in, bounce it, and move to the next queued digit.
 static void tetFinishActiveDigit() {
   updateDisplayedTimeDigit(tet_active, tet_active_val);
-  if (settings.tetrisDigitBounce) triggerDigitBounce(tet_active);
+  if (look::tetrisDigitBounce) triggerDigitBounce(tet_active);
   tet_seq_pos++;
   if (tet_seq_pos < tet_seq_len) {
     tetStartDigitAnim(tet_seq_pos);
@@ -544,7 +545,7 @@ static void tetFinishActiveDigit() {
 
 static void tetUpdateSlab() {
   if (tet_slab >= 3) return;
-  float accel = (settings.tetrisFallSpeed / 10.0f) * 0.067f;
+  float accel = (look::tetrisFallSpeed / 10.0f) * 0.067f;
   if (accel < 0.016f) accel = 0.016f;
 
   tet_slab_vel += accel;
@@ -563,7 +564,7 @@ static void tetUpdateSlab() {
 
 static void tetUpdateDots() {
   dot_frame++;
-  float vy = (settings.tetrisDotSpeed / 10.0f) * 0.8f;
+  float vy = (look::tetrisDotSpeed / 10.0f) * 0.8f;
   if (vy < 0.24f) vy = 0.24f;
 
   bool allDone = true;
@@ -634,7 +635,7 @@ static void updateTetrisAnimation(struct tm *timeinfo) {
 
   if (tetris_transitioning) {
     if (tet_active >= 0) {
-      if (settings.tetrisAnimStyle == 1) tetUpdateDots();
+      if (look::tetrisAnimStyle == 1) tetUpdateDots();
       else tetUpdateSlab();
     }
     tetUpdateFrags();
@@ -678,7 +679,7 @@ static void tetDrawSmallClock(struct tm *timeinfo) {
   char timeStr[6];
   sprintf(timeStr, "%02d%c%02d", displayHour, shouldShowColon() ? ':' : ' ', displayMin);
 
-  int bx = (settings.tetrisSmallClockPos == 0) ? 0 : (SCREEN_WIDTH - 34);
+  int bx = (look::tetrisSmallClockPos == 0) ? 0 : (SCREEN_WIDTH - 34);
   display.fillRect(bx, 0, 34, 10, DISPLAY_BLACK);
   display.setTextSize(1);
   display.setTextColor(digitColor());
@@ -717,7 +718,7 @@ static void tetGameDraw() {
 // Draw the active digit mid-rebuild, per the selected style.
 static void tetDrawActiveDigit(int i) {
   int bs = tetBlockSize();
-  if (settings.tetrisAnimStyle == 1) {
+  if (look::tetrisAnimStyle == 1) {
     // Falling dots: locked dots at rest, released dots mid-fall.
     for (int k = 0; k < dot_n; k++) {
       if (dot_frame < dot_delay[k]) continue;  // not yet appeared
@@ -806,7 +807,7 @@ void displayClockWithTetris() {
   }
 
   // Idle Tetris game (bottom well)
-  if (settings.tetrisIdleTumble) tetGameDraw();
+  if (look::tetrisIdleTumble) tetGameDraw();
 
   // No Wi-Fi is shown by the system corner now (src/display/sys_corners.h), on every page.
 }

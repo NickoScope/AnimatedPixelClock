@@ -8,26 +8,6 @@
 #include <string.h>
 #include <math.h>
 
-// Helper function to trim trailing whitespace (only from Python names, not custom labels)
-void trimTrailingSpaces(char* str) {
-  int len = strlen(str);
-  while (len > 0 && (str[len - 1] == ' ' || str[len - 1] == '\t')) {
-    str[len - 1] = '\0';
-    len--;
-  }
-}
-
-// Helper function to convert '^' to spaces in labels for custom spacing
-// Example: "CPU^^" becomes "CPU  " for display alignment
-void convertCaretToSpaces(char* str) {
-  int len = strlen(str);
-  for (int i = 0; i < len; i++) {
-    if (str[i] == '^') {
-      str[i] = ' ';
-    }
-  }
-}
-
 // ========== Security & Validation Helpers ==========
 
 // Validate IP address format (prevents invalid IPs from crashing the device)

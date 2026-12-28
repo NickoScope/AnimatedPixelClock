@@ -83,11 +83,9 @@ MatrixDisplay display(makeMatrixConfig());
 
 // ========== Global State ==========
 Settings settings;
-MetricData metricData;
 bool displayAvailable = false;
 bool ntpSynced = false;
 unsigned long lastNtpSyncTime = 0;
-unsigned long lastReceived = 0;
 unsigned long wifiDisconnectTime = 0;
 unsigned long nextDisplayUpdate = 0;
 bool wifiConnected = false;  // WiFi connection status for icon display
@@ -179,10 +177,6 @@ static void netReserveTake();   // the radio's contiguous reserve (net_reserve.h
 
 // ========== Forward Declarations ==========
 // Redundant forward declarations removed (covered by headers)
-void displayStats();
-void displayStatsCompactGrid();
-void displayMetricCompact(Metric *m);
-void drawProgressBar(int x, int y, int width, Metric *m);
 int getOptimalRefreshRate();
 // ========== Module Includes ==========
 #include "ambient/ambient.h"
@@ -191,7 +185,6 @@ int getOptimalRefreshRate();
 #include "display/sys_corners.h"
 #include "clocks/clocks.h"
 #include "clocks/clock_globals.h"
-#include "metrics/metrics.h"
 #include "flightboard/flightboard.h"
 #include "flightboard/fb_mqtt.h"
 #include "flightboard/aero_direct.h"
@@ -368,84 +361,14 @@ int getOptimalRefreshRate() {
     return 60;
   }
 
-  if (!metricData.online || httpForceClock || httpForceAmbient) {
-    // Clock mode (offline OR forced via HTTP)
-
-    // Ambient effects (Space Invaders, starfield...) redraw the FULL panel every frame.
-    // 30 Hz, not 60: the effects look identical, the per-frame pixel load
-    // halves, and the buffer-flip rate stops beating against the panel's
-    // DMA scan (visible as rolling dim bands on full-screen content).
-    if (ambientActive()) {
-      return 30;
-    }
-
-    // Boost to 60 Hz during active motion for silky-smooth animation (always on;
-    // the old opt-out checkbox was removed).
-    if (isAnimationActive()) {
-      return 60;
-    }
-
-    int rate;
-    if (settings.clockStyle == 0 || settings.clockStyle == 3 ||
-        settings.clockStyle == 4 || settings.clockStyle == 5 ||
-        settings.clockStyle == 6 || settings.clockStyle == 7 ||
-        settings.clockStyle == 8 || settings.clockStyle == 9 ||
-        settings.clockStyle == 10 || settings.clockStyle == 11 ||
-        settings.clockStyle == 12 || settings.clockStyle == 14 || settings.clockStyle == 15 || settings.clockStyle == 16) {
-      // Animated clocks (Mario, Space Invaders, Space Ship, Pong, Pac-Man, Snake, Tetris, Cycle, Asteroids, Dino, Matrix, Weather)
-      rate = 20; // 20 Hz keeps character movement smooth
-    } else {
-      // Static clocks (Standard, Large)
-      rate = 2; // 2 Hz is plenty for clock that updates once/second
-    }
-    return rate;
-  } else {
-    // Metrics mode (online)
-    return 10; // 10 Hz for PC stats (updates every 500ms from Python)
-  }
-}
-
-// Rotation uses elapsed time, independent of wall-clock adjustments.
-#include "clocks/cycle_config.h"
-void cycleClockScreens() {
-  static char previous[128] = "";
-  static CycleEntry entries[CYCLE_COUNT];
-  static unsigned index = 0;
-  static uint32_t started = 0, lastRendered = 0;
-  uint32_t now = millis();
-  if (strcmp(previous, settings.cycleConfig) || now - lastRendered > 2000) {
-    if (!parseCycleConfig(settings.cycleConfig, entries)) parseCycleConfig(CYCLE_DEFAULT, entries);
-    strcpy(previous, settings.cycleConfig);
-    index = 0; started = now;
-  }
-  lastRendered = now;
-  if (entries[index].seconds && now - started >= entries[index].seconds * 1000UL) {
-    index = (index + 1) % CYCLE_COUNT; started = now;
-  }
-  for (unsigned n = 0; n < CYCLE_COUNT; ++n) {
-    if (entries[index].seconds && (entries[index].style != 14 || weatherConfigured())) break;
-    index = (index + 1) % CYCLE_COUNT; started = now;
-  }
-  static int lastStyle = -1;
-  if (lastStyle != entries[index].style) {
-    resetClockAnimationState(); lastStyle = entries[index].style;
-  }
-  switch (entries[index].style) {
-    case 0: displayClockWithMario(); break;
-    case 1: displayStandardClock(); break;
-    case 2: displayLargeClock(); break;
-    case 3: displayClockWithSpaceInvader(); break;
-    case 5: displayClockWithPong(); break;
-    case 6: displayClockWithPacman(); break;
-    case 7: displayClockWithSnake(); break;
-    case 8: displayClockWithTetris(); break;
-    case 10: displayClockWithAsteroids(); break;
-    case 11: displayClockWithDino(); break;
-    case 12: displayClockWithMatrixRain(); break;
-    case 14: displayClockWithWeather(); break;
-    case 15: displayClockWithBomberman(); break;
-    case 16: displayClockWithTron(); break;
-  }
+  // A clip redraws the full panel every frame. 30 Hz, not 60: the frames look
+  // identical, the per-frame pixel load halves, and the buffer-flip rate stops
+  // beating against the panel's DMA scan (visible as rolling dim bands).
+  if (ambientActive()) return 30;
+  // 60 Hz during active motion for silky-smooth animation.
+  if (isAnimationActive()) return 60;
+  // The standard and the large clock change once a second; the others move.
+  return settings.clockStyle == 1 || settings.clockStyle == 2 ? 2 : 20;
 }
 
 // ========== setup() ==========
@@ -674,11 +597,7 @@ void setup() {
   esp_task_wdt_init(15, true);
   esp_task_wdt_add(NULL);
 
-  // Initialize metricData
-  metricData.count = 0;
-  metricData.online = false;
-  metricData.status = 0;  // No status received yet
-  Serial.println("Waiting for PC stats data...");
+
 
   // Setup web server
   setupWebServer();
@@ -1594,12 +1513,6 @@ void loop() {
   audioPoll((httpForceViz && vizShouldDisplay()) || SCREEN_HEARS, httpForceViz || SCREEN_HEARS);
 #endif
 
-  // Check timeout
-  if (millis() - lastReceived > TIMEOUT && metricData.online) {
-    metricData.online = false;
-    Serial.println("PC stats timeout - switching to clock mode");
-  }
-
   // Retry NTP sync periodically if not synced
   if (!ntpSynced && millis() - lastNtpSyncTime > 30000) {
     struct tm timeinfo;
@@ -1682,8 +1595,6 @@ void loop() {
     // Visualizer wins over everything while forced AND fed; when the packet
     // stream dies for 10s it falls through (and auto-resumes when it's back).
     bool showViz = httpForceViz && vizShouldDisplay();
-    bool showStats =
-        !showViz && metricData.online && !httpForceClock && !httpForceAmbient;
 
     // The DMA flip only takes effect at the end of the panel's current scan
     // (the library does not wait for the buffer to be free), so anything we
@@ -1691,8 +1602,7 @@ void loop() {
     // black is the worst offender - a visible dark flash on full-screen
     // content. The custom animation player overwrites every pixel of the
     // frame, so skip the redundant clear when it is what renders this tick.
-    bool animFullRepaint = !showViz && !showStats && ambientActive() &&
-                           settings.ambientStyle == 6 && ambientCustomPlaying();
+    bool animFullRepaint = !showViz && ambientActive() && ambientCustomPlaying();
 #if defined(LUA_EFFECTS_ENABLED)
     // An effect's blit writes all 8192 pixels; a clear first would only flash black.
     if (luaEffectOnScreen()) animFullRepaint = true;
@@ -1711,7 +1621,7 @@ void loop() {
 #endif
 #if defined(TRANSIT_ENABLED)
     // Which screen this is, in one number; and may a change be played: not at night, not under an alarm, an answer, a message.
-    uint32_t screenKey = (uint32_t)ctrlPage << 8 | (ctrlPage == PAGE_CLOCK ? settings.clockStyle : 0) | (uint32_t)showViz << 16 | (uint32_t)ambientActive() << 17 | (uint32_t)showStats << 18 | (uint32_t)httpForceYachtRadar << 19;
+    uint32_t screenKey = (uint32_t)ctrlPage << 8 | (ctrlPage == PAGE_CLOCK ? settings.clockStyle : 0) | (uint32_t)showViz << 16 | (uint32_t)ambientActive() << 17 | (uint32_t)httpForceYachtRadar << 19;
     bool mayChange = !night;
 #if defined(BOOT_SCREEN_ENABLED)
     if (bootActive()) { mayChange = false; screenKey |= 1u << 20; }
@@ -1821,13 +1731,8 @@ void loop() {
     if (showViz) {
       displayVisualizer();
     } else
-    // Show error status if PC is connected but LHM has issues
-    if (showStats && metricData.status != STATUS_OK && metricData.status != 0) {
-      displayErrorStatus(metricData.status);
-    } else if (showStats) {
-      displayStats();
-    } else if (ambientActive()) {
-      // Scheduled (or forced) ambient screensaver replaces the clock.
+    if (ambientActive()) {
+      // A clip, by its hours or asked for, instead of the clock.
       displayAmbient();
     } else {
       switch (settings.clockStyle) {
@@ -1855,9 +1760,6 @@ void loop() {
         break;
       case 8:
         displayClockWithTetris();
-        break;
-      case 9:
-        cycleClockScreens();
         break;
       case 10:
         displayClockWithAsteroids();

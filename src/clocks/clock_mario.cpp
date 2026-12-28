@@ -6,6 +6,7 @@
 
 #include "../config/config.h"
 #include "../display/display.h"
+#include "clock_look.h"
 #include "clocks.h"
 #include "clock_constants.h"
 #include "clock_globals.h"
@@ -143,7 +144,7 @@ void displayClockWithMario() {
   drawMeridiemIndicator(110, 4, displayed_is_pm);
 
   // SMB1-style coin counter (top-left, only when encounters enabled)
-  if (settings.marioIdleEncounters) {
+  if (look::marioIdleEncounters) {
     // Mini coin icon (5x6 oval)
     uint16_t coinCol = SPRITE_COLOR(COL_COIN);
     display.fillRect(1, 5, 4, 4, coinCol);
@@ -268,7 +269,7 @@ void updateMarioAnimation(struct tm* timeinfo) {
       mario_walk_frame = 0;
       mario_x = MARIO_START_X;
       // Idle encounter trigger
-      if (settings.marioIdleEncounters && seconds < 50 && !animation_triggered) {
+      if (look::marioIdleEncounters && seconds < 50 && !animation_triggered) {
         if (currentMillis - lastEncounterEnd >= nextEncounterDelay) {
           startIdleEncounter();
         }
@@ -289,7 +290,7 @@ void updateMarioAnimation(struct tm* timeinfo) {
         int target = target_x_positions[current_target_index];
 
         if (abs(mario_x - target) > MARIO_TARGET_PROXIMITY) {
-          float walkSpeed = (settings.marioWalkSpeed / 10.0f) * MARIO_TICK_SCALE;
+          float walkSpeed = (look::marioWalkSpeed / 10.0f) * MARIO_TICK_SCALE;
           if (mario_x < target) {
             mario_x += walkSpeed;
             mario_facing_right = true;
@@ -298,7 +299,7 @@ void updateMarioAnimation(struct tm* timeinfo) {
             mario_facing_right = false;
           }
           if (advanceWalkFrameThisTick()) {
-            int frameCount = settings.marioSmoothAnimation ? 4 : 2;
+            int frameCount = look::marioSmoothAnimation ? 4 : 2;
             mario_walk_frame = (mario_walk_frame + 1) % frameCount;
           }
         } else {
@@ -351,9 +352,9 @@ void updateMarioAnimation(struct tm* timeinfo) {
       break;
 
     case MARIO_WALKING_OFF:
-      mario_x += (settings.marioWalkSpeed / 10.0f) * MARIO_TICK_SCALE;
+      mario_x += (look::marioWalkSpeed / 10.0f) * MARIO_TICK_SCALE;
       if (advanceWalkFrameThisTick()) {
-        int frameCount = settings.marioSmoothAnimation ? 4 : 2;
+        int frameCount = look::marioSmoothAnimation ? 4 : 2;
         mario_walk_frame = (mario_walk_frame + 1) % frameCount;
       }
 
@@ -393,7 +394,7 @@ void drawMario(int x, int y, bool facingRight, int frame, bool jumping) {
 
     display.fillRect(sx + 2, sy + 3, 4, 3, SPRITE_COLOR(COL_MARIO_OVERALLS));
 
-    if (settings.marioSmoothAnimation) {
+    if (look::marioSmoothAnimation) {
       // 4-frame mode: both arms animate in opposite phase
       if (facingRight) {
         display.drawPixel(sx + 1, sy + 4 - (frame % 2), SPRITE_COLOR(COL_MARIO_SKIN));  // Back arm
@@ -447,7 +448,7 @@ void drawMario(int x, int y, bool facingRight, int frame, bool jumping) {
 // ========== Idle Encounter Functions ==========
 
 static unsigned long rollEncounterDelay() {
-  switch (settings.marioEncounterFreq) {
+  switch (look::marioEncounterFreq) {
     case 0: return random(25000, 35000); // Rare
     case 2: return random(8000, 15000);  // Frequent
     case 3: return random(2000, 5000);   // Chaotic
@@ -475,7 +476,7 @@ static float encounterMeetX = 64.0f;
 // Encounter speed multiplier based on setting
 static float getEncounterSpeedMult() {
   const float mult[] = {0.65f, 0.85f, 1.1f};  // Slow, Normal, Fast
-  uint8_t idx = min((uint8_t)2, settings.marioEncounterSpeed);
+  uint8_t idx = min((uint8_t)2, look::marioEncounterSpeed);
   return mult[idx];
 }
 
@@ -564,7 +565,7 @@ static void setupCoinBlockTargets() {
 static void calcApproachSpeed(float meetX, float enemyStartX) {
   float ts = ENCOUNTER_TIME_SCALE;
   float sm = getEncounterSpeedMult();
-  float walkSpeed = (settings.marioWalkSpeed / 10.0f) * 1.3f * sm * ts;
+  float walkSpeed = (look::marioWalkSpeed / 10.0f) * 1.3f * sm * ts;
   float marioTravel = meetX - MARIO_START_X;
   float enemyTravel = enemyStartX - meetX;
   if (marioTravel < 1.0f) marioTravel = 1.0f;
@@ -731,8 +732,8 @@ void updateIdleEncounter() {
   // Scale all movement by time factor and speed setting
   float ts = ENCOUNTER_TIME_SCALE;
   float sm = getEncounterSpeedMult();
-  float walkSpeed = (settings.marioWalkSpeed / 10.0f) * 1.3f * sm * ts;
-  int frameCount = settings.marioSmoothAnimation ? 4 : 2;
+  float walkSpeed = (look::marioWalkSpeed / 10.0f) * 1.3f * sm * ts;
+  int frameCount = look::marioSmoothAnimation ? 4 : 2;
   float enemySpeed = getEnemyWalkSpeed(currentEnemy.type) * sm * ts;
 
   // Always update enemy walk animation

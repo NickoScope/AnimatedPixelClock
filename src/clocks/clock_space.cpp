@@ -7,6 +7,7 @@
 
 #include "../config/config.h"
 #include "../display/display.h"
+#include "clock_look.h"
 #include "clocks.h"
 #include "clock_constants.h"
 #include "clock_globals.h"
@@ -18,15 +19,13 @@ SpaceFragment* findFreeSpaceFragment();
 
 // ========== Space Clock Animation Functions (Clock Style 3 - Unified) ==========
 
-// Draw Space character sprite (Invader or Ship). forceType: -1 = follow
-// settings.spaceCharacterType (clock use), 0 = invader, 1 = ship (ambient use).
-// Default arg lives only in the clocks.h declaration.
-void drawSpaceCharacter(int x, int y, int frame, int forceType) {
+// The sprite: look::spaceCharacterType, 0 = invader, 1 = ship.
+void drawSpaceCharacter(int x, int y, int frame) {
   // Bounds check
   if (x < -12 || x > SCREEN_WIDTH + 12) return;
   if (y < -10 || y > SCREEN_HEIGHT + 10) return;
 
-  int type = (forceType >= 0) ? forceType : settings.spaceCharacterType;
+  const int type = look::spaceCharacterType;
   uint16_t col = SPRITE_COLOR(COL_INVADER);  // whole sprite (invader or ship)
   if (type == 0) {
     // Draw Invader sprite (11x11 pixels, classic invader design)
@@ -104,7 +103,7 @@ void drawSpaceCharacter(int x, int y, int frame, int forceType) {
 
 // Handle patrol state - slow left-right drift
 void handleSpacePatrolState() {
-  space_x += (settings.spacePatrolSpeed / 31.25) * space_patrol_direction;
+  space_x += (look::spacePatrolSpeed / 31.25) * space_patrol_direction;
 
   // Reverse direction at boundaries
   if (space_x <= SPACE_PATROL_LEFT) {
@@ -123,10 +122,10 @@ void handleSpaceSlidingState() {
   // Slide horizontally to target
   if (abs(space_x - target_x) > MOVEMENT_THRESHOLD) {
     if (space_x < target_x) {
-      space_x += (settings.spaceAttackSpeed / 31.25);
+      space_x += (look::spaceAttackSpeed / 31.25);
       if (space_x > target_x) space_x = target_x;
     } else {
-      space_x -= (settings.spaceAttackSpeed / 31.25);
+      space_x -= (look::spaceAttackSpeed / 31.25);
       if (space_x < target_x) space_x = target_x;
     }
   } else {
@@ -162,10 +161,10 @@ void handleSpaceMovingNextState() {
 
   if (abs(space_x - target_x) > MOVEMENT_THRESHOLD) {
     if (space_x < target_x) {
-      space_x += (settings.spaceAttackSpeed / 31.25);
+      space_x += (look::spaceAttackSpeed / 31.25);
       if (space_x > target_x) space_x = target_x;
     } else {
-      space_x -= (settings.spaceAttackSpeed / 31.25);
+      space_x -= (look::spaceAttackSpeed / 31.25);
       if (space_x < target_x) space_x = target_x;
     }
   } else {
@@ -181,10 +180,10 @@ void handleSpaceReturningState() {
 
   if (abs(space_x - center_x) > MOVEMENT_THRESHOLD) {
     if (space_x < center_x) {
-      space_x += (settings.spacePatrolSpeed / 31.25);
+      space_x += (look::spacePatrolSpeed / 31.25);
       if (space_x > center_x) space_x = center_x;
     } else {
-      space_x -= (settings.spacePatrolSpeed / 31.25);
+      space_x -= (look::spacePatrolSpeed / 31.25);
       if (space_x < center_x) space_x = center_x;
     }
   } else {
@@ -221,7 +220,7 @@ void drawSpaceLaser(Laser* laser) {
 void updateSpaceLaser() {
   if (!space_laser.active) return;
 
-  space_laser.length += (settings.spaceLaserSpeed / 31.25);
+  space_laser.length += (look::spaceLaserSpeed / 31.25);
 
   // Check if reached digit (bottom of time digits)
   const int SPACE_TIME_Y = 16;
@@ -279,7 +278,7 @@ void spawnSpaceExplosion(int digitIndex) {
 void updateSpaceFragments() {
   for (int i = 0; i < MAX_SPACE_FRAGMENTS; i++) {
     if (space_fragments[i].active) {
-      space_fragments[i].vy += (settings.spaceExplosionGravity / 97.7);
+      space_fragments[i].vy += (look::spaceExplosionGravity / 97.7);
       space_fragments[i].x += space_fragments[i].vx;
       space_fragments[i].y += space_fragments[i].vy;
 

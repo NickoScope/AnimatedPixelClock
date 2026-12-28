@@ -7,13 +7,14 @@
 
 #include "../config/config.h"
 #include "../display/display.h"
+#include "clock_look.h"
 #include "clocks.h"
 #include "clock_globals.h"
 
-// settings.pongBallSpeed (web slider 16-30) is tuned as fixed-point px per
+// look::pongBallSpeed (web slider 16-30) is tuned as fixed-point px per
 // 20 ms tick; the physics tick is 16 ms now, so scale stored values by 16/20
 // wherever a ball velocity is assigned.
-#define PONG_TICK_BALL_SPEED ((int)((settings.pongBallSpeed * 4 + 2) / 5))
+#define PONG_TICK_BALL_SPEED ((int)((look::pongBallSpeed * 4 + 2) / 5))
 
 // 5x7 numeral glyphs (same font as the Snake/Tetris/Asteroids pellet placement).
 // Used to sample the shattering/assembling digit shape so the effect does not
@@ -89,7 +90,7 @@ void initPongAnimation() {
   // Reset paddle to center bottom
   breakout_paddle.x = 64;
   breakout_paddle.target_x = 64;
-  breakout_paddle.width = settings.pongPaddleWidth;  // Use user-configured width
+  breakout_paddle.width = look::pongPaddleWidth;  // Use user-configured width
 
   // Clear digit transitions and reset bounce offsets
   for (int i = 0; i < 5; i++) {
@@ -577,7 +578,7 @@ void checkPongCollisions(int ballIndex) {
       float push_strength = 3.0;  // Strong enough to see (2-3 pixel visible movement)
 
       // Determine hit direction and apply appropriate push
-      if (abs(ball_cx - digit_cx) > 4 && settings.pongHorizontalBounce) {
+      if (abs(ball_cx - digit_cx) > 4 && look::pongHorizontalBounce) {
         // Side hit - push digit horizontally (only if horizontal bounce enabled)
         if (ball_cx < digit_cx) {
           // Ball is left of digit center - push digit RIGHT
@@ -606,7 +607,7 @@ void checkPongCollisions(int ballIndex) {
           digit_transitions[d].hit_count++;
 
           // Spawn fragments based on hit number (0=25%, 1=50%, 2=25%)
-          if (settings.pongDigitShatter) {
+          if (look::pongDigitShatter) {
             spawnProgressiveFragments(d, digit_transitions[d].old_char, hit_num);
           }
         }
@@ -648,7 +649,7 @@ void checkPongCollisions(int ballIndex) {
   // Check for ball in gap between adjacent digit pairs (hours: 0-1, minutes: 3-4)
   // This handles the case where ball flows straight through without hitting either digit
   // Only active when horizontal bounce is enabled - otherwise ball passes through freely
-  if (settings.pongHorizontalBounce) {
+  if (look::pongHorizontalBounce) {
     int dy1 = PONG_TIME_Y + 1;
     int dy2 = PONG_TIME_Y + 23;
 
@@ -725,7 +726,7 @@ void updateDigitTransitions() {
     if (digit_transitions[i].state == DIGIT_BREAKING) {
       // Check if fully broken (threshold hits reached) OR timeout exceeded
       if (digit_transitions[i].hit_count >= BALL_HIT_THRESHOLD || elapsed >= DIGIT_TRANSITION_TIMEOUT) {
-        if (settings.pongDigitShatter) {
+        if (look::pongDigitShatter) {
           // Transition to ASSEMBLING state
           digit_transitions[i].state = DIGIT_ASSEMBLING;
           digit_transitions[i].state_timer = millis();
@@ -857,8 +858,8 @@ void updateDigitBouncePong() {
   float physicsScale = deltaTime / 0.05;
 
   // Use user-configured bounce physics (stored as tenths/hundredths, convert to floats)
-  const float SPRING_STRENGTH = settings.pongBounceStrength / 10.0;  // Pull back to center
-  const float DAMPING = settings.pongBounceDamping / 100.0;          // Damping factor
+  const float SPRING_STRENGTH = look::pongBounceStrength / 10.0;  // Pull back to center
+  const float DAMPING = look::pongBounceDamping / 100.0;          // Damping factor
 
   for (int i = 0; i < 5; i++) {
     // Y-axis spring bounce (vertical)

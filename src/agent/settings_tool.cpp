@@ -181,12 +181,6 @@ bool settingsAct(const String &op, const String &name, int value, int on, const 
     said = on ? String("визуализатор ") + vizName(settings.vizStyle) : String("визуализатор выключен");
     return true;
   }
-  if (op == "saver") {
-    httpForceAmbient = on != 0;
-    if (on) { panelShowPage(0); httpForceViz = httpForceClock = false; }
-    said = on ? "заставка на экране" : "заставка выключена";
-    return true;
-  }
 #if defined(CLIPS_SD_ENABLED)
   if (op == "clip") {                                         // a film from the card; without a name: which there are; on false: off
     if (on == 0) { httpForceAmbient = false; said = "клип остановлен"; return true; }
@@ -206,7 +200,6 @@ bool settingsAct(const String &op, const String &name, int value, int on, const 
     if (f) f.close();
     if (!good) { said = "клип испорчен"; return false; }
     snprintf(settings.ambientCustomFile, sizeof settings.ambientCustomFile, CLIP_SD_REF "%s", found.c_str());
-    settings.ambientStyle = 6;
     ambientCustomInvalidate();
     panelShowPage(0);
     httpForceAmbient = true; httpForceClock = httpForceViz = false;

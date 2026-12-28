@@ -4,6 +4,7 @@
  * Shared helper functions used by multiple clock implementations.
  */
 
+#include "clock_look.h"
 #include "clocks.h"
 #include "clock_globals.h"
 #include "../display/display.h"
@@ -174,7 +175,7 @@ void drawMeridiemIndicator(int x, int y, bool isPM) {
 void triggerDigitBounce(int digitIndex) {
   if (digitIndex >= 0 && digitIndex < 5) {
     // Use user-configured bounce height (stored as tenths, convert to float, negate for upward velocity)
-    digit_velocity[digitIndex] = -(settings.marioBounceHeight / 10.0);
+    digit_velocity[digitIndex] = -(look::marioBounceHeight / 10.0);
   }
 }
 
@@ -201,7 +202,7 @@ void updateDigitBounce() {
     if (digit_offset_y[i] != 0 || digit_velocity[i] != 0) {
       // Use user-configured fall speed (stored as tenths, convert to float)
       // Scale by physicsScale to maintain consistent speed regardless of refresh rate
-      digit_velocity[i] += (settings.marioBounceSpeed / 10.0) * physicsScale;
+      digit_velocity[i] += (look::marioBounceSpeed / 10.0) * physicsScale;
       digit_offset_y[i] += digit_velocity[i] * physicsScale;
 
       if (digit_offset_y[i] >= 0) {

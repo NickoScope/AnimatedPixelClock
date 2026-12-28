@@ -8,15 +8,8 @@
 #include "clocks.h"
 #include "clock_globals.h"
 
-extern bool httpForceClock;
-
 // Detects if any animation is currently active for refresh rate boosting
 bool isAnimationActive() {
-  // Only check for animations in clock mode (offline or forced via HTTP)
-  if (metricData.online && !httpForceClock) {
-    return false; // No animations in metrics mode
-  }
-
   // Check Mario clock animations (clockStyle == 0)
   if (settings.clockStyle == 0) {
     // Check if Mario is in any active state (walking, jumping, walking off)
@@ -58,12 +51,6 @@ bool isAnimationActive() {
   // Tetris clock (clockStyle == 8) - only during a rebuild or a tumbling piece
   if (settings.clockStyle == 8) {
     return tetrisIsAnimating();
-  }
-
-  // Cycle All Styles (clockStyle == 9) - treat as animated so the refresh rate
-  // does not flap when the rotation lands on an animated style
-  if (settings.clockStyle == 9) {
-    return true;
   }
 
   // Asteroids clock (clockStyle == 10) - ship and rocks always drifting

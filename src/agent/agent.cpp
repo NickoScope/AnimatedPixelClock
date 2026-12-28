@@ -823,7 +823,7 @@ struct PanelWorld : World, Card, Photos, Device {
       const int most = 5600, len = said.length(), parts = (len + most - 1) / most, k = constrain(json_int(json_get(in, "value"), 1), 1, parts);
       said = String("часть ") + k + " из " + parts + ", другая: value\n" + said.substring((k - 1) * most, min(k * most, len));
     }
-    if (ok && (!strcmp(op.c_str(), "clock") || !strcmp(op.c_str(), "clip") || ((!strcmp(op.c_str(), "visualizer") || !strcmp(op.c_str(), "saver")) && on))) yields.store(true);
+    if (ok && (!strcmp(op.c_str(), "clock") || !strcmp(op.c_str(), "clip") || (!strcmp(op.c_str(), "visualizer") && on))) yields.store(true);
     out.put(said.c_str());
     return ok;
   }

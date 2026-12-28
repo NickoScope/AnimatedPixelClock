@@ -1,4 +1,5 @@
 /* TRON clock: autonomous light cycles and continuous neon digit tracing. */
+#include "clock_look.h"
 #include "clocks.h"
 #include "clock_globals.h"
 #include "../display/display.h"
@@ -136,11 +137,11 @@ void drawBike(int x,int y,int d,uint16_t c) {
     {0,0,2,3,2,0,0},
     {0,0,0,0,0,0,0}
   };
-  const uint8_t (*sprite)[7]=settings.tronBikeStyle==1?overhead:profile;
+  const uint8_t (*sprite)[7]=look::tronBikeStyle==1?overhead:profile;
   const uint16_t palette[5]={0,dim(c,30),c,dim(c,190),0xFFFF};
   int ax=dx[d],ay=dy[d],sx=-ay,sy=ax;
   // Keep the whole silhouette on the panel; coordinates here are screen pixels.
-  int halfWidth=settings.tronBikeStyle==1?1:2;
+  int halfWidth=look::tronBikeStyle==1?1:2;
   int rx=ax?BIKE_RADIUS:halfWidth,ry=ay?BIKE_RADIUS:halfWidth;
   x=constrain(x,rx,127-rx); y=constrain(y,ry,63-ry);
   for(int along=-BIKE_RADIUS;along<=BIKE_RADIUS;along++) {

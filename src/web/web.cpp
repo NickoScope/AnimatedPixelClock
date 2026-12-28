@@ -72,7 +72,6 @@ static void handlePanelJs();
 #include "../link/sense_image.h"
 #endif
 #include <esp_partition.h>
-#include "../clocks/cycle_config.h"
 #if defined(SYNC_EVENTS_ENABLED)
 #include "../sync/sync_events.h"
 #endif
@@ -248,7 +247,6 @@ void setupWebServer() {
  server.on("/reset", HTTP_GET, []() {
    server.send(405, "text/plain", "Factory reset is a POST from the portal's Firmware page.\n");
  });
- server.on("/metrics", handleMetricsAPI);
  server.on("/api/info", HTTP_GET, handleDeviceInfo);
  server.on("/api/diagnostics", HTTP_GET, handleDeviceInfo);
  // The panel's log over the network, off by default (src/debug/dbg_log.h).
@@ -527,38 +525,6 @@ void setupWebServer() {
  server.begin();
 }
 
-// API endpoint to return current metrics as JSON (uses ArduinoJson for proper string escaping)
-void handleMetricsAPI() {
- JsonDocument doc(webJsonAllocator());
- JsonArray metricsArray = doc["metrics"].to<JsonArray>();
-
- for (int i = 0; i < metricData.count; i++) {
-   Metric& m = metricData.metrics[i];
-   JsonObject obj = metricsArray.add<JsonObject>();
-   obj["id"] = m.id;
-   obj["name"] = m.name;
-   obj["label"] = m.label;
-   obj["unit"] = m.unit;
-   obj["value"] = m.value;           // live value (for the 1:1 preview)
-   obj["displayOrder"] = m.displayOrder;
-   obj["companionId"] = m.companionId;
-   obj["position"] = m.position;
-   obj["barPosition"] = m.barPosition;
-   obj["barMin"] = m.barMin;
-   obj["barMax"] = m.barMax;
-   obj["barWidth"] = m.barWidth;
-   obj["barOffsetX"] = m.barOffsetX;
- }
-
- // Device-side context for the live preview: connection state + current time.
- doc["online"] = metricData.online;
- struct tm ti;
- char ts[6] = "--:--";
- if (getLocalTime(&ti, 0)) strftime(ts, sizeof(ts), "%H:%M", &ti);
- doc["time"] = ts;
-
- sendDocFromPsram(doc);
-}
 
 // API endpoint to return device info for app discovery
 void handleDeviceInfo() {
@@ -643,7 +609,6 @@ void handleDeviceInfo() {
  doc["animationPlaying"] = ambientCustomPlaying();
  doc["animationFailureCode"] = ambientCustomFailReason();
  doc["lastAnimationError"] = lastAnimationError;
- doc["pcOnline"] = metricData.online;
  doc["ntpSynced"] = ntpSynced;
  doc["psramBytes"] = (uint32_t)ESP.getPsramSize();
  doc["psramFreeBytes"] = (uint32_t)ESP.getFreePsram();
@@ -722,15 +687,13 @@ void handleDeviceInfo() {
 void handleStatus() {
  JsonDocument doc(webJsonAllocator());
 
- bool pcOnline = metricData.online;
  bool showViz = httpForceViz && vizShouldDisplay();
- bool showStats = !showViz && pcOnline && !httpForceClock && !httpForceAmbient;
 
  doc["displayOn"] = !isDisplayForcedOff() && !isDisplayScheduledOff() && settings.displayBrightness > 0;
  doc["forcedOff"] = isDisplayForcedOff();
  doc["scheduledOff"] = isDisplayScheduledOff();
  doc["mode"] = showViz ? "viz"
-               : (ambientActive() ? "ambient" : (showStats ? "metrics" : "clock"));
+               : (ambientActive() ? "ambient" : "clock");
  doc["forcedClock"] = httpForceClock;
  doc["forcedAmbient"] = httpForceAmbient;
  doc["forcedViz"] = httpForceViz;
@@ -739,8 +702,6 @@ void handleStatus() {
  doc["brightness"] = settings.displayBrightness
      ? max(1, (settings.displayBrightness * 100 + 127) / 255) : 0;
  doc["clockStyle"] = settings.clockStyle;
- doc["tronBikeStyle"] = settings.tronBikeStyle;
- doc["pcOnline"] = pcOnline;
  doc["uptime"] = millis() / 1000;
 
  sendDocFromPsram(doc);
@@ -784,7 +745,7 @@ void handleModeClock() {
  server.send(200, "application/json", "{\"success\":true,\"mode\":\"clock\"}");
 }
 
-// GET /api/mode/auto - resume automatic mode (metrics when PC online, clock otherwise)
+// GET /api/mode/auto - resume automatic mode (the clock)
 void handleModeAuto() {
  httpForceClock = false;
  httpForceAmbient = false;
@@ -793,8 +754,13 @@ void handleModeAuto() {
  server.send(200, "application/json", "{\"success\":true,\"mode\":\"auto\"}");
 }
 
-// GET /api/mode/ambient - force the ambient screensaver regardless of schedule
+// GET /api/mode/ambient - play the chosen clip now, whatever the hours say
 void handleModeAmbient() {
+ if (!settings.ambientCustomFile[0]) {
+   server.sendHeader("Access-Control-Allow-Origin", "*");
+   server.send(409, "application/json", "{\"success\":false,\"error\":\"no clip is chosen\"}");
+   return;
+ }
  httpForceAmbient = true;
  httpForceClock = false;
  httpForceViz = false;
@@ -813,16 +779,12 @@ void handleModeViz() {
  server.send(200, "application/json", "{\"success\":true,\"mode\":\"viz\"}");
 }
 
-// GET /api/clock/style?id=0-16 - switch the active clock animation
+// GET /api/clock/style?id=... - switch the active clock animation
 void handleSetClockStyle() {
  server.sendHeader("Access-Control-Allow-Origin", "*");
- if (!server.hasArg("id")) {
-   server.send(400, "application/json", "{\"error\":\"Missing id (0-16)\"}");
-   return;
- }
- int id = server.arg("id").toInt();
- if (id < 0 || id > 16) {
-   server.send(400, "application/json", "{\"error\":\"id must be 0-16\"}");
+ const int id = server.hasArg("id") ? (int)server.arg("id").toInt() : -1;
+ if (!clockStyleKnown(id)) {
+   server.send(400, "application/json", "{\"error\":\"no such clock style\"}");
    return;
  }
  settings.clockStyle = (uint8_t)id;
@@ -1012,7 +974,7 @@ void handleAnimPlay() {
  bool valid = animValidatePca(f, nullptr); if (f) f.close();
  if (!valid) { server.send(404, "application/json", "{\"error\":\"animation not found or invalid\"}"); return; }
  safeCopyString(settings.ambientCustomFile, name.c_str(), sizeof(settings.ambientCustomFile));
- settings.ambientStyle = 6; ambientCustomInvalidate();
+   ambientCustomInvalidate();
  httpForceAmbient = true; httpForceClock = false; httpForceViz = false;
  server.send(200, "application/json", "{\"success\":true}");
 }
@@ -1154,15 +1116,11 @@ static String rgb565ToHex(uint16_t c) {
 }
 
 // One editable color per row. `style` = the clock style this element belongs to
-// (its picker shows inside that style's settings subcard), -2 = PC-monitor stats
-// (own card on the Display-layout page, not a clock style). The per-style time
+// (its picker shows inside that style's settings subcard). The per-style time
 // digit color has its own row (DIGIT_STYLES) so it can also cover styles
 // that have no settings subcard. APPEND rows as modes are colored.
 struct SpriteColorRow { uint8_t slot; int style; const char* label; };
 static const SpriteColorRow SPRITE_COLOR_ROWS[] = {
-    {COL_STAT_TEXT, -2, "Metric text"},
-    {COL_STAT_BAR, -2, "Bar fill"},
-    {COL_STAT_BAR_BG, -2, "Bar outline"},
     {COL_MARIO_HAT, 0, "Hat"},
     {COL_MARIO_OVERALLS, 0, "Overalls"},
     {COL_MARIO_SKIN, 0, "Skin"},
@@ -1231,7 +1189,7 @@ static const StyleCard STYLE_CARDS[] = {
 // Clock styles that appear in the style selector, each shown a per-style digit
 // color row. Order = display order. (Style 4 is a non-selectable variant of 3 and
 // has no picker; its digit slot still exists and defaults to white.)
-static const int DIGIT_STYLES[] = {0, 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16};
+static const int DIGIT_STYLES[] = {0, 1, 2, 3, 5, 6, 7, 8, 10, 11, 12, 14, 15, 16};
 
 // "HH:MM" for a native time input. out holds 6 bytes.
 static const char* hhmm(char* out, uint8_t h, uint8_t m) {
@@ -1344,68 +1302,11 @@ void handlePortalValues() {
 
   // --- Clock ---
   form["clockStyle"] = settings.clockStyle;
-  form["cycleConfig"] = settings.cycleConfig;
-  form["tronBikeStyle"] = settings.tronBikeStyle;
-  form["marioBounceHeight"] = settings.marioBounceHeight;
-  form["marioBounceSpeed"] = settings.marioBounceSpeed;
-  form["marioWalkSpeed"] = settings.marioWalkSpeed;
-  form["marioSmoothAnimation"] = settings.marioSmoothAnimation;
-  form["marioIdleEncounters"] = settings.marioIdleEncounters;
-  form["marioEncounterFreq"] = settings.marioEncounterFreq;
-  form["marioEncounterSpeed"] = settings.marioEncounterSpeed;
-  form["spaceCharacterType"] = settings.spaceCharacterType;
-  form["spacePatrolSpeed"] = settings.spacePatrolSpeed;
-  form["spaceAttackSpeed"] = settings.spaceAttackSpeed;
-  form["spaceLaserSpeed"] = settings.spaceLaserSpeed;
-  form["spaceExplosionGravity"] = settings.spaceExplosionGravity;
-  form["pongBallSpeed"] = settings.pongBallSpeed;
-  form["pongBounceStrength"] = settings.pongBounceStrength;
-  form["pongBounceDamping"] = settings.pongBounceDamping;
-  form["pongPaddleWidth"] = settings.pongPaddleWidth;
-  form["pongHorizontalBounce"] = settings.pongHorizontalBounce;
-  form["pongDigitShatter"] = settings.pongDigitShatter;
-  form["pacmanSpeed"] = settings.pacmanSpeed;
-  form["pacmanEatingSpeed"] = settings.pacmanEatingSpeed;
-  form["pacmanMouthSpeed"] = settings.pacmanMouthSpeed;
-  form["pacmanPelletCount"] = settings.pacmanPelletCount;
-  form["pacmanPelletRandomSpacing"] = settings.pacmanPelletRandomSpacing;
-  form["pacmanBounceEnabled"] = settings.pacmanBounceEnabled;
-  form["snakeSpeed"] = settings.snakeSpeed;
-  form["snakeLength"] = settings.snakeLength;
-  form["snakeWallBorder"] = settings.snakeWallBorder;
-  form["snakeShowDate"] = settings.snakeShowDate;
-  form["tetrisFallSpeed"] = settings.tetrisFallSpeed;
-  form["tetrisDotSpeed"] = settings.tetrisDotSpeed;
-  form["tetrisBlockStyle"] = settings.tetrisBlockStyle;
-  form["tetrisAnimStyle"] = settings.tetrisAnimStyle;
-  form["tetrisDotOrder"] = settings.tetrisDotOrder;
-  form["tetrisDatePosition"] = settings.tetrisDatePosition;
-  form["tetrisIdleTumble"] = settings.tetrisIdleTumble;
-  form["tetrisSmallClock"] = settings.tetrisSmallClock;
-  form["tetrisSmallClockPos"] = settings.tetrisSmallClockPos;
-  form["tetrisSmoothGame"] = settings.tetrisSmoothGame;
-  form["tetrisDigitBounce"] = settings.tetrisDigitBounce;
-  form["tetrisShowDate"] = settings.tetrisShowDate;
-  form["asteroidsShipSpeed"] = settings.asteroidsShipSpeed;
-  form["asteroidsRockSpeed"] = settings.asteroidsRockSpeed;
-  form["asteroidsRockCount"] = settings.asteroidsRockCount;
-  form["asteroidsShowDate"] = settings.asteroidsShowDate;
-  form["asteroidsTransparent"] = settings.asteroidsTransparent;
-  form["dinoSpeed"] = settings.dinoSpeed;
-  form["dinoCactusFreq"] = settings.dinoCactusFreq;
-  form["dinoShowClouds"] = settings.dinoShowClouds;
-  form["dinoShowDate"] = settings.dinoShowDate;
-  form["matrixRainSpeed"] = settings.matrixRainSpeed;
-  form["matrixRainDensity"] = settings.matrixRainDensity;
-  form["matrixShowDate"] = settings.matrixShowDate;
-  form["matrixTransparent"] = settings.matrixTransparent;
   form["weatherEnabled"] = settings.weatherEnabled;
   // Four places through dtostrf, the digits String(float, 4) gave the template.
   char num[24];
   form["weatherLat"] = dtostrf(settings.weatherLat, 6, 4, num);
   form["weatherLon"] = dtostrf(settings.weatherLon, 6, 4, num);
-  form["weatherFahrenheit"] = settings.weatherUseFahrenheit;
-  form["weatherApiKey"] = settings.weatherApiKey;
   form["climateEnabled"] = settings.climateEnabled;
   form["climateIntervalS"] = settings.climateIntervalS;
   form["climateTempOffset"] = dtostrf(settings.climateTempOffset / 10.0, 1, 1, num);
@@ -1434,7 +1335,6 @@ void handlePortalValues() {
   form["enableScheduledOff"] = settings.enableScheduledOff;
   form["offStartTime"] = hhmm(time, settings.offStartHour, settings.offStartMinute);
   form["offEndTime"] = hhmm(time, settings.offEndHour, settings.offEndMinute);
-  form["ambientStyle"] = settings.ambientStyle;
   form["ambientCustomFile"] = settings.ambientCustomFile;
   form["ambientShowClock"] = settings.ambientShowClock;
   form["ambientEnabled"] = settings.ambientEnabled;
@@ -1465,14 +1365,6 @@ void handlePortalValues() {
 #if defined(AUDIO_MIC_ONLY)
   doc["audioMicOnly"] = true;   // and hides the source choice
 #endif
-
-  // --- Display layout ---
-  form["clockPosition"] = settings.clockPosition;
-  form["rowMode"] = settings.displayRowMode;
-  form["clockOffset"] = settings.clockOffset;
-  form["showClock"] = settings.showClock;
-  form["rpmKFormat"] = settings.useRpmKFormat;
-  form["netMBFormat"] = settings.useNetworkMBFormat;
 
   // --- Network ---
   form["deviceName"] = settings.deviceName;
@@ -1925,15 +1817,8 @@ void handleSave() {
   // owner's panel hung on exactly this (a brightness change) while the rail
   // board was fetching. It waits its turn like everything else.
   if (webRefuseBig()) return;
- if (server.hasArg("cycleConfig")) {
-   String cycle = server.arg("cycleConfig"); CycleEntry checked[CYCLE_COUNT];
-   if (cycle.length() >= sizeof(settings.cycleConfig) || !parseCycleConfig(cycle.c_str(), checked)) {
-     server.send(400, "application/json", "{\"success\":false,\"message\":\"Invalid rotation: enable a clock and use 5-3600 seconds\"}"); return;
-   }
-   strcpy(settings.cycleConfig, cycle.c_str());
- }
  if (server.hasArg("clockStyle")) {
- settings.clockStyle = server.arg("clockStyle").toInt();
+ settings.clockStyle = normalizeClockStyle(server.arg("clockStyle").toInt());
  }
 
  // Handle new timezone region selector (value is now an index into timezone database)
@@ -1967,30 +1852,6 @@ void handleSave() {
  if (server.hasArg("dateFormat")) {
  settings.dateFormat = server.arg("dateFormat").toInt();
  }
-
- // Save clock position
- if (server.hasArg("clockPosition")) {
- settings.clockPosition = server.arg("clockPosition").toInt();
- }
-
- // Save clock offset
- if (server.hasArg("clockOffset")) {
- settings.clockOffset = server.arg("clockOffset").toInt();
- }
-
- // Save clock visibility checkbox
- settings.showClock = server.hasArg("showClock");
-
- // Save row mode selection
- if (server.hasArg("rowMode")) {
- settings.displayRowMode = server.arg("rowMode").toInt();
- }
-
- // Save RPM format preference
- settings.useRpmKFormat = server.hasArg("rpmKFormat");
-
- // Save network speed format preference
- settings.useNetworkMBFormat = server.hasArg("netMBFormat");
 
  // Save colon blink settings
  if (server.hasArg("colonBlinkMode")) {
@@ -2096,14 +1957,6 @@ void handleSave() {
  settings.weatherLat = lat;
  settings.weatherLon = lon;
  }
- settings.weatherUseFahrenheit = server.hasArg("weatherFahrenheit");
- if (server.hasArg("weatherApiKey")) {
- String key = server.arg("weatherApiKey");
- if (key.length() <= 32) {
- strncpy(settings.weatherApiKey, key.c_str(), 32);
- settings.weatherApiKey[32] = '\0';
- }
- }
  weatherSettingsChanged(); // wake the fetch task for the new location
  }
 
@@ -2148,12 +2001,8 @@ void handleSave() {
 
  // Save ambient screensaver settings (guard on a field that always posts so
  // a partial form can't silently disable them)
- if (server.hasArg("ambientStyle")) {
+ if (server.hasArg("ambientStartHour")) {
  settings.ambientEnabled = server.hasArg("ambientEnabled");
- // normalizeAmbientStyle maps the retired slots (2 lava, 4 Aquarium, 5 Burning room) and any out-of-range
- // value to 0 (Space Invaders); parse as int first so it can't wrap.
- settings.ambientStyle = normalizeAmbientStyle(server.arg("ambientStyle").toInt());
- if (settings.ambientStyle == 6 && !animFsUsable()) settings.ambientStyle = 0;
  if (server.hasArg("ambientCustomFile")) {
  String animName = server.arg("ambientCustomFile");
  if (animName.length() == 0) {
@@ -2204,153 +2053,6 @@ void handleSave() {
 #if defined(VIZ_WOW_ENABLED)
  if (server.hasArg("vizBeatFx")) settings.vizBeatFx = (uint8_t)constrain(server.arg("vizBeatFx").toInt(), 0, 100);
 #endif
-
- // Save Mario bounce settings
- if (server.hasArg("marioBounceHeight")) {
- settings.marioBounceHeight = server.arg("marioBounceHeight").toInt();
- }
- if (server.hasArg("marioBounceSpeed")) {
- settings.marioBounceSpeed = server.arg("marioBounceSpeed").toInt();
- }
- // Save Mario smooth animation checkbox
- settings.marioSmoothAnimation = server.hasArg("marioSmoothAnimation");
- // Save Mario walk speed
- if (server.hasArg("marioWalkSpeed")) {
- settings.marioWalkSpeed = server.arg("marioWalkSpeed").toInt();
- }
- // Save Mario idle encounters
- settings.marioIdleEncounters = server.hasArg("marioIdleEncounters");
- if (server.hasArg("marioEncounterFreq")) {
- settings.marioEncounterFreq = constrain(server.arg("marioEncounterFreq").toInt(), 0, 3);
- }
- if (server.hasArg("marioEncounterSpeed")) {
- settings.marioEncounterSpeed = constrain(server.arg("marioEncounterSpeed").toInt(), 0, 2);
- }
-
- // Save Pong settings
- if (server.hasArg("pongBallSpeed")) {
- settings.pongBallSpeed = server.arg("pongBallSpeed").toInt();
- }
- if (server.hasArg("pongBounceStrength")) {
- settings.pongBounceStrength = server.arg("pongBounceStrength").toInt();
- }
- if (server.hasArg("pongBounceDamping")) {
- settings.pongBounceDamping = server.arg("pongBounceDamping").toInt();
- }
- if (server.hasArg("pongPaddleWidth")) {
- settings.pongPaddleWidth = server.arg("pongPaddleWidth").toInt();
- }
- settings.pongHorizontalBounce = server.hasArg("pongHorizontalBounce");
- settings.pongDigitShatter = server.hasArg("pongDigitShatter");
-
- // Save Pac-Man settings
- if (server.hasArg("pacmanSpeed")) {
- settings.pacmanSpeed = server.arg("pacmanSpeed").toInt();
- }
- if (server.hasArg("pacmanEatingSpeed")) {
- settings.pacmanEatingSpeed = server.arg("pacmanEatingSpeed").toInt();
- }
- if (server.hasArg("pacmanMouthSpeed")) {
- settings.pacmanMouthSpeed = server.arg("pacmanMouthSpeed").toInt();
- }
- if (server.hasArg("pacmanPelletCount")) {
- settings.pacmanPelletCount = server.arg("pacmanPelletCount").toInt();
- }
- settings.pacmanPelletRandomSpacing = server.hasArg("pacmanPelletRandomSpacing");
- settings.pacmanBounceEnabled = server.hasArg("pacmanBounceEnabled");
-
- // Save Space Clock settings
- if (server.hasArg("spaceCharacterType")) {
- settings.spaceCharacterType = server.arg("spaceCharacterType").toInt();
- }
- if (server.hasArg("spacePatrolSpeed")) {
- settings.spacePatrolSpeed = server.arg("spacePatrolSpeed").toInt();
- }
- if (server.hasArg("spaceAttackSpeed")) {
- settings.spaceAttackSpeed = server.arg("spaceAttackSpeed").toInt();
- }
- if (server.hasArg("spaceLaserSpeed")) {
- settings.spaceLaserSpeed = server.arg("spaceLaserSpeed").toInt();
- }
- if (server.hasArg("spaceExplosionGravity")) {
- settings.spaceExplosionGravity = server.arg("spaceExplosionGravity").toInt();
- }
-
- // Save TRON settings
- if (server.hasArg("tronBikeStyle")) {
-   settings.tronBikeStyle = server.arg("tronBikeStyle") == "1" ? 1 : 0;
- }
-
- // Save Snake settings
- if (server.hasArg("snakeSpeed")) {
- settings.snakeSpeed = server.arg("snakeSpeed").toInt();
- }
- if (server.hasArg("snakeLength")) {
- settings.snakeLength = server.arg("snakeLength").toInt();
- }
- settings.snakeWallBorder = server.hasArg("snakeWallBorder");
- settings.snakeShowDate = server.hasArg("snakeShowDate");
-
- // Save Tetris settings
- if (server.hasArg("tetrisFallSpeed")) {
- settings.tetrisFallSpeed = server.arg("tetrisFallSpeed").toInt();
- }
- if (server.hasArg("tetrisBlockStyle")) {
- settings.tetrisBlockStyle = server.arg("tetrisBlockStyle").toInt();
- }
- settings.tetrisIdleTumble = server.hasArg("tetrisIdleTumble");
- settings.tetrisDigitBounce = server.hasArg("tetrisDigitBounce");
- settings.tetrisSmoothGame = server.hasArg("tetrisSmoothGame");
- settings.tetrisSmallClock = server.hasArg("tetrisSmallClock");
- if (server.hasArg("tetrisSmallClockPos")) {
- settings.tetrisSmallClockPos = server.arg("tetrisSmallClockPos").toInt();
- }
- if (server.hasArg("tetrisAnimStyle")) {
- settings.tetrisAnimStyle = server.arg("tetrisAnimStyle").toInt();
- }
- settings.tetrisShowDate = server.hasArg("tetrisShowDate");
- if (server.hasArg("tetrisDatePosition")) {
- settings.tetrisDatePosition = server.arg("tetrisDatePosition").toInt();
- }
- if (server.hasArg("tetrisDotSpeed")) {
- settings.tetrisDotSpeed = server.arg("tetrisDotSpeed").toInt();
- }
- if (server.hasArg("tetrisDotOrder")) {
- settings.tetrisDotOrder = server.arg("tetrisDotOrder").toInt();
- }
-
- // Save Asteroids settings
- if (server.hasArg("asteroidsShipSpeed")) {
- settings.asteroidsShipSpeed = server.arg("asteroidsShipSpeed").toInt();
- }
- if (server.hasArg("asteroidsRockCount")) {
- settings.asteroidsRockCount = server.arg("asteroidsRockCount").toInt();
- }
- if (server.hasArg("asteroidsRockSpeed")) {
- settings.asteroidsRockSpeed = server.arg("asteroidsRockSpeed").toInt();
- }
- settings.asteroidsShowDate = server.hasArg("asteroidsShowDate");
- settings.asteroidsTransparent = server.hasArg("asteroidsTransparent");
-
- // Save Dino Runner settings
- if (server.hasArg("dinoSpeed")) {
- settings.dinoSpeed = server.arg("dinoSpeed").toInt();
- }
- if (server.hasArg("dinoCactusFreq")) {
- settings.dinoCactusFreq = server.arg("dinoCactusFreq").toInt();
- }
- settings.dinoShowClouds = server.hasArg("dinoShowClouds");
- settings.dinoShowDate = server.hasArg("dinoShowDate");
-
- // Matrix Rain settings
- if (server.hasArg("matrixRainSpeed")) {
- settings.matrixRainSpeed = server.arg("matrixRainSpeed").toInt();
- }
- if (server.hasArg("matrixRainDensity")) {
- settings.matrixRainDensity = server.arg("matrixRainDensity").toInt();
- }
- settings.matrixShowDate = server.hasArg("matrixShowDate");
- settings.matrixTransparent = server.hasArg("matrixTransparent");
 
  // Save network configuration
  if (server.hasArg("deviceName")) {
@@ -2430,173 +2132,13 @@ void handleSave() {
  safeCopyString(settings.ntpServer2, s.c_str(), sizeof(settings.ntpServer2));
  }
 
- // Save custom labels
- for (int i = 0; i < MAX_METRICS; i++) {
- String labelArg = "label_" + String(i + 1);
- if (server.hasArg(labelArg)) {
- String label = server.arg(labelArg);
- label.trim();
- if (label.length() > 0) {
- strncpy(settings.metricLabels[i], label.c_str(), METRIC_NAME_LEN - 1);
- settings.metricLabels[i][METRIC_NAME_LEN - 1] = '\0';
- } else {
- settings.metricLabels[i][0] = '\0'; // Empty = use Python name
- }
- }
- }
-
- // Save metric display order
- for (int i = 0; i < MAX_METRICS; i++) {
- String orderArg = "order_" + String(i + 1);
- if (server.hasArg(orderArg)) {
- settings.metricOrder[i] = server.arg(orderArg).toInt();
- }
- }
-
- // Save metric companions
- for (int i = 0; i < MAX_METRICS; i++) {
- String companionArg = "companion_" + String(i + 1);
- if (server.hasArg(companionArg)) {
- settings.metricCompanions[i] = server.arg(companionArg).toInt();
- } else {
- settings.metricCompanions[i] = 0; // No companion
- }
- }
-
- // Save metric positions
- for (int i = 0; i < MAX_METRICS; i++) {
- String positionArg = "position_" + String(i + 1);
- if (server.hasArg(positionArg)) {
- settings.metricPositions[i] = server.arg(positionArg).toInt();
- } else {
- settings.metricPositions[i] = 255; // Default: None/Hidden
- }
- }
-
- // Save progress bar settings
- for (int i = 0; i < MAX_METRICS; i++) {
- String barPosArg = "barPosition_" + String(i + 1);
- String minArg = "barMin_" + String(i + 1);
- String maxArg = "barMax_" + String(i + 1);
- String widthArg = "barWidth_" + String(i + 1);
- String offsetArg = "barOffset_" + String(i + 1);
-
- if (server.hasArg(barPosArg)) {
- settings.metricBarPositions[i] = server.arg(barPosArg).toInt();
- } else {
- settings.metricBarPositions[i] = 255; // Default: No bar
- }
-
- if (server.hasArg(minArg)) {
- settings.metricBarMin[i] = server.arg(minArg).toInt();
- }
- if (server.hasArg(maxArg)) {
- settings.metricBarMax[i] = server.arg(maxArg).toInt();
- }
- if (server.hasArg(widthArg)) {
- settings.metricBarWidths[i] = server.arg(widthArg).toInt();
- } else {
- settings.metricBarWidths[i] = 60; // Default width
- }
- if (server.hasArg(offsetArg)) {
- settings.metricBarOffsets[i] = server.arg(offsetArg).toInt();
- } else {
- settings.metricBarOffsets[i] = 0; // Default: no offset
- }
- }
-
- // Hide out-of-range positions based on display mode
- int maxPositions;
- if (settings.displayRowMode == 0) maxPositions = 10;       // 5 rows x 2 cols
- else if (settings.displayRowMode == 1) maxPositions = 12;   // 6 rows x 2 cols
- else if (settings.displayRowMode == 2) maxPositions = 2;    // Large 2-row
- else maxPositions = 3;                                       // Large 3-row
-
- for (int i = 0; i < MAX_METRICS; i++) {
-   if (settings.metricPositions[i] != 255 && settings.metricPositions[i] >= maxPositions) {
-     settings.metricPositions[i] = 255; // Hide
-   }
-   if (settings.metricBarPositions[i] != 255 && settings.metricBarPositions[i] >= maxPositions) {
-     settings.metricBarPositions[i] = 255; // Hide bars
-   }
- }
-
- // Apply labels, order, companions, positions, and progress bars to current metrics in memory
- for (int i = 0; i < metricData.count; i++) {
- Metric& m = metricData.metrics[i];
- if (m.id > 0 && m.id <= MAX_METRICS) {
- // Apply custom label if set
- if (settings.metricLabels[m.id - 1][0] != '\0') {
- strncpy(m.label, settings.metricLabels[m.id - 1], METRIC_NAME_LEN - 1);
- m.label[METRIC_NAME_LEN - 1] = '\0';
- } else {
- strncpy(m.label, m.name, METRIC_NAME_LEN - 1);
- m.label[METRIC_NAME_LEN - 1] = '\0';
- }
-
- // Apply display order
- m.displayOrder = settings.metricOrder[m.id - 1];
-
- // Apply companion metric
- m.companionId = settings.metricCompanions[m.id - 1];
-
- // Apply position assignment
- m.position = settings.metricPositions[m.id - 1];
-
- // Apply progress bar settings
- m.barPosition = settings.metricBarPositions[m.id - 1];
- m.barMin = settings.metricBarMin[m.id - 1];
- m.barMax = settings.metricBarMax[m.id - 1];
- m.barWidth = settings.metricBarWidths[m.id - 1];
- m.barOffsetX = settings.metricBarOffsets[m.id - 1];
-
- // Store/update the metric name for future validation
- strncpy(settings.metricNames[m.id - 1], m.name, METRIC_NAME_LEN - 1);
- settings.metricNames[m.id - 1][METRIC_NAME_LEN - 1] = '\0';
- }
- }
-
  // Validate settings bounds before saving
  assertBounds(settings.clockStyle, 0, 16, "clockStyle");
  assertBounds(settings.gmtOffset, -720, 840, "gmtOffset"); // -12h to +14h in minutes
- assertBounds(settings.clockPosition, 0, 2, "clockPosition");
- assertBounds(settings.displayRowMode, 0, 3, "displayRowMode");
  assertBounds(settings.colonBlinkMode, 0, 2, "colonBlinkMode");
  assertBounds(settings.colonBlinkRate, 5, 50, "colonBlinkRate");
  assertBounds(settings.refreshRateMode, 0, 1, "refreshRateMode");
  assertBounds(settings.refreshRateHz, 1, 60, "refreshRateHz");
- assertBounds(settings.marioBounceHeight, 10, 80, "marioBounceHeight");
- assertBounds(settings.marioBounceSpeed, 2, 15, "marioBounceSpeed");
- assertBounds(settings.marioWalkSpeed, 15, 35, "marioWalkSpeed");
- assertBounds(settings.pongBallSpeed, 16, 30, "pongBallSpeed");
- assertBounds(settings.pongBounceStrength, 1, 8, "pongBounceStrength");
- assertBounds(settings.pongBounceDamping, 50, 95, "pongBounceDamping");
- assertBounds(settings.pongPaddleWidth, 10, 40, "pongPaddleWidth");
- assertBounds(settings.pacmanSpeed, 5, 30, "pacmanSpeed");
- assertBounds(settings.pacmanEatingSpeed, 10, 50, "pacmanEatingSpeed");
- assertBounds(settings.pacmanMouthSpeed, 5, 20, "pacmanMouthSpeed");
- assertBounds(settings.pacmanPelletCount, 0, 20, "pacmanPelletCount");
- assertBounds(settings.spaceCharacterType, 0, 1, "spaceCharacterType");
- assertBounds(settings.spacePatrolSpeed, 2, 15, "spacePatrolSpeed");
- assertBounds(settings.spaceAttackSpeed, 10, 40, "spaceAttackSpeed");
- assertBounds(settings.spaceLaserSpeed, 20, 80, "spaceLaserSpeed");
- assertBounds(settings.spaceExplosionGravity, 3, 10, "spaceExplosionGravity");
- assertBounds(settings.snakeSpeed, 5, 30, "snakeSpeed");
- assertBounds(settings.snakeLength, 4, 12, "snakeLength");
- assertBounds(settings.tetrisFallSpeed, 5, 30, "tetrisFallSpeed");
- assertBounds(settings.tetrisBlockStyle, 0, 1, "tetrisBlockStyle");
- assertBounds(settings.tetrisAnimStyle, 0, 1, "tetrisAnimStyle");
- assertBounds(settings.tetrisDatePosition, 0, 1, "tetrisDatePosition");
- assertBounds(settings.tetrisDotSpeed, 5, 30, "tetrisDotSpeed");
- assertBounds(settings.tetrisDotOrder, 0, 1, "tetrisDotOrder");
- assertBounds(settings.tetrisSmallClockPos, 0, 1, "tetrisSmallClockPos");
- assertBounds(settings.asteroidsShipSpeed, 5, 25, "asteroidsShipSpeed");
- assertBounds(settings.asteroidsRockCount, 1, 4, "asteroidsRockCount");
- assertBounds(settings.asteroidsRockSpeed, 3, 20, "asteroidsRockSpeed");
- assertBounds(settings.dinoSpeed, 5, 30, "dinoSpeed");
- assertBounds(settings.dinoCactusFreq, 0, 2, "dinoCactusFreq");
- assertBounds(settings.matrixRainSpeed, 5, 30, "matrixRainSpeed");
- assertBounds(settings.matrixRainDensity, 0, 2, "matrixRainDensity");
 
  // Sprite colors. Written straight into settings.spriteColors[] (read every
  // frame by SPRITE_COLOR), so the change is live; saveSettings() persists it.
@@ -2619,7 +2161,7 @@ void handleSave() {
  }
 
  // Apply the scope reset after posted color fields so they cannot undo it.
- if (server.hasArg("ambientStyle") && server.arg("resetScope") == "1") {
+ if (server.hasArg("ambientStartHour") && server.arg("resetScope") == "1") {
    settings.spriteColors[COL_SCOPE_GRID] = SPRITE_COLOR_DEFAULTS[COL_SCOPE_GRID];
    settings.spriteColors[COL_SCOPE_TRACE] = SPRITE_COLOR_DEFAULTS[COL_SCOPE_TRACE];
    settings.spriteColors[COL_SCOPE_PEAK] = SPRITE_COLOR_DEFAULTS[COL_SCOPE_PEAK];
@@ -2729,20 +2271,12 @@ String exportConfigJson(bool keys) {
  String json = "{";
 
  // Clock settings
- json += "\"cycleConfig\":\"" + String(settings.cycleConfig) + "\",";
  json += "\"clockStyle\":" + String(settings.clockStyle) + ",";
- json += "\"tronBikeStyle\":" + String(settings.tronBikeStyle) + ",";
  json += "\"timezoneString\":\"" + String(settings.timezoneString) + "\",";
  json += "\"gmtOffset\":" + String(settings.gmtOffset) + ",";
  json += "\"daylightSaving\":" + String(settings.daylightSaving ? "true" : "false") + ",";
  json += "\"use24Hour\":" + String(settings.use24Hour ? "true" : "false") + ",";
  json += "\"dateFormat\":" + String(settings.dateFormat) + ",";
- json += "\"clockPosition\":" + String(settings.clockPosition) + ",";
- json += "\"clockOffset\":" + String(settings.clockOffset) + ",";
- json += "\"showClock\":" + String(settings.showClock ? "true" : "false") + ",";
- json += "\"displayRowMode\":" + String(settings.displayRowMode) + ",";
- json += "\"useRpmKFormat\":" + String(settings.useRpmKFormat ? "true" : "false") + ",";
- json += "\"useNetworkMBFormat\":" + String(settings.useNetworkMBFormat ? "true" : "false") + ",";
  json += "\"deviceName\":\"" + String(settings.deviceName) + "\",";
  json += "\"showIPAtBoot\":" + String(settings.showIPAtBoot ? "true" : "false") + ",";
  json += "\"ntpServer1\":\"" + String(settings.ntpServer1) + "\",";
@@ -2752,8 +2286,6 @@ String exportConfigJson(bool keys) {
  json += "\"weatherEnabled\":" + String(settings.weatherEnabled ? "true" : "false") + ",";
  json += "\"weatherLat\":" + String(settings.weatherLat, 4) + ",";
  json += "\"weatherLon\":" + String(settings.weatherLon, 4) + ",";
- json += "\"weatherUseFahrenheit\":" + String(settings.weatherUseFahrenheit ? "true" : "false") + ",";
- json += "\"weatherApiKey\":\"" + String(keys ? settings.weatherApiKey : "") + "\",";
  json += "\"climateEnabled\":" + String(settings.climateEnabled ? "true" : "false") + ",";
  json += "\"climateIntervalS\":" + String(settings.climateIntervalS) + ",";
  json += "\"climateTempOffset\":" + String(settings.climateTempOffset) + ",";   // tenths of a degree C
@@ -2763,7 +2295,6 @@ String exportConfigJson(bool keys) {
  json += "\"climateHa\":" + String(settings.climateHa ? "true" : "false") + ",";
  json += "\"fbAskHa\":" + String(settings.fbAskHa ? "true" : "false") + ",";
  json += "\"ambientEnabled\":" + String(settings.ambientEnabled ? "true" : "false") + ",";
- json += "\"ambientStyle\":" + String(settings.ambientStyle) + ",";
  json += "\"ambientStartHour\":" + String(settings.ambientStartHour) + ",";
  json += "\"ambientEndHour\":" + String(settings.ambientEndHour) + ",";
  json += "\"ambientShowClock\":" + String(settings.ambientShowClock ? "true" : "false") + ",";
@@ -2781,83 +2312,7 @@ String exportConfigJson(bool keys) {
  json += "\"micAgc\":" + String(settings.micAgc ? "true" : "false") + ",";
  json += "\"vizBeatFx\":" + String(settings.vizBeatFx) + ",";
 
- // Metric labels
- json += "\"metricLabels\":[";
- for (int i = 0; i < MAX_METRICS; i++) {
- if (i > 0) json += ",";
- json += "\"" + String(settings.metricLabels[i]) + "\"";
- }
- json += "],";
-
- // Metric names
- json += "\"metricNames\":[";
- for (int i = 0; i < MAX_METRICS; i++) {
- if (i > 0) json += ",";
- json += "\"" + String(settings.metricNames[i]) + "\"";
- }
- json += "],";
-
- // Metric order
- json += "\"metricOrder\":[";
- for (int i = 0; i < MAX_METRICS; i++) {
- if (i > 0) json += ",";
- json += String(settings.metricOrder[i]);
- }
- json += "],";
-
- // Metric companions
- json += "\"metricCompanions\":[";
- for (int i = 0; i < MAX_METRICS; i++) {
- if (i > 0) json += ",";
- json += String(settings.metricCompanions[i]);
- }
- json += "],";
-
- // Metric positions
- json += "\"metricPositions\":[";
- for (int i = 0; i < MAX_METRICS; i++) {
- if (i > 0) json += ",";
- json += String(settings.metricPositions[i]);
- }
- json += "],";
-
- // Progress bar settings
- json += "\"metricBarPositions\":[";
- for (int i = 0; i < MAX_METRICS; i++) {
- if (i > 0) json += ",";
- json += String(settings.metricBarPositions[i]);
- }
- json += "],";
-
- json += "\"metricBarMin\":[";
- for (int i = 0; i < MAX_METRICS; i++) {
- if (i > 0) json += ",";
- json += String(settings.metricBarMin[i]);
- }
- json += "],";
-
- json += "\"metricBarMax\":[";
- for (int i = 0; i < MAX_METRICS; i++) {
- if (i > 0) json += ",";
- json += String(settings.metricBarMax[i]);
- }
- json += "],";
-
- json += "\"metricBarWidths\":[";
- for (int i = 0; i < MAX_METRICS; i++) {
- if (i > 0) json += ",";
- json += String(settings.metricBarWidths[i]);
- }
- json += "],";
-
- json += "\"metricBarOffsets\":[";
- for (int i = 0; i < MAX_METRICS; i++) {
- if (i > 0) json += ",";
- json += String(settings.metricBarOffsets[i]);
- }
- json += "]";
-
- json += ",\"spriteColors\":[";
+ json += "\"spriteColors\":[";
  for (int i = 0; i < COL_COUNT; i++) {
  if (i > 0) json += ",";
  json += "\"" + rgb565ToHex(settings.spriteColors[i]) + "\"";
@@ -2963,18 +2418,8 @@ void handleImportConfig() {
  return;
  }
 
- if (!doc["cycleConfig"].isNull()) {
-   const char* cycle = doc["cycleConfig"]; CycleEntry checked[CYCLE_COUNT];
-   if (!cycle || strlen(cycle) >= sizeof(settings.cycleConfig) || !parseCycleConfig(cycle, checked)) {
-     server.send(400, "application/json", "{\"success\":false,\"message\":\"Invalid rotation\"}"); return;
-   }
-   strcpy(settings.cycleConfig, cycle);
- }
  // Import clock settings
- if (!doc["tronBikeStyle"].isNull()) {
-   settings.tronBikeStyle = doc["tronBikeStyle"].is<int>() && doc["tronBikeStyle"].as<int>() == 1 ? 1 : 0;
- }
- if (!doc["clockStyle"].isNull()) settings.clockStyle = doc["clockStyle"];
+ if (!doc["clockStyle"].isNull()) settings.clockStyle = normalizeClockStyle(doc["clockStyle"].as<int>());
  if (!doc["timezoneString"].isNull()) {
  const char* tz = doc["timezoneString"];
  if (tz && strlen(tz) < 64) {
@@ -2991,26 +2436,12 @@ void handleImportConfig() {
  if (!doc["daylightSaving"].isNull()) settings.daylightSaving = doc["daylightSaving"];
  if (!doc["use24Hour"].isNull()) settings.use24Hour = doc["use24Hour"];
  if (!doc["dateFormat"].isNull()) settings.dateFormat = doc["dateFormat"];
- if (!doc["clockPosition"].isNull()) settings.clockPosition = doc["clockPosition"];
- if (!doc["clockOffset"].isNull()) settings.clockOffset = doc["clockOffset"];
- if (!doc["showClock"].isNull()) settings.showClock = doc["showClock"];
- if (!doc["displayRowMode"].isNull()) settings.displayRowMode = doc["displayRowMode"];
- if (!doc["useRpmKFormat"].isNull()) settings.useRpmKFormat = doc["useRpmKFormat"];
- if (!doc["useNetworkMBFormat"].isNull()) settings.useNetworkMBFormat = doc["useNetworkMBFormat"];
  if (!doc["showIPAtBoot"].isNull()) settings.showIPAtBoot = doc["showIPAtBoot"];
  if (!doc["notifyEnabled"].isNull()) settings.notifyEnabled = doc["notifyEnabled"];
  if (!doc["notifyPosition"].isNull()) settings.notifyPosition = doc["notifyPosition"];
  if (!doc["weatherEnabled"].isNull()) settings.weatherEnabled = doc["weatherEnabled"];
  if (!doc["weatherLat"].isNull()) settings.weatherLat = doc["weatherLat"];
  if (!doc["weatherLon"].isNull()) settings.weatherLon = doc["weatherLon"];
- if (!doc["weatherUseFahrenheit"].isNull()) settings.weatherUseFahrenheit = doc["weatherUseFahrenheit"];
- if (!doc["weatherApiKey"].isNull()) {
-   const char* key = doc["weatherApiKey"];
-   if (key && strlen(key) <= 32) {
-     strncpy(settings.weatherApiKey, key, 32);
-     settings.weatherApiKey[32] = '\0';
-   }
- }
  if (!doc["irEnabled"].isNull()) {
    settings.irEnabled = doc["irEnabled"];
 #if defined(IR_ENABLED)
@@ -3028,9 +2459,6 @@ void handleImportConfig() {
  // box would switch it off. The twin's sync sets it (tools/twin).
  if (doc["fbAskHa"].is<bool>()) settings.fbAskHa = doc["fbAskHa"];
  if (!doc["ambientEnabled"].isNull()) settings.ambientEnabled = doc["ambientEnabled"];
- // Read as int and normalize so a retired slot (2, 4, 5) or a bad value maps
- // to 0 (Space Invaders) rather than wrapping into the uint8_t field.
- if (!doc["ambientStyle"].isNull()) settings.ambientStyle = normalizeAmbientStyle(doc["ambientStyle"].as<int>());
  if (!doc["ambientStartHour"].isNull()) settings.ambientStartHour = doc["ambientStartHour"];
  if (!doc["ambientEndHour"].isNull()) settings.ambientEndHour = doc["ambientEndHour"];
  if (!doc["ambientShowClock"].isNull()) settings.ambientShowClock = doc["ambientShowClock"];
@@ -3078,90 +2506,6 @@ void handleImportConfig() {
    if (srv) { strncpy(settings.ntpServer2, srv, 63); settings.ntpServer2[63] = '\0'; }
  }
 
- // Import metric labels
- if (!doc["metricLabels"].isNull()) {
- JsonArray labels = doc["metricLabels"];
- for (int i = 0; i < MAX_METRICS && i < labels.size(); i++) {
- const char* label = labels[i];
- if (label) {
- strncpy(settings.metricLabels[i], label, METRIC_NAME_LEN - 1);
- settings.metricLabels[i][METRIC_NAME_LEN - 1] = '\0';
- }
- }
- }
-
- // Import metric names
- if (!doc["metricNames"].isNull()) {
- JsonArray names = doc["metricNames"];
- for (int i = 0; i < MAX_METRICS && i < names.size(); i++) {
- const char* name = names[i];
- if (name) {
- strncpy(settings.metricNames[i], name, METRIC_NAME_LEN - 1);
- settings.metricNames[i][METRIC_NAME_LEN - 1] = '\0';
- }
- }
- }
-
- // Import metric order
- if (!doc["metricOrder"].isNull()) {
- JsonArray order = doc["metricOrder"];
- for (int i = 0; i < MAX_METRICS && i < order.size(); i++) {
- settings.metricOrder[i] = order[i];
- }
- }
-
- // Import metric companions
- if (!doc["metricCompanions"].isNull()) {
- JsonArray companions = doc["metricCompanions"];
- for (int i = 0; i < MAX_METRICS && i < companions.size(); i++) {
- settings.metricCompanions[i] = companions[i];
- }
- }
-
- // Import metric positions
- if (!doc["metricPositions"].isNull()) {
- JsonArray positions = doc["metricPositions"];
- for (int i = 0; i < MAX_METRICS && i < positions.size(); i++) {
- settings.metricPositions[i] = positions[i];
- }
- }
-
- // Import progress bar settings
- if (!doc["metricBarPositions"].isNull()) {
- JsonArray barPositions = doc["metricBarPositions"];
- for (int i = 0; i < MAX_METRICS && i < barPositions.size(); i++) {
- settings.metricBarPositions[i] = barPositions[i];
- }
- }
-
- if (!doc["metricBarMin"].isNull()) {
- JsonArray barMin = doc["metricBarMin"];
- for (int i = 0; i < MAX_METRICS && i < barMin.size(); i++) {
- settings.metricBarMin[i] = barMin[i];
- }
- }
-
- if (!doc["metricBarMax"].isNull()) {
- JsonArray barMax = doc["metricBarMax"];
- for (int i = 0; i < MAX_METRICS && i < barMax.size(); i++) {
- settings.metricBarMax[i] = barMax[i];
- }
- }
-
- if (!doc["metricBarWidths"].isNull()) {
- JsonArray barWidths = doc["metricBarWidths"];
- for (int i = 0; i < MAX_METRICS && i < barWidths.size(); i++) {
- settings.metricBarWidths[i] = barWidths[i];
- }
- }
-
- if (!doc["metricBarOffsets"].isNull()) {
- JsonArray barOffsets = doc["metricBarOffsets"];
- for (int i = 0; i < MAX_METRICS && i < barOffsets.size(); i++) {
- settings.metricBarOffsets[i] = barOffsets[i];
- }
- }
-
  // Sprite colors (array of "#rrggbb" strings). Validated; bad entries skipped.
  if (!doc["spriteColors"].isNull()) {
  JsonArray cols = doc["spriteColors"];
@@ -3177,23 +2521,6 @@ void handleImportConfig() {
  uint8_t r8 = (rgb >> 16) & 0xFF, g8 = (rgb >> 8) & 0xFF, b8 = rgb & 0xFF;
  settings.spriteColors[i] = ((r8 >> 3) << 11) | ((g8 >> 2) << 5) | (b8 >> 3);
  }
- }
-
- // Hide out-of-range positions based on imported display mode
- {
-   int maxPos;
-   if (settings.displayRowMode == 0) maxPos = 10;
-   else if (settings.displayRowMode == 1) maxPos = 12;
-   else if (settings.displayRowMode == 2) maxPos = 2;
-   else maxPos = 3;
-   for (int i = 0; i < MAX_METRICS; i++) {
-     if (settings.metricPositions[i] != 255 && settings.metricPositions[i] >= maxPos) {
-       settings.metricPositions[i] = 255;
-     }
-     if (settings.metricBarPositions[i] != 255 && settings.metricBarPositions[i] >= maxPos) {
-       settings.metricBarPositions[i] = 255;
-     }
-   }
  }
 
  // Save imported settings

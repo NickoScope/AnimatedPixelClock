@@ -119,7 +119,7 @@ static const char PANEL_PAGES_HTML[] PROGMEM = R"PNL(<div id="panelRoot" data-f=
           <label class="check-row standalone" style="margin-top:16px">
             <input type="checkbox" id="pcAll">
             <span class="check-box" aria-hidden="true"></span>
-            <span class="check-text"><strong>Walk every clock style</strong><span class="ct-hint">On the clock page each style gets a turn of its own before the next page. Custom rotation is left out: it is a mode, not a look.</span></span>
+            <span class="check-text"><strong>Walk every clock style</strong><span class="ct-hint">On the clock page each style gets a turn of its own before the next page.</span></span>
           </label>
           <div class="field" style="margin:16px 0 0">
             <label class="field-label" for="pcOrder">Order of your screens</label>

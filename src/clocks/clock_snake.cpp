@@ -21,6 +21,7 @@
 
 #include "../config/config.h"
 #include "../display/display.h"
+#include "clock_look.h"
 #include "clocks.h"
 #include "clock_globals.h"
 #include "../util/psram_state.h"
@@ -98,14 +99,14 @@ static bool snake_init_done = false;
 // ========== Geometry helpers ==========
 static int snakeTimeY() {
   // Date shown: digits sit just under the top date row. Date off: centre them.
-  return settings.snakeShowDate ? SNAKE_TIME_Y_TOP : SNAKE_TIME_Y_CENTER;
+  return look::snakeShowDate ? SNAKE_TIME_Y_TOP : SNAKE_TIME_Y_CENTER;
 }
 
 static void snakeBounds(int &minx, int &maxx, int &miny, int &maxy) {
-  int inset = settings.snakeWallBorder ? 1 : 0;
+  int inset = look::snakeWallBorder ? 1 : 0;
   minx = inset;
   maxx = SGRID_W - 1 - inset;
-  miny = (settings.snakeShowDate ? 3 : 0) + inset;  // keep clear of a top date
+  miny = (look::snakeShowDate ? 3 : 0) + inset;  // keep clear of a top date
   maxy = SGRID_H - 1 - inset;
 }
 
@@ -180,7 +181,7 @@ void resetSnakeAnimation() {
   snake_dir_x = 1;
   snake_dir_y = 0;
 
-  snake_base_len = constrain((int)settings.snakeLength, 4, 12);
+  snake_base_len = constrain((int)look::snakeLength, 4, 12);
   snake_target_len = snake_base_len;
 
   int minx, maxx, miny, maxy;
@@ -214,7 +215,7 @@ void resetSnakeAnimation() {
 
 // ========== Movement ==========
 static int snakeStepIntervalMs() {
-  float s = settings.snakeSpeed / 10.0f;
+  float s = look::snakeSpeed / 10.0f;
   if (s < 0.3f) s = 0.3f;
   int ms = (int)(150.0f / s);  // 1.2 -> ~125ms/cell
   if (ms < 45) ms = 45;
@@ -549,7 +550,7 @@ void displayClockWithSnake() {
   int gy = snakeTimeY();
 
   // Optional date row (top)
-  if (settings.snakeShowDate) {
+  if (look::snakeShowDate) {
     display.setTextSize(1);
     char dateStr[12];
     switch (settings.dateFormat) {
@@ -564,8 +565,8 @@ void displayClockWithSnake() {
   drawMeridiemIndicator(110, 4, displayed_is_pm);
 
   // Optional Nokia arena frame
-  if (settings.snakeWallBorder) {
-    int top = settings.snakeShowDate ? 12 : 0;
+  if (look::snakeWallBorder) {
+    int top = look::snakeShowDate ? 12 : 0;
     display.drawRect(0, top, SCREEN_WIDTH, SCREEN_HEIGHT - top, DISPLAY_WHITE);
   }
 

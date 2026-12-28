@@ -53,7 +53,6 @@
 
 // ========== Timing Configuration ==========
 // Timeout for PC stats (ms) - show clock if no data received
-#define STATS_TIMEOUT 10000
 
 // Maximum time (ms) that animated clocks can override NTP time
 // After this, force resync even if animation is still running

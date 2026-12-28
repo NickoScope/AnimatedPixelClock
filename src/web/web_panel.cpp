@@ -342,8 +342,7 @@ static void buildPanel(JsonDocument &doc) {
   // What the clock page actually shows: the older modes win there, in the order
   // loop() renders them.
   const bool showViz   = httpForceViz && vizShouldDisplay();
-  const bool showStats = !showViz && metricData.online && !httpForceClock && !httpForceAmbient;
-  now["mode"] = showViz ? "viz" : (showStats ? "metrics" : (ambientActive() ? "ambient" : "clock"));
+  now["mode"] = showViz ? "viz" : (ambientActive() ? "ambient" : "clock");
 #if defined(LUA_EFFECTS_ENABLED)
   now["lua"] = luaEffectCurrent();
 #endif
@@ -1540,7 +1539,6 @@ static void handleClips() {
         if (f) f.close();
         if (!ok) REJECT(422, "not a valid clip");
         snprintf(settings.ambientCustomFile, sizeof(settings.ambientCustomFile), CLIP_SD_REF "%s", name);
-        settings.ambientStyle = 6;
         ambientCustomInvalidate();
         httpForceAmbient = true;
         httpForceClock = false;

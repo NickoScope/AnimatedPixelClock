@@ -43,8 +43,6 @@ void applyTimezone();
 void handleUDP();
 
 // Parse incoming stats JSON
-bool parseStats(const char* json);
-void parseStatsV2(JsonDocument& doc);
 
 // WiFi reconnection handling
 void handleWiFiReconnection();
@@ -76,7 +74,6 @@ uint32_t netBlindSeconds();
 void displaySetupInstructions();
 void displayConnecting();
 void displayConnected();
-void displayErrorStatus(uint8_t status);
 
 // WiFi callbacks for WiFiManager
 void configModeCallback(WiFiManager *myWiFiManager);

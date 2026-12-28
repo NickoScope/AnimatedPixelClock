@@ -1118,7 +1118,7 @@ static void worldSnapshot() {
       w.tempC = d.tempC; w.minC = d.tempMinC; w.maxC = d.tempMaxC; w.windKmh = d.windKmh;
       w.humidity = d.humidity; w.code = d.weatherCode;
     }
-    w.fahrenheit = settings.weatherUseFahrenheit;
+    w.fahrenheit = false;
   }
   char city[33] = "";
 #if defined(WORLDCLOCK_ENABLED)

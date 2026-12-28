@@ -8,7 +8,6 @@
     "net/net_broker:(anonymous namespace)::s_tcb": "the network broker's task control block: internal like its stack",
     "net/net_broker:(anonymous namespace)::s_mb": "present at the 2026-09-23 baseline (2.5.6); the broker's mailbox, shared between loop() and the broker task",
     "main:settings": "present at the 2026-09-23 baseline (2.5.6); the settings object every module reads, and NVS saves",
-    "main:metricData": "present at the 2026-09-23 baseline (2.5.6); PC stats, written from the network side",
     "mqtt/mqtt_bus:s_subs": "present at the 2026-09-23 baseline (2.5.6); MQTT subscriptions, called back from the MQTT client",
     "presence/presence:(anonymous namespace)::s_model": "present at the 2026-09-23 baseline (2.5.6); the presence model, an object with its own constructor",
     "audio/audio_mic:(anonymous namespace)::s_shared": "present at the 2026-09-23 baseline (2.5.6); shared with the audio capture task; the module is off (docs/22 debt D1)",

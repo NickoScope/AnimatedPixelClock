@@ -27,7 +27,6 @@ static const uint32_t SETTLE_MS = 2500;
 static uint32_t s_toastAt  = 0;
 static const char *s_toastText = nullptr;  // what the banner says; null = the style name
 static uint32_t s_dirtyAt  = 0;
-static uint8_t  s_beforeRotation = 0xFF;   // style to come back to, 0xFF = none
 
 static int8_t indexOf(uint8_t id) {
   for (uint8_t i = 0; i < CLOCK_STYLE_COUNT; i++)
@@ -62,11 +61,9 @@ static void showStyle(uint8_t id) {
 }
 
 bool clockStyleCarouselNext() {
-  // The table's last entry is Custom rotation, which is a mode, not a look:
-  // the walk covers the entries before it.
-  const int8_t last = (int8_t)(CLOCK_STYLE_COUNT - 2);
+  const int8_t last = (int8_t)(CLOCK_STYLE_COUNT - 1);
   const int8_t i = indexOf(settings.clockStyle);
-  if (i < 0 || i > last) {                 // unknown, or rotation: start the walk
+  if (i < 0 || i > last) {                 // unknown: start the walk
     showStyle(kClockStyles[0].id);
     return true;
   }
@@ -79,27 +76,24 @@ bool clockStyleCarouselNext() {
 }
 
 bool clockStyleBrowse(int8_t delta) {
-  const int8_t last = (int8_t)(CLOCK_STYLE_COUNT - 2);   // Custom rotation sits after
+  const int8_t last = (int8_t)(CLOCK_STYLE_COUNT - 1);
   int8_t i = indexOf(settings.clockStyle);
   if (i < 0 || i > last) i = (delta > 0) ? -1 : (int8_t)(last + 1);  // unknown: from the edge
   const int8_t j = (int8_t)(i + (delta > 0 ? 1 : -1));
   if (j < 0 || j > last) return false;
-  s_beforeRotation = 0xFF;
   applyStyle(kClockStyles[j].id);
   return true;
 }
 
 void clockStyleBrowseEnter(int8_t delta) {
-  const int8_t last = (int8_t)(CLOCK_STYLE_COUNT - 2);
+  const int8_t last = (int8_t)(CLOCK_STYLE_COUNT - 1);
   const uint8_t id = kClockStyles[delta > 0 ? 0 : last].id;
-  s_beforeRotation = 0xFF;
   if (settings.clockStyle == id) { s_toastText = nullptr; s_toastAt = millis(); }
   else applyStyle(id);
 }
 
 bool clockStyleSelect(uint8_t id) {
   if (indexOf(id) < 0) return false;
-  s_beforeRotation = 0xFF;      // an explicit choice, as with the knob
   applyStyle(id);
   return true;
 }
@@ -107,30 +101,6 @@ bool clockStyleSelect(uint8_t id) {
 void ctrlToast(const char *text) {
   s_toastText = text;
   s_toastAt = millis();
-}
-
-void clockStyleStep(int8_t delta) {
-  int8_t i = indexOf(settings.clockStyle);
-  // An unknown id means the settings hold a style the UI no longer offers -
-  // a retired one, or the 4/3 alias. Step onto the list rather than refusing.
-  if (i < 0) i = 0;
-  else       i = (int8_t)((i + delta + CLOCK_STYLE_COUNT) % CLOCK_STYLE_COUNT);
-  s_beforeRotation = 0xFF;      // an explicit choice cancels the press-to-return
-  applyStyle(kClockStyles[i].id);
-}
-
-void clockStyleToggleRotation() {
-  // Last in the generated table by construction: the web UI puts Custom
-  // rotation after the styles rather than in numeric order. Taken from the
-  // table so a renumbering upstream cannot silently point this elsewhere.
-  const uint8_t ROTATION = kClockStyles[CLOCK_STYLE_COUNT - 1].id;
-  if (settings.clockStyle == ROTATION) {
-    applyStyle(s_beforeRotation == 0xFF ? kClockStyles[0].id : s_beforeRotation);
-    s_beforeRotation = 0xFF;
-  } else {
-    s_beforeRotation = settings.clockStyle;
-    applyStyle(ROTATION);
-  }
 }
 
 void clockStyleTick() {

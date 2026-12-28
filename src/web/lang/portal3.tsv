@@ -7,7 +7,6 @@ uptime	работает
 upstream	исходный проект
 auto	авто
 preview	просмотр
-tip	совет
 restart	перезапуск
 installed	установлена
 version	версия
@@ -16,11 +15,9 @@ or	или
 care	осторожно
 danger	опасно
 frames,	кадров,
-filled	заполнено
 placed	размещено
 sel	выбр.
 selected	выбрано
-seconds	секунд
 disabled	выключено
 presses	нажатий
 messages,	сообщений,
@@ -101,16 +98,11 @@ last	последний
 The radar reports three targets at a time and the page draws them on a fan 60 px deep. 4 metres suits a living room; at 6 the people sit in the bottom third of it. Beware 2: anyone further than that is dropped, so a person standing 2.1 m away shows as an empty room. Changing this redraws the page from scratch.	Радар сообщает о трёх целях сразу, и экран рисует их на веере глубиной 60 точек. Для гостиной подходят 4 метра; при 6 люди окажутся в нижней трети. С 2 осторожно: всё, что дальше, отбрасывается, и человек в 2,1 м от радара выглядит как пустая комната. После смены экран рисуется заново.
 bars	полос
 setting	настройка
-Changed digits break into fragments and reassemble. Off = digits just blink and swap. Default on.	Сменившиеся цифры рассыпаются на осколки и собираются заново. Если выключить, они просто мигнут и сменятся. По умолчанию вкл.
-. Metrics themselves are chosen in the companion app (up to 20).	. Сами метрики выбираются в приложении на ПК (до 20).
 . Letters, numbers and hyphens only.	. Только латинские буквы, цифры и дефис.
 -- Select Region --	-- Выберите регион --
 . Off keeps all of them out of the knob and the carousel.	. Если выключить, ручка и автосмена их не показывают.
 . This browser needs the internet for it.	. Для этого браузеру нужен интернет.
 # colours of the clock styles
-Metric text	Текст метрик
-Bar fill	Заполнение полосы
-Bar outline	Контур полосы
 Hat	Кепка
 Overalls	Комбинезон
 Skin	Кожа
@@ -216,3 +208,21 @@ Iceland (Reykjavik - no DST)	Исландия (Рейкьявик, без лет
 Greenland (Nuuk)	Гренландия (Нуук)
 UTC (Universal Coordinated Time)	UTC (всемирное координированное время)
 US Arizona (Phoenix - no DST)	США, Аризона (Финикс, без летнего времени)
+# 2.32.0
+Pick the clock, and how the time and date are formatted.	Выберите часы и вид времени и даты.
+Clock face	Циферблат
+Fetches conditions from Open-Meteo every 10 minutes (needs internet).	Получает погоду из Open-Meteo каждые 10 минут (нужен интернет).
+Clip instead of the clock	Клип вместо часов
+Clip	Клип
+Takes .pca files; tools/gif2pca.py makes one of a GIF. Films from the SD card are on the Effects & clips page.	Принимает файлы .pca; из GIF их делает tools/gif2pca.py. Клипы с SD-карты живут на странице «Эффекты и клипы».
+Keeps a small HH:MM in the corner of the clip.	Оставляет маленькие часы в углу клипа.
+Plays the saved clip until you stop it or the panel restarts. Save first if you chose another.	Играет сохранённый клип, пока вы его не остановите или панель не перезапустится. Если выбрали другой, сначала сохраните.
+By the clock	По часам
+Play it by itself between set hours.	Включать самому в заданные часы.
+The clip is playing. Stop brings the clock back.	Клип играет. «Стоп» вернёт часы.
+The clock is back.	Часы вернулись.
+Visualizer	Визуализатор
+On the clock page each style gets a turn of its own before the next page.	На экране часов каждый стиль показывается по очереди, потом идёт следующий экран.
+no clip is chosen	клип не выбран
+no such clock style	такого стиля часов нет
+ARE YOU SURE? This permanently erases ALL settings: - WiFi credentials - Display & clock config - Network settings The device restarts into AP setup mode. This cannot be undone.	ВЫ УВЕРЕНЫ? Будут безвозвратно стёрты ВСЕ настройки: - данные Wi-Fi - настройки дисплея и часов - настройки сети Устройство перезапустится в режиме настройки точки доступа. Отменить это нельзя.

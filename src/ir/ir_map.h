@@ -68,7 +68,7 @@ inline const FnInfo &fnInfo(uint8_t f) {
       {"home",         "Home: the clock",           "Pages",      false},
       {"next_style",   "Next clock style",          "Pages",      true},
       {"carousel",     "Carousel on / off",         "Pages",      false},
-      {"ambient",      "Screensaver on / off",      "Pages",      false},
+      {"ambient",      "Clip on / off",      "Pages",      false},
       {"page",         "Go to page...",             "Pages",      false},
       {"media_toggle", "Play / pause",              "Media",      false},
       {"media_next",   "Next track",                "Media",      false},

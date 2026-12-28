@@ -21,6 +21,7 @@
 
 #include "../config/config.h"
 #include "../display/display.h"
+#include "clock_look.h"
 #include "clocks.h"
 #include "clock_globals.h"
 
@@ -120,7 +121,7 @@ static bool ast_init_done = false;
 
 // ========== Geometry helpers ==========
 static int astTimeY() {
-  return settings.asteroidsShowDate ? AST_TIME_Y_TOP : AST_TIME_Y_CENTER;
+  return look::asteroidsShowDate ? AST_TIME_Y_TOP : AST_TIME_Y_CENTER;
 }
 
 static float astRandf(float lo, float hi) {
@@ -171,7 +172,7 @@ static void astSpawnRock() {
       case 2:  r.x = astRandf(8, 120);   r.y = -8;               break;
       default: r.x = astRandf(8, 120);   r.y = SCREEN_HEIGHT + 8; break;
     }
-    float speed = 10.0f * (settings.asteroidsRockSpeed / 10.0f);
+    float speed = 10.0f * (look::asteroidsRockSpeed / 10.0f);
     // Head loosely toward the screen centre so the rock actually enters view
     float ang = atan2f(32.0f - r.y, 64.0f - r.x) + astRandf(-0.6f, 0.6f);
     r.vx = cosf(ang) * speed;
@@ -316,7 +317,7 @@ void resetAsteroidsAnimation() {
   ast_bullet_rock = -1;
   for (int i = 0; i < AST_MAX_ROCKS; i++) ast_rocks[i].active = false;
   for (int i = 0; i < AST_MAX_SHARDS; i++) ast_shards[i].active = false;
-  int rocks = constrain((int)settings.asteroidsRockCount, 1, 4);
+  int rocks = constrain((int)look::asteroidsRockCount, 1, 4);
   for (int i = 0; i < rocks; i++) astSpawnRock();
   ast_num_changes = 0;
   ast_cur_change = 0;
@@ -346,7 +347,7 @@ static void astFireBullet(float tx, float ty, int rockIdx) {
 static void astAvoidPlates(float dt) {
   // Transparent mode: nothing is hidden, so let the ship fly straight
   // through the digits instead of dodging them.
-  if (settings.asteroidsTransparent) return;
+  if (look::asteroidsTransparent) return;
   int gy = astTimeY();
   float bandTop = gy - 6.0f;
   float bandBot = gy + AST_DIGIT_H + 6.0f;
@@ -360,7 +361,7 @@ static void astAvoidPlates(float dt) {
     float centerX = (bandL + bandR) * 0.5f;
     ast_ship_vx += (ast_ship_x < centerX ? -25.0f : 25.0f) * dt;
   }
-  if (settings.asteroidsShowDate) {
+  if (look::asteroidsShowDate) {
     // Date plate sits top-centre; push the ship down and out of it
     if (ast_ship_y < 16.0f && ast_ship_x > 28.0f && ast_ship_x < 100.0f) {
       ast_ship_vy += 90.0f * dt;
@@ -376,7 +377,7 @@ static void updateAsteroidsAnimation(struct tm *timeinfo) {
   if (dt > 0.1f || last_ast_update == 0) dt = 0.025f;
   last_ast_update = now;
 
-  float shipScale = settings.asteroidsShipSpeed / 10.0f;
+  float shipScale = look::asteroidsShipSpeed / 10.0f;
 
   // ----- Minute-change trigger (same scheme as Snake/Tetris) -----
   int seconds = timeinfo->tm_sec;
@@ -525,7 +526,7 @@ static void updateAsteroidsAnimation(struct tm *timeinfo) {
   }
 
   // Keep the configured number of rocks in play
-  int wantRocks = constrain((int)settings.asteroidsRockCount, 1, 4);
+  int wantRocks = constrain((int)look::asteroidsRockCount, 1, 4);
   if (astActiveRockCount() < wantRocks) {
     ast_respawn_timer -= dt;
     if (ast_respawn_timer <= 0) {
@@ -676,7 +677,7 @@ void displayClockWithAsteroids() {
     int dy = gy + ((i == 2) ? 0 : (int)digit_offset_y[i]);
     // Solid plates mask the space layer behind each digit; transparent mode
     // lets the rocks and ship show through the glyph gaps instead.
-    if (!settings.asteroidsTransparent) {
+    if (!look::asteroidsTransparent) {
       display.fillRect(dx - 1, dy - 1, AST_DIGIT_W + 2, AST_DIGIT_H + 2,
                        DISPLAY_BLACK);
     }
@@ -695,7 +696,7 @@ void displayClockWithAsteroids() {
   }
 
   // Optional date row (top), kept above the action
-  if (settings.asteroidsShowDate) {
+  if (look::asteroidsShowDate) {
     display.setTextSize(1);
     char dateStr[12];
     switch (settings.dateFormat) {
@@ -705,7 +706,7 @@ void displayClockWithAsteroids() {
       case 3: sprintf(dateStr, "%02d.%02d.%04d", timeinfo.tm_mday, timeinfo.tm_mon + 1, timeinfo.tm_year + 1900); break;
     }
     int dateX = (SCREEN_WIDTH - 60) / 2;
-    if (!settings.asteroidsTransparent) {
+    if (!look::asteroidsTransparent) {
       display.fillRect(dateX - 1, 3, 62, 9, DISPLAY_BLACK);
     }
     display.setCursor(dateX, 4);

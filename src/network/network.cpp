@@ -685,7 +685,6 @@ void handleWiFiReconnection() {
   if (WiFi.status() != WL_CONNECTED) {
     // Update global flag for icon display
     wifiConnected = false;
-    metricData.online = false;
 
     static uint32_t offRestartMs = 0;      // the last whole restart, or when the link was lost
     if (wifiDisconnectTime == 0) {
@@ -746,188 +745,24 @@ void handleUDP() {
       Serial.printf("ERROR: Packet %d bytes exceeds buffer %d bytes, discarding.\n",
                     packetSize, (int)sizeof(buffer));
       udp.flush();
-      return;  // Don't update lastReceived for bad packets
+      return;
     }
 
     int len = udp.read(buffer, sizeof(buffer) - 1);
     if (len > 0) {
       buffer[len] = '\0';
 
-      // Binary spectrum packets ("FFT1" + 32 bands) arrive at ~25 Hz - take
-      // the fast path with no JSON parse and no serial logging. They do NOT
-      // touch lastReceived/online: stats freshness stays truthful.
+      // Spectrum packets of a visualizer on a computer ("FFT1" + 32 bands, ~25 Hz) are all that is read here.
 #if defined(AUDIO_MIC_ENABLED)
       // When the microphones own the visualizer a PC spectrum packet is
-      // consumed here and dropped, never parsed as stats.
+      // dropped.
       if (len >= VIZ_PACKET_LEN && memcmp(buffer, "FFT1", 4) == 0 && !audioAcceptPcPacket()) {
         return;
       }
 #endif
-      if (vizIngest((const uint8_t*)buffer, len)) {
-        return;
-      }
-
-      Serial.print("UDP packet: ");
-      Serial.print(packetSize);
-      Serial.print(" bytes, read: ");
-      Serial.print(len);
-      Serial.println(" bytes");
-
-      // Only a packet that actually parsed proves the PC is alive.
-      if (parseStats(buffer)) lastReceived = millis();
+      vizIngest((const uint8_t*)buffer, len);
     }
   }
-}
-
-// ========== Stats Parsing ==========
-void parseStatsV2(JsonDocument& doc) {
-  // Parse status code (1=OK, 2=API error, 3=LHM not running, etc.)
-  uint8_t newStatus = doc["status"] | STATUS_OK;
-
-  if (newStatus != metricData.status) {
-    // Status changed - log it
-    switch (newStatus) {
-      case STATUS_OK:
-        Serial.println("Status: LHM OK");
-        break;
-      case STATUS_API_ERROR:
-        Serial.println("Status: LHM API error - check REST API");
-        break;
-      case STATUS_LHM_NOT_RUNNING:
-        Serial.println("Status: LHM not running!");
-        break;
-      case STATUS_LHM_STARTING:
-        Serial.println("Status: LHM starting up...");
-        break;
-      default:
-        Serial.printf("Status: Unknown error (%d)\n", newStatus);
-        break;
-    }
-  }
-  metricData.status = newStatus;
-
-  const char* ts = doc["timestamp"];
-  if (newStatus == STATUS_OK && ts && strlen(ts) > 0) {
-    // Only stamp "Last OK" when status is healthy. Otherwise psutil metrics
-    // (CPU/RAM/Disk) still send a fresh timestamp while LHM is down, which
-    // would make the error screen's "Last OK" track the current time.
-    strncpy(metricData.timestamp, ts, 5);
-    metricData.timestamp[5] = '\0';
-  } else if (!(ts && strlen(ts) > 0)) {
-    // Empty timestamp signals stale data from Python script (LHM may be down)
-    // Keep the previous timestamp - don't overwrite with empty
-    Serial.println("Warning: Empty timestamp received (LHM may be recovering)");
-  }
-
-  JsonArray metricsArray = doc["metrics"];
-  metricData.count = 0;
-
-  for (JsonObject metricObj : metricsArray) {
-    if (metricData.count >= MAX_METRICS) break;
-
-    Metric& m = metricData.metrics[metricData.count];
-
-    m.id = metricObj["id"] | 0;
-
-    const char* name = metricObj["name"];
-    if (name) {
-      strncpy(m.name, name, METRIC_NAME_LEN - 1);
-      m.name[METRIC_NAME_LEN - 1] = '\0';
-      trimTrailingSpaces(m.name);
-    }
-
-    const char* unit = metricObj["unit"];
-    if (unit) {
-      strncpy(m.unit, unit, METRIC_UNIT_LEN - 1);
-      m.unit[METRIC_UNIT_LEN - 1] = '\0';
-    }
-
-    m.value = metricObj["value"] | 0;
-
-    if (m.id > 0 && m.id <= MAX_METRICS) {
-      bool nameMatches = (settings.metricNames[m.id - 1][0] == '\0' ||
-                          strcmp(settings.metricNames[m.id - 1], m.name) == 0);
-
-      if (nameMatches) {
-        if (settings.metricLabels[m.id - 1][0] != '\0') {
-          strncpy(m.label, settings.metricLabels[m.id - 1], METRIC_NAME_LEN - 1);
-          m.label[METRIC_NAME_LEN - 1] = '\0';
-        } else {
-          strncpy(m.label, m.name, METRIC_NAME_LEN - 1);
-          m.label[METRIC_NAME_LEN - 1] = '\0';
-        }
-
-        m.displayOrder = settings.metricOrder[m.id - 1];
-        m.companionId = settings.metricCompanions[m.id - 1];
-        m.position = settings.metricPositions[m.id - 1];
-        m.barPosition = settings.metricBarPositions[m.id - 1];
-        m.barMin = settings.metricBarMin[m.id - 1];
-        m.barMax = settings.metricBarMax[m.id - 1];
-        m.barWidth = settings.metricBarWidths[m.id - 1];
-        m.barOffsetX = settings.metricBarOffsets[m.id - 1];
-
-        strncpy(settings.metricNames[m.id - 1], m.name, METRIC_NAME_LEN - 1);
-        settings.metricNames[m.id - 1][METRIC_NAME_LEN - 1] = '\0';
-      } else {
-        Serial.printf("Metric ID %d name changed: '%s' -> '%s', using defaults\n",
-                      m.id, settings.metricNames[m.id - 1], m.name);
-
-        strncpy(m.label, m.name, METRIC_NAME_LEN - 1);
-        m.label[METRIC_NAME_LEN - 1] = '\0';
-        m.displayOrder = metricData.count;
-        m.companionId = 0;
-        m.position = 255;
-        m.barPosition = 255;
-        m.barMin = 0;
-        m.barMax = 100;
-        m.barWidth = 60;
-        m.barOffsetX = 0;
-
-        strncpy(settings.metricNames[m.id - 1], m.name, METRIC_NAME_LEN - 1);
-        settings.metricNames[m.id - 1][METRIC_NAME_LEN - 1] = '\0';
-        settings.metricLabels[m.id - 1][0] = '\0';
-      }
-    } else {
-      strncpy(m.label, m.name, METRIC_NAME_LEN - 1);
-      m.label[METRIC_NAME_LEN - 1] = '\0';
-      m.displayOrder = metricData.count;
-      m.companionId = 0;
-      m.position = 255;
-      m.barPosition = 255;
-      m.barMin = 0;
-      m.barMax = 100;
-      m.barWidth = 60;
-      m.barOffsetX = 0;
-    }
-
-    metricData.count++;
-  }
-
-  metricData.online = true;
-
-  Serial.print("Received ");
-  Serial.print(metricData.count);
-  Serial.print(" metrics, ");
-  int visibleCount = 0;
-  for (int i = 0; i < metricData.count; i++) {
-    if (metricData.metrics[i].position != 255) visibleCount++;
-  }
-  Serial.print(visibleCount);
-  Serial.println(" visible (position assigned)");
-}
-
-bool parseStats(const char* json) {
-  JsonDocument doc;
-  DeserializationError error = deserializeJson(doc, json);
-
-  if (error) {
-    Serial.print("JSON parse error: ");
-    Serial.println(error.c_str());
-    return false;
-  }
-
-  parseStatsV2(doc);
-  return true;
 }
 
 // ========== Display Status Screens ==========
@@ -1049,65 +884,6 @@ void displayConnected() {
   display.println("Open IP in browser");
   display.setCursor(12, 56);
   display.println("to change settings");
-
-  display.display();
-}
-
-void displayErrorStatus(uint8_t status) {
-  display.clearDisplay();
-  display.setTextSize(1);
-
-  // Header with warning
-  display.setCursor(30, 0);
-  display.println("PC MONITOR");
-  display.drawLine(0, 10, 128, 10, DISPLAY_WHITE);
-
-  // Status icon (exclamation mark in box)
-  display.drawRect(4, 16, 20, 20, DISPLAY_WHITE);
-  display.setTextSize(2);
-  display.setCursor(10, 18);
-  display.print("!");
-  display.setTextSize(1);
-
-  // Status message
-  display.setCursor(30, 18);
-  switch (status) {
-    case STATUS_API_ERROR:
-      display.println("LHM API Error");
-      display.setCursor(30, 28);
-      display.println("Check REST API");
-      break;
-    case STATUS_LHM_NOT_RUNNING:
-      display.println("LHM Not Running");
-      display.setCursor(30, 28);
-      display.println("Start LHM app");
-      break;
-    case STATUS_LHM_STARTING:
-      display.println("LHM Starting");
-      display.setCursor(30, 28);
-      display.println("Please wait...");
-      break;
-    default:
-      display.println("Unknown Error");
-      display.setCursor(30, 28);
-      display.print("Code: ");
-      display.println(status);
-      break;
-  }
-
-  display.drawLine(0, 42, 128, 42, DISPLAY_WHITE);
-
-  // Show timestamp if available
-  if (metricData.timestamp[0] != '\0') {
-    display.setCursor(4, 48);
-    display.print("Last OK: ");
-    display.println(metricData.timestamp);
-  }
-
-  // Show IP for reference
-  display.setCursor(4, 56);
-  display.print("IP: ");
-  display.println(WiFi.localIP().toString().c_str());
 
   display.display();
 }

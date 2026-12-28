@@ -28,7 +28,7 @@ How each thing is copied (firmware 2.7.5, c4ddd3a; 2.7.6 changed no route):
   POST /save      one form, the portal's whole: the twin's own /api/portal values with the copied
                   fields replaced by the panel's. /save takes an absent checkbox as "off" - 26 of
                   them always, the rest when their group's marker came (weatherLat+weatherLon,
-                  climateIntervalS, irCard, presenceScaleM, ambientStyle, micGainDb+micGateDb;
+                  climateIntervalS, irCard, presenceScaleM, ambientStartHour (ambientStyle before 2.32.0), micGainDb+micGateDb;
                   web.cpp:1596-1990) - and without the metric rows it resets them (web.cpp:2070-2120).
                   So every field goes: a true checkbox as 1, a false one left out, the 20 metric
                   rows from the panel's /api/export, the sprite colours as color_<slot>. Left out on

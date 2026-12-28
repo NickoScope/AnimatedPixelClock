@@ -6,6 +6,7 @@
 
 #include "../config/config.h"
 #include "../display/display.h"
+#include "clock_look.h"
 #include "clocks.h"
 #include "clock_globals.h"
 
@@ -291,7 +292,7 @@ void updatePacmanAnimation(struct tm* timeinfo) {
   }
 
   // Mouth animation (waka-waka)
-  if (currentMillis - last_pacman_mouth_toggle >= settings.pacmanMouthSpeed * 10) {
+  if (currentMillis - last_pacman_mouth_toggle >= look::pacmanMouthSpeed * 10) {
     pacman_mouth_frame = (pacman_mouth_frame + 1) % 4;  // 0-3 frames
     last_pacman_mouth_toggle = currentMillis;
   }
@@ -364,7 +365,7 @@ void updatePacmanAnimation(struct tm* timeinfo) {
         const PathStep first_step = eatingPaths[current_digit_value][0];
         float target_x = DIGIT_X_PACMAN[target_idx] + first_step.col * PELLET_SPACING;
         float target_y = TIME_Y_PACMAN + first_step.row * PELLET_SPACING;
-        float speed = settings.pacmanEatingSpeed / 18.75;  // Use eating speed for targeting
+        float speed = look::pacmanEatingSpeed / 18.75;  // Use eating speed for targeting
 
         float dx = target_x - pacman_x;
         float dy = target_y - pacman_y;
@@ -402,7 +403,7 @@ void updatePacmanAnimation(struct tm* timeinfo) {
       // Move back to patrol Y
       pacman_direction = 2;  // Face down while returning
       {
-        float speed = settings.pacmanEatingSpeed / 18.75;  // Use eating speed for quick return
+        float speed = look::pacmanEatingSpeed / 18.75;  // Use eating speed for quick return
         float dy = PACMAN_PATROL_Y - pacman_y;
 
         // Snap to patrol line when within one speed step (more robust at high speeds)
@@ -417,7 +418,7 @@ void updatePacmanAnimation(struct tm* timeinfo) {
             updateDisplayedTimeDigit(pending_digit_index, pending_digit_value);
 
             // Trigger bounce animation if enabled
-            if (settings.pacmanBounceEnabled) {
+            if (look::pacmanBounceEnabled) {
               triggerDigitBounce(pending_digit_index);
             }
 
@@ -454,7 +455,7 @@ void updatePacmanAnimation(struct tm* timeinfo) {
 }
 
 void updatePacmanPatrol() {
-  float speed = settings.pacmanSpeed / 18.75;
+  float speed = look::pacmanSpeed / 18.75;
 
   // Move left/right within bounds
   pacman_x += speed * pacman_direction;
@@ -483,7 +484,7 @@ void updatePacmanEating() {
 
   int digit_base_x = DIGIT_X_PACMAN[digit_idx];
   int digit_base_y = TIME_Y_PACMAN;
-  float speed = settings.pacmanEatingSpeed / 18.75;  // Use eating speed for digit eating
+  float speed = look::pacmanEatingSpeed / 18.75;  // Use eating speed for digit eating
 
   // Get current path step
   const PathStep* path = eatingPaths[digit_val];
@@ -656,13 +657,13 @@ void finishEatingDigit() {
 }
 
 void generatePellets() {
-  num_pellets = settings.pacmanPelletCount;
+  num_pellets = look::pacmanPelletCount;
 
   if (num_pellets == 0) {
     return;
   }
 
-  if (settings.pacmanPelletRandomSpacing) {
+  if (look::pacmanPelletRandomSpacing) {
     // Random positions with minimum spacing
     for (int i = 0; i < num_pellets; i++) {
       int attempts = 0;

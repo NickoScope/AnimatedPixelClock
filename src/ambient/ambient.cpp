@@ -1,8 +1,6 @@
 /*
- * AnimatedPixelClock - Ambient Screensaver Dispatcher
- *
- * Schedule check, style dispatch and the optional corner clock overlay.
- * The effects themselves live in ambient_*.cpp.
+ * AnimatedPixelClock - a clip instead of the clock: its hours and the corner clock.
+ * The player is ambient_custom.cpp.
  */
 
 #include "ambient.h"
@@ -14,6 +12,7 @@
 extern bool httpForceAmbient;  // defined in main.cpp
 
 bool ambientActive() {
+  if (!settings.ambientCustomFile[0]) return false;   // no clip is chosen: the clock
   if (httpForceAmbient) return true;
   if (!settings.ambientEnabled) return false;
 
@@ -31,7 +30,7 @@ bool ambientActive() {
 }
 
 // Small HH:MM in the top-right corner, on a black backing so it stays
-// readable over bright stars or a custom animation.
+// readable over the clip.
 static void drawAmbientClock() {
   struct tm timeinfo;
   if (!peekLocalTime(&timeinfo)) return;
@@ -52,16 +51,7 @@ static void drawAmbientClock() {
 }
 
 void displayAmbient() {
-  switch (settings.ambientStyle) {
-    case 0: ambientInvadersFrame(); break;
-    case 1: ambientPacmanChaseFrame(); break;
-    // case 2 (old lava) removed; reserved for a future Mario effect. Cases 4
-    // (Aquarium) and 5 (Burning room) removed at the owner's word, 2026-09-30.
-    // Stored 2, 4 and 5 are normalized to 0 on load/import (normalizeAmbientStyle).
-    case 3: ambientStarsFrame(); break;
-    case 6: ambientCustomFrame(); break;
-    default: ambientInvadersFrame(); break;
-  }
+  ambientCustomFrame();
   if (settings.ambientShowClock) {
     drawAmbientClock();
   }

@@ -20,7 +20,6 @@
 #include <esp_heap_caps.h>
 
 #include "../config/config.h"
-#include "../clocks/cycle_config.h"
 #include "../network/network.h"
 #include "../network/net_lock.h"
 
@@ -99,16 +98,11 @@ static void extractClockTime(const char* iso, char out[6]) {
 // The URL, built the same way whoever does the fetching. Kept apart from the
 // fetch so the broker path and the old task path cannot drift.
 static void weatherBuildUrl(char *url, size_t cap) {
-  bool hasKey = settings.weatherApiKey[0] != '\0';
-  // The commercial tier uses the same API on a customer- host with an apikey.
   snprintf(url, cap,
-           "https://%s/v1/forecast?latitude=%.4f&longitude=%.4f"
+           "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f"
            "&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m"
            "&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_sum"
-           "&timezone=auto&forecast_days=2%s%s",
-           hasKey ? "customer-api.open-meteo.com" : "api.open-meteo.com",
-           settings.weatherLat, settings.weatherLon,
-           hasKey ? "&apikey=" : "", hasKey ? settings.weatherApiKey : "");
+           "&timezone=auto&forecast_days=2", settings.weatherLat, settings.weatherLon);
 }
 
 // The response, read straight off the socket into a PSRAM document, again in

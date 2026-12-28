@@ -187,6 +187,14 @@ static void pcaDrawFrame(const uint16_t* palette) {
   }
 }
 
+// The clip is gone or broken: say so, quietly.
+static void cannotPlay() {
+  display.setTextSize(1);
+  display.setTextColor(display.color565(120, 120, 120));
+  display.setCursor(16, 28);
+  display.print("CLIP CANNOT PLAY");
+}
+
 #if defined(CLIPS_SD_ENABLED)
 static void sdFrame() {
   const unsigned long now = millis();
@@ -199,7 +207,7 @@ static void sdFrame() {
   const ClipSdState st = clipSdState();
   if (st == CLIP_SD_FAILED) {
     pcaFailReason = 7;
-    ambientInvadersFrame();
+    cannotPlay();
     return;
   }
   if (st == CLIP_SD_PLAYING && (!sdShown || now >= sdNextAdvance)) {
@@ -227,11 +235,11 @@ void ambientCustomFrame() {
   }
 #endif
   if (!pcaOpen) {
-    // A failed attempt shows the Invaders fallback but retries every 2s: open
+    // A failed attempt says so and tries again every 2s: open
     // can fail transiently (e.g. during the post-save page-reload burst)
     // and must not strand the user on the fallback until the next manual save.
     if (pcaFailed && millis() < pcaRetryAt) {
-      ambientInvadersFrame();
+      cannotPlay();
       return;
     }
     if (!pcaTryOpen()) {
@@ -241,7 +249,7 @@ void ambientCustomFrame() {
       }
       pcaFailed = true;
       pcaRetryAt = millis() + 2000;
-      ambientInvadersFrame();
+      cannotPlay();
       return;
     }
     pcaFailed = false;

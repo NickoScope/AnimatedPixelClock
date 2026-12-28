@@ -17,9 +17,6 @@ Configuration	Настройки
 Display	Дисплей
 Audio visualizer	Аудиовизуализатор
 Audio	Звук
-Display layout	Раскладка дисплея
-PC	ПК
-Visible metrics	Видимые метрики
 Network	Сеть
 Timezone	Часовой пояс
 System	Система
@@ -32,8 +29,6 @@ Keep a log	Вести журнал
 Off by default and costs nothing while it is off. On, the panel keeps its last 32 KB of log lines in PSRAM - never in the internal memory it runs short of - and this page reads them without a cable. The switch survives a reboot, so an intermittent fault can be caught across the restart it causes.	По умолчанию выключен и тогда ничего не расходует. Если включить, панель хранит последние 32 КБ журнала в PSRAM (а не во внутренней памяти, которой ей не хватает), и эта страница читает их без кабеля. Переключатель сохраняется после перезагрузки, поэтому редкий сбой можно поймать вместе с перезапуском, который он вызывает.
 Follow	Следить
 Clear	Очистить
-Pick the idle animation shown when your PC is asleep, and how the time and date are formatted.	Выберите анимацию простоя, пока компьютер спит, и формат времени и даты.
-Idle clock	Часы в простое
 Clock style	Стиль часов
 Mario Animation	Анимация Mario
 Standard Clock	Обычные часы
@@ -46,145 +41,18 @@ Asteroids	Астероиды
 Dino Runner	Динозаврик
 Matrix Rain	Дождь из «Матрицы»
 Weather Clock	Погодные часы
-Custom rotation	Своя автосмена
-Clock rotation	Автосмена часов
-Enable clocks, move them into order, and set seconds per clock (5-3600). Weather is skipped until configured.	Включите нужные часы, расставьте по порядку и задайте секунды для каждых (5-3600). Погода пропускается, пока не настроена.
-Motorcycle variant	Вариант мотоцикла
-Motorcycle (side view)	Мотоцикл (вид сбоку)
-Light cycle (top view)	Световой цикл (вид сверху)
-Choose a rider with visible wheels or a slim light cycle viewed from above. Applies to both bikes, including in Cycle All.	Гонщик с видимыми колёсами или тонкий световой цикл, вид сверху. Действует для обоих мотоциклов, в том числе в режиме «Своя автосмена».
-Two light cycles duel around the time. A cycle traces each changed digit; collisions burst into sparks. Customize the neon colors below.	Два световых цикла сражаются вокруг времени. Цикл обводит каждую сменившуюся цифру; столкновения рассыпаются искрами. Неоновые цвета настраиваются ниже.
-Bounce height	Высота отскока
-How high digits bounce when Mario hits them. Default 3.5.	Как высоко подпрыгивают цифры от удара Mario. По умолчанию 3.5.
-Fall speed	Скорость падения
-How fast digits fall back down. Higher is faster. Default 0.6.	Как быстро цифры падают обратно. Больше - быстрее. По умолчанию 0.6.
-Walk speed	Скорость ходьбы
-How fast Mario walks. Higher is faster. Default 2.0.	Как быстро ходит Mario. Больше - быстрее. По умолчанию 2.0.
-Smooth animation	Плавная анимация
-4-frame walk cycle for a smoother stride. Default off.	Цикл шага из 4 кадров для плавной походки. По умолчанию выкл.
-Idle encounters	Встречи в простое
-Goombas and Spinies appear between minute changes for Mario to defeat. Default off.	Между сменами минут появляются гумбы и спайни, и Mario их побеждает. По умолчанию выкл.
-Encounter frequency	Частота встреч
-Rare (25-35s)	Редко (25-35 с)
-Normal (15-25s)	Обычно (15-25 с)
-Frequent (8-15s)	Часто (8-15 с)
-Chaotic (2-5s)	Хаос (2-5 с)
-Encounter speed	Скорость встреч
-Slow	Медленно
-Normal	Обычная
-Fast	Быстро
-Character type	Тип персонажа
-Space Invader	Захватчик из Space Invaders
-Space Ship (default)	Космический корабль (по умолчанию)
-The character that patrols and attacks the digits.	Персонаж, который патрулирует и атакует цифры.
-Patrol speed	Скорость патруля
-How fast the character drifts during patrol. Default 0.5.	Как быстро персонаж дрейфует в патруле. По умолчанию 0.5.
-Attack speed	Скорость атаки
-How fast it slides to attack position. Default 2.5.	Как быстро он выходит на позицию атаки. По умолчанию 2.5.
-Laser speed	Скорость лазера
-How fast the laser extends downward. Default 4.0.	Как быстро луч тянется вниз. По умолчанию 4.0.
-Explosion intensity	Сила взрыва
-Fragment gravity - how fast debris falls. Default 0.5.	Гравитация осколков: как быстро они падают. По умолчанию 0.5.
-Ball speed	Скорость мяча
-How fast the ball moves. Default 18.	Как быстро летит мяч. По умолчанию 18.
-Bounce strength	Сила отскока
-How much digits wobble when hit. Default 0.3.	Насколько цифры качаются от удара. По умолчанию 0.3.
-Bounce damping	Затухание отскока
-How quickly the wobble stops. Default 0.85.	Как быстро прекращается качание. По умолчанию 0.85.
-Paddle width	Ширина ракетки
-Paddle size. Narrower is harder. Default 20px.	Размер ракетки. Чем уже, тем труднее. По умолчанию 20 пикс.
-Horizontal digit bounce	Боковой отскок цифр
-Digits bounce sideways when hit from the side. Default on.	Цифры отскакивают вбок при ударе сбоку. По умолчанию вкл.
-Digit shatter animation	Анимация разбивания цифр
-Patrol speed at the bottom. Default 1.0 px/frame.	Скорость патруля внизу. По умолчанию 1.0 пикс./кадр.
-Eating speed	Скорость поедания
-How fast Pac-Man eats digits. Default 2.0 px/frame.	Как быстро Pac-Man ест цифры. По умолчанию 2.0 пикс./кадр.
-Mouth speed	Скорость рта
-Mouth open/close rate (waka-waka). Default 1.0 Hz.	Частота открывания и закрывания рта (вака-вака). По умолчанию 1.0 Гц.
 Pellets	Точки
-Pellets shown during patrol. Default 8.	Число точек во время патруля. По умолчанию 8.
-Randomize pellet spacing	Случайные промежутки между точками
-Pellets appear at random positions during patrol. Default on.	Точки появляются в случайных местах во время патруля. По умолчанию вкл.
-Digit bounce	Подпрыгивание цифр
-New digits bounce into place after being eaten. Default on.	Новые цифры подпрыгивают, вставая на место после поедания. По умолчанию вкл.
 Speed	Скорость
-How fast the snake slithers. Default 1.2 px/frame.	Как быстро ползёт змейка. По умолчанию 1.2 пикс./кадр.
-Starting length	Начальная длина
-Body length at start; grows as it eats. Default 8.	Длина тела на старте; растёт по мере еды. По умолчанию 8.
-Arena border	Рамка поля
-Draw a Nokia-style frame around the playfield. Default off.	Рамка вокруг поля в стиле Nokia. По умолчанию выкл.
-Show date	Показывать дату
-Off gives the snake the whole screen and centres the clock. Default off.	Если выкл., змейке достаётся весь экран, а часы встают по центру. По умолчанию выкл.
-Slab drop speed	Скорость падения плит
-Slab drop-in speed (Drop-in Slabs). Default 1.2.	Скорость падения плит («Падающие плиты»). По умолчанию 1.2.
-Dot fall speed	Скорость падения точек
-Falling-dot speed. Lower is slower. Default 1.2.	Скорость падающих точек. Меньше - медленнее. По умолчанию 1.2.
-Block style	Стиль блоков
-LCD Grid (gaps)	ЖК-сетка (зазоры)
-Solid Blocks	Сплошные блоки
-Look of the digit blocks. Default LCD Grid.	Вид блоков в цифрах. По умолчанию «ЖК-сетка».
-Change animation	Анимация смены
-Drop-in Slabs	Падающие плиты
-Falling Dots	Падающие точки
-How a digit rebuilds on change. Default Falling Dots.	Как цифра собирается заново при смене. По умолчанию «Падающие точки».
-Dot build order	Порядок сборки точек
-Bottom-up	Снизу вверх
-Random	Случайный
-How dots fill in to form the digit. Default Bottom-up.	Как точки заполняют цифру. По умолчанию «Снизу вверх».
-Date position	Положение даты
 Top	Сверху
 Bottom	Снизу
-Block game	Игра с блоками
-Auto-playing Tetris fills the bottom while idle (forces a centred, dateless clock). Default on.	Тетрис сам играет внизу в простое (часы тогда по центру и без даты). По умолчанию вкл.
-Small corner clock	Маленькие часы в углу
-Shrink the clock to a corner and give the block game the full panel, so the stack can pile much higher before it resets. Turns the Block game on. Default off.	Убирает часы в угол и отдаёт игре всю панель, так что стопка растёт гораздо выше до сброса. Включает «Игру с блоками». По умолчанию выкл.
-Small clock corner	Угол для маленьких часов
-Top-left	Слева вверху
-Top-right	Справа вверху
-Which corner the small clock sits in.	В каком углу стоят маленькие часы.
-Smooth play	Ровная игра
-Block game plays near-perfectly so rows stay flat and lines clear cleanly. Default off.	Игра идёт почти идеально: ряды остаются ровными и убираются чисто. По умолчанию выкл.
-New digit bounces after it rebuilds. Default on.	Новая цифра подпрыгивает после сборки. По умолчанию вкл.
-Uncheck for a cleaner screen. Default on.	Снимите, чтобы экран был чище. По умолчанию вкл.
-Ship speed	Скорость корабля
-Thrust and drift speed of the ship. Default 1.2.	Скорость тяги и дрейфа корабля. По умолчанию 1.2.
-Asteroid speed	Скорость астероидов
-How fast the rocks drift. Default 0.8.	Как быстро дрейфуют камни. По умолчанию 0.8.
-Asteroid count	Число астероидов
-Wireframe rocks on screen. Default 2.	Каркасные камни на экране. По умолчанию 2.
-Off gives the ship the whole screen and centres the clock. Default off.	Если выкл., кораблю достаётся весь экран, а часы встают по центру. По умолчанию выкл.
-Transparent digits	Прозрачные цифры
-Rocks and ship fly through the digits instead of dodging solid time plates. Default on.	Камни и корабль пролетают сквозь цифры, а не огибают сплошные плашки времени. По умолчанию вкл.
-Run speed	Скорость бега
-How fast the world scrolls past. Default 1.2.	Как быстро проносится мир. По умолчанию 1.2.
-Cactus frequency	Частота кактусов
-Rare	Редко
-Frequent	Часто
-How often a cactus rolls in to jump. Default Normal.	Как часто выкатывается кактус, через который надо прыгать. По умолчанию «Обычная».
 Clouds	Облака
-Parallax clouds drifting in the background. Default on.	Облака с параллаксом плывут на фоне. По умолчанию вкл.
-Off centres the clock above the runner. Default off.	Если выкл., часы стоят по центру над бегуном. По умолчанию выкл.
-Rain speed	Скорость дождя
-How fast the glyphs fall. Default 1.2.	Как быстро падают символы. По умолчанию 1.2.
-Rain density	Плотность дождя
-Sparse	Редкий
-Dense	Густой
-How many columns rain at once. Default Normal.	Сколько столбцов идёт одновременно. По умолчанию «Обычная».
-Off centres the clock in the rain. Default off.	Если выкл., часы стоят по центру под дождём. По умолчанию выкл.
-Rain falls behind the digits instead of solid plates. Default off.	Дождь идёт позади цифр, без сплошных плашек. По умолчанию выкл.
 Enable weather updates	Обновлять погоду
-Fetches conditions from Open-Meteo every 10 minutes (needs internet). Also adds a weather screen to Cycle All.	Получает погоду из Open-Meteo каждые 10 минут (нужен интернет). Также добавляет экран погоды в режим «Своя автосмена».
 Find your location	Найдите своё место
 City name...	Название города...
 Search	Найти
 Search fills the coordinates below (lookup runs in your browser).	Поиск заполнит координаты ниже (запрос выполняется в браузере).
 Latitude	Широта
 Longitude	Долгота
-Fahrenheit	Фаренгейт
-Off shows Celsius.	Если выкл., градусы Цельсия.
-API key (optional)	Ключ API (необязательно)
-Leave empty for the free endpoint	Для бесплатного доступа оставьте пустым
-Only needed with an Open-Meteo commercial subscription.	Нужен только при коммерческой подписке Open-Meteo.
 Time & date	Время и дата
 Time format	Формат времени
 24-hour · 14:30	24 часа · 14:30
@@ -263,22 +131,12 @@ Brightness level during scheduled dim period (minimum 1%).	Яркость в ч�
 Scheduled power off	Выключение по расписанию
 Turn the panel fully dark during set hours to spare the LEDs. Home Assistant can also toggle it live via /api/display/on and /api/display/off.	Полностью гасить панель в заданные часы, чтобы беречь светодиоды. Home Assistant может переключать это на ходу через /api/display/on и /api/display/off.
 Off from	Выключать с
-Ambient screensaver	Заставка
 Effect	Эффект
-Pac-Man chase	Погоня Pac-Man
-Starfield	Звёздное поле
-Custom animation (uploaded)	Своя анимация (загруженная)
-Custom animation	Своя анимация
 Upload	Загрузить
 Delete selected	Удалить выбранное
-Convert and preview a GIF on the companion Animations page, or use tools/gif2pca.py. This uploader accepts converted .pca files. Short clips work on 4MB boards.	Преобразуйте и посмотрите GIF на странице Animations приложения для ПК или используйте tools/gif2pca.py. Сюда загружаются готовые файлы .pca. На платах 4MB подходят короткие ролики.
 Show small clock	Маленькие часы
-Keeps a small HH:MM in the corner of the effect.	Маленькое время ЧЧ:ММ в углу эффекта.
 Start now	Запустить
 Stop / back to normal	Стоп / вернуть обычный режим
-Start runs the saved effect until you stop it (or the device reboots). Save first if you changed the effect.	Сохранённый эффект работает, пока вы его не остановите (или до перезагрузки). Если эффект изменён, сначала сохраните.
-Scheduled ambient mode	Заставка по расписанию
-Also show the effect automatically during set hours.	Также включать эффект автоматически в заданные часы.
 Notifications	Уведомления
 Notification banner	Баннер уведомлений
 Allow POST /api/notify to show a scrolling message over any screen (Home Assistant, scripts).	Разрешить POST /api/notify показывать бегущую строку поверх любого экрана (Home Assistant, скрипты).
@@ -322,35 +180,7 @@ Vertical gain (%)	Усиление по вертикали (%)
 Trace height, 50 to 200. Above 100 the loud parts flatten against the edges. Default 100.	Высота сигнала, от 50 до 200. Выше 100 громкие участки упираются в края. По умолчанию 100.
 Restore oscilloscope defaults on save	Вернуть настройки осциллографа при сохранении
 Resets the options above and the three colors.	Сбрасывает параметры выше и три цвета.
-How metrics are arranged on the display when the PC monitor is streaming. Applies to PC-monitor mode only.	Расположение метрик на дисплее, когда идут данные PC-монитора. Действует только в режиме PC-монитора.
-Clock & rows	Часы и строки
-Clock position	Положение часов
-Center (top)	По центру (сверху)
-Left column · row 1	Левая колонка · строка 1
-Right column · row 1	Правая колонка · строка 1
-Row mode	Режим строк
-5 rows · 13px (optimised)	5 строк · 13 пикс. (оптимально)
-6 rows · 10px (compact)	6 строк · 10 пикс. (компактно)
-Large 2-row (double size)	Крупно, 2 строки (двойной размер)
-Large 3-row (double size)	Крупно, 3 строки (двойной размер)
-Clock offset (px)	Сдвиг часов (пикс.)
-Fine-tune the horizontal clock position, -20 to +20 pixels.	Точная подстройка часов по горизонтали, от -20 до +20 пикселей.
-Show clock in metrics view	Показывать часы среди метрик
-Number formats	Формат чисел
-K-format for RPM	Формат K для об/мин
 Show	Показывать
-instead of	вместо
-for fans and pumps.	для вентиляторов и помп.
-M-format for network	Формат M для сети
-Assign each metric to a position on the display. Applies to PC-monitor mode only.	Назначьте каждой метрике место на дисплее. Действует только в режиме PC-монитора.
-Display preview	Предпросмотр дисплея
-Loading metrics...	Загрузка метрик...
-Drag a chip onto the screen	Перетащите плашку на экран,
-to place it, or tap a chip then tap a slot.	чтобы разместить её, или нажмите плашку, а затем ячейку.
-Click a placed metric on the screen to remove it	Нажмите на метрику на экране, чтобы убрать её
-(or drag its chip off). Press Esc or tap empty tray space to cancel a selection. Open a metric below to set its label, pairing and progress bar. The preview is a pixel-exact 1:1 render of the device and updates live from it. Use	(или стащите её плашку). Esc или нажатие на пустое место лотка отменяет выбор. Откройте метрику ниже, чтобы задать подпись, пару и индикатор. Предпросмотр повторяет экран устройства пиксель в пиксель и обновляется вживую. Знак
-in a label for spacing -	в подписи задаёт отступ:
-renders as	выглядит как
 Device name, mDNS hostname and how the device gets its IP address.	Имя устройства, имя в mDNS и способ получения IP-адреса.
 Identity	Идентификация
 Device name	Имя устройства
@@ -403,7 +233,6 @@ On the panel for a minute.	Показано на панели на минуту.
 Kept.	Сохранено.
 Not kept:	Не сохранено:
 Request failed - is the device reachable?	Запрос не выполнен - доступно ли устройство?
-Ambient running. Stop returns to the normal display.	Заставка работает. «Стоп» вернёт обычный экран.
 Back to normal mode.	Обычный режим восстановлен.
 Storage unavailable	Хранилище недоступно
 - none -	- нет -
@@ -425,35 +254,12 @@ Searching...	Поиск...
 Found:	Найдено:
 No match found. Try a bigger nearby city.	Ничего не найдено. Попробуйте крупный город поблизости.
 Lookup failed (no internet?). Enter coordinates manually.	Поиск не удался (нет интернета?). Введите координаты вручную.
-rows -	строк -
-single column	одна колонка
-2 columns	2 колонки
-Click to remove	Нажмите, чтобы убрать
-from the screen	с экрана
-Hidden	Скрыто
-No metrics yet - start the companion app on your PC.	Метрик пока нет - запустите приложение на ПК.
-Warning:	Внимание:
-) will be hidden in this row mode. Continue?	) будет скрыто в этом режиме строк. Продолжить?
-None (hidden)	Нет (скрыто)
-· Left	· Слева
-· Right	· Справа
-No metrics received yet. Start the companion app on your PC.	Метрики ещё не поступали. Запустите приложение на ПК.
-None	Нет
-Custom label (10 max)	Своя подпись (до 10)
-Pair with	В паре с
-Progress bar position	Положение индикатора
-Bar min	Минимум шкалы
-Bar max	Максимум шкалы
-Bar width (px)	Ширина индикатора (пикс.)
-Bar offset X (px)	Сдвиг индикатора по X (пикс.)
-Could not load metrics from the device.	Не удалось загрузить метрики с устройства.
 Saving...	Сохранение...
 Saved	Сохранено
 Network settings changed. The device is restarting - you may need to reconnect at the new IP address.	Настройки сети изменены. Устройство перезапускается - возможно, придётся подключиться по новому IP-адресу.
 Error saving settings.	Ошибка сохранения настроек.
 Error saving settings:	Ошибка сохранения настроек:
 Have you exported a backup of your settings? Use "Export config" first if not. OK to continue with factory reset, Cancel to go back.	Есть ли резервная копия настроек? Если нет, сначала нажмите «Экспорт настроек». OK - продолжить сброс, «Отмена» - вернуться.
-ARE YOU SURE? This permanently erases ALL settings: - WiFi credentials - Display & clock config - Metric labels & layout - Network settings The device restarts into AP setup mode. This cannot be undone.	ВЫ УВЕРЕНЫ? Будут безвозвратно стёрты ВСЕ настройки: - данные Wi-Fi - настройки дисплея и часов - подписи и раскладка метрик - настройки сети Устройство перезапустится в режиме настройки точки доступа. Отменить это нельзя.
 Factory reset refused:	В сбросе отказано:
 Error exporting configuration:	Ошибка экспорта настроек:
 Primary	Основной
@@ -477,12 +283,7 @@ Uploading	Загрузка
 ✓ Written - rebooting device...	✓ Записано - устройство перезагружается...
 Upload failed - please try again.	Ошибка загрузки - попробуйте ещё раз.
 Upload error - please try again.	Сбой загрузки - попробуйте ещё раз.
-Standard	Обычные
-Large	Крупные
-Weather	Погода
 Include	Включить
-Up	Выше
-Down	Ниже
 Power on	Включение питания
 Software restart	Программный перезапуск
 Panic	Аварийный сбой
@@ -555,8 +356,6 @@ The last message was	Последнее сообщение было
 in the room; last message	в комнате; последнее сообщение
 refused, JSON peak	отклонено, пик JSON
 KB	КБ
-PC online	ПК в сети
-PC offline	ПК не в сети
 Time digits + colon	Цифры времени и двоеточие
 Reset all sprite colors to defaults on save	Вернуть все цвета спрайтов по умолчанию при сохранении
 AnimatedPixelClock - Config Portal v	AnimatedPixelClock - настройка v

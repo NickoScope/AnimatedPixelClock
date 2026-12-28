@@ -28,15 +28,12 @@ Escape
 save-meta clean
 POST
 Content-Type
-RPM
-KB/s
 HTTP
 OK
 ) &middot;
 UTC
 VERSION
 OTA_ONLY_firmware-
-Mario
 Pac-Man
 X-Log-On
 X-Log-From

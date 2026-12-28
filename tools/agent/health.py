@@ -81,7 +81,7 @@ RADIO_BUFFER = 1626          # bytes, caps 0x80c: the allocation that fails firs
 RISKY_KEYS = {"yachts"}      # pages that are known to hurt the panel when shown
 GALLERY_RAW = "https://raw.githubusercontent.com/NickoScope/AnimatedPixelClock/main/gallery/"
 FEED_IDLE_S = 3.0            # presence.cpp and climate.cpp kIdleMs: a feed stops 3 s after the last read
-PORTAL_JSON = ["/api/portal", "/api/info", "/api/status", "/api/panel", "/metrics",
+PORTAL_JSON = ["/api/portal", "/api/info", "/api/status", "/api/panel",
                "/api/anim/list", "/api/lua", "/api/worldclock", "/api/knob"]
 RESET_REASONS = {0: "unknown", 1: "power-on", 2: "external pin", 3: "software",
                  4: "panic", 5: "interrupt watchdog", 6: "task watchdog",

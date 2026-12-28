@@ -123,10 +123,30 @@ void sanitizeBrightnessSettings() {
   settings.dimBrightness = sanitizeBrightnessValue(settings.dimBrightness);
 }
 
-#include "../clocks/cycle_config.h"
+
+// What the owner took out on 2026-12-28 leaves the settings partition too, once: the PC's metrics, the looks of the clocks, the custom
+// rotation, the screensavers, the weather's key and scale. "metricOrd" goes last: while it is there, the work is not finished.
+static void forgetRemoved() {
+  if (!preferences.isKey("metricOrd")) return;
+  static const char *const kGone[] = {
+    "metricComp", "metricPos", "metricBarPos", "barMin", "barMax", "barWidths", "barOffsets", "cycleConfig", "clockPos", "clockOffset",
+    "showClock", "rowMode", "rpmKFormat", "netMBFormat", "weatherF", "weatherKey", "ambStyle", "marioBnceH", "marioBnceS", "marioSmooth", "marioWalkSpd",
+    "marioEnctr", "marioEncFrq", "marioEncSpd", "pongBallSpd", "pongBncStr", "pongBncDmp", "pongPadWid", "pongHorizBnc", "pongShatter", "pacmanSpeed",
+    "pacmanEatSpeed", "pacmanMouthSpd", "pacmanPellCount", "pacmanPellRand", "pacmanBounce", "spaceChar", "spacePatrol", "spaceAttack", "spaceLaser",
+    "spaceExpGrv", "snakeSpeed", "snakeLen", "snakeBorder", "snakeDate", "tetFallSpd", "tetBlockSty", "tronBikeStyle", "tetIdleTmbl", "tetAnimSty",
+    "tetShowDate", "tetDatePos", "tetDotSpd", "tetDotOrd", "tetBounce", "tetSmooth", "tetSmallClk", "tetSmallPos", "astShipSpd", "astRocks", "astRockSpd",
+    "astDate", "astTransp", "dinoSpeed", "dinoCactus", "dinoClouds", "dinoDate", "mxSpeed", "mxDensity", "mxDate", "mxTransp", "mcSpeed", "mcFreq",
+    "mcDate",
+  };
+  char key[10];
+  for (int i = 0; i < 20; i++)
+    for (const char *k : {"label", "name"}) { snprintf(key, sizeof key, "%s%d", k, i); if (preferences.isKey(key)) preferences.remove(key); }
+  for (const char *k : kGone) if (preferences.isKey(k)) preferences.remove(k);
+  preferences.remove("metricOrd");
+  Serial.println("Settings of removed functions cleared");
+}
 
 void loadSettings() {
-  strcpy(settings.cycleConfig, CYCLE_DEFAULT);
   // Try to open preferences namespace (create if doesn't exist)
   if (!preferences.begin("pcmonitor",
                          false)) { // Read-write mode to create if needed
@@ -138,12 +158,6 @@ void loadSettings() {
     strcpy(settings.timezoneString, "CET-1CEST,M3.5.0/02:00,M10.5.0/03:00"); // Default: Central European
     settings.use24Hour = true;
     settings.dateFormat = 0;
-    settings.clockPosition = 0; // Center by default
-    settings.clockOffset = 0;   // No offset by default
-    settings.showClock = true;
-    settings.displayRowMode = 0;         // Default: 5 rows with more spacing
-    settings.useRpmKFormat = false;      // Default: Full RPM format (1800RPM)
-    settings.useNetworkMBFormat = false; // Default: Full KB/s format
     strcpy(settings.deviceName, "pixelclock");
     settings.colonBlinkMode = 1;         // Default: Blink
     settings.colonBlinkRate = 10; // Default: 1.0 Hz (10 = 1.0Hz in tenths)
@@ -168,8 +182,6 @@ void loadSettings() {
     settings.weatherEnabled = false;
     settings.weatherLat = 0;
     settings.weatherLon = 0;
-    settings.weatherUseFahrenheit = false;
-    settings.weatherApiKey[0] = '\0';
     settings.climateEnabled = true;
     settings.climateIntervalS = climate::kIntervalDefaultS;
     settings.climateTempOffset = 0;
@@ -183,7 +195,6 @@ void loadSettings() {
     settings.presenceMirrorX = presence::kMirrorDefault;
     settings.presenceSource = presence::kSourceLive;
     settings.ambientEnabled = false;
-    settings.ambientStyle = 0;
     settings.ambientStartHour = 20;
     settings.ambientEndHour = 23;
     settings.ambientShowClock = true;
@@ -196,37 +207,6 @@ void loadSettings() {
     settings.micGateDb = AUDIO_MIC_GATE_DEFAULT;
     settings.micAgc = true;
     settings.vizBeatFx = 100;
-    settings.tronBikeStyle = 0;
-    settings.marioBounceHeight = 35; // Default: 3.5 (35 = 3.5 in tenths)
-    settings.marioBounceSpeed = 6;   // Default: 0.6 (6 = 0.6 in tenths)
-    settings.marioSmoothAnimation = false; // Default: 2-frame animation
-    settings.marioWalkSpeed = 20;    // Default: 2.0 (20 = 2.0 in tenths)
-    settings.pongBallSpeed = 18;     // Default: 18 (1.125 px/frame)
-    settings.pongBounceStrength = 3; // Default: 0.3 (3 = 0.3 in tenths)
-    settings.pongBounceDamping = 85; // Default: 0.85 (85 = 0.85 in hundredths)
-    settings.pongPaddleWidth = 20;   // Default: 20 pixels
-    settings.pongHorizontalBounce = true; // Default: enabled
-    settings.pongDigitShatter = true; // Default: shatter/reassemble enabled
-    settings.spaceCharacterType = 1; // Default: Ship (1 = Ship, 0 = Invader)
-    settings.spacePatrolSpeed = 5;   // Default: 0.5 (5 = 0.5 in tenths)
-    settings.spaceAttackSpeed = 25;  // Default: 2.5 (25 = 2.5 in tenths)
-    settings.spaceLaserSpeed = 40;   // Default: 4.0 (40 = 4.0 in tenths)
-    settings.spaceExplosionGravity = 5; // Default: 0.5 (5 = 0.5 in tenths)
-    // Initialize all metrics with defaults
-    for (int i = 0; i < MAX_METRICS; i++) {
-      settings.metricLabels[i][0] = '\0'; // Empty = use Python name
-      settings.metricNames[i][0] = '\0';  // Empty = no stored name
-      settings.metricOrder[i] = i;        // Default order
-      settings.metricCompanions[i] = 0;   // No companion by default
-      settings.metricPositions[i] =
-          255; // Default: None/Hidden (user must assign position)
-      settings.metricBarPositions[i] = 255; // Default: No progress bar
-      settings.metricBarMin[i] = 0;
-      settings.metricBarMax[i] = 100;
-      settings.metricBarWidths[i] =
-          60; // Default width (60px for left, 64px for right)
-      settings.metricBarOffsets[i] = 0; // Default: no offset
-    }
     Serial.println("Settings initialized with defaults");
     return;
   }
@@ -242,11 +222,6 @@ void loadSettings() {
     preferences.putString("tz", "CET-1CEST,M3.5.0/02:00,M10.5.0/03:00"); // Default: Central European
     preferences.putBool("use24Hour", true);
     preferences.putInt("dateFormat", 0);
-    preferences.putInt("clockPos", 0);    // Center
-    preferences.putInt("clockOffset", 0); // No offset
-    preferences.putBool("showClock", true);
-    preferences.putInt("rowMode", 0);         // Default: 5 rows
-    preferences.putBool("rpmKFormat", false); // Default: Full RPM format
     preferences.putUChar("colonBlink", 1);    // Default: Blink
     preferences.putUChar("colonRate", 10);    // Default: 1.0 Hz
     preferences.putUChar("refreshMode", 0);   // Default: Auto
@@ -257,44 +232,11 @@ void loadSettings() {
     preferences.putUChar("dimStart", 22);
     preferences.putUChar("dimEnd", 7);
     preferences.putUChar("dimBright", sanitizeBrightnessValue(50));
-    preferences.putUChar("marioBnceH", 35);   // Default: 3.5
-    preferences.putUChar("marioBnceS", 6);    // Default: 0.6
-    preferences.putBool("marioSmooth", false); // Default: 2-frame animation
-    preferences.putUChar("marioWalkSpd", 20); // Default: 2.0
-    preferences.putBool("marioEnctr", false); // Default: no idle encounters
-    preferences.putUChar("marioEncFrq", 1);   // Default: Normal frequency
-    preferences.putUChar("marioEncSpd", 1);   // Default: Normal speed
-    preferences.putUChar("pongBallSpd", 18);  // Default: 18
-    preferences.putUChar("pongBncStr", 3);    // Default: 0.3
-    preferences.putUChar("pongBncDmp", 85);   // Default: 0.85
-    preferences.putUChar("pongPadWid", 20);   // Default: 20
-    preferences.putUChar("spaceChar", 1);     // Default: Ship
-    preferences.putUChar("spacePatrol", 5);   // Default: 0.5
-    preferences.putUChar("spaceAttack", 25);  // Default: 2.5
-    preferences.putUChar("spaceLaser", 40);   // Default: 4.0
-    preferences.putUChar("spaceExpGrv", 5);   // Default: 0.5
-
-    // Initialize all metrics with default values
-    uint8_t defaultOrder[MAX_METRICS];
-    uint8_t defaultCompanions[MAX_METRICS];
-    for (int i = 0; i < MAX_METRICS; i++) {
-      defaultOrder[i] = i;
-      defaultCompanions[i] = 0; // No companion
-    }
-    preferences.putBytes("metricOrd", defaultOrder, MAX_METRICS);
-    preferences.putBytes("metricComp", defaultCompanions, MAX_METRICS);
 
     Serial.println("Default settings written to NVS");
   }
 
-  String cycle = preferences.getString("cycleConfig", CYCLE_DEFAULT);
-  CycleEntry checked[CYCLE_COUNT];
-  if (cycle.length() < sizeof(settings.cycleConfig) && parseCycleConfig(cycle.c_str(), checked))
-    strcpy(settings.cycleConfig, cycle.c_str());
-  settings.clockStyle = preferences.getInt("clockStyle", 0); // Default: Mario
-  settings.tronBikeStyle = preferences.getUChar("tronBikeStyle", 0);
-  if (settings.tronBikeStyle > 1) settings.tronBikeStyle = 0;
-  if (settings.clockStyle == 13) settings.clockStyle = 1;    // retired Missile Command -> Standard
+  settings.clockStyle = normalizeClockStyle(preferences.getInt("clockStyle", 0)); // Default: Mario
 
   // gmtOffset migration: convert old hours to new minutes format
   int loadedOffset = preferences.getInt("gmtOffset", 60);
@@ -359,15 +301,6 @@ void loadSettings() {
   settings.use24Hour = preferences.getBool("use24Hour", true); // Default: 24h
   settings.dateFormat =
       preferences.getInt("dateFormat", 0); // Default: DD/MM/YYYY
-  settings.clockPosition = preferences.getInt("clockPos", 0); // Default: Center
-  settings.clockOffset =
-      preferences.getInt("clockOffset", 0); // Default: No offset
-  settings.showClock = preferences.getBool("showClock", true);
-  settings.displayRowMode = preferences.getInt("rowMode", 0); // Default: 5 rows
-  settings.useRpmKFormat =
-      preferences.getBool("rpmKFormat", false); // Default: Full RPM format
-  settings.useNetworkMBFormat =
-      preferences.getBool("netMBFormat", false); // Default: Full KB/s format
   settings.colonBlinkMode =
       preferences.getUChar("colonBlink", 1); // Default: Blink
   settings.colonBlinkRate =
@@ -410,11 +343,6 @@ void loadSettings() {
       preferences.getBool("weatherEn", false); // Default: Disabled
   settings.weatherLat = preferences.getFloat("weatherLat", 0);
   settings.weatherLon = preferences.getFloat("weatherLon", 0);
-  settings.weatherUseFahrenheit =
-      preferences.getBool("weatherF", false); // Default: Celsius
-  String loadedWeatherKey = preferences.getString("weatherKey", "");
-  strncpy(settings.weatherApiKey, loadedWeatherKey.c_str(), 32);
-  settings.weatherApiKey[32] = '\0';
   settings.climateEnabled = preferences.getBool("climEn", true);
   settings.climateIntervalS =
       climate::clampInterval(preferences.getUShort("climIvl", climate::kIntervalDefaultS));
@@ -432,18 +360,6 @@ void loadSettings() {
       presence::clampSource(preferences.getUChar("presSrc", presence::kSourceLive));
   settings.ambientEnabled =
       preferences.getBool("ambEn", false); // Default: Disabled
-  settings.ambientStyle =
-      preferences.getUChar("ambStyle", 0); // Default: Space Invaders
-  {
-    // Retire the removed slots (2 lava; 4 Aquarium and 5 Burning room, 2.7.8): normalize in RAM and, if the stored
-    // value actually changed, write it back now (Preferences is already open)
-    // so NVS no longer holds a 2 that a future Mario effect would inherit.
-    uint8_t normalized = normalizeAmbientStyle(settings.ambientStyle);
-    if (normalized != settings.ambientStyle) {
-      settings.ambientStyle = normalized;
-      preferences.putUChar("ambStyle", normalized);
-    }
-  }
   settings.ambientStartHour =
       preferences.getUChar("ambStart", 20); // Default: 8 PM
   settings.ambientEndHour =
@@ -468,118 +384,6 @@ void loadSettings() {
   settings.micAgc = preferences.getBool("micAgc", true);
   settings.vizBeatFx = preferences.getUChar("vizBeatFx", 100);
   clampAudioSettings();
-  settings.marioBounceHeight =
-      preferences.getUChar("marioBnceH", 35); // Default: 3.5
-  settings.marioBounceSpeed =
-      preferences.getUChar("marioBnceS", 6); // Default: 0.6
-  settings.marioSmoothAnimation =
-      preferences.getBool("marioSmooth", false); // Default: 2-frame
-  settings.marioWalkSpeed =
-      preferences.getUChar("marioWalkSpd", 20); // Default: 2.0
-  settings.marioIdleEncounters =
-      preferences.getBool("marioEnctr", false); // Default: disabled
-  settings.marioEncounterFreq =
-      preferences.getUChar("marioEncFrq", 1); // Default: Normal
-  settings.marioEncounterSpeed =
-      preferences.getUChar("marioEncSpd", 1); // Default: Normal
-  settings.pongBallSpeed =
-      preferences.getUChar("pongBallSpd", 18); // Default: 18
-  settings.pongBounceStrength =
-      preferences.getUChar("pongBncStr", 3); // Default: 0.3
-  settings.pongBounceDamping =
-      preferences.getUChar("pongBncDmp", 85); // Default: 0.85
-  settings.pongPaddleWidth =
-      preferences.getUChar("pongPadWid", 20); // Default: 20
-  settings.pongHorizontalBounce =
-      preferences.getBool("pongHorizBnc", true); // Default: true
-  settings.pongDigitShatter =
-      preferences.getBool("pongShatter", true); // Default: true
-  settings.pacmanSpeed =
-      preferences.getUChar("pacmanSpeed", 10); // Default: 1.0 patrol speed
-  settings.pacmanEatingSpeed =
-      preferences.getUChar("pacmanEatSpeed", 20); // Default: 2.0 eating speed
-  settings.pacmanMouthSpeed =
-      preferences.getUChar("pacmanMouthSpd", 10); // Default: 1.0 Hz (shortened key name)
-  settings.pacmanPelletCount =
-      preferences.getUChar("pacmanPellCount", 8); // Default: 8 (shortened key name)
-  settings.pacmanPelletRandomSpacing =
-      preferences.getBool("pacmanPellRand", true); // Default: true (shortened key name)
-  settings.pacmanBounceEnabled =
-      preferences.getBool("pacmanBounce", true); // Default: true
-  settings.spaceCharacterType =
-      preferences.getUChar("spaceChar", 1); // Default: Ship
-  settings.spacePatrolSpeed =
-      preferences.getUChar("spacePatrol", 5); // Default: 0.5
-  settings.spaceAttackSpeed =
-      preferences.getUChar("spaceAttack", 25); // Default: 2.5
-  settings.spaceLaserSpeed =
-      preferences.getUChar("spaceLaser", 40); // Default: 4.0
-  settings.spaceExplosionGravity =
-      preferences.getUChar("spaceExpGrv", 5); // Default: 0.5
-  settings.snakeSpeed =
-      preferences.getUChar("snakeSpeed", 12); // Default: 1.2 px/frame
-  settings.snakeLength =
-      preferences.getUChar("snakeLen", 8); // Default: 8 segments
-  settings.snakeWallBorder =
-      preferences.getBool("snakeBorder", false); // Default: no frame
-  settings.snakeShowDate =
-      preferences.getBool("snakeDate", false); // Default: hidden (centred clock)
-  settings.tetrisFallSpeed =
-      preferences.getUChar("tetFallSpd", 12); // Default: 1.2
-  settings.tetrisBlockStyle =
-      preferences.getUChar("tetBlockSty", 0); // Default: LCD grid
-  settings.tetrisIdleTumble =
-      preferences.getBool("tetIdleTmbl", true); // Default: on
-  settings.tetrisAnimStyle =
-      preferences.getUChar("tetAnimSty", 1); // Default: falling dots
-  settings.tetrisShowDate =
-      preferences.getBool("tetShowDate", true); // Default: show date
-  settings.tetrisDatePosition =
-      preferences.getUChar("tetDatePos", 1); // Default: bottom
-  settings.tetrisDotSpeed =
-      preferences.getUChar("tetDotSpd", 12); // Default: 1.2
-  settings.tetrisDotOrder =
-      preferences.getUChar("tetDotOrd", 0); // Default: bottom-up
-  settings.tetrisDigitBounce =
-      preferences.getBool("tetBounce", true); // Default: bounce on
-  settings.tetrisSmoothGame =
-      preferences.getBool("tetSmooth", false); // Default: real-game (off)
-  settings.tetrisSmallClock =
-      preferences.getBool("tetSmallClk", false); // Default: off (centred clock)
-  settings.tetrisSmallClockPos =
-      preferences.getUChar("tetSmallPos", 1); // Default: top-right
-  settings.asteroidsShipSpeed =
-      preferences.getUChar("astShipSpd", 12); // Default: 1.2
-  settings.asteroidsRockCount =
-      preferences.getUChar("astRocks", 2); // Default: 2 rocks
-  settings.asteroidsRockSpeed =
-      preferences.getUChar("astRockSpd", 8); // Default: 0.8
-  settings.asteroidsShowDate =
-      preferences.getBool("astDate", false); // Default: hidden (centred clock)
-  settings.asteroidsTransparent =
-      preferences.getBool("astTransp", true); // Default: transparent digits
-  settings.dinoSpeed =
-      preferences.getUChar("dinoSpeed", 12); // Default: 1.2
-  settings.dinoCactusFreq =
-      preferences.getUChar("dinoCactus", 1); // Default: normal
-  settings.dinoShowClouds =
-      preferences.getBool("dinoClouds", true); // Default: clouds on
-  settings.dinoShowDate =
-      preferences.getBool("dinoDate", false); // Default: hidden (centred clock)
-  settings.matrixRainSpeed =
-      preferences.getUChar("mxSpeed", 12); // Default: 1.2
-  settings.matrixRainDensity =
-      preferences.getUChar("mxDensity", 1); // Default: normal
-  settings.matrixShowDate =
-      preferences.getBool("mxDate", false); // Default: hidden (centred clock)
-  settings.matrixTransparent =
-      preferences.getBool("mxTransp", false); // Default: solid digit plates
-  settings.mcMissileSpeed =
-      preferences.getUChar("mcSpeed", 12); // Default: 1.2
-  settings.mcMissileFreq =
-      preferences.getUChar("mcFreq", 1); // Default: normal volleys
-  settings.mcShowDate =
-      preferences.getBool("mcDate", false); // Default: hidden (centred clock)
 
   bool brightnessSettingsSanitized = false;
   uint8_t sanitizedDisplayBrightness =
@@ -627,104 +431,6 @@ void loadSettings() {
   strncpy(settings.ntpServer2, loadedNtp2.c_str(), 63);
   settings.ntpServer2[63] = 0;
 
-  // Load metric display order
-  size_t orderSize = preferences.getBytesLength("metricOrd");
-  if (orderSize == MAX_METRICS) {
-    preferences.getBytes("metricOrd", settings.metricOrder, MAX_METRICS);
-    Serial.println("Loaded metric order from NVS");
-  } else {
-    // Default sequential order if not found
-    Serial.println("Initializing metric order to default (0-11)");
-    for (int i = 0; i < MAX_METRICS; i++) {
-      settings.metricOrder[i] = i;
-    }
-    preferences.putBytes("metricOrd", settings.metricOrder, MAX_METRICS);
-  }
-
-  // Load companion metrics
-  size_t companionSize = preferences.getBytesLength("metricComp");
-  if (companionSize == MAX_METRICS) {
-    preferences.getBytes("metricComp", settings.metricCompanions, MAX_METRICS);
-    Serial.println("Loaded metric companions from NVS");
-  } else {
-    // Default no companions if not found
-    Serial.println("Initializing companions to none (0)");
-    for (int i = 0; i < MAX_METRICS; i++) {
-      settings.metricCompanions[i] = 0;
-    }
-    preferences.putBytes("metricComp", settings.metricCompanions, MAX_METRICS);
-  }
-
-  // Load metric positions
-  size_t posSize = preferences.getBytesLength("metricPos");
-  if (posSize == MAX_METRICS) {
-    preferences.getBytes("metricPos", settings.metricPositions, MAX_METRICS);
-    Serial.println("Loaded metric positions from NVS");
-  } else {
-    // Default: all positions set to None (255)
-    Serial.println("Initializing positions to None (255)");
-    for (int i = 0; i < MAX_METRICS; i++) {
-      settings.metricPositions[i] = 255; // None/Hidden by default
-    }
-    preferences.putBytes("metricPos", settings.metricPositions, MAX_METRICS);
-  }
-
-  // Load progress bar settings
-  size_t barPosSize = preferences.getBytesLength("metricBarPos");
-  if (barPosSize == MAX_METRICS) {
-    preferences.getBytes("metricBarPos", settings.metricBarPositions,
-                         MAX_METRICS);
-    preferences.getBytes("barMin", settings.metricBarMin,
-                         MAX_METRICS * sizeof(int));
-    preferences.getBytes("barMax", settings.metricBarMax,
-                         MAX_METRICS * sizeof(int));
-    preferences.getBytes("barWidths", settings.metricBarWidths,
-                         MAX_METRICS * sizeof(int));
-    preferences.getBytes("barOffsets", settings.metricBarOffsets,
-                         MAX_METRICS * sizeof(int));
-    Serial.println("Loaded progress bar settings from NVS");
-  } else {
-    // Default: no progress bars
-    for (int i = 0; i < MAX_METRICS; i++) {
-      settings.metricBarPositions[i] = 255; // None
-      settings.metricBarMin[i] = 0;
-      settings.metricBarMax[i] = 100;
-      settings.metricBarWidths[i] = 60; // Default width
-      settings.metricBarOffsets[i] = 0; // Default: no offset
-    }
-    // CRITICAL FIX: Save default bar settings to NVS so they persist across reboots
-    preferences.putBytes("metricBarPos", settings.metricBarPositions, MAX_METRICS);
-    preferences.putBytes("barMin", settings.metricBarMin, MAX_METRICS * sizeof(int));
-    preferences.putBytes("barMax", settings.metricBarMax, MAX_METRICS * sizeof(int));
-    preferences.putBytes("barWidths", settings.metricBarWidths, MAX_METRICS * sizeof(int));
-    preferences.putBytes("barOffsets", settings.metricBarOffsets, MAX_METRICS * sizeof(int));
-    Serial.println("Initialized and saved default progress bar settings to NVS");
-  }
-
-  // Load custom metric labels
-  for (int i = 0; i < MAX_METRICS; i++) {
-    String key = "label" + String(i);
-    String label = preferences.getString(key.c_str(), "");
-    if (label.length() > 0) {
-      strncpy(settings.metricLabels[i], label.c_str(), METRIC_NAME_LEN - 1);
-      settings.metricLabels[i][METRIC_NAME_LEN - 1] = '\0';
-    } else {
-      settings.metricLabels[i][0] = '\0'; // Empty = use Python name
-    }
-  }
-
-  // Load metric names (for validation)
-  for (int i = 0; i < MAX_METRICS; i++) {
-    String key = "name" + String(i);
-    String name = preferences.getString(key.c_str(), "");
-    if (name.length() > 0) {
-      strncpy(settings.metricNames[i], name.c_str(), METRIC_NAME_LEN - 1);
-      settings.metricNames[i][METRIC_NAME_LEN - 1] = '\0';
-    } else {
-      settings.metricNames[i][0] = '\0'; // Empty = no stored name
-    }
-  }
-
   // Sprite colors: fill from defaults, then overlay any stored slots. Length-based
   // + append-only -> a firmware with MORE slots keeps the user's existing colors
   // and gets defaults for the new ones (no garbage from a shorter stored blob).
@@ -744,6 +450,7 @@ void loadSettings() {
     }
   }
 
+  forgetRemoved();
   preferences.end();
 
   if (brightnessSettingsSanitized) {
@@ -751,7 +458,7 @@ void loadSettings() {
     Serial.println("Brightness settings sanitized for this hardware build");
   }
 
-  Serial.println("Settings loaded (v2.0 - Compact Grid Layout)");
+  Serial.println("Settings loaded");
 }
 
 // A style change used to call saveSettings(), which writes 129 keys. The style
@@ -793,7 +500,6 @@ void saveSettings() {
   const unsigned long savedFromMs = millis();
   sanitizeBrightnessSettings();
   preferences.begin("pcmonitor", false); // Read-write
-  preferences.putString("cycleConfig", settings.cycleConfig);
   preferences.putInt("clockStyle", settings.clockStyle);
   preferences.putInt("gmtOffset", settings.gmtOffset); // Keep for backward compatibility
   preferences.putBool("dst", settings.daylightSaving);  // Keep for backward compatibility
@@ -801,12 +507,6 @@ void saveSettings() {
   preferences.putUChar("tzIdx", settings.timezoneIndex); // Timezone region index
   preferences.putBool("use24Hour", settings.use24Hour);
   preferences.putInt("dateFormat", settings.dateFormat);
-  preferences.putInt("clockPos", settings.clockPosition);
-  preferences.putInt("clockOffset", settings.clockOffset);
-  preferences.putBool("showClock", settings.showClock);
-  preferences.putInt("rowMode", settings.displayRowMode);
-  preferences.putBool("rpmKFormat", settings.useRpmKFormat);
-  preferences.putBool("netMBFormat", settings.useNetworkMBFormat);
   preferences.putUChar("colonBlink", settings.colonBlinkMode);
   preferences.putUChar("colonRate", settings.colonBlinkRate);
   preferences.putUChar("refreshMode", settings.refreshRateMode);
@@ -829,8 +529,6 @@ void saveSettings() {
   preferences.putBool("weatherEn", settings.weatherEnabled);
   preferences.putFloat("weatherLat", settings.weatherLat);
   preferences.putFloat("weatherLon", settings.weatherLon);
-  preferences.putBool("weatherF", settings.weatherUseFahrenheit);
-  preferences.putString("weatherKey", settings.weatherApiKey);
   preferences.putBool("climEn", settings.climateEnabled);
   preferences.putUShort("climIvl", settings.climateIntervalS);
   preferences.putShort("climTOff", settings.climateTempOffset);
@@ -844,7 +542,6 @@ void saveSettings() {
   preferences.putBool("presMir", settings.presenceMirrorX);
   preferences.putUChar("presSrc", settings.presenceSource);
   preferences.putBool("ambEn", settings.ambientEnabled);
-  preferences.putUChar("ambStyle", settings.ambientStyle);
   preferences.putUChar("ambStart", settings.ambientStartHour);
   preferences.putUChar("ambEnd", settings.ambientEndHour);
   preferences.putBool("ambClock", settings.ambientShowClock);
@@ -861,63 +558,6 @@ void saveSettings() {
   preferences.putChar("micGateDb", settings.micGateDb);
   preferences.putBool("micAgc", settings.micAgc);
   preferences.putUChar("vizBeatFx", settings.vizBeatFx);
-  preferences.putUChar("marioBnceH", settings.marioBounceHeight);
-  preferences.putUChar("marioBnceS", settings.marioBounceSpeed);
-  preferences.putBool("marioSmooth", settings.marioSmoothAnimation);
-  preferences.putUChar("marioWalkSpd", settings.marioWalkSpeed);
-  preferences.putBool("marioEnctr", settings.marioIdleEncounters);
-  preferences.putUChar("marioEncFrq", settings.marioEncounterFreq);
-  preferences.putUChar("marioEncSpd", settings.marioEncounterSpeed);
-  preferences.putUChar("pongBallSpd", settings.pongBallSpeed);
-  preferences.putUChar("pongBncStr", settings.pongBounceStrength);
-  preferences.putUChar("pongBncDmp", settings.pongBounceDamping);
-  preferences.putUChar("pongPadWid", settings.pongPaddleWidth);
-  preferences.putBool("pongHorizBnc", settings.pongHorizontalBounce);
-  preferences.putBool("pongShatter", settings.pongDigitShatter);
-  preferences.putUChar("pacmanSpeed", settings.pacmanSpeed);
-  preferences.putUChar("pacmanEatSpeed", settings.pacmanEatingSpeed);
-  preferences.putUChar("pacmanMouthSpd", settings.pacmanMouthSpeed);
-  preferences.putUChar("pacmanPellCount", settings.pacmanPelletCount);
-  preferences.putBool("pacmanPellRand", settings.pacmanPelletRandomSpacing);
-  preferences.putBool("pacmanBounce", settings.pacmanBounceEnabled);
-  preferences.putUChar("spaceChar", settings.spaceCharacterType);
-  preferences.putUChar("spacePatrol", settings.spacePatrolSpeed);
-  preferences.putUChar("spaceAttack", settings.spaceAttackSpeed);
-  preferences.putUChar("spaceLaser", settings.spaceLaserSpeed);
-  preferences.putUChar("spaceExpGrv", settings.spaceExplosionGravity);
-  preferences.putUChar("snakeSpeed", settings.snakeSpeed);
-  preferences.putUChar("snakeLen", settings.snakeLength);
-  preferences.putBool("snakeBorder", settings.snakeWallBorder);
-  preferences.putBool("snakeDate", settings.snakeShowDate);
-  preferences.putUChar("tetFallSpd", settings.tetrisFallSpeed);
-  preferences.putUChar("tetBlockSty", settings.tetrisBlockStyle);
-  preferences.putUChar("tronBikeStyle", settings.tronBikeStyle);
-  preferences.putBool("tetIdleTmbl", settings.tetrisIdleTumble);
-  preferences.putUChar("tetAnimSty", settings.tetrisAnimStyle);
-  preferences.putBool("tetShowDate", settings.tetrisShowDate);
-  preferences.putUChar("tetDatePos", settings.tetrisDatePosition);
-  preferences.putUChar("tetDotSpd", settings.tetrisDotSpeed);
-  preferences.putUChar("tetDotOrd", settings.tetrisDotOrder);
-  preferences.putBool("tetBounce", settings.tetrisDigitBounce);
-  preferences.putBool("tetSmooth", settings.tetrisSmoothGame);
-  preferences.putBool("tetSmallClk", settings.tetrisSmallClock);
-  preferences.putUChar("tetSmallPos", settings.tetrisSmallClockPos);
-  preferences.putUChar("astShipSpd", settings.asteroidsShipSpeed);
-  preferences.putUChar("astRocks", settings.asteroidsRockCount);
-  preferences.putUChar("astRockSpd", settings.asteroidsRockSpeed);
-  preferences.putBool("astDate", settings.asteroidsShowDate);
-  preferences.putBool("astTransp", settings.asteroidsTransparent);
-  preferences.putUChar("dinoSpeed", settings.dinoSpeed);
-  preferences.putUChar("dinoCactus", settings.dinoCactusFreq);
-  preferences.putBool("dinoClouds", settings.dinoShowClouds);
-  preferences.putBool("dinoDate", settings.dinoShowDate);
-  preferences.putUChar("mxSpeed", settings.matrixRainSpeed);
-  preferences.putUChar("mxDensity", settings.matrixRainDensity);
-  preferences.putBool("mxDate", settings.matrixShowDate);
-  preferences.putBool("mxTransp", settings.matrixTransparent);
-  preferences.putUChar("mcSpeed", settings.mcMissileSpeed);
-  preferences.putUChar("mcFreq", settings.mcMissileFreq);
-  preferences.putBool("mcDate", settings.mcShowDate);
 
   // Save network configuration
   preferences.putString("deviceName", settings.deviceName);
@@ -934,47 +574,6 @@ void saveSettings() {
   // Save user-editable sprite colors (RGB565 array, indexed by ColorSlot)
   preferences.putBytes("spriteCols", settings.spriteColors,
                        COL_COUNT * sizeof(uint16_t));
-
-  // Save metric display order
-  preferences.putBytes("metricOrd", settings.metricOrder, MAX_METRICS);
-
-  // Save metric companions
-  preferences.putBytes("metricComp", settings.metricCompanions, MAX_METRICS);
-
-  // Save metric positions (255 = hidden, 0-11 = visible at position)
-  preferences.putBytes("metricPos", settings.metricPositions, MAX_METRICS);
-
-  // Save progress bar settings
-  preferences.putBytes("metricBarPos", settings.metricBarPositions,
-                       MAX_METRICS);
-  preferences.putBytes("barMin", settings.metricBarMin,
-                       MAX_METRICS * sizeof(int));
-  preferences.putBytes("barMax", settings.metricBarMax,
-                       MAX_METRICS * sizeof(int));
-  preferences.putBytes("barWidths", settings.metricBarWidths,
-                       MAX_METRICS * sizeof(int));
-  preferences.putBytes("barOffsets", settings.metricBarOffsets,
-                       MAX_METRICS * sizeof(int));
-
-  // Save custom metric labels
-  for (int i = 0; i < MAX_METRICS; i++) {
-    String key = "label" + String(i);
-    if (settings.metricLabels[i][0] != '\0') {
-      preferences.putString(key.c_str(), settings.metricLabels[i]);
-    } else {
-      if (preferences.isKey(key.c_str())) preferences.remove(key.c_str()); // Remove if empty; skipping absent keys saves ~1.1 s of failed erases per save
-    }
-  }
-
-  // Save metric names (for validation)
-  for (int i = 0; i < MAX_METRICS; i++) {
-    String key = "name" + String(i);
-    if (settings.metricNames[i][0] != '\0') {
-      preferences.putString(key.c_str(), settings.metricNames[i]);
-    } else {
-      if (preferences.isKey(key.c_str())) preferences.remove(key.c_str()); // Remove if empty; skipping absent keys saves ~1.1 s of failed erases per save
-    }
-  }
 
   preferences.end();
 
