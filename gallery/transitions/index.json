@@ -1,660 +1,585 @@
 {
  "transitions": [
   {
+   "name": "balloon",
+   "ru": "Надувается и улетает шариком",
+   "ms": 3200,
+   "file": "balloon.lua",
+   "preview": "preview/balloon.webp"
+  },
+  {
+   "name": "butterfly",
+   "ru": "Улетает бабочкой",
+   "ms": 3200,
+   "file": "butterfly.lua",
+   "preview": "preview/butterfly.webp"
+  },
+  {
+   "name": "campfire",
+   "ru": "Сгорает в костре",
+   "ms": 2700,
+   "file": "campfire.lua",
+   "preview": "preview/campfire.webp"
+  },
+  {
    "name": "cloud",
    "ru": "Набегает облако",
    "ms": 2600,
-   "kind": "scene",
-   "file": "cloud.json",
+   "file": "cloud.lua",
    "preview": "preview/cloud.webp"
   },
   {
    "name": "cloud_rose",
    "ru": "Закатное облако",
    "ms": 2800,
-   "kind": "scene",
-   "file": "cloud_rose.json",
+   "file": "cloud_rose.lua",
    "preview": "preview/cloud_rose.webp"
-  },
-  {
-   "name": "storm_cut",
-   "ru": "Молния разрезает экран",
-   "ms": 2800,
-   "kind": "scene",
-   "file": "storm_cut.json",
-   "preview": "preview/storm_cut.webp"
-  },
-  {
-   "name": "sea_wave",
-   "ru": "Смывает волной",
-   "ms": 2700,
-   "kind": "scene",
-   "file": "sea_wave.json",
-   "preview": "preview/sea_wave.webp"
-  },
-  {
-   "name": "campfire",
-   "ru": "Сгорает в костре",
-   "ms": 2700,
-   "kind": "scene",
-   "file": "campfire.json",
-   "preview": "preview/campfire.webp"
-  },
-  {
-   "name": "snowfall",
-   "ru": "Засыпает снегом",
-   "ms": 3400,
-   "kind": "scene",
-   "file": "snowfall.json",
-   "preview": "preview/snowfall.webp"
-  },
-  {
-   "name": "sakura",
-   "ru": "Лепестки сакуры",
-   "ms": 3400,
-   "kind": "scene",
-   "file": "sakura.json",
-   "preview": "preview/sakura.webp"
-  },
-  {
-   "name": "gold_rain",
-   "ru": "Золотой дождь",
-   "ms": 3000,
-   "kind": "scene",
-   "file": "gold_rain.json",
-   "preview": "preview/gold_rain.webp"
-  },
-  {
-   "name": "balloon",
-   "ru": "Надувается и улетает шариком",
-   "ms": 3200,
-   "kind": "scene",
-   "file": "balloon.json",
-   "preview": "preview/balloon.webp"
-  },
-  {
-   "name": "runs_away",
-   "ru": "Оживает и убегает",
-   "ms": 3400,
-   "kind": "scene",
-   "file": "runs_away.json",
-   "preview": "preview/runs_away.webp"
-  },
-  {
-   "name": "butterfly",
-   "ru": "Улетает бабочкой",
-   "ms": 3200,
-   "kind": "scene",
-   "file": "butterfly.json",
-   "preview": "preview/butterfly.webp"
-  },
-  {
-   "name": "to_smoke",
-   "ru": "Превращается в дым",
-   "ms": 2600,
-   "kind": "scene",
-   "file": "to_smoke.json",
-   "preview": "preview/to_smoke.webp"
-  },
-  {
-   "name": "wand",
-   "ru": "Волшебная палочка",
-   "ms": 2700,
-   "kind": "scene",
-   "file": "wand.json",
-   "preview": "preview/wand.webp"
   },
   {
    "name": "curtain",
    "ru": "Театральный занавес",
    "ms": 2900,
-   "kind": "scene",
-   "file": "curtain.json",
+   "file": "curtain.lua",
    "preview": "preview/curtain.webp"
-  },
-  {
-   "name": "tornado",
-   "ru": "Уносит торнадо",
-   "ms": 3000,
-   "kind": "scene",
-   "file": "tornado.json",
-   "preview": "preview/tornado.webp"
-  },
-  {
-   "name": "portal",
-   "ru": "Портал",
-   "ms": 2100,
-   "kind": "mask",
-   "file": "portal.json",
-   "preview": "preview/portal.webp"
-  },
-  {
-   "name": "leaves",
-   "ru": "Сдувает ветром, как листья",
-   "ms": 2300,
-   "kind": "pieces",
-   "file": "leaves.json",
-   "preview": "preview/leaves.webp"
-  },
-  {
-   "name": "fireflies",
-   "ru": "Светлячки рисуют новый экран",
-   "ms": 2800,
-   "kind": "morph",
-   "file": "fireflies.json",
-   "preview": "preview/fireflies.webp"
-  },
-  {
-   "name": "meteor",
-   "ru": "Удар метеорита",
-   "ms": 3200,
-   "kind": "scene",
-   "file": "meteor.json",
-   "preview": "preview/meteor.webp"
-  },
-  {
-   "name": "hyperspace",
-   "ru": "Прыжок в гиперпространство",
-   "ms": 3200,
-   "kind": "scene",
-   "file": "hyperspace.json",
-   "preview": "preview/hyperspace.webp"
-  },
-  {
-   "name": "ufo",
-   "ru": "Похищает летающая тарелка",
-   "ms": 3800,
-   "kind": "scene",
-   "file": "ufo.json",
-   "preview": "preview/ufo.webp"
-  },
-  {
-   "name": "jaws",
-   "ru": "Зубастая пасть",
-   "ms": 2800,
-   "kind": "scene",
-   "file": "jaws.json",
-   "preview": "preview/jaws.webp"
-  },
-  {
-   "name": "salute",
-   "ru": "Праздничный салют",
-   "ms": 3800,
-   "kind": "scene",
-   "file": "salute.json",
-   "preview": "preview/salute.webp"
-  },
-  {
-   "name": "kaleidoscope",
-   "ru": "Калейдоскоп",
-   "ms": 3200,
-   "kind": "scene",
-   "file": "kaleidoscope.json",
-   "preview": "preview/kaleidoscope.webp"
-  },
-  {
-   "name": "munch",
-   "ru": "Обжора и привидения",
-   "ms": 3800,
-   "kind": "scene",
-   "file": "munch.json",
-   "preview": "preview/munch.webp"
   },
   {
    "name": "dragon",
    "ru": "Огнедышащий дракон",
    "ms": 3800,
-   "kind": "scene",
-   "file": "dragon.json",
+   "file": "dragon.lua",
    "preview": "preview/dragon.webp"
   },
   {
-   "name": "focus",
-   "ru": "Теряет резкость и наводится заново",
-   "ms": 2600,
-   "kind": "scene",
-   "file": "focus.json",
-   "preview": "preview/focus.webp"
-  },
-  {
-   "name": "tv_vhold",
-   "ru": "Срыв развёртки",
-   "ms": 2600,
-   "kind": "scene",
-   "file": "tv_vhold.json",
-   "preview": "preview/tv_vhold.webp"
-  },
-  {
-   "name": "tv_testcard",
-   "ru": "Испытательная таблица",
-   "ms": 3000,
-   "kind": "scene",
-   "file": "tv_testcard.json",
-   "preview": "preview/tv_testcard.webp"
+   "name": "film_melt",
+   "ru": "Плёнка плавится от лампы",
+   "ms": 3200,
+   "file": "film_melt.lua",
+   "preview": "preview/film_melt.webp"
   },
   {
    "name": "film_run",
    "ru": "Плёнка убегает",
    "ms": 2600,
-   "kind": "scene",
-   "file": "film_run.json",
+   "file": "film_run.lua",
    "preview": "preview/film_run.webp"
   },
   {
    "name": "film_speed",
    "ru": "Проектор сбился со скорости",
    "ms": 3000,
-   "kind": "scene",
-   "file": "film_speed.json",
+   "file": "film_speed.lua",
    "preview": "preview/film_speed.webp"
-  },
-  {
-   "name": "film_melt",
-   "ru": "Плёнка плавится от лампы",
-   "ms": 3200,
-   "kind": "scene",
-   "file": "film_melt.json",
-   "preview": "preview/film_melt.webp"
   },
   {
    "name": "film_tear",
    "ru": "Плёнка рвётся",
    "ms": 3000,
-   "kind": "scene",
-   "file": "film_tear.json",
+   "file": "film_tear.lua",
    "preview": "preview/film_tear.webp"
   },
   {
-   "name": "dust_wind",
-   "ru": "Пыль по ветру",
-   "ms": 1700,
-   "kind": "pieces",
-   "file": "dust_wind.json",
-   "preview": "preview/dust_wind.webp"
+   "name": "focus",
+   "ru": "Теряет резкость и наводится заново",
+   "ms": 2600,
+   "file": "focus.lua",
+   "preview": "preview/focus.webp"
   },
   {
-   "name": "dust_both",
-   "ru": "В пыль и обратно",
-   "ms": 2200,
-   "kind": "pieces",
-   "file": "dust_both.json",
-   "preview": "preview/dust_both.webp"
+   "name": "gold_rain",
+   "ru": "Золотой дождь",
+   "ms": 3000,
+   "file": "gold_rain.lua",
+   "preview": "preview/gold_rain.webp"
   },
   {
-   "name": "sand_fall",
-   "ru": "Осыпается песком",
-   "ms": 1700,
-   "kind": "pieces",
-   "file": "sand_fall.json",
-   "preview": "preview/sand_fall.webp"
+   "name": "hyperspace",
+   "ru": "Прыжок в гиперпространство",
+   "ms": 3200,
+   "file": "hyperspace.lua",
+   "preview": "preview/hyperspace.webp"
   },
   {
-   "name": "sand_rise",
-   "ru": "Песок собирает новый экран",
-   "ms": 1800,
-   "kind": "pieces",
-   "file": "sand_rise.json",
-   "preview": "preview/sand_rise.webp"
+   "name": "iris",
+   "ru": "Диафрагма фотоаппарата",
+   "ms": 2300,
+   "file": "iris.lua",
+   "preview": "preview/iris.webp"
   },
   {
-   "name": "smoke_up",
-   "ru": "Уходит дымом",
-   "ms": 1900,
-   "kind": "pieces",
-   "file": "smoke_up.json",
-   "preview": "preview/smoke_up.webp"
+   "name": "jaws",
+   "ru": "Зубастая пасть",
+   "ms": 2800,
+   "file": "jaws.lua",
+   "preview": "preview/jaws.webp"
   },
   {
-   "name": "galaxy",
-   "ru": "Галактика",
-   "ms": 2400,
-   "kind": "pieces",
-   "file": "galaxy.json",
-   "preview": "preview/galaxy.webp"
+   "name": "kaleidoscope",
+   "ru": "Калейдоскоп",
+   "ms": 3200,
+   "file": "kaleidoscope.lua",
+   "preview": "preview/kaleidoscope.webp"
+  },
+  {
+   "name": "meteor",
+   "ru": "Удар метеорита",
+   "ms": 3200,
+   "file": "meteor.lua",
+   "preview": "preview/meteor.webp"
+  },
+  {
+   "name": "munch",
+   "ru": "Обжора и привидения",
+   "ms": 3800,
+   "file": "munch.lua",
+   "preview": "preview/munch.webp"
+  },
+  {
+   "name": "runs_away",
+   "ru": "Оживает и убегает",
+   "ms": 3400,
+   "file": "runs_away.lua",
+   "preview": "preview/runs_away.webp"
+  },
+  {
+   "name": "sakura",
+   "ru": "Лепестки сакуры",
+   "ms": 3400,
+   "file": "sakura.lua",
+   "preview": "preview/sakura.webp"
+  },
+  {
+   "name": "salute",
+   "ru": "Праздничный салют",
+   "ms": 3800,
+   "file": "salute.lua",
+   "preview": "preview/salute.webp"
+  },
+  {
+   "name": "sea_wave",
+   "ru": "Смывает волной",
+   "ms": 2700,
+   "file": "sea_wave.lua",
+   "preview": "preview/sea_wave.webp"
+  },
+  {
+   "name": "snowfall",
+   "ru": "Засыпает снегом",
+   "ms": 3400,
+   "file": "snowfall.lua",
+   "preview": "preview/snowfall.webp"
+  },
+  {
+   "name": "storm_cut",
+   "ru": "Молния разрезает экран",
+   "ms": 2800,
+   "file": "storm_cut.lua",
+   "preview": "preview/storm_cut.webp"
+  },
+  {
+   "name": "to_smoke",
+   "ru": "Превращается в дым",
+   "ms": 2600,
+   "file": "to_smoke.lua",
+   "preview": "preview/to_smoke.webp"
+  },
+  {
+   "name": "tornado",
+   "ru": "Уносит торнадо",
+   "ms": 3000,
+   "file": "tornado.lua",
+   "preview": "preview/tornado.webp"
+  },
+  {
+   "name": "tv_testcard",
+   "ru": "Испытательная таблица",
+   "ms": 3000,
+   "file": "tv_testcard.lua",
+   "preview": "preview/tv_testcard.webp"
+  },
+  {
+   "name": "tv_vhold",
+   "ru": "Срыв развёртки",
+   "ms": 2600,
+   "file": "tv_vhold.lua",
+   "preview": "preview/tv_vhold.webp"
+  },
+  {
+   "name": "ufo",
+   "ru": "Похищает летающая тарелка",
+   "ms": 3800,
+   "file": "ufo.lua",
+   "preview": "preview/ufo.webp"
+  },
+  {
+   "name": "wand",
+   "ru": "Волшебная палочка",
+   "ms": 2700,
+   "file": "wand.lua",
+   "preview": "preview/wand.webp"
   },
   {
    "name": "black_hole",
    "ru": "Чёрная дыра",
    "ms": 2000,
-   "kind": "pieces",
-   "file": "black_hole.json",
+   "file": "black_hole.lua",
    "preview": "preview/black_hole.webp"
   },
   {
-   "name": "puzzle_fall",
-   "ru": "Пазлы осыпаются вниз",
-   "ms": 1900,
-   "kind": "pieces",
-   "file": "puzzle_fall.json",
-   "preview": "preview/puzzle_fall.webp"
-  },
-  {
-   "name": "puzzle_rain",
-   "ru": "Пазлы слетаются сверху",
+   "name": "brick_wall",
+   "ru": "Стена по кирпичику",
    "ms": 2100,
-   "kind": "pieces",
-   "file": "puzzle_rain.json",
-   "preview": "preview/puzzle_rain.webp"
+   "file": "brick_wall.lua",
+   "preview": "preview/brick_wall.webp"
   },
   {
-   "name": "puzzle_table",
-   "ru": "Пазл со стола",
+   "name": "cards_wave",
+   "ru": "Плитки переворачиваются волной",
+   "ms": 1700,
+   "file": "cards_wave.lua",
+   "preview": "preview/cards_wave.webp"
+  },
+  {
+   "name": "confetti",
+   "ru": "Хлопушка",
+   "ms": 1800,
+   "file": "confetti.lua",
+   "preview": "preview/confetti.webp"
+  },
+  {
+   "name": "dust_both",
+   "ru": "В пыль и обратно",
+   "ms": 2200,
+   "file": "dust_both.lua",
+   "preview": "preview/dust_both.webp"
+  },
+  {
+   "name": "dust_wind",
+   "ru": "Пыль по ветру",
+   "ms": 1700,
+   "file": "dust_wind.lua",
+   "preview": "preview/dust_wind.webp"
+  },
+  {
+   "name": "galaxy",
+   "ru": "Галактика",
    "ms": 2400,
-   "kind": "pieces",
-   "file": "puzzle_table.json",
-   "preview": "preview/puzzle_table.webp"
+   "file": "galaxy.lua",
+   "preview": "preview/galaxy.webp"
   },
   {
    "name": "glass_break",
    "ru": "Разбитое стекло",
    "ms": 1700,
-   "kind": "pieces",
-   "file": "glass_break.json",
+   "file": "glass_break.lua",
    "preview": "preview/glass_break.webp"
   },
   {
    "name": "glass_heal",
    "ru": "Стекло срастается",
    "ms": 1900,
-   "kind": "pieces",
-   "file": "glass_heal.json",
+   "file": "glass_heal.lua",
    "preview": "preview/glass_heal.webp"
-  },
-  {
-   "name": "brick_wall",
-   "ru": "Стена по кирпичику",
-   "ms": 2100,
-   "kind": "pieces",
-   "file": "brick_wall.json",
-   "preview": "preview/brick_wall.webp"
   },
   {
    "name": "honeycomb_grow",
    "ru": "Соты вырастают",
    "ms": 1700,
-   "kind": "pieces",
-   "file": "honeycomb_grow.json",
+   "file": "honeycomb_grow.lua",
    "preview": "preview/honeycomb_grow.webp"
   },
   {
-   "name": "confetti",
-   "ru": "Хлопушка",
+   "name": "leaves",
+   "ru": "Сдувает ветром, как листья",
+   "ms": 2300,
+   "file": "leaves.lua",
+   "preview": "preview/leaves.webp"
+  },
+  {
+   "name": "melt",
+   "ru": "Плавится",
    "ms": 1800,
-   "kind": "pieces",
-   "file": "confetti.json",
-   "preview": "preview/confetti.webp"
+   "file": "melt.lua",
+   "preview": "preview/melt.webp"
+  },
+  {
+   "name": "puzzle_fall",
+   "ru": "Пазлы осыпаются вниз",
+   "ms": 1900,
+   "file": "puzzle_fall.lua",
+   "preview": "preview/puzzle_fall.webp"
+  },
+  {
+   "name": "puzzle_rain",
+   "ru": "Пазлы слетаются сверху",
+   "ms": 2100,
+   "file": "puzzle_rain.lua",
+   "preview": "preview/puzzle_rain.webp"
+  },
+  {
+   "name": "puzzle_table",
+   "ru": "Пазл со стола",
+   "ms": 2400,
+   "file": "puzzle_table.lua",
+   "preview": "preview/puzzle_table.webp"
+  },
+  {
+   "name": "sand_fall",
+   "ru": "Осыпается песком",
+   "ms": 1700,
+   "file": "sand_fall.lua",
+   "preview": "preview/sand_fall.webp"
+  },
+  {
+   "name": "sand_rise",
+   "ru": "Песок собирает новый экран",
+   "ms": 1800,
+   "file": "sand_rise.lua",
+   "preview": "preview/sand_rise.webp"
+  },
+  {
+   "name": "smoke_up",
+   "ru": "Уходит дымом",
+   "ms": 1900,
+   "file": "smoke_up.lua",
+   "preview": "preview/smoke_up.webp"
   },
   {
    "name": "tornado_dust",
    "ru": "Пыльный смерч",
    "ms": 2600,
-   "kind": "pieces",
-   "file": "tornado_dust.json",
+   "file": "tornado_dust.lua",
    "preview": "preview/tornado_dust.webp"
   },
   {
    "name": "whirlpool",
    "ru": "Осколки в водоворот",
    "ms": 2000,
-   "kind": "pieces",
-   "file": "whirlpool.json",
+   "file": "whirlpool.lua",
    "preview": "preview/whirlpool.webp"
-  },
-  {
-   "name": "melt",
-   "ru": "Плавится",
-   "ms": 1800,
-   "kind": "pieces",
-   "file": "melt.json",
-   "preview": "preview/melt.webp"
-  },
-  {
-   "name": "cards_wave",
-   "ru": "Плитки переворачиваются волной",
-   "ms": 1700,
-   "kind": "pieces",
-   "file": "cards_wave.json",
-   "preview": "preview/cards_wave.webp"
-  },
-  {
-   "name": "burn_corner",
-   "ru": "Горит с угла",
-   "ms": 2300,
-   "kind": "mask",
-   "file": "burn_corner.json",
-   "preview": "preview/burn_corner.webp"
   },
   {
    "name": "burn_center",
    "ru": "Прогорает от середины",
    "ms": 2300,
-   "kind": "mask",
-   "file": "burn_center.json",
+   "file": "burn_center.lua",
    "preview": "preview/burn_center.webp"
+  },
+  {
+   "name": "burn_corner",
+   "ru": "Горит с угла",
+   "ms": 2300,
+   "file": "burn_corner.lua",
+   "preview": "preview/burn_corner.webp"
   },
   {
    "name": "burn_side",
    "ru": "Огонь сбоку",
    "ms": 2100,
-   "kind": "mask",
-   "file": "burn_side.json",
+   "file": "burn_side.lua",
    "preview": "preview/burn_side.webp"
   },
   {
-   "name": "frost",
-   "ru": "Иней",
-   "ms": 2100,
-   "kind": "mask",
-   "file": "frost.json",
-   "preview": "preview/frost.webp"
-  },
-  {
-   "name": "electric",
-   "ru": "Электрический разряд",
-   "ms": 1500,
-   "kind": "mask",
-   "file": "electric.json",
-   "preview": "preview/electric.webp"
-  },
-  {
-   "name": "to_white",
-   "ru": "Через белый свет",
-   "ms": 1300,
-   "kind": "mask",
-   "file": "to_white.json",
-   "preview": "preview/to_white.webp"
-  },
-  {
-   "name": "to_black",
-   "ru": "Через темноту",
-   "ms": 1300,
-   "kind": "mask",
-   "file": "to_black.json",
-   "preview": "preview/to_black.webp"
+   "name": "dissolve",
+   "ru": "Растворяется облаком",
+   "ms": 1700,
+   "file": "dissolve.lua",
+   "preview": "preview/dissolve.webp"
   },
   {
    "name": "dream",
    "ru": "Сон: светлое уходит первым",
    "ms": 1800,
-   "kind": "mask",
-   "file": "dream.json",
+   "file": "dream.lua",
    "preview": "preview/dream.webp"
   },
   {
    "name": "drop",
    "ru": "Капля",
    "ms": 1600,
-   "kind": "mask",
-   "file": "drop.json",
+   "file": "drop.lua",
    "preview": "preview/drop.webp"
+  },
+  {
+   "name": "electric",
+   "ru": "Электрический разряд",
+   "ms": 1500,
+   "file": "electric.lua",
+   "preview": "preview/electric.webp"
+  },
+  {
+   "name": "frost",
+   "ru": "Иней",
+   "ms": 2100,
+   "file": "frost.lua",
+   "preview": "preview/frost.webp"
   },
   {
    "name": "heart",
    "ru": "Сердце",
    "ms": 1600,
-   "kind": "mask",
-   "file": "heart.json",
+   "file": "heart.lua",
    "preview": "preview/heart.webp"
   },
   {
-   "name": "star",
-   "ru": "Звезда",
-   "ms": 1500,
-   "kind": "mask",
-   "file": "star.json",
-   "preview": "preview/star.webp"
+   "name": "portal",
+   "ru": "Портал",
+   "ms": 2100,
+   "file": "portal.lua",
+   "preview": "preview/portal.webp"
   },
   {
    "name": "spiral_draw",
    "ru": "Спираль",
    "ms": 1800,
-   "kind": "mask",
-   "file": "spiral_draw.json",
+   "file": "spiral_draw.lua",
    "preview": "preview/spiral_draw.webp"
   },
   {
-   "name": "dissolve",
-   "ru": "Растворяется облаком",
-   "ms": 1700,
-   "kind": "mask",
-   "file": "dissolve.json",
-   "preview": "preview/dissolve.webp"
-  },
-  {
-   "name": "slide_left",
-   "ru": "Сдвиг влево",
-   "ms": 1000,
-   "kind": "warp",
-   "file": "slide_left.json",
-   "preview": "preview/slide_left.webp"
-  },
-  {
-   "name": "slide_right",
-   "ru": "Сдвиг вправо",
-   "ms": 1000,
-   "kind": "warp",
-   "file": "slide_right.json",
-   "preview": "preview/slide_right.webp"
-  },
-  {
-   "name": "slide_up",
-   "ru": "Сдвиг вверх",
-   "ms": 1000,
-   "kind": "warp",
-   "file": "slide_up.json",
-   "preview": "preview/slide_up.webp"
-  },
-  {
-   "name": "slide_down",
-   "ru": "Сдвиг вниз с отскоком",
+   "name": "star",
+   "ru": "Звезда",
    "ms": 1500,
-   "kind": "warp",
-   "file": "slide_down.json",
-   "preview": "preview/slide_down.webp"
+   "file": "star.lua",
+   "preview": "preview/star.webp"
   },
   {
-   "name": "twirl",
-   "ru": "Скручивается",
-   "ms": 1700,
-   "kind": "warp",
-   "file": "twirl.json",
-   "preview": "preview/twirl.webp"
-  },
-  {
-   "name": "under_water",
-   "ru": "Под водой",
-   "ms": 1700,
-   "kind": "warp",
-   "file": "under_water.json",
-   "preview": "preview/under_water.webp"
-  },
-  {
-   "name": "old_tv",
-   "ru": "Старый телевизор выключается",
+   "name": "to_black",
+   "ru": "Через темноту",
    "ms": 1300,
-   "kind": "warp",
-   "file": "old_tv.json",
-   "preview": "preview/old_tv.webp"
+   "file": "to_black.lua",
+   "preview": "preview/to_black.webp"
   },
   {
-   "name": "dive",
-   "ru": "Полёт сквозь экран",
+   "name": "to_white",
+   "ru": "Через белый свет",
    "ms": 1300,
-   "kind": "warp",
-   "file": "dive.json",
-   "preview": "preview/dive.webp"
+   "file": "to_white.lua",
+   "preview": "preview/to_white.webp"
   },
   {
-   "name": "page_turn",
-   "ru": "Страница перелистывается",
-   "ms": 1500,
-   "kind": "fold",
-   "file": "page_turn.json",
-   "preview": "preview/page_turn.webp"
+   "name": "fireflies",
+   "ru": "Светлячки рисуют новый экран",
+   "ms": 2800,
+   "file": "fireflies.lua",
+   "preview": "preview/fireflies.webp"
   },
   {
-   "name": "page_up",
-   "ru": "Лист отрывного календаря",
-   "ms": 1500,
-   "kind": "fold",
-   "file": "page_up.json",
-   "preview": "preview/page_up.webp"
-  },
-  {
-   "name": "cube_side",
-   "ru": "Куб вбок",
-   "ms": 1400,
-   "kind": "cube",
-   "file": "cube_side.json",
-   "preview": "preview/cube_side.webp"
-  },
-  {
-   "name": "cube_down",
-   "ru": "Куб через верх",
-   "ms": 1400,
-   "kind": "cube",
-   "file": "cube_down.json",
-   "preview": "preview/cube_down.webp"
+   "name": "magic_hue",
+   "ru": "Волшебство по цветам",
+   "ms": 2400,
+   "file": "magic_hue.lua",
+   "preview": "preview/magic_hue.webp"
   },
   {
    "name": "magic_light",
    "ru": "Волшебство: точки становятся новым экраном",
    "ms": 2300,
-   "kind": "morph",
-   "file": "magic_light.json",
+   "file": "magic_light.lua",
    "preview": "preview/magic_light.webp"
   },
   {
    "name": "magic_pixels",
    "ru": "Волшебные пиксели",
    "ms": 2300,
-   "kind": "mosaic",
-   "file": "magic_pixels.json",
+   "file": "magic_pixels.lua",
    "preview": "preview/magic_pixels.webp"
-  },
-  {
-   "name": "pixel_wave",
-   "ru": "Волна пикселей от середины",
-   "ms": 2400,
-   "kind": "mosaic",
-   "file": "pixel_wave.json",
-   "preview": "preview/pixel_wave.webp"
   },
   {
    "name": "pixel_rain",
    "ru": "Пиксели перекрашиваются сверху вниз",
    "ms": 2300,
-   "kind": "mosaic",
-   "file": "pixel_rain.json",
+   "file": "pixel_rain.lua",
    "preview": "preview/pixel_rain.webp"
   },
   {
-   "name": "magic_hue",
-   "ru": "Волшебство по цветам",
+   "name": "pixel_wave",
+   "ru": "Волна пикселей от середины",
    "ms": 2400,
-   "kind": "morph",
-   "file": "magic_hue.json",
-   "preview": "preview/magic_hue.webp"
+   "file": "pixel_wave.lua",
+   "preview": "preview/pixel_wave.webp"
+  },
+  {
+   "name": "dive",
+   "ru": "Полёт сквозь экран",
+   "ms": 1300,
+   "file": "dive.lua",
+   "preview": "preview/dive.webp"
+  },
+  {
+   "name": "old_tv",
+   "ru": "Старый телевизор выключается",
+   "ms": 1300,
+   "file": "old_tv.lua",
+   "preview": "preview/old_tv.webp"
+  },
+  {
+   "name": "slide_down",
+   "ru": "Сдвиг вниз с отскоком",
+   "ms": 1500,
+   "file": "slide_down.lua",
+   "preview": "preview/slide_down.webp"
+  },
+  {
+   "name": "slide_left",
+   "ru": "Сдвиг влево",
+   "ms": 1000,
+   "file": "slide_left.lua",
+   "preview": "preview/slide_left.webp"
+  },
+  {
+   "name": "slide_right",
+   "ru": "Сдвиг вправо",
+   "ms": 1000,
+   "file": "slide_right.lua",
+   "preview": "preview/slide_right.webp"
+  },
+  {
+   "name": "slide_up",
+   "ru": "Сдвиг вверх",
+   "ms": 1000,
+   "file": "slide_up.lua",
+   "preview": "preview/slide_up.webp"
+  },
+  {
+   "name": "twirl",
+   "ru": "Скручивается",
+   "ms": 1700,
+   "file": "twirl.lua",
+   "preview": "preview/twirl.webp"
+  },
+  {
+   "name": "under_water",
+   "ru": "Под водой",
+   "ms": 1700,
+   "file": "under_water.lua",
+   "preview": "preview/under_water.webp"
+  },
+  {
+   "name": "cube_down",
+   "ru": "Куб через верх",
+   "ms": 1400,
+   "file": "cube_down.lua",
+   "preview": "preview/cube_down.webp"
+  },
+  {
+   "name": "cube_side",
+   "ru": "Куб вбок",
+   "ms": 1400,
+   "file": "cube_side.lua",
+   "preview": "preview/cube_side.webp"
+  },
+  {
+   "name": "page_turn",
+   "ru": "Страница перелистывается",
+   "ms": 1500,
+   "file": "page_turn.lua",
+   "preview": "preview/page_turn.webp"
+  },
+  {
+   "name": "page_up",
+   "ru": "Лист отрывного календаря",
+   "ms": 1500,
+   "file": "page_up.lua",
+   "preview": "preview/page_up.webp"
   }
  ]
 }

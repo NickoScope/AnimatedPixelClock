@@ -1,9 +1,0 @@
-{
- "name": "slide_up",
- "ru": "Сдвиг вверх",
- "rare": true,
- "kind": "warp",
- "shifty": -1,
- "ease": "back",
- "ms": 1000
-}

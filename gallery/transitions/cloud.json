@@ -1,7 +1,0 @@
-{
- "name": "cloud",
- "ru": "Набегает облако",
- "kind": "scene",
- "scene": "cloud",
- "ms": 2600
-}

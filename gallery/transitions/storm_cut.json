@@ -1,7 +1,0 @@
-{
- "name": "storm_cut",
- "ru": "Молния разрезает экран",
- "kind": "scene",
- "scene": "storm",
- "ms": 2800
-}

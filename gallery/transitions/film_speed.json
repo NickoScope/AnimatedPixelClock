@@ -1,7 +1,0 @@
-{
- "name": "film_speed",
- "ru": "Проектор сбился со скорости",
- "kind": "scene",
- "scene": "film_speed",
- "ms": 3000
-}

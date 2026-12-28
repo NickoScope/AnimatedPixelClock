@@ -1,8 +1,0 @@
-{
- "name": "cube_side",
- "ru": "Куб вбок",
- "rare": true,
- "kind": "cube",
- "angle": 0,
- "ms": 1400
-}

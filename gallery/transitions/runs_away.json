@@ -1,7 +1,0 @@
-{
- "name": "runs_away",
- "ru": "Оживает и убегает",
- "kind": "scene",
- "scene": "runs",
- "ms": 3400
-}

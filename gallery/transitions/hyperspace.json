@@ -1,7 +1,0 @@
-{
- "name": "hyperspace",
- "ru": "Прыжок в гиперпространство",
- "kind": "scene",
- "scene": "hyper",
- "ms": 3200
-}

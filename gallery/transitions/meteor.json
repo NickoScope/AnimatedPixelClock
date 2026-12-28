@@ -1,7 +1,0 @@
-{
- "name": "meteor",
- "ru": "Удар метеорита",
- "kind": "scene",
- "scene": "meteor",
- "ms": 3200
-}

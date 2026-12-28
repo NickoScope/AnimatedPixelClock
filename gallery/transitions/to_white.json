@@ -1,9 +1,0 @@
-{
- "name": "to_white",
- "ru": "Через белый свет",
- "rare": true,
- "kind": "mask",
- "order": "together",
- "via": "#FFFFFF",
- "ms": 1300
-}

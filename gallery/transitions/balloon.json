@@ -1,7 +1,0 @@
-{
- "name": "balloon",
- "ru": "Надувается и улетает шариком",
- "kind": "scene",
- "scene": "balloon",
- "ms": 3200
-}

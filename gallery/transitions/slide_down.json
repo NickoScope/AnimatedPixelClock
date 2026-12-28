@@ -1,9 +1,0 @@
-{
- "name": "slide_down",
- "ru": "Сдвиг вниз с отскоком",
- "rare": true,
- "kind": "warp",
- "shifty": 1,
- "ease": "bounce",
- "ms": 1500
-}

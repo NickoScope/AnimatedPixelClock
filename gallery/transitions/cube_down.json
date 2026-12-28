@@ -1,8 +1,0 @@
-{
- "name": "cube_down",
- "ru": "Куб через верх",
- "rare": true,
- "kind": "cube",
- "angle": 90,
- "ms": 1400
-}

@@ -1,9 +1,0 @@
-{
- "name": "slide_left",
- "ru": "Сдвиг влево",
- "rare": true,
- "kind": "warp",
- "shiftx": -1,
- "ease": "inout",
- "ms": 1000
-}

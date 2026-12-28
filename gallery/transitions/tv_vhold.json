@@ -1,7 +1,0 @@
-{
- "name": "tv_vhold",
- "ru": "Срыв развёртки",
- "kind": "scene",
- "scene": "vhold",
- "ms": 2600
-}
