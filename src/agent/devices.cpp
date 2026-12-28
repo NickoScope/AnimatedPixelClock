@@ -16,14 +16,15 @@
 namespace {
 const char *known(const char *name) {
   static const char *const N[][2] = {{"camera", "камера"}, {"sound", "микрофон"}, {"knob", "ручка с кнопкой"}, {"i2c", "разъём датчиков I2C"},
-                                     {"sense", "модуль Sense"}, {"presence", "датчик присутствия"}, {"air", "датчик воздуха"}, {"ir", "ИК-передатчик"}, {"leds", "светодиодная лента"}};
+                                     {"sense", "модуль Sense"}, {"presence", "датчик присутствия"}, {"air", "датчик воздуха"}, {"ir", "ИК-передатчик"}, {"leds", "светодиодная лента"}, {"radar", "радар присутствия"}};
   for (auto &n : N) if (!strcmp(n[0], name)) return n[1];
   return name;
 }
 const char *word(const char *key) {
   static const char *const N[][2] = {{"temp", "температура"}, {"hum", "влажность"}, {"press", "давление"}, {"gas", "сопротивление газового слоя"},
                                      {"air", "чистота воздуха (100 = как самый чистый за последние дни, это не CO2)"}, {"level", "громкость"}, {"bpm", "темп"},
-                                     {"current", "ток, по расчёту"}, {"motion", "движение в кадре"}, {"light", "освещённость, условная"}, {"chip", "температура чипа"}};
+                                     {"current", "ток, по расчёту"}, {"motion", "движение в кадре"}, {"light", "освещённость, условная"}, {"chip", "температура чипа"},
+                                     {"here", "есть человек (1 да, 0 нет)"}, {"moves", "движется (1 да, 0 нет)"}, {"dist", "расстояние"}, {"moveE", "сила движения"}, {"stillE", "сила неподвижного"}};
   for (auto &n : N) if (!strcmp(n[0], key)) return n[1];
   return key;
 }
@@ -56,6 +57,12 @@ void devicesJson(JsonObject o, bool full) {
   }
 #endif
 #if defined(XIAO_LINK_ENABLED)
+  const RoomSeen r = senseRadar();
+  if (r.there) {
+    o["есть ли кто в комнате, по радару"] = r.agoS < 0 ? String("никого не видно с тех пор, как радар на связи") :
+                              r.agoS < 5 ? String("да, кто-то есть, примерно в ") + String(r.m, 1) + " м от радара; кто именно, неизвестно" :
+                              String("сейчас никого, последний раз видел человека ") + (r.agoS < 60 ? String(r.agoS) + " с назад" : String(r.agoS / 60) + " мин назад");
+  }
   {
     const long m = senseMovedS();
     o["движение в комнате"] = !senseWatching() ? String("не знаю: слежение камерой выключено, владелец включает его на странице /sense") :
