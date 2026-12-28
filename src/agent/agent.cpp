@@ -1422,7 +1422,7 @@ void present(char *scene, size_t n, const char *text, bool ok, bool yields = fal
     s_sceneMs = (kSceneMs + turn - 1) / turn * turn;
     s_scene = scene; s_sceneLen = n;
   }
-  if (text[0] && strcmp(text, ".") && buildCard(text)) {   // ".": the picture is the whole answer (panel_sdk.h)
+  if (text[0] && strcmp(text, ".") && buildCard(text)) {   // ".": the picture is the whole answer (PANEL.md 11.1)
     const uint32_t pages = (utf8_chars(text, strlen(text)) + 107) / 108;     // about 18 letters a line, 6 lines
     s_cardMs = !s_scene ? (ok ? 0 : kErrorMs) : pages < 2 ? 12000 : pages * 12000;   // 6 s a page, twice
     if (yields && !s_scene) s_cardMs = 4000 + pages * 4000;            // then what was asked for

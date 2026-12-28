@@ -12,6 +12,16 @@ has = {"px." + n for n in re.findall(r'\{"(\w+)", l_(?!snd)\w+\}', cpp)} | {"snd
 told = set(re.findall(r"\b((?:px|snd)\.\w+)", sdk))
 if has - told or told - has:
     sys.exit(f"sdk_check: not told {sorted(has - told)}, invented {sorted(told - has)}")
+# The tables of the panel's own data, told in 11.7
+tables = {"radar": "src/link/room_radar.cpp", "sky": "src/sky/sky_lua.cpp", "presence": "src/presence/presence_lua.cpp"}
+life = text[text.index("## 11.7 "):text.index("## 11.8 ")]
+for tab, src in tables.items():
+    bound = set(re.findall(r'\{"(\w+)", l_\w+\}', (ROOT / src).read_text(encoding="utf-8"))); named = set(re.findall(rf"\b{tab}\.(\w+)", life))
+    if not bound or bound != named:
+        sys.exit(f"sdk_check: {tab}: not told {sorted(bound - named)}, invented {sorted(named - bound)}")
+fields = set(re.findall(r'"(\w+)"', "".join(re.findall(r'(?:str|num|setfield)\(L, (?:-2, )?"\w+"', (ROOT / tables["sky"]).read_text(encoding="utf-8")))))
+if [f for f in sorted(fields) if not re.search(rf"\b{f}\b", life)]:
+    sys.exit(f"sdk_check: sky.planes(): not told {[f for f in sorted(fields) if not re.search(rf'{chr(92)}b{f}{chr(92)}b', life)]}")
 tools = (ROOT / "src/agent/panel/panel_tools.cpp").read_text(encoding="utf-8")
 shim = "".join(re.findall(r'^    "(.*)"', tools[tools.index("SHIM[]"):tools.index("static bool t_draw")], re.M))
 lua = "PERIOD=8 FPS=20 " + shim + sdk[sdk.index("\n", sdk.index("EXAMPLE")) + 1:] + "\n"
@@ -20,5 +30,5 @@ with tempfile.TemporaryDirectory() as d:
     f.write_text(lua, encoding="utf-8")
     r = subprocess.run([sys.executable, str(ROOT / "tools/claude_agent/host/scene_try.py"), str(f), *sys.argv[1:2]],
                        capture_output=True, text=True)
-print(f"sdk_check: {len(has)} functions, example {r.stdout.strip()}")
+print(f"sdk_check: {len(has)} functions, {len(tables)} tables, example {r.stdout.strip()}")
 sys.exit(not r.stdout.startswith("OK"))

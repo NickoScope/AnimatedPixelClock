@@ -1,5 +1,10 @@
 # Lua effects gallery
 
+> **Every function of the SDK, up to date:** chapters 11.1-11.7 of
+> [PANEL.md](../src/agent/panel/PANEL.md). The panel's own agent reads them, and
+> `tools/claude_agent/test/sdk_check.py` fails when the firmware has a function they do not name.
+> Lists elsewhere, this file's too, may be shorter.
+
 Screens for a 128x64 panel, each one file, each one sent to a running panel in
 about a second. No build, no flash, no reboot.
 

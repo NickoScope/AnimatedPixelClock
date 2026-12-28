@@ -56,6 +56,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import panel as P  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[2]
+
+
+def _sdk_text() -> str:
+    """Every px and snd function and the tables of data, as the panel's own agent reads them (chapters 11.1-11.7 of
+    PANEL.md, held to the firmware by tools/claude_agent/test/sdk_check.py). Where the list below is shorter, this is right."""
+    try:
+        t = (REPO / "src/agent/panel/PANEL.md").read_text(encoding="utf-8")
+        return t[t.index("## 11.1 "):t.index("## 11.8 ")]
+    except (OSError, ValueError):
+        return ""
+
 LUASIM = REPO / "tools" / "luasim"
 SCRIPTS = LUASIM / "scripts"
 # Personal photographs turned into screens go here instead, because this
@@ -1133,6 +1144,7 @@ async def effect_api() -> str:
     `presence` table, the environment, and the budgets.
     """
     return json.dumps({
+        "sdk_of_this_firmware": _sdk_text(),
         "contract": {
             "draw()": "REQUIRED. A global function, called once per frame, no args, no return.",
             "PERIOD": "optional global number > 0, default 60.0. Read ONCE at load; "

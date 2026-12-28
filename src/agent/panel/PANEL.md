@@ -504,6 +504,7 @@ pcall, xpcall, load, dofile, coroutine, io, os, debug, utf8, table.create, table
 - "too many local variables" (200 in a function) and "function at line N has more than 60 upvalues": put them into one table.
 - "nest at most 2 deep", "nesting": flatten functions within functions, 16 levels at the most.
 - a slow scene: see the costs. Move work to load, halve the particles, use one px.field in place of loops.
+- "pattern too slow", "search too slow": string.find, match, gmatch or gsub went over a million steps. Two `.*` or `a*` in a row backtrack for ever: match a shorter piece, use a class (`[^,]*`), or find with plain=true.
 - "nothing drawn": the first frame is black. Draw something at t = 0.
 Mend the one line the message names and send the whole script again. Do not rewrite what worked.
 
@@ -576,7 +577,9 @@ It runs for hours, so nothing may grow: no list without an end, no counter that 
 ### Жизнь экрана
 1. Сцена принята и видна. 2. keep_screen: name латиницей, title по-русски, about без имён и дома. 3. Он в panel screens, его открывают ручка и show. 4. Доработка: settings screen_code, новый рисунок, keep_screen под тем же именем, если экран твой, или под новым, если чужой. 5. Ненужный: settings walk off или screen_delete, только по просьбе.
 Экран, которым управляют, строй на px.knob: остановок немного, на каждой видно, что меняет поворот, выход всегда последним щелчком.
-Числа живые: px.weather, px.city, px.now, snd.radio. Нет данных: рисуй прочерк, не ноль. Радар на Sense: radar.now() -> 0 нет радара, 1 никого, 2 неподвижен, 3 движется; метры; сколько секунд назад. radar.total(дней назад) -> секунд с людьми или nil; radar.piece(дней назад, 0..143) -> то же за десять минут; третьим (у total вторым) числом 1: по движению в камере. radar.camera() -> 0 не следит, 1 тихо, 2 движение; сколько кадра движется, %; секунд назад.
+Числа живые: px.weather, px.city, px.now, snd.radio. Нет данных: рисуй прочерк, не ноль. Радар на Sense: radar.now() -> 0 нет радара, 1 никого, 2 неподвижен, 3 движется; метры; сколько секунд назад. radar.total(дней назад) -> секунд с людьми или nil; radar.piece(дней назад, 0..143) -> то же за десять минут; третьим (у total вторым) числом 1: по движению в камере. radar.camera() -> 0 не следит, 1 тихо, 2 движение; сколько кадра движется, %; секунд назад. radar.weekday(дней назад) -> 1 понедельник .. 7 воскресенье.
+Самолёты до 80 км вокруг Канн: таблица sky, панель берёт их с adsb.fi, только пока экран её читает каждый кадр. sky.state() -> 0 ещё нет, 1 идут, 2 связь пропала; sky.rev() число меняется с новым списком; sky.age() сколько ему секунд. Когда rev новое: sky.planes() -> список {hex, call, type, kind="airline"|"private"|"military"|"police"|"ambulance", heli, lat, lon, track градусы от севера, kmh, alt метры, climb 1|0|-1, squawk, emergency, who}; есть всегда только hex, call, kind, lat, lon и climb. Между списками веди самолёт сам: по track и kmh. В других сборках sky нет: `local SKY = rawget(_G, "sky")`.
+Люди в комнате с радара LD2450 через Home Assistant: presence.state() -> 0 нет данных, 1 живые, 2 замолчал; presence.target(1..3) -> x, y в мм, скорость см/с, или nil; presence.trail(кто, шагов по 0,1 с назад) -> x, y; presence.count(шагов назад); presence.scale() метров на экран.
 
 ## 11.8 Ноты и инструменты (MML)
 ### The instrument

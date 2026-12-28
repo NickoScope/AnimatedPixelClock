@@ -1,5 +1,10 @@
 # Lua effects on the panel
 
+> **Every function of the SDK, up to date:** chapters 11.1-11.7 of
+> [PANEL.md](../agent/panel/PANEL.md). The panel's own agent reads them, and
+> `tools/claude_agent/test/sdk_check.py` fails when the firmware has a function they do not name.
+> Lists elsewhere, this file's too, may be shorter.
+
 The scripts in [`tools/luasim/scripts/`](../../tools/luasim/scripts) run on the
 panel, each as a page of its own: **FOOTBALL CLOCK, MINECRAFT, ROOM RADAR,
 SNAKE CLOCK, SNOOKER CLOCK, TETRIS CLOCK** - six, and `LUA_EFFECT_COUNT` in

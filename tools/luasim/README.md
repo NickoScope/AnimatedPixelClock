@@ -1,5 +1,10 @@
 # luasim — the panel's Lua runtime, on your desk
 
+> **Every function of the SDK, up to date:** chapters 11.1-11.7 of
+> [PANEL.md](../../src/agent/panel/PANEL.md). The panel's own agent reads them, and
+> `tools/claude_agent/test/sdk_check.py` fails when the firmware has a function they do not name.
+> Lists elsewhere, this file's too, may be shorter.
+
 Runs the **same vendored Lua 5.4.8** the firmware runs, against the same `px.*`
 raster API, on the same 128×64 canvas, with the same corrected Picopixel font —
 so an effect can be written and judged before the panels exist and without a
