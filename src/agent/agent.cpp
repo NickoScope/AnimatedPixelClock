@@ -280,7 +280,7 @@ struct Tls : Transport {
       const int a = c->available();
       if (a > 0) { heardMs = millis() | 1; return c->read((uint8_t *)p, (size_t)a < cap ? (size_t)a : cap); }
       if (!c->connected()) { went(0); return -1; }              // the core stops by itself when it has heard the end
-      if (timed && millis() - heardMs > 25000) went(0);          // silence
+      if (timed && Road::quiet(millis(), heardMs)) went(0);          // silence
       if (millis() - t0 >= ms) return 0;
       vTaskDelay(pdMS_TO_TICKS(5));
     }

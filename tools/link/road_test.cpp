@@ -12,7 +12,9 @@ int main() {
   r.note(Road::SENSE, 2, t + 6000); r.note(Road::OWN, 5, t + 7000); is(r.pick(t + 8000) == Road::OWN, "both slow: the faster");
   r.note(Road::OWN, 1, t + 9000); is(r.pick(t + 10000) == Road::SENSE, "and back");
   r.note(Road::OWN, 30, t + 11000); is(r.pick(t + 12000) == Road::OWN, "a good road is kept");
-  is(r.pick(t + 6000 + Road::kKept) == Road::SENSE, "ten minutes later the Sense is tried anew");
+  is(r.pick(t + 12000 + Road::kKept) == Road::OWN, "a good road of its own is kept for an hour"); is(r.pick(t + 6000 + Road::kLong) == Road::SENSE, "then the Sense is tried anew");
+  r.note(Road::OWN, 3, t); r.note(Road::SENSE, 2, t); is(r.pick(t + Road::kKept) == Road::SENSE, "both slow: ten minutes");
+  is(!Road::quiet(1000, 1001), "a mark one ahead of the clock is no silence"); is(!Road::quiet(5, 0xFFFFFFF0u), "the clock has gone round"); is(Road::quiet(26001, 1000), "25 s are"); is(!Road::quiet(26000, 1000), "not a moment earlier");
   printf("road: %d checks, %d wrong\n", n, bad);
   return bad != 0;
 }

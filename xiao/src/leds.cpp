@@ -27,6 +27,7 @@ lnk::Light s_light = {};
 lnk::LightEnv s_env = {255, 127, 0xFFFF, 0, {}};
 portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 volatile int s_ma = 0;
+volatile uint32_t s_spare = 0;                 // the least of its stack that was ever left
 bool s_said = false;
 // The owner's own effect: compiled in loop() into the spare one, and swapped in between two frames.
 lightcode::Program *s_code[2] = {};
@@ -87,6 +88,7 @@ void work(void *) {
       for (int i = 0, j = n - 1; i < j; i++, j--) for (int k = 0; k < 3; k++) std::swap(rgb[i * 3 + k], rgb[j * 3 + k]);
     show(rgb, max(n, shown), L.order & 1);
     shown = L.effect == lights::OFF ? 0 : n;
+    s_spare = uxTaskGetStackHighWaterMark(nullptr);
   }
 }
 }  // namespace
@@ -101,7 +103,9 @@ static bool begin() {
   c.tx_config.idle_output_en = true; c.tx_config.idle_level = RMT_IDLE_LEVEL_LOW;
   if (rmt_config(&c) != ESP_OK || rmt_driver_install(kChannel, 0, 0) != ESP_OK || rmt_translator_init(kChannel, symbols) != ESP_OK) { self.fault("RMT"); return false; }
   s_light.count = 15;
-  if (xTaskCreatePinnedToCore(work, "leds", 6144, nullptr, 2, nullptr, 1) != pdPASS) { self.fault("no memory"); return false; }
+  // work() and lights::frame() take 5136 B between them. With 6144 an interrupt in a sine under THINK went over the end: on
+  // 28 December 2026 the Sense fell five times in ten minutes, each time while Claude was thinking.
+  if (xTaskCreatePinnedToCore(work, "leds", 10240, nullptr, 2, nullptr, 1) != pdPASS) { self.fault("no memory"); return false; }
   self.say("off");
   return true;
 }
@@ -159,6 +163,6 @@ static void tick(uint32_t now) {
   const int ma = s_ma;
   if (now - at < 5000 || (!ma && dark)) return;
   at = now; dark = !ma;
-  const lnk::Value v = value("current", ma, "mA");
-  self.values(&v, 1);
+  const lnk::Value v[] = {value("current", ma, "mA"), value("stack", (float)s_spare, "B")};
+  self.values(v, 2);
 }
