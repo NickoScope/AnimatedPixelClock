@@ -1,5 +1,6 @@
 -- @name electric
 -- @ru Электрический разряд
+-- @en Electric discharge
 PERIOD = 1.5
 local change = {
   kind = "mask", order = "diamond", noise = 0.6, soft = 0.01,

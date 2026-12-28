@@ -1,5 +1,6 @@
 -- @name kaleidoscope
 -- @ru Калейдоскоп
+-- @en Kaleidoscope
 PERIOD = 3.2
 MOOD = "magic"
 local F = [[

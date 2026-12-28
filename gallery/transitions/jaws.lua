@@ -1,5 +1,6 @@
 -- @name jaws
 -- @ru Зубастая пасть
+-- @en Toothy jaws
 PERIOD = 2.8
 MOOD = "jaws"
 CLIMAX = .40

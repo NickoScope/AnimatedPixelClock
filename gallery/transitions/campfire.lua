@@ -1,5 +1,6 @@
 -- @name campfire
 -- @ru Сгорает в костре
+-- @en Burnt in a campfire
 PERIOD = 2.7
 MOOD = "fire"
 local F = [[

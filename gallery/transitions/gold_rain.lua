@@ -1,5 +1,6 @@
 -- @name gold_rain
 -- @ru Золотой дождь
+-- @en Golden rain
 PERIOD = 3
 MOOD = "magic"
 local F = [[

@@ -1,5 +1,6 @@
 -- @name salute
 -- @ru Праздничный салют
+-- @en Fireworks
 PERIOD = 3.8
 MOOD = "bursts"
 BURSTS = {.20, .315, .43, .545, .66}

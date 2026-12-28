@@ -1,5 +1,6 @@
 -- @name curtain
 -- @ru Театральный занавес
+-- @en Theater curtain
 PERIOD = 2.9
 MOOD = "paper"
 local F = [[

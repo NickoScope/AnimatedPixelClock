@@ -1,5 +1,6 @@
 -- @name slide_up
 -- @ru Сдвиг вверх
+-- @en Slides up
 -- @plain
 PERIOD = 1
 local change = {

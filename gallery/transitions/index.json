@@ -3,6 +3,7 @@
   {
    "name": "balloon",
    "ru": "Надувается и улетает шариком",
+   "en": "Blown up and gone like a balloon",
    "ms": 3200,
    "file": "balloon.lua",
    "preview": "preview/balloon.webp"
@@ -10,6 +11,7 @@
   {
    "name": "butterfly",
    "ru": "Улетает бабочкой",
+   "en": "Flies off as a butterfly",
    "ms": 3200,
    "file": "butterfly.lua",
    "preview": "preview/butterfly.webp"
@@ -17,6 +19,7 @@
   {
    "name": "campfire",
    "ru": "Сгорает в костре",
+   "en": "Burnt in a campfire",
    "ms": 2700,
    "file": "campfire.lua",
    "preview": "preview/campfire.webp"
@@ -24,6 +27,7 @@
   {
    "name": "cloud",
    "ru": "Набегает облако",
+   "en": "A cloud rolls in",
    "ms": 2600,
    "file": "cloud.lua",
    "preview": "preview/cloud.webp"
@@ -31,6 +35,7 @@
   {
    "name": "cloud_rose",
    "ru": "Закатное облако",
+   "en": "A sunset cloud",
    "ms": 2800,
    "file": "cloud_rose.lua",
    "preview": "preview/cloud_rose.webp"
@@ -38,6 +43,7 @@
   {
    "name": "curtain",
    "ru": "Театральный занавес",
+   "en": "Theater curtain",
    "ms": 2900,
    "file": "curtain.lua",
    "preview": "preview/curtain.webp"
@@ -45,6 +51,7 @@
   {
    "name": "dragon",
    "ru": "Огнедышащий дракон",
+   "en": "Fire-breathing dragon",
    "ms": 3800,
    "file": "dragon.lua",
    "preview": "preview/dragon.webp"
@@ -52,6 +59,7 @@
   {
    "name": "film_melt",
    "ru": "Плёнка плавится от лампы",
+   "en": "Film melts in the lamp",
    "ms": 3200,
    "file": "film_melt.lua",
    "preview": "preview/film_melt.webp"
@@ -59,6 +67,7 @@
   {
    "name": "film_run",
    "ru": "Плёнка убегает",
+   "en": "Film runs away",
    "ms": 2600,
    "file": "film_run.lua",
    "preview": "preview/film_run.webp"
@@ -66,6 +75,7 @@
   {
    "name": "film_speed",
    "ru": "Проектор сбился со скорости",
+   "en": "The projector loses its pace",
    "ms": 3000,
    "file": "film_speed.lua",
    "preview": "preview/film_speed.webp"
@@ -73,6 +83,7 @@
   {
    "name": "film_tear",
    "ru": "Плёнка рвётся",
+   "en": "Film tears",
    "ms": 3000,
    "file": "film_tear.lua",
    "preview": "preview/film_tear.webp"
@@ -80,6 +91,7 @@
   {
    "name": "focus",
    "ru": "Теряет резкость и наводится заново",
+   "en": "Loses focus and finds it again",
    "ms": 2600,
    "file": "focus.lua",
    "preview": "preview/focus.webp"
@@ -87,6 +99,7 @@
   {
    "name": "gold_rain",
    "ru": "Золотой дождь",
+   "en": "Golden rain",
    "ms": 3000,
    "file": "gold_rain.lua",
    "preview": "preview/gold_rain.webp"
@@ -94,6 +107,7 @@
   {
    "name": "hyperspace",
    "ru": "Прыжок в гиперпространство",
+   "en": "Jump to hyperspace",
    "ms": 3200,
    "file": "hyperspace.lua",
    "preview": "preview/hyperspace.webp"
@@ -101,6 +115,7 @@
   {
    "name": "iris",
    "ru": "Диафрагма фотоаппарата",
+   "en": "Camera iris",
    "ms": 2300,
    "file": "iris.lua",
    "preview": "preview/iris.webp"
@@ -108,6 +123,7 @@
   {
    "name": "jaws",
    "ru": "Зубастая пасть",
+   "en": "Toothy jaws",
    "ms": 2800,
    "file": "jaws.lua",
    "preview": "preview/jaws.webp"
@@ -115,6 +131,7 @@
   {
    "name": "kaleidoscope",
    "ru": "Калейдоскоп",
+   "en": "Kaleidoscope",
    "ms": 3200,
    "file": "kaleidoscope.lua",
    "preview": "preview/kaleidoscope.webp"
@@ -122,6 +139,7 @@
   {
    "name": "meteor",
    "ru": "Удар метеорита",
+   "en": "Meteor strike",
    "ms": 3200,
    "file": "meteor.lua",
    "preview": "preview/meteor.webp"
@@ -129,6 +147,7 @@
   {
    "name": "munch",
    "ru": "Обжора и привидения",
+   "en": "The muncher and the ghosts",
    "ms": 3800,
    "file": "munch.lua",
    "preview": "preview/munch.webp"
@@ -136,6 +155,7 @@
   {
    "name": "runs_away",
    "ru": "Оживает и убегает",
+   "en": "Comes alive and runs away",
    "ms": 3400,
    "file": "runs_away.lua",
    "preview": "preview/runs_away.webp"
@@ -143,6 +163,7 @@
   {
    "name": "sakura",
    "ru": "Лепестки сакуры",
+   "en": "Cherry blossom petals",
    "ms": 3400,
    "file": "sakura.lua",
    "preview": "preview/sakura.webp"
@@ -150,6 +171,7 @@
   {
    "name": "salute",
    "ru": "Праздничный салют",
+   "en": "Fireworks",
    "ms": 3800,
    "file": "salute.lua",
    "preview": "preview/salute.webp"
@@ -157,6 +179,7 @@
   {
    "name": "sea_wave",
    "ru": "Смывает волной",
+   "en": "Washed away by a wave",
    "ms": 2700,
    "file": "sea_wave.lua",
    "preview": "preview/sea_wave.webp"
@@ -164,6 +187,7 @@
   {
    "name": "snowfall",
    "ru": "Засыпает снегом",
+   "en": "Buried in snow",
    "ms": 3400,
    "file": "snowfall.lua",
    "preview": "preview/snowfall.webp"
@@ -171,6 +195,7 @@
   {
    "name": "storm_cut",
    "ru": "Молния разрезает экран",
+   "en": "Lightning cuts the screen",
    "ms": 2800,
    "file": "storm_cut.lua",
    "preview": "preview/storm_cut.webp"
@@ -178,6 +203,7 @@
   {
    "name": "to_smoke",
    "ru": "Превращается в дым",
+   "en": "Turns into smoke",
    "ms": 2600,
    "file": "to_smoke.lua",
    "preview": "preview/to_smoke.webp"
@@ -185,6 +211,7 @@
   {
    "name": "tornado",
    "ru": "Уносит торнадо",
+   "en": "Carried off by a tornado",
    "ms": 3000,
    "file": "tornado.lua",
    "preview": "preview/tornado.webp"
@@ -192,6 +219,7 @@
   {
    "name": "tv_testcard",
    "ru": "Испытательная таблица",
+   "en": "TV test card",
    "ms": 3000,
    "file": "tv_testcard.lua",
    "preview": "preview/tv_testcard.webp"
@@ -199,6 +227,7 @@
   {
    "name": "tv_vhold",
    "ru": "Срыв развёртки",
+   "en": "Vertical hold lost",
    "ms": 2600,
    "file": "tv_vhold.lua",
    "preview": "preview/tv_vhold.webp"
@@ -206,6 +235,7 @@
   {
    "name": "ufo",
    "ru": "Похищает летающая тарелка",
+   "en": "Taken by a flying saucer",
    "ms": 3800,
    "file": "ufo.lua",
    "preview": "preview/ufo.webp"
@@ -213,6 +243,7 @@
   {
    "name": "wand",
    "ru": "Волшебная палочка",
+   "en": "Magic wand",
    "ms": 2700,
    "file": "wand.lua",
    "preview": "preview/wand.webp"
@@ -220,6 +251,7 @@
   {
    "name": "black_hole",
    "ru": "Чёрная дыра",
+   "en": "Black hole",
    "ms": 2000,
    "file": "black_hole.lua",
    "preview": "preview/black_hole.webp"
@@ -227,6 +259,7 @@
   {
    "name": "brick_wall",
    "ru": "Стена по кирпичику",
+   "en": "A wall, brick by brick",
    "ms": 2100,
    "file": "brick_wall.lua",
    "preview": "preview/brick_wall.webp"
@@ -234,6 +267,7 @@
   {
    "name": "cards_wave",
    "ru": "Плитки переворачиваются волной",
+   "en": "Tiles turn over in a wave",
    "ms": 1700,
    "file": "cards_wave.lua",
    "preview": "preview/cards_wave.webp"
@@ -241,6 +275,7 @@
   {
    "name": "confetti",
    "ru": "Хлопушка",
+   "en": "Party popper",
    "ms": 1800,
    "file": "confetti.lua",
    "preview": "preview/confetti.webp"
@@ -248,6 +283,7 @@
   {
    "name": "dust_both",
    "ru": "В пыль и обратно",
+   "en": "To dust and back",
    "ms": 2200,
    "file": "dust_both.lua",
    "preview": "preview/dust_both.webp"
@@ -255,6 +291,7 @@
   {
    "name": "dust_wind",
    "ru": "Пыль по ветру",
+   "en": "Dust in the wind",
    "ms": 1700,
    "file": "dust_wind.lua",
    "preview": "preview/dust_wind.webp"
@@ -262,6 +299,7 @@
   {
    "name": "galaxy",
    "ru": "Галактика",
+   "en": "Galaxy",
    "ms": 2400,
    "file": "galaxy.lua",
    "preview": "preview/galaxy.webp"
@@ -269,6 +307,7 @@
   {
    "name": "glass_break",
    "ru": "Разбитое стекло",
+   "en": "Broken glass",
    "ms": 1700,
    "file": "glass_break.lua",
    "preview": "preview/glass_break.webp"
@@ -276,6 +315,7 @@
   {
    "name": "glass_heal",
    "ru": "Стекло срастается",
+   "en": "Glass grows whole",
    "ms": 1900,
    "file": "glass_heal.lua",
    "preview": "preview/glass_heal.webp"
@@ -283,6 +323,7 @@
   {
    "name": "honeycomb_grow",
    "ru": "Соты вырастают",
+   "en": "Honeycombs grow",
    "ms": 1700,
    "file": "honeycomb_grow.lua",
    "preview": "preview/honeycomb_grow.webp"
@@ -290,6 +331,7 @@
   {
    "name": "leaves",
    "ru": "Сдувает ветром, как листья",
+   "en": "Blown away like leaves",
    "ms": 2300,
    "file": "leaves.lua",
    "preview": "preview/leaves.webp"
@@ -297,6 +339,7 @@
   {
    "name": "melt",
    "ru": "Плавится",
+   "en": "Melts",
    "ms": 1800,
    "file": "melt.lua",
    "preview": "preview/melt.webp"
@@ -304,6 +347,7 @@
   {
    "name": "puzzle_fall",
    "ru": "Пазлы осыпаются вниз",
+   "en": "Jigsaw pieces fall",
    "ms": 1900,
    "file": "puzzle_fall.lua",
    "preview": "preview/puzzle_fall.webp"
@@ -311,6 +355,7 @@
   {
    "name": "puzzle_rain",
    "ru": "Пазлы слетаются сверху",
+   "en": "Jigsaw pieces fly in from above",
    "ms": 2100,
    "file": "puzzle_rain.lua",
    "preview": "preview/puzzle_rain.webp"
@@ -318,6 +363,7 @@
   {
    "name": "puzzle_table",
    "ru": "Пазл со стола",
+   "en": "A jigsaw on the table",
    "ms": 2400,
    "file": "puzzle_table.lua",
    "preview": "preview/puzzle_table.webp"
@@ -325,6 +371,7 @@
   {
    "name": "sand_fall",
    "ru": "Осыпается песком",
+   "en": "Crumbles to sand",
    "ms": 1700,
    "file": "sand_fall.lua",
    "preview": "preview/sand_fall.webp"
@@ -332,6 +379,7 @@
   {
    "name": "sand_rise",
    "ru": "Песок собирает новый экран",
+   "en": "Sand builds the next screen",
    "ms": 1800,
    "file": "sand_rise.lua",
    "preview": "preview/sand_rise.webp"
@@ -339,6 +387,7 @@
   {
    "name": "smoke_up",
    "ru": "Уходит дымом",
+   "en": "Goes up in smoke",
    "ms": 1900,
    "file": "smoke_up.lua",
    "preview": "preview/smoke_up.webp"
@@ -346,6 +395,7 @@
   {
    "name": "tornado_dust",
    "ru": "Пыльный смерч",
+   "en": "Dust devil",
    "ms": 2600,
    "file": "tornado_dust.lua",
    "preview": "preview/tornado_dust.webp"
@@ -353,6 +403,7 @@
   {
    "name": "whirlpool",
    "ru": "Осколки в водоворот",
+   "en": "Shards in a whirlpool",
    "ms": 2000,
    "file": "whirlpool.lua",
    "preview": "preview/whirlpool.webp"
@@ -360,6 +411,7 @@
   {
    "name": "burn_center",
    "ru": "Прогорает от середины",
+   "en": "Burnt through from the middle",
    "ms": 2300,
    "file": "burn_center.lua",
    "preview": "preview/burn_center.webp"
@@ -367,6 +419,7 @@
   {
    "name": "burn_corner",
    "ru": "Горит с угла",
+   "en": "Fire from a corner",
    "ms": 2300,
    "file": "burn_corner.lua",
    "preview": "preview/burn_corner.webp"
@@ -374,6 +427,7 @@
   {
    "name": "burn_side",
    "ru": "Огонь сбоку",
+   "en": "Fire from the side",
    "ms": 2100,
    "file": "burn_side.lua",
    "preview": "preview/burn_side.webp"
@@ -381,6 +435,7 @@
   {
    "name": "dissolve",
    "ru": "Растворяется облаком",
+   "en": "Dissolves like a cloud",
    "ms": 1700,
    "file": "dissolve.lua",
    "preview": "preview/dissolve.webp"
@@ -388,6 +443,7 @@
   {
    "name": "dream",
    "ru": "Сон: светлое уходит первым",
+   "en": "A dream: the bright goes first",
    "ms": 1800,
    "file": "dream.lua",
    "preview": "preview/dream.webp"
@@ -395,6 +451,7 @@
   {
    "name": "drop",
    "ru": "Капля",
+   "en": "A drop",
    "ms": 1600,
    "file": "drop.lua",
    "preview": "preview/drop.webp"
@@ -402,6 +459,7 @@
   {
    "name": "electric",
    "ru": "Электрический разряд",
+   "en": "Electric discharge",
    "ms": 1500,
    "file": "electric.lua",
    "preview": "preview/electric.webp"
@@ -409,6 +467,7 @@
   {
    "name": "frost",
    "ru": "Иней",
+   "en": "Frost",
    "ms": 2100,
    "file": "frost.lua",
    "preview": "preview/frost.webp"
@@ -416,6 +475,7 @@
   {
    "name": "heart",
    "ru": "Сердце",
+   "en": "Heart",
    "ms": 1600,
    "file": "heart.lua",
    "preview": "preview/heart.webp"
@@ -423,6 +483,7 @@
   {
    "name": "portal",
    "ru": "Портал",
+   "en": "Portal",
    "ms": 2100,
    "file": "portal.lua",
    "preview": "preview/portal.webp"
@@ -430,6 +491,7 @@
   {
    "name": "spiral_draw",
    "ru": "Спираль",
+   "en": "Spiral",
    "ms": 1800,
    "file": "spiral_draw.lua",
    "preview": "preview/spiral_draw.webp"
@@ -437,6 +499,7 @@
   {
    "name": "star",
    "ru": "Звезда",
+   "en": "Star",
    "ms": 1500,
    "file": "star.lua",
    "preview": "preview/star.webp"
@@ -444,6 +507,7 @@
   {
    "name": "to_black",
    "ru": "Через темноту",
+   "en": "Through the dark",
    "ms": 1300,
    "file": "to_black.lua",
    "preview": "preview/to_black.webp"
@@ -451,6 +515,7 @@
   {
    "name": "to_white",
    "ru": "Через белый свет",
+   "en": "Through white light",
    "ms": 1300,
    "file": "to_white.lua",
    "preview": "preview/to_white.webp"
@@ -458,6 +523,7 @@
   {
    "name": "fireflies",
    "ru": "Светлячки рисуют новый экран",
+   "en": "Fireflies draw the next screen",
    "ms": 2800,
    "file": "fireflies.lua",
    "preview": "preview/fireflies.webp"
@@ -465,6 +531,7 @@
   {
    "name": "magic_hue",
    "ru": "Волшебство по цветам",
+   "en": "Magic by color",
    "ms": 2400,
    "file": "magic_hue.lua",
    "preview": "preview/magic_hue.webp"
@@ -472,6 +539,7 @@
   {
    "name": "magic_light",
    "ru": "Волшебство: точки становятся новым экраном",
+   "en": "Magic: the dots become the next screen",
    "ms": 2300,
    "file": "magic_light.lua",
    "preview": "preview/magic_light.webp"
@@ -479,6 +547,7 @@
   {
    "name": "magic_pixels",
    "ru": "Волшебные пиксели",
+   "en": "Magic pixels",
    "ms": 2300,
    "file": "magic_pixels.lua",
    "preview": "preview/magic_pixels.webp"
@@ -486,6 +555,7 @@
   {
    "name": "pixel_rain",
    "ru": "Пиксели перекрашиваются сверху вниз",
+   "en": "Pixels change color from the top down",
    "ms": 2300,
    "file": "pixel_rain.lua",
    "preview": "preview/pixel_rain.webp"
@@ -493,6 +563,7 @@
   {
    "name": "pixel_wave",
    "ru": "Волна пикселей от середины",
+   "en": "A wave of pixels from the middle",
    "ms": 2400,
    "file": "pixel_wave.lua",
    "preview": "preview/pixel_wave.webp"
@@ -500,6 +571,7 @@
   {
    "name": "dive",
    "ru": "Полёт сквозь экран",
+   "en": "Flight through the screen",
    "ms": 1300,
    "file": "dive.lua",
    "preview": "preview/dive.webp"
@@ -507,6 +579,7 @@
   {
    "name": "old_tv",
    "ru": "Старый телевизор выключается",
+   "en": "An old TV switches off",
    "ms": 1300,
    "file": "old_tv.lua",
    "preview": "preview/old_tv.webp"
@@ -514,6 +587,7 @@
   {
    "name": "slide_down",
    "ru": "Сдвиг вниз с отскоком",
+   "en": "Slides down with a bounce",
    "ms": 1500,
    "file": "slide_down.lua",
    "preview": "preview/slide_down.webp"
@@ -521,6 +595,7 @@
   {
    "name": "slide_left",
    "ru": "Сдвиг влево",
+   "en": "Slides left",
    "ms": 1000,
    "file": "slide_left.lua",
    "preview": "preview/slide_left.webp"
@@ -528,6 +603,7 @@
   {
    "name": "slide_right",
    "ru": "Сдвиг вправо",
+   "en": "Slides right",
    "ms": 1000,
    "file": "slide_right.lua",
    "preview": "preview/slide_right.webp"
@@ -535,6 +611,7 @@
   {
    "name": "slide_up",
    "ru": "Сдвиг вверх",
+   "en": "Slides up",
    "ms": 1000,
    "file": "slide_up.lua",
    "preview": "preview/slide_up.webp"
@@ -542,6 +619,7 @@
   {
    "name": "twirl",
    "ru": "Скручивается",
+   "en": "Twirls",
    "ms": 1700,
    "file": "twirl.lua",
    "preview": "preview/twirl.webp"
@@ -549,6 +627,7 @@
   {
    "name": "under_water",
    "ru": "Под водой",
+   "en": "Under water",
    "ms": 1700,
    "file": "under_water.lua",
    "preview": "preview/under_water.webp"
@@ -556,6 +635,7 @@
   {
    "name": "cube_down",
    "ru": "Куб через верх",
+   "en": "A cube, over the top",
    "ms": 1400,
    "file": "cube_down.lua",
    "preview": "preview/cube_down.webp"
@@ -563,6 +643,7 @@
   {
    "name": "cube_side",
    "ru": "Куб вбок",
+   "en": "A cube, sideways",
    "ms": 1400,
    "file": "cube_side.lua",
    "preview": "preview/cube_side.webp"
@@ -570,6 +651,7 @@
   {
    "name": "page_turn",
    "ru": "Страница перелистывается",
+   "en": "A page turns",
    "ms": 1500,
    "file": "page_turn.lua",
    "preview": "preview/page_turn.webp"
@@ -577,6 +659,7 @@
   {
    "name": "page_up",
    "ru": "Лист отрывного календаря",
+   "en": "A leaf of a tear-off calendar",
    "ms": 1500,
    "file": "page_up.lua",
    "preview": "preview/page_up.webp"

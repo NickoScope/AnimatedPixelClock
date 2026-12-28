@@ -1,5 +1,6 @@
 -- @name snowfall
 -- @ru Засыпает снегом
+-- @en Buried in snow
 PERIOD = 3.4
 MOOD = "ice"
 local F = [[

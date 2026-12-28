@@ -1,5 +1,6 @@
 -- @name glass_break
 -- @ru Разбитое стекло
+-- @en Broken glass
 PERIOD = 1.7
 local change = {
   kind = "pieces", cut = "shard", size = 13, order = "center", ox = 0.4, oy = 0.4, spread = 0.3,

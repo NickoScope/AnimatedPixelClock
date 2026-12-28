@@ -1,5 +1,6 @@
 -- @name munch
 -- @ru Обжора и привидения
+-- @en The muncher and the ghosts
 PERIOD = 3.8
 MOOD = "blip"
 local F = [[

@@ -1,5 +1,6 @@
 -- @name to_smoke
 -- @ru Превращается в дым
+-- @en Turns into smoke
 PERIOD = 2.6
 MOOD = "sand"
 local F = [[

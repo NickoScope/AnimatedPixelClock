@@ -1,5 +1,6 @@
 -- @name dragon
 -- @ru Огнедышащий дракон
+-- @en Fire-breathing dragon
 PERIOD = 3.8
 MOOD = "fire"
 local F = [[

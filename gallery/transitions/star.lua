@@ -1,5 +1,6 @@
 -- @name star
 -- @ru Звезда
+-- @en Star
 -- @plain
 PERIOD = 1.5
 local change = {

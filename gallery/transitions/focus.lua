@@ -1,5 +1,6 @@
 -- @name focus
 -- @ru Теряет резкость и наводится заново
+-- @en Loses focus and finds it again
 PERIOD = 2.6
 MOOD = "lens"
 local function smooth(x) x = math.max(0, math.min(1, x)) return x * x * (3 - 2 * x) end

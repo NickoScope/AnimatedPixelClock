@@ -1,5 +1,6 @@
 -- @name tv_testcard
 -- @ru Испытательная таблица
+-- @en TV test card
 PERIOD = 3
 MOOD = "tube"
 local F = [[

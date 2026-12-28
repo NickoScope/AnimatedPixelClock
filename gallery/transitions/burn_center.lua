@@ -1,5 +1,6 @@
 -- @name burn_center
 -- @ru Прогорает от середины
+-- @en Burnt through from the middle
 PERIOD = 2.3
 local change = {
   kind = "mask", order = "center", noise = 0.45, soft = 0.02,

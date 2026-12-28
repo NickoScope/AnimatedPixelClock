@@ -1,5 +1,6 @@
 -- @name film_melt
 -- @ru Плёнка плавится от лампы
+-- @en Film melts in the lamp
 PERIOD = 3.2
 MOOD = "film"
 -- the strip: pictures of 64 lines with 6 between them, holes at both sides, a lamp that flickers, scratches, dust

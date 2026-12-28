@@ -1,5 +1,6 @@
 -- @name hyperspace
 -- @ru Прыжок в гиперпространство
+-- @en Jump to hyperspace
 PERIOD = 3.2
 MOOD = "jump"
 CLIMAX = .72

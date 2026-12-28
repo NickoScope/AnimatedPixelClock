@@ -1,5 +1,6 @@
 -- @name butterfly
 -- @ru Улетает бабочкой
+-- @en Flies off as a butterfly
 PERIOD = 3.2
 MOOD = "magic"
 local F = [[

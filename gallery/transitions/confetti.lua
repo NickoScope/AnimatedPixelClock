@@ -1,5 +1,6 @@
 -- @name confetti
 -- @ru Хлопушка
+-- @en Party popper
 PERIOD = 1.8
 local change = {
   kind = "pieces", cut = "grid", size = 8, order = "together", burst = 70, gravity = 60, lift = 26,
