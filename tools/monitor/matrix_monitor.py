@@ -5,7 +5,7 @@
     matrix_monitor.py test start "what" | test stop    Claude tries something: that time is counted apart from the owner's own
     matrix_monitor.py report [hours]    print the report of the last 24 hours (or so many)
 
-Reads only: /api/info, /api/sense, /api/log, /api/panel, /api/knob, /api/ir, all open on the home network, and pings the panel and the router, so that a bad
+Reads only: /api/info, /api/sense, /api/log, /api/panel, /api/knob, /api/ir and, every two minutes, every part of the panel (rounds()), all open on the home network, and pings the panel and the router, so that a bad
 network can be told from a bad panel. Everything is kept in ~/matrix-monitor:
     data/<day>.jsonl[.gz]   every look, whole            log/<day>.txt[.gz]   the panel's own log
     use/<day>.jsonl[.gz]    which screen was on, a glance every half a minute, and by whose hand
@@ -103,6 +103,96 @@ class Watch:
             if w["ap"] != wa["ap"]: self.event("wifi", "точка доступа %s (канал %s) → %s (канал %s)" % (wa["ap"], wa["channel"], w["ap"], w["channel"]))
             if w["drops"] > wa["drops"]: self.event("wifi", "обрывы Wi-Fi: +%d, код причины %s" % (w["drops"] - wa["drops"], w["dropWhy"]))
 
+    def rounds(self, whole=True):
+        """Every part that can be judged by reading alone, every other minute; whole: the heavy ones too, once in ten. Bad twice running: an event; well again: another."""
+        J = lambda p: js(get(p)[0]); s = self.__dict__.setdefault("ck", {"seen": {}, "old": {}}); old = s["old"]; R = []
+        def check(name, *what):
+            """what: functions giving (good?, words); a question that is not answered is bad too"""
+            for w in what:
+                try: good, words = w()
+                except Exception as e: good, words = False, "не отвечает: " + type(e).__name__
+                R.append((name, bool(good), str(words))); time.sleep(.5)
+        def least(key, n):                              # must not grow less than it has been
+            most = max(n, old.get(key, 0)); old[key] = most; return n >= most, "%d" % n + ("" if n >= most else ", было %d" % most)
+        def grows(key, n, most):                        # may not grow faster than so many in a round
+            was = old.get(key, n); old[key] = n; return n - was <= most, "с прошлой проверки +%d" % max(0, n - was)
+        def clock():
+            d = J("/api/worldclock")["utc"] - time.time(); return abs(d) < 6, "расхождение %d с" % round(d)
+        def screen():
+            d = J("/api/status"); return d["displayOn"] or d["scheduledOff"] or d["forcedOff"], "горит" if d["displayOn"] else "выключен по расписанию" if d["scheduledOff"] else "выключен рукой" if d["forcedOff"] else "ПОГАС"
+        def pages():
+            p = J("/api/panel"); return least("pages", len(p["pages"]))
+        def card():
+            c = J("/api/clips")["card"]; return c["mounted"] and c["freeKB"] > 500000, "свободно %.1f ГБ" % (c["freeKB"] / 1048576) if c["mounted"] else "не подключена"
+        def sound():
+            d = J("/api/sound")["state"]; old["snd"] = d; return not d["codecMissing"], "микросхема отвечает" if not d["codecMissing"] else "микросхема не отвечает"
+        def bank(): return old["snd"].get("recorded"), "в памяти" if old["snd"].get("recorded") else "нет, тембры считаются"
+        def gaps(): return grows("gaps", old["snd"].get("gaps") or 0, 20)
+        def ma():
+            m = old["snd"].get("ma") or {}; return m.get("up") or not m.get("on"), "на связи" if m.get("up") else "выключен" if not m.get("on") else "нет связи"
+        def agent():
+            a = J("/api/agent"); bad = [x for x, k in (("нет ключа", "key"), ("нет PIN", "pin"), ("не загружен", "loaded")) if not a.get(k)]
+            return not bad, ", ".join(bad) or "готов, вопросов сегодня %s из %s, $%.2f" % (a["asks"], a["asksMax"], a["usd"])
+        def bridge(p):
+            def one(): d = J(p); return d["bridge"] == "online", "мост " + ("на связи" if d["bridge"] == "online" else str(d["bridge"]))
+            return one
+        def fails(p):
+            def one(): d = J(p)["direct"]; g, w = grows(p, d["fails"], 3); return g and d["built"], "отказов " + w
+            return one
+        def home():
+            d = J("/api/home"); b, c = d["bus"], d["climate"]; old["clim"] = c; return b["up"] or not b["set"], "MQTT на связи" if b["up"] else "MQTT нет связи"
+        def climate():
+            c = old["clim"]; return c.get("there"), "%s °C, %s %%" % (c.get("t"), c.get("rh")) if c.get("there") else "датчик не отвечает"
+        def ir(): d = J("/api/ir"); return d["receiver"] == "listening" or not d["enabled"], d["receiver"]
+        def lua(): return least("lua", len(J("/api/lua")["effects"]))
+        def transit(): return least("transit", len(J("/api/transit")["list"]))
+        def sites():
+            bad = []
+            for u in ("/", "/agent", "/sound", "/sd", "/tasks", "/links", "/transit", "/home", "/sense"):
+                try:
+                    if len(get(u)[0]) < 500: bad.append(u)
+                except Exception: bad.append(u)
+                time.sleep(.5)
+            return not bad, "все 9 открываются" if not bad else "не открываются: " + " ".join(bad)
+        check("Часы: точное время", clock); check("Экран", screen); check("Страниц на панели", pages); check("SD-карта", card)
+        check("Звук", sound); check("Живые инструменты", bank); check("Разрывы звука", gaps); check("Music Assistant", ma); check("Агент", agent)
+        check("Биржа", bridge("/api/market")); check("Медиаплеер", bridge("/api/media")); check("Поезда", fails("/api/railboard")); check("Рейсы", fails("/api/flightboard"))
+        check("Яхты", lambda: (J("/api/yachtradar")["keyPresent"], "ключ на месте")); check("Дом и MQTT", home); check("Датчик климата", climate); check("ИК-пульт", ir)
+        
+        if whole: check("Экраны Lua", lua); check("Смены экранов", transit); check("Страницы в браузере", sites)
+        now = int(time.time()); seen = s["seen"]
+        for name, good, words in R:
+            c = seen.setdefault(name, {"bad": 0, "told": False, "since": now})
+            if good:
+                if c["told"]: self.event("check", "%s: снова в порядке (%s)" % (name, words)); c["since"] = now
+                c["bad"] = 0; c["told"] = False
+            else:
+                c["bad"] += 1
+                if c["bad"] == 1: c["first"] = now
+                if c["bad"] == 2 and not c["told"]: c["told"] = True; c["since"] = c["first"]; self.event("check", "%s: НЕ В ПОРЯДКЕ, %s" % (name, words))
+            c["words"] = words
+        (HOME / "checks.json").write_text(json.dumps({"t": now, "rows": [[n, "НЕТ" if seen[n]["told"] else "проверяю" if seen[n]["bad"] else "да", seen[n]["words"], seen[n]["since"]] for n in seen]}, ensure_ascii=False), encoding="utf-8")
+
+    def night(self):
+        """The night's clock and the instruments: twice the panel stood all night on another page (27 and 28 Dec 2026)."""
+        n = js(get("/api/night")[0]); m = time.localtime(); m = m.tm_hour * 60 + m.tm_min
+        a, b = (int(x[:2]) * 60 + int(x[3:]) for x in (n["from"], n["to"])); inside = n["on"] and (a <= m < b if a < b else m >= a or m < b)
+        s = self.__dict__.setdefault("nt", {"off": None, "told": False, "was": None, "rec": None, "recOff": 0})
+        if inside and not n["now"]:
+            s["off"] = s["off"] or time.time()
+            if time.time() - s["off"] > 420 and not s["told"]:
+                k = js(get("/api/knob")[0]).get("stats", {}); p = js(get("/api/panel")[0]).get("now", {}); touched = (k.get("agoMs") or 0) / 60000
+                if touched > 6: s["told"] = True; self.event("night", "ночных часов нет уже %d мин, на экране %s, ручку не трогали %d мин" % ((time.time() - s["off"]) / 60, p.get("name"), touched))
+        else:
+            if s["told"]: self.event("night", "ночные часы вернулись" if inside else "ночь кончилась, часы так и не вернулись")
+            s["off"] = None; s["told"] = False
+        if s["was"] is not None and n["now"] != s["was"] and abs((m - (a if n["now"] else b) + 720) % 1440 - 720) <= 3: self.event("night", "ночные часы на экране" if n["now"] else "утро: ночные часы ушли с экрана")
+        s["was"] = n["now"]
+        rec = js(get("/api/sound")[0])["state"].get("recorded"); s["recOff"] = 0 if rec else s["recOff"] + 1
+        if s["recOff"] == 3: self.event("sound", "живых инструментов в памяти панели нет: синтезатор считает тембры сам")
+        if rec and s["rec"] is False: self.event("sound", "живые инструменты снова в памяти панели")
+        if rec or s["recOff"] >= 3: s["rec"] = bool(rec)
+
     def use(self):
         """Which screen, and who put it there: the knob and the remote have counters, the carousel waits (holdS) after any hand."""
         t = time.time()
@@ -183,11 +273,16 @@ def report(hours=24, now=None):
                       (isinstance(S["dmaMin"], int) and S["dmaMin"] < 2000, "свободной памяти для Wi-Fi оставалось всего %s Б" % S["dmaMin"]), (S["wifiDrops"], "обрывов Wi-Fi: %s" % S["wifiDrops"]), (S["senseRestarts"], "перезапусков Sense: %s" % S["senseRestarts"]),
                       (S["netServed"] and S["netFailed"] / S["netServed"] > .05, "неудачных сетевых запросов: %s из %s" % (S["netFailed"], S["netServed"])), (isinstance(S["pingLoss"], float) and S["pingLoss"] > 3, "потери пинга до панели: %s%% (до роутера %s%%)" % (S["pingLoss"], S["gwLoss"]))):
         if bad: warn.append("- **" + text + "**")
+    K = None
+    try: K = json.loads((HOME / "checks.json").read_text(encoding="utf-8"))
+    except Exception: pass
+    if K: warn += ["- **%s: %s, с %s**" % (n, w, clock(t)) for n, g, w, t in K["rows"] if g == "НЕТ"]
     o.append("## На что смотреть\n\n" + ("\n".join(warn) if warn else "Всё в порядке: ни зависаний, ни отказов, ни обрывов.") + "\n")
     last = ok[-1]["info"] if ok else {}
     up = sum(r["info"]["uptime"] < 86400 * 30 for r in ok)
     o.append("## Коротко\n\n" + table(["Показатель", "Значение"], [["Прошивки за период", " → ".join(map(str, S["versions"]))], ["Работает без перезапуска", "%.1f ч" % (last.get("uptime", 0) / 3600)], ["Отвечала", "%s%% опросов" % S["answered"]], ["Перезапусков", S["restarts"]], ["Сигнал Wi-Fi, средний", "%s дБм" % S["rssi"]],
              ["Пинг панели, средний", "%s мс, потери %s%%" % (S["pingMs"], S["pingLoss"])], ["Память для Wi-Fi", "в среднем %s Б, в худший миг %s Б" % (S["dmaMean"], S["dmaMin"])], ["Отказов памяти", S["refusals"]], ["Сетевых запросов", "%s, из них неудачных %s" % (S["netServed"], S["netFailed"])], ["Прошивка Sense", last.get("link", {}).get("fw")], ["Sense работает", "%.1f ч" % ((last.get("link", {}).get("xiaoUpS") or 0) / 3600)]]))
+    if K: o.append("## Проверка всего, %s\n\n" % clock(K["t"]) + table(["Что", "В порядке", "Подробно"], [[n, g, w] for n, g, w, t in K["rows"]]))
     o.append("## События\n\n" + (table(["Когда", "Что"], [[clock(e["t"]), e["x"].replace("|", "/")] for e in ev[-150:]]) if ev else "Не было.\n"))
     H = collections.OrderedDict()
     for r in rows: H.setdefault(time.strftime("%d.%m %H", time.localtime(r["t"])), []).append(r)
@@ -266,6 +361,9 @@ def run():
         t = time.time()
         try:
             w.look(); w.use()
+            try: w.night() if not w.s["bad"] else None
+            except Exception as e: print(time.strftime("%F %T"), "night:", repr(e), flush=True)
+            if w.n % 2 == 0 and not w.s["bad"]: w.rounds(w.n % 10 == 6)
             if w.n % 10 == 1: (HOME / NAME).write_text(report(), encoding="utf-8")
             if time.strftime("%Y-%m-%d") != day: housekeeping(day); day = time.strftime("%Y-%m-%d")
             h = time.strftime("%F %H")
