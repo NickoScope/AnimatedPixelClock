@@ -12,6 +12,17 @@ has = {"px." + n for n in re.findall(r'\{"(\w+)", l_(?!snd)\w+\}', cpp)} | {"snd
 told = set(re.findall(r"\b((?:px|snd)\.\w+)", sdk))
 if has - told or told - has:
     sys.exit(f"sdk_check: not told {sorted(has - told)}, invented {sorted(told - has)}")
+# And every option a function reads from its table, every kind it knows, every field it gives
+OWN = {"O2"}                                                # the compiler's
+opts = {}
+for f in [ROOT / "src/lua/lua_px.cpp", *sorted((ROOT / "src/lua").glob("px_*.h"))]:
+    for n in re.findall(r'(?:getfield|setfield|opt\w*|num\w*|field\w*|integer\w*|flag\w*|str\w*|get\w*|req\w*|has\w*)\s*\([^()"]*"([A-Za-z]\w*)"', f.read_text(encoding="utf-8")):
+        opts.setdefault(n, f.name)
+for lst in re.findall(r'pxu_kinds\[\] = \{([^}]*)\}', (ROOT / "src/lua/px_remap.h").read_text(encoding="utf-8")):
+    opts.update({n: "px_remap.h" for n in re.findall(r'"(\w+)"', lst)})
+untold = sorted(f"{n} ({f})" for n, f in opts.items() if n not in OWN and not re.search(rf"(?<![A-Za-z_]){n}(?![A-Za-z_])", sdk))
+if len(opts) < 90 or untold:
+    sys.exit(f"sdk_check: options not told: {untold}, {len(opts)} read")
 # The tables of the panel's own data, told in 11.7
 tables = {"radar": "src/link/room_radar.cpp", "sky": "src/sky/sky_lua.cpp", "presence": "src/presence/presence_lua.cpp"}
 life = text[text.index("## 11.7 "):text.index("## 11.8 ")]
@@ -30,5 +41,5 @@ with tempfile.TemporaryDirectory() as d:
     f.write_text(lua, encoding="utf-8")
     r = subprocess.run([sys.executable, str(ROOT / "tools/claude_agent/host/scene_try.py"), str(f), *sys.argv[1:2]],
                        capture_output=True, text=True)
-print(f"sdk_check: {len(has)} functions, {len(tables)} tables, example {r.stdout.strip()}")
+print(f"sdk_check: {len(has)} functions, {len(opts)} options, {len(tables)} tables, example {r.stdout.strip()}")
 sys.exit(not r.stdout.startswith("OK"))
