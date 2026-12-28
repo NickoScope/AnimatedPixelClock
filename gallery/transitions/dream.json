@@ -1,0 +1,9 @@
+{
+ "name": "dream",
+ "ru": "Сон: светлое уходит первым",
+ "kind": "mask",
+ "order": "dark",
+ "soft": 0.35,
+ "via": "#FFF4E0",
+ "ms": 1800
+}

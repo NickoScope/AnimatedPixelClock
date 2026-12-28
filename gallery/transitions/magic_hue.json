@@ -1,0 +1,10 @@
+{
+ "name": "magic_hue",
+ "ru": "Волшебство по цветам",
+ "kind": "morph",
+ "by": "hue",
+ "arc": -14,
+ "order": "left",
+ "spread": 0.4,
+ "ms": 2400
+}

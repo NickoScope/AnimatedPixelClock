@@ -1,0 +1,8 @@
+{
+ "name": "pixel_wave",
+ "ru": "Волна пикселей от середины",
+ "kind": "mosaic",
+ "order": "center",
+ "spread": 0.5,
+ "ms": 2400
+}

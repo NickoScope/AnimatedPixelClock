@@ -1,0 +1,11 @@
+{
+ "name": "sakura",
+ "ru": "Лепестки сакуры",
+ "kind": "scene",
+ "scene": "snow",
+ "edge": [
+  "#FFB0D0"
+ ],
+ "mood": "airy",
+ "ms": 3400
+}

@@ -1,0 +1,7 @@
+{
+ "name": "to_smoke",
+ "ru": "Превращается в дым",
+ "kind": "scene",
+ "scene": "smoke",
+ "ms": 2600
+}

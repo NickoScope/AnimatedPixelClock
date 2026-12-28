@@ -20,6 +20,8 @@ former built-ins included.
 `tools/agent/gallery.py list` says what is here; `panel_effects` says what is on
 the panel.
 
+**How one screen turns into the next** has a gallery of its own: [transitions](transitions/README.md).
+
 ---
 
 ## AQUARIUM

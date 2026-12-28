@@ -1,0 +1,13 @@
+{
+ "name": "honeycomb_grow",
+ "ru": "Соты вырастают",
+ "kind": "pieces",
+ "cut": "hex",
+ "size": 14,
+ "order": "center",
+ "spread": 0.6,
+ "who": "in",
+ "scale": 0,
+ "ease": "back",
+ "ms": 1700
+}

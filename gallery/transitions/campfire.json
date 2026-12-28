@@ -1,0 +1,7 @@
+{
+ "name": "campfire",
+ "ru": "Сгорает в костре",
+ "kind": "scene",
+ "scene": "campfire",
+ "ms": 2700
+}

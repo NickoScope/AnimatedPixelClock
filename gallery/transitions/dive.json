@@ -1,0 +1,10 @@
+{
+ "name": "dive",
+ "ru": "Полёт сквозь экран",
+ "rare": true,
+ "kind": "warp",
+ "zoom": 5,
+ "split": 5,
+ "ease": "in",
+ "ms": 1300
+}

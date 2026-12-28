@@ -1,0 +1,8 @@
+{
+ "name": "dissolve",
+ "ru": "Растворяется облаком",
+ "kind": "mask",
+ "order": "noise",
+ "soft": 0.3,
+ "ms": 1700
+}

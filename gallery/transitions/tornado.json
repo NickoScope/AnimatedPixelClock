@@ -1,0 +1,7 @@
+{
+ "name": "tornado",
+ "ru": "Уносит торнадо",
+ "kind": "scene",
+ "scene": "twister",
+ "ms": 3000
+}

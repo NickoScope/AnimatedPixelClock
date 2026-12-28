@@ -1,0 +1,16 @@
+{
+ "name": "confetti",
+ "ru": "Хлопушка",
+ "kind": "pieces",
+ "cut": "grid",
+ "size": 8,
+ "order": "together",
+ "burst": 70,
+ "gravity": 60,
+ "lift": 26,
+ "jitter": 30,
+ "spin": 1.6,
+ "scale": 0.4,
+ "ease": "out",
+ "ms": 1800
+}

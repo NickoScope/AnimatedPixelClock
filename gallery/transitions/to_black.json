@@ -1,0 +1,9 @@
+{
+ "name": "to_black",
+ "ru": "Через темноту",
+ "rare": true,
+ "kind": "mask",
+ "order": "together",
+ "via": "#000000",
+ "ms": 1300
+}

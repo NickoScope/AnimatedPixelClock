@@ -1,0 +1,7 @@
+{
+ "name": "snowfall",
+ "ru": "Засыпает снегом",
+ "kind": "scene",
+ "scene": "snow",
+ "ms": 3400
+}

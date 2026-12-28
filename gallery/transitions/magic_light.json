@@ -1,0 +1,10 @@
+{
+ "name": "magic_light",
+ "ru": "Волшебство: точки становятся новым экраном",
+ "kind": "morph",
+ "by": "light",
+ "arc": 10,
+ "order": "center",
+ "spread": 0.35,
+ "ms": 2300
+}

@@ -1,0 +1,10 @@
+{
+ "name": "pixel_rain",
+ "ru": "Пиксели перекрашиваются сверху вниз",
+ "kind": "mosaic",
+ "size": 8,
+ "order": "up",
+ "noise": 0.3,
+ "spread": 0.55,
+ "ms": 2300
+}

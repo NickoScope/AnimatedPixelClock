@@ -1,0 +1,7 @@
+{
+ "name": "tv_testcard",
+ "ru": "Испытательная таблица",
+ "kind": "scene",
+ "scene": "testcard",
+ "ms": 3000
+}

@@ -1,0 +1,12 @@
+{
+ "name": "melt",
+ "ru": "Плавится",
+ "kind": "pieces",
+ "cut": "columns",
+ "size": 2,
+ "order": "noise",
+ "spread": 0.55,
+ "dy": 70,
+ "ease": "in",
+ "ms": 1800
+}

@@ -1,0 +1,15 @@
+{
+ "name": "frost",
+ "ru": "Иней",
+ "kind": "mask",
+ "order": "edge",
+ "noise": 0.55,
+ "soft": 0.1,
+ "edge": [
+  "#206090",
+  "#C0F0FF",
+  "#FFFFFF"
+ ],
+ "edgewidth": 0.12,
+ "ms": 2100
+}

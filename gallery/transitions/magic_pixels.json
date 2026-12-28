@@ -1,0 +1,8 @@
+{
+ "name": "magic_pixels",
+ "ru": "Волшебные пиксели",
+ "kind": "mosaic",
+ "order": "random",
+ "spread": 0.25,
+ "ms": 2300
+}
