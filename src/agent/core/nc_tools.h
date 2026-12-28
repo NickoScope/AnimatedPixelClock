@@ -21,13 +21,14 @@ typedef bool (*ToolFn)(ToolCtx &, Span in, Buf &out);
 enum class Risk : uint8_t {
     Unset,
     Read,        // только читает или показывает
+    Quiet,       // меняет своё, но хозяин об этом не просил: после чужого текста не спрашиваем, а просто не делаем
     Own,         // меняет своё: память, дела, настройки
     House,       // меняет что-то в доме
     Outward,     // уходит наружу: сообщение, публикация
     Money,       // тратит деньги
     Never        // сеть, ключи, обновление, сброс, удаление файлов: запрещено, и настройкой это не снять
 };
-enum { RISKS = 7 };
+enum { RISKS = 8 };
 enum class Right : uint8_t { Allow, Ask, Deny };
 
 struct ToolDef {

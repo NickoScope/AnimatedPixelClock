@@ -60,6 +60,10 @@ until the question has read a stranger's text: then a note, a setting or a devic
 minutes, once, in the same talk. The core reads the "да", not Claude. The camera and the microphone do not ask: they stay off.
 An errand has nobody to ask, so it is refused. Sound, drawings and changes of screens in a copy are free of this.
 
+**Two roads** (`src/net/road.h`). A question goes by the Sense's Wi-Fi first: it costs the panel no memory. The sending is
+timed, `[agent] 57344 B sent in ...` in the log; below 6 KB/s, or broken, the next one goes by the panel's own Wi-Fi, and the
+faster road is kept for ten minutes.
+
 **The price** of a question is counted by the core from what Anthropic reports, the cache apart; the day's sum is on `/agent`.
 
 **A photograph under the knob** (`photo_view.cpp`). A click on the answer's photograph opens the page PHOTO, turns zoom

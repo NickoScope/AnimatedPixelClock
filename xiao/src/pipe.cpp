@@ -23,6 +23,7 @@ std::atomic<uint32_t> s_to{0}, s_gave{0};      // come from the server; before s
 std::atomic<uint32_t> s_took{0}, s_sent{0};    // come from the panel; gone to the server
 std::atomic<uint8_t>  s_id{0}, s_is{lnk::PIPE_CALLING};
 std::atomic<bool>     s_want{false}, s_busy{false}, s_news{false};
+std::atomic<uint32_t> s_spare{0};              // the least of its stack that was ever left
 std::mutex s_lock;                             // s_host, s_why
 std::string s_host, s_why;
 uint16_t s_port = 0;
@@ -37,6 +38,7 @@ void over(uint8_t id, const char *why) {
 }
 
 void carry(uint8_t id) {
+  const HomeHold hold;
   std::string host, why;
   { std::lock_guard<std::mutex> g(s_lock); host = s_host; }
   const uint16_t port = s_port;
@@ -71,6 +73,7 @@ void work(void *) {
   while (s_want) {
     const uint8_t id = s_id;
     carry(id);
+    s_spare = uxTaskGetStackHighWaterMark(nullptr);
     while (ours(id)) delay(20);                // over: until it is let go
   }
   s_busy = false;
@@ -133,10 +136,12 @@ static void take(const lnk::Frame &f) {
 static void tick(uint32_t now) {
   static uint32_t saidMs = 0;
   static uint8_t was = 9;
+  static uint32_t spare = 0;
+  if (s_spare != spare) { spare = s_spare; const lnk::Value v[] = {value("stack", (float)spare, "B")}; self.values(v, 1); }
   if (s_want && now - s_setMs > lnk::kOrderLostMs) s_want = false;
   if (s_want && !s_busy) {
     s_busy = true;
-    if (xTaskCreatePinnedToCore(work, "pipe", 6144, nullptr, 2, nullptr, 0) != pdPASS) { s_busy = false; self.fault("no memory for a connection"); return; }
+    if (xTaskCreatePinnedToCore(work, "pipe", 8192, nullptr, 2, nullptr, 0) != pdPASS) { s_busy = false; self.fault("no memory for a connection"); return; }
   }
   if (s_want && ((s_news && now - saidMs >= 5) || now - saidMs >= 500)) {
     s_news = false;

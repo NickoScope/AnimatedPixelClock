@@ -201,6 +201,17 @@ struct Tls : Transport {
   bool testPiped = false;
 #endif
   bool fresh = false;                          // nothing has been written on this connection yet
+  // How fast this road takes a question (road.h). Only Claude's requests are big enough to say.
+  bool timed = false, bySense = false; uint32_t sentMs = 0, sentB = 0, heardMs = 0;
+  void went(float kbs) { if (timed && kbs <= 0) dbgLogf("[agent] the road by %s broke: %u B sent, %u ms\n", bySense ? "the Sense" : "its own Wi-Fi", (unsigned)sentB, (unsigned)(millis() - sentMs)); if (timed) road().note(bySense ? Road::SENSE : Road::OWN, kbs, millis()); timed = false; }
+  void sent() {                                  // the request is out: the answer is being waited for
+    if (!timed || heardMs) return;
+    heardMs = millis() | 1;
+    const uint32_t ring = bySense ? 16384 : 5744, ms = max<uint32_t>(millis() - sentMs, 1), b = sentB > ring ? sentB - ring : 0;      // these still wait here
+    const float k = b * 1000.0f / 1024 / ms;
+    dbgLogf("[agent] %u B sent in %u ms by %s, %.1f KB/s\n", (unsigned)sentB, (unsigned)ms, bySense ? "the Sense" : "its own Wi-Fi", k);
+    if (b > 15000) { went(k); timed = true; }
+  }
   void forget() { while (npics) { npics--; heap_caps_free(const_cast<uint8_t *>(pics[npics].p)); heap_caps_free(const_cast<char *>(pics[npics].words)); } psFree(servers); psFree(tools); servers = tools = nullptr; }
   bool online() override { return netWayOut(); }
   bool open(const char *host, uint16_t port, uint32_t ms) override {
@@ -209,7 +220,8 @@ struct Tls : Transport {
 #if defined(AGENT_TEST_HOST)
     if (!strcmp(host, "api.anthropic.com")) {
       c = new (std::nothrow) WiFiClient;
-      if (c && pipeCan() && pipeOpen(AGENT_TEST_HOST, AGENT_TEST_PORT, ms)) { delete c; c = new (std::nothrow) PlainPipe; testPiped = true; return c != nullptr; }
+      bySense = c && pipeCan() && road().pick(millis()) == Road::SENSE && pipeOpen(AGENT_TEST_HOST, AGENT_TEST_PORT, ms);
+      if (bySense) { delete c; c = new (std::nothrow) PlainPipe; testPiped = true; return c != nullptr; }
       return c && c->connect(AGENT_TEST_HOST, AGENT_TEST_PORT, (int32_t)ms);
     }
 #endif
@@ -218,7 +230,7 @@ struct Tls : Transport {
     if (!t) return false;
     t->setCACert(kAgentRootsPem);
     t->setHandshakeTimeout(ms / 1000 ? ms / 1000 : 1);
-    if (t->connect(host, port, (int32_t)ms)) { if (t->piped()) dbgLogf("[agent] %s: by the Sense\n", host); return true; }
+    if (t->connect(host, port, (int32_t)ms)) { if (t->piped()) dbgLogf("[agent] %s: by the Sense\n", host); bySense = t->piped(); return true; }
     char why[80] = "";
     t->lastError(why, sizeof why);
     dbgLogf("[agent] %s: no connection: %s\n", host, why);
@@ -230,6 +242,7 @@ struct Tls : Transport {
       const bool claude = n > 18 && !memcmp(p, "POST /v1/messages ", 18);
       with.begin(pics, claude ? npics : 0);
       talks = claude && servers && tools; over = false;
+      timed = claude; sentMs = millis(); sentB = 0; heardMs = 0;
       mcp.begin(talks ? servers : nullptr, tools);
       if (talks) back.begin();
     }
@@ -242,8 +255,8 @@ struct Tls : Transport {
     while (n) {
       for (int i = 0; i < 100 && heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA | MALLOC_CAP_8BIT) < kSendRoom; i++) vTaskDelay(pdMS_TO_TICKS(5));
       const size_t k = c ? c->write((const uint8_t *)p, n < 1024 ? n : 1024) : 0;
-      if (!k) return false;
-      p += k; n -= k;
+      if (!k) { went(0); return false; }
+      p += k; n -= k; sentB += k;
     }
     return true;
   }
@@ -261,11 +274,13 @@ struct Tls : Transport {
   char in[McpRecv::TAKES];
   int take(char *p, size_t cap, uint32_t ms) {
     const uint32_t t0 = millis();
+    sent();
     for (;;) {
       if (!c) return -1;
       const int a = c->available();
-      if (a > 0) return c->read((uint8_t *)p, (size_t)a < cap ? (size_t)a : cap);
-      if (!c->connected()) return -1;
+      if (a > 0) { heardMs = millis() | 1; return c->read((uint8_t *)p, (size_t)a < cap ? (size_t)a : cap); }
+      if (!c->connected()) { went(0); return -1; }              // the core stops by itself when it has heard the end
+      if (timed && millis() - heardMs > 25000) went(0);          // silence
       if (millis() - t0 >= ms) return 0;
       vTaskDelay(pdMS_TO_TICKS(5));
     }

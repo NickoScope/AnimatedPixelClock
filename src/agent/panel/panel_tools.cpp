@@ -275,7 +275,13 @@ static void fields(Span in, Buf &w) {
 static bool one_of(Span a, const char *const *l) { for (; *l; l++) if (json_is(a, *l)) return true; return false; }
 static Risk own(const char *what, Span in, Buf &w) { w.put(what); json_str(json_get(in, "action"), w); fields(in, w); return Risk::Own; }
 static Risk risk_memory(Span in, Buf &w) {
-    if (json_is(json_get(in, "action"), "save")) { w.put("запомнить: "); json_str(json_get(in, "fact"), w); return Risk::Own; }
+    if (json_is(json_get(in, "action"), "save")) {
+        w.put("запомнить: "); json_str(json_get(in, "fact"), w);
+        // Asked to remember, or Claude's own idea: "turn on some jazz" got a question about the taste for jazz (docs/58).
+        const char *p = g_asked, *e = p ? p + strlen(p) : nullptr; Word x;
+        while (p && next(p, e, x)) if (nc::in(x, "запомн* запиш* сохран* помни* отмет* забыва* забудь remember save note")) return Risk::Own;
+        return g_asked ? Risk::Quiet : Risk::Own;
+    }
     if (json_is(json_get(in, "action"), "forget")) { w.put("забыть запись "); w.put_i32(json_int(json_get(in, "id"), 0)); return Risk::Own; }
     return Risk::Read;
 }

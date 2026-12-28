@@ -5,5 +5,7 @@
 #include <string>
 #include "link_proto.h"
 
+// The network is in use: no looking round for a better access point meanwhile.
+struct HomeHold { HomeHold(); ~HomeHold(); };
 void homeTake(const lnk::Frame &f);
 bool homeOnline(const std::function<bool()> &want, std::string &why);    // waits for it, 12 s at the most; false: why not

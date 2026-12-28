@@ -1,6 +1,7 @@
 // The XIAO ESP32S3 Sense behind the panel: it senses and counts, the panel shows (docs/46).
 // Every part is a file that puts itself into the list (module.h). This one only walks the list.
 #include <Arduino.h>
+#include <esp_core_dump.h>
 #include <esp_system.h>
 #include "board.h"
 #include "module.h"
@@ -24,6 +25,19 @@ static void tellOf(Module *m) {
   m->changed = false;
 }
 
+// Where the last fall was. The chip keeps it in its flash by itself (the partition coredump); of which firmware the addresses are,
+// say the first letters of its SHA-256. For xtensa-esp32s3-elf-addr2line -pfiaC -e sense-VERSION.elf ADDRESSES.
+static void tellFall() {
+  esp_core_dump_summary_t *s = (esp_core_dump_summary_t *)calloc(1, sizeof *s);
+  if (s && esp_core_dump_image_check() == ESP_OK && esp_core_dump_get_summary(s) == ESP_OK) {
+    char t[lnk::kMaxSmall];
+    int n = snprintf(t, sizeof t, "fell in %.15s, cause %u, of %.8s:%08x", s->exc_task, (unsigned)s->ex_info.exc_cause, (const char *)s->app_elf_sha256, (unsigned)s->exc_pc);
+    for (uint32_t i = 0; i < s->exc_bt_info.depth && i < 11 && n < (int)sizeof t - 12; i++) n += snprintf(t + n, sizeof t - n, " %08x", (unsigned)s->exc_bt_info.bt[i]);
+    wireTell(t);
+  }
+  free(s);
+}
+
 void setup() {
   Serial.setRxBufferSize(4096);
   Serial.begin(115200);                      // its own USB-C, for a person or tools/link/bridge.py
@@ -41,7 +55,7 @@ void loop() {
   static uint32_t allAt = 0;
   const bool up = wireUp();
   static bool told = false;                  // why it started, for the panel's journal: on 2026-12-27 it did so by itself, and nobody knew why
-  if (up && !told) { told = true; char t[48]; snprintf(t, sizeof t, "started, reset reason %d", (int)esp_reset_reason()); wireTell(t); }
+  if (up && !told) { told = true; char t[48]; snprintf(t, sizeof t, "started, reset reason %d", (int)esp_reset_reason()); wireTell(t); tellFall(); }
   if (!wireBusy()) {
     const bool all = up && (!was || now - allAt >= 10000);       // everything when the panel is met, and every 10 s
     if (all) allAt = now;

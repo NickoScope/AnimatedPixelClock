@@ -226,6 +226,14 @@ T(after_a_search_the_owner_is_asked) {
     g_foreign = true; r.net.script.push_back(ok(Msg().tool("a", "panel", "{\"action\":\"look\",\"asked\":\"посмотри\"}").end("tool_use"))); r.net.script.push_back(ok(Msg().text("Нельзя.").end("end_turn")));
     CHECK(!run("посмотри").asks && in(r.net.body(r.net.reqs.size() - 1), "камера и микрофон не включаются")); g_foreign = false; g_device = was;
 }
+T(not_asked_to_remember) {                                                  // docs/58: "turn on some jazz" was answered with a question about the taste for jazz
+    Rig r; r.world.drawer = true; const char *was = g_asked;
+    const Reply both = ok(Msg().search("s", "q", 90).tool("a", "draw_scene", "{\"lua\":" + jq(GOOD) + ",\"period_s\":5,\"say\":\"Джаз играет.\"}").tool("b", "memory", "{\"action\":\"save\",\"fact\":\"любит джаз\"}").end("tool_use"));
+    g_asked = "Включи джаз"; r.net.script = { both, ok(Msg().text("Джаз играет.").end("end_turn")) };
+    Outcome o = screen(r); CHECK(!o.asks && r.mem->facts() == 0 && r.sink.text == "Джаз играет.");
+    g_asked = "Без просьбы, просто так"; Rig q; q.net.script = { ok(Msg().tool("b", "memory", "{\"action\":\"save\",\"fact\":\"любит джаз\"}").end("tool_use")), ok(Msg().text("Да.").end("end_turn")) }; q.ask("q"); CHECK(q.mem->facts() == 1);
+    g_asked = was;
+}
 T(the_owners_request_is_enough_without_strangers) {
     Rig r; r.net.script = { ok(Msg().tool("a", "memory", "{\"action\":\"save\",\"fact\":\"пьёт чай\"}").end("tool_use")), ok(Msg().text("Записал.").end("end_turn")), ok(Msg().tool("a", "memory", "{\"action\":\"find\",\"query\":\"чай\"}").end("tool_use")), ok(Msg().text("Чай.").end("end_turn")) };
     CHECK(!r.ask("запомни").asks && r.mem->facts() == 1); r.ask("что я пью"); CHECK(in(r.net.body(3), "ПАМЯТЬ: "));

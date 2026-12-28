@@ -10,7 +10,7 @@ It says HELLO with the build that is inside the panel's firmware, so that no upd
 answers the orders for a photo with PHOTO.jpg, and for a film with a few bytes and a clip of its small copies
 (SMALL.jpg beside it, 128 x 64, if there is one). A recording (rec) is the file FAKE_WAV, 16 kHz mono, given back after its own length.
 No camera and no microphone are behind it. With FAKE_RADIO=1 it holds a station as xiao/src/radio.cpp does; FAKE_RADIO=0.02
-loses that part of the pieces on the way. FAKE_MOTION=30: at 30 s the camera sees five seconds of movement. FAKE_RADAR=1: a radar, twenty seconds with somebody and twenty without. With FAKE_PIPE=1 it carries a connection as xiao/src/pipe.cpp does; a part of 1 loses frames too."""
+loses that part of the pieces on the way. FAKE_MOTION=30: at 30 s the camera sees five seconds of movement. FAKE_RADAR=1: a radar, twenty seconds with somebody and twenty without. FAKE_AIR=FILE: the pipe takes so many KB/s up as the file says. With FAKE_PIPE=1 it carries a connection as xiao/src/pipe.cpp does; a part of 1 loses frames too."""
 import hashlib, os, pathlib, random, socket, struct, sys, threading, time, urllib.request
 
 def crc(b, c=0xFFFF):
@@ -66,7 +66,7 @@ class Station:                                   # the address is called, the ti
 pipes, pipe = os.environ.get("FAKE_PIPE"), None
 class Pipe:                                      # one connection, both ways
     def __init__(self, i, host, port):
-        self.id, self.state, self.why, self.got, self.took, self.on, self.said, self.c = i, 0, "", bytearray(), 0, True, 0, None
+        self.id, self.state, self.why, self.got, self.took, self.on, self.said, self.c = i, 0, "", bytearray(), 0, True, 0, None; self.born = time.time()
         threading.Thread(target=self.run, args=(host, port), daemon=True).start()
     def run(self, host, port):
         try: self.c = socket.create_connection((host, port), 8); self.c.settimeout(None)
@@ -78,6 +78,10 @@ class Pipe:                                      # one connection, both ways
         self.state = 2
     def drop(self): self.on = False; self.c and self.c.close()
     def say(self): return pack(14, struct.pack("<BBII", self.id, self.state, self.took, len(self.got)) + self.why.encode()[:120])
+def air_took(p):                               # FAKE_AIR=FILE: so many KB/s go up by this air, read anew each time; 0: nothing
+    f = os.environ.get("FAKE_AIR")
+    if not f: return False
+    return p.took > float(pathlib.Path(f).read_text()) * 1024 * (time.time() - p.born)
 def gone(): return random.random() < (float(pipes) if float(pipes) < 1 else 0)
 old, fw = os.environ.get("FAKE_OLD"), None
 if old: build = b"another!"
@@ -153,7 +157,7 @@ while time.time() - t0 < secs:
                 elif not pipe or pipe.id != i or not pipe.on: pipe and pipe.drop(); pipe = Pipe(i, d[4:].decode(), port); print(f"{now - t0:6.1f} pipe {i} to {d[4:].decode()}:{port}", flush=True)
             elif t == 29 and pipe and d[0] == pipe.id and pipe.c and not gone():
                 at = struct.unpack("<I", d[1:5])[0]
-                if at == pipe.took: pipe.took += len(d) - 5; seen += d[5:]; pipe.c.sendall(d[5:])
+                if at == pipe.took and not air_took(pipe): pipe.took += len(d) - 5; seen += d[5:]; pipe.c.sendall(d[5:])
                 more += pipe.say()
             elif t == 30 and pipe and d[0] == pipe.id and not gone():
                 at = struct.unpack("<I", d[1:5])[0]

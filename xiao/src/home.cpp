@@ -1,6 +1,7 @@
 #include "home.h"
 #include <Arduino.h>
 #include <WiFi.h>
+#include <esp_wifi.h>
 #include <atomic>
 #include <mutex>
 #include "ap_choice.h"
@@ -11,6 +12,7 @@ lnk::Net s_net = {};
 std::string s_why = "Sense ждёт имя сети";
 std::atomic<uint8_t> s_reason{0};              // why the Wi-Fi let go last (wifi_err_reason_t)
 std::atomic<bool> s_task{false}, s_anew{false};
+std::atomic<int> s_held{0};
 void tell(const char *t) { std::lock_guard<std::mutex> g(s_lock); s_why = t; }
 
 // A home has several points of one name: the strongest first, but one that has just refused goes behind the others.
@@ -23,6 +25,7 @@ bool join() {
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(false);                // this task does it, and looks for the strongest each time
   WiFi.setSleep(false);
+  esp_wifi_set_bandwidth(WIFI_IF_STA, WIFI_BW_HT20);      // half the width hears less of the neighbours
   const int found = WiFi.scanNetworks();
   int best = -1, most = -1000;
   for (int i = 0; i < found; i++) {
@@ -30,7 +33,7 @@ bool join() {
     const int k = points.worth(WiFi.BSSID(i), WiFi.RSSI(i));
     if (k > most) { most = k; best = i; }
   }
-  if (best < 0) { WiFi.scanDelete(); tell("Sense не слышит домашний Wi-Fi"); WiFi.disconnect(true); return false; }
+  if (best < 0) { WiFi.scanDelete(); tell("Sense не слышит домашний Wi-Fi"); WiFi.disconnect(false); return false; }
   uint8_t mac[6];
   memcpy(mac, WiFi.BSSID(best), 6);
   const int ch = WiFi.channel(best), db = WiFi.RSSI(best);
@@ -45,21 +48,41 @@ bool join() {
   char w[90];
   snprintf(w, sizeof w, "Wi-Fi не пускает: канал %d, %d дБм, код %u", ch, db, (unsigned)s_reason);
   tell(w);
-  WiFi.disconnect(true);
+  WiFi.disconnect(false);                      // the radio stays on: somebody may hold a socket
   return false;
+}
+
+// Joined once, it stayed with a point however weak. Nobody on the network and a weak signal: is another one better by far?
+bool better() {
+  const int now = WiFi.RSSI(), found = WiFi.scanNetworks();
+  uint8_t mine[6] = {};
+  if (const uint8_t *m = WiFi.BSSID()) memcpy(mine, m, 6);
+  int most = -1000;
+  for (int i = 0; i < found; i++) if (WiFi.SSID(i) == WiFi.SSID() && memcmp(WiFi.BSSID(i), mine, 6)) most = max(most, (int)WiFi.RSSI(i));
+  WiFi.scanDelete();
+  return most > now + 8;
 }
 
 void keep(void *) {
   WiFi.onEvent([](arduino_event_id_t, arduino_event_info_t i) { s_reason = i.wifi_sta_disconnected.reason; }, ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
+  uint32_t lookMs = 0;
   for (uint32_t pause = 1000;;) {
-    if (s_anew.exchange(false)) WiFi.disconnect(true);
-    if (WiFi.status() == WL_CONNECTED) { pause = 1000; delay(500); continue; }
+    if (s_anew.exchange(false)) WiFi.disconnect(false);
+    if (WiFi.status() == WL_CONNECTED) {
+      pause = 1000;
+      if (!s_held && WiFi.RSSI() < -68 && millis() - lookMs > 300000) { lookMs = millis(); if (better() && !s_held) WiFi.disconnect(false); }
+      delay(500);
+      continue;
+    }
     if (join()) continue;
     for (const uint32_t t0 = millis(); millis() - t0 < pause && !s_anew;) delay(100);
     pause = min<uint32_t>(pause * 2, 15000);
   }
 }
 }  // namespace
+
+HomeHold::HomeHold() { s_held++; }
+HomeHold::~HomeHold() { s_held--; }
 
 void homeTake(const lnk::Frame &f) {
   if (f.type != lnk::NET || f.n < sizeof(lnk::Net)) return;

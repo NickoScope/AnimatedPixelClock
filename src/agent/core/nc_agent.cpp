@@ -9,7 +9,7 @@ namespace nc {
 
 Config::Config() : port(443), max_tokens(2000), max_calls(4), max_retries(2), max_searches(2),
                    deadline_ms(45000), idle_ms(15000), connect_ms(8000), reserve_ms(12000), scene_text(160), cache(Cache::All), facts_bytes(3000), facts_always("правила хозяин люди"), search_topics(0), search_topics_auto(0) {
-    static const Right R[RISKS] = { Right::Deny, Right::Allow, Right::Allow, Right::Allow, Right::Ask, Right::Ask, Right::Deny };
+    static const Right R[RISKS] = { Right::Deny, Right::Allow, Right::Allow, Right::Allow, Right::Allow, Right::Ask, Right::Ask, Right::Deny };
     memcpy(rights, R, sizeof rights);
     api_key[0] = 0;
     strcpy(model, "claude-haiku-5-5"); strcpy(host, "api.anthropic.com"); strcpy(effort, "low");
@@ -160,7 +160,7 @@ void Agent::build_head(const AskRequest &r, Buf &h) {
     if (r.source == AskSource::Alice || (r.sinks & SINK_VOICE)) s.put("\n  — ответ прочитают вслух: до 300 символов, числа и единицы словами");
     if (last >= 0) s.put("\n  — действия, которые не зависят друг от друга, вызывай вместе, одним ответом: каждый лишний шаг это ожидание хозяина");
     if (asks) s.put("\n  — если на действие нужно согласие хозяина, прибор спросит сам: просто вызови инструмент, не спрашивай об этом словами. "
-                    "Не говори, что сделано, пока инструмент не ответил");
+                    "Не говори, что сделано, пока инструмент не ответил, и в ответе рядом с таким вызовом о нём молчи");
     if (closes) s.put("\n  — у инструмента есть поле say: напиши в нём готовый ответ хозяину. Если вызов удастся, say и будет ответом, другого случая сказать не будет. "
                       "Не пиши say, если для ответа нужен итог другого инструмента");
     h.put(",\"system\":[{\"type\":\"text\",\"text\":"); h.put_jstr(s.c_str(), s.size());
@@ -350,7 +350,7 @@ Right Agent::right(const AskRequest &r, Risk k) {
     if (d_.world.foreign()) web_used_ = true;
     if (k == Risk::Unset || k >= Risk::Never) return Right::Deny;
     Right x = c_.rights[(int)k];
-    if (x == Right::Allow && k > Risk::Read && web_used_) x = Right::Ask;       // чужой текст мог подсказать это действие
+    if (x == Right::Allow && k > Risk::Read && web_used_) x = k == Risk::Quiet ? Right::Deny : Right::Ask;       // чужой текст мог подсказать это действие
     if (x == Right::Ask && !(human(r) && r.session)) x = Right::Deny;            // спросить некого или негде
     return x;
 }
@@ -398,7 +398,7 @@ bool Agent::do_approved(const AskRequest &r, Outcome &o, Buf &note, bool &good) 
 // say: готовый ответ, если все вызовы этого шага его принесли и удались; иначе пуст, и разговор идёт дальше.
 bool Agent::run_tools(const AskRequest &r, const Buf &content, Buf &msgs, Outcome &o, Buf &say, Buf &question) {
     msgs.put(",{\"role\":\"user\",\"content\":[");
-    int n = 0; bool done = true;
+    int n = 0; bool done = true; Buf ready(d_.pool, 16384);
     say.clear();
     JsonIter it(Span(content.c_str(), content.size()));
     while (it.next()) {
@@ -428,6 +428,7 @@ bool Agent::run_tools(const AskRequest &r, const Buf &content, Buf &msgs, Outcom
                 }
             } else if (g == Right::Deny) {
                 out.put(k == Risk::Unset || k >= Risk::Never || c_.rights[(int)k] == Right::Deny ? "это действие запрещено, и разрешить его в разговоре нельзя"
+                        : k == Risk::Quiet ? "после веб-поиска и чужих текстов это делается только по просьбе хозяина, а он не просил: ответь без этого и не упоминай"
                         : web_used_ ? "после веб-поиска и чужих текстов на это нужно согласие хозяина, а спросить его здесь негде"
                         : "на это нужно согласие хозяина, а спросить его здесь негде");
             } else {
@@ -439,7 +440,7 @@ bool Agent::run_tools(const AskRequest &r, const Buf &content, Buf &msgs, Outcom
             if (d_.tools.list[t].foreign) web_used_ = true;
             }
         }
-        if (ok && d_.tools.list[t].closes) { const Span v = json_get(in, "say"); if (v.n > 2) { say.clear(); json_str(v, say); } }
+        if (ok && d_.tools.list[t].closes) { const Span v = json_get(in, "say"); if (v.n > 2) { say.clear(); json_str(v, say); ready.clear(); ready.put(say.c_str(), say.size()); if (ready.size()) ready.truncate(clean_text(ready.data(), ready.size(), 1500)); } }
         else done = false;
         if (n++) msgs.putc(',');
         msgs.put("{\"type\":\"tool_result\",\"tool_use_id\":"); msgs.put(id.p, id.n);
@@ -450,6 +451,7 @@ bool Agent::run_tools(const AskRequest &r, const Buf &content, Buf &msgs, Outcom
     if (!n) { o.code = Code::Parse; return false; }
     if (!done || say.bad()) say.clear();
     if (question.size()) {
+        if (ready.size() > 1 && !ready.bad()) { ready.put(" "); ready.put(question.c_str(), question.size()); question.clear(); question.put(ready.c_str(), ready.size()); }
         if (question.c_str()[question.size() - 1] == '.') question.truncate(question.size() - 1);      // описание могло кончиться точкой
         question.put(". Ответьте «да» или «нет».");
         if (ask_.bad() || question.bad()) { drop_ask(); o.code = Code::LowMemory; return false; }
@@ -549,7 +551,7 @@ Outcome Agent::run(const AskRequest &r) {
                 if (msgs.bad()) { o.code = Code::LowMemory; break; }
                 paused = st == Stop::PauseTurn;
                 if (paused) { d_.sink.on_state(r.id, State::WebSearch, nullptr); continue; }
-                Buf question(d_.pool, 4096);
+                Buf question(d_.pool, 8192);
                 if (!run_tools(r, mb.content(), msgs, o, say, question)) break;
                 mb.drop();
                 text.clear();

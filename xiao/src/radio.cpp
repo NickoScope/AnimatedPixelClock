@@ -161,6 +161,8 @@ bool online() {
 }
 
 void work(void *) {
+  {
+  const HomeHold hold;
   uint8_t *buf = (uint8_t *)heap_caps_malloc(ns32_radio::MAX_HEAD, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   while (buf && s_want) {
     const uint8_t id = s_id;
@@ -189,6 +191,7 @@ void work(void *) {
     while (ours(id)) delay(50);                // over: until another is wanted
   }
   heap_caps_free(buf);
+  }
   s_busy = false;
   vTaskDelete(nullptr);
 }
