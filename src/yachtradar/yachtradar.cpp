@@ -83,10 +83,10 @@ static uint32_t     s_logged   = 0;
 // What the server says, so that an empty screen can be told apart.
 static uint32_t     s_asked    = 0;          // questions answered since boot, well or badly
 static uint32_t     s_good     = 0;
-static uint16_t     s_heard[sizeof kYrPorts / sizeof kYrPorts[0]] = {};       // vessels in the last answer; the table keeps YR_MAX_VESSELS of them
-static uint32_t     s_goodMs[sizeof kYrPorts / sizeof kYrPorts[0]] = {};      // when each port was last heard, 0 never
+static PSRAM_ARRAY(uint16_t, s_heard, [sizeof kYrPorts / sizeof kYrPorts[0]]);       // vessels in the last answer; the table keeps YR_MAX_VESSELS of them
+static PSRAM_ARRAY(uint32_t, s_goodMs, [sizeof kYrPorts / sizeof kYrPorts[0]]);      // when each port was last heard, 0 never
 static int32_t      s_code     = 0;
-static char         s_err[64]  = "";
+static PSRAM_ARRAY(char, s_err, [64]);
 static bool         s_open     = false;
 static bool         s_noKey    = false;
 static uint8_t      s_scroll   = 0;      // first table row shown
@@ -154,7 +154,7 @@ static YrVessel *slotFor(uint32_t mmsi) {
 }
 
 // The ones of the chosen kind, in the order of the list: made anew when something changed, not every frame.
-static uint8_t s_order[YR_MAX_VESSELS];
+static PSRAM_ARRAY(uint8_t, s_order, [YR_MAX_VESSELS]);
 static uint8_t s_shown = 0;
 static bool    s_stale = true;
 static void expire() {

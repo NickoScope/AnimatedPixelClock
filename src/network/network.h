@@ -63,6 +63,7 @@ uint32_t netSecsSinceHttp();
 uint32_t netMsSinceHttp();   // milliseconds since the last HTTP request we served
 uint32_t netSecsSinceTraffic();
 uint32_t netRecoveryCount();
+void netApJson(JsonObject o);          // the access point, how often it was joined, lost and changed
 const char* netLastRecoveryReason();
 
 // Seconds the panel has been unable to tell whether its link works - it cannot

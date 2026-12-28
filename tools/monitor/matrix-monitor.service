@@ -1,0 +1,14 @@
+# ~/.config/systemd/user/matrix-monitor.service
+[Unit]
+Description=NickoScope-Matrix: the panel's life and its report
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 -u %h/matrix-monitor/matrix_monitor.py run
+Restart=always
+RestartSec=20
+Nice=10
+MemoryMax=300M
+
+[Install]
+WantedBy=default.target

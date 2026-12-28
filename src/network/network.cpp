@@ -8,6 +8,7 @@
 #include "net_watch.h"
 #include "../link/pipe.h"
 #include <lwip/sockets.h>
+#include "../debug/dbg_log.h"
 #include "../util/psram_state.h"
 #include "../display/display.h"
 #include "../utils/utils.h"
@@ -558,6 +559,33 @@ static void netStory(const char *what) {
   if (n > 0) sdFileAppend("/journal/net.txt", (const uint8_t *)line, min((size_t)n, sizeof line - 1));
 #endif
 }
+// Which access point the panel is on, and how often it came and went: for /api/info, where the monitor on the owner's Raspberry reads
+// it. The events come on the Wi-Fi library's own task and leave numbers only.
+static volatile uint32_t s_joins = 0, s_drops = 0;
+static volatile uint8_t s_dropWhy = 0;
+static uint8_t s_ap[6] = {};
+static uint32_t s_moves = 0;
+static void netApWatch(const uint8_t *ap, int channel) {
+  static bool listening = false;
+  if (!listening) {
+    listening = true;
+    s_joins = 1;                              // it is on one already
+    WiFi.onEvent([](arduino_event_id_t, arduino_event_info_t) { s_joins = s_joins + 1; }, ARDUINO_EVENT_WIFI_STA_CONNECTED);
+    WiFi.onEvent([](arduino_event_id_t, arduino_event_info_t i) { s_drops = s_drops + 1; s_dropWhy = i.wifi_sta_disconnected.reason; }, ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
+  }
+  if (!memcmp(s_ap, ap, 6)) return;
+  static const uint8_t none[6] = {};
+  char t[90];
+  snprintf(t, sizeof t, "точка Wi-Fi ..%02x:%02x:%02x, канал %d", ap[3], ap[4], ap[5], channel);
+  if (memcmp(s_ap, none, 6)) { s_moves++; netStory(t); }
+  dbgLogf("[net] %s\n", t);
+  memcpy(s_ap, ap, 6);
+}
+void netApJson(JsonObject o) {
+  char t[12];
+  snprintf(t, sizeof t, "%02x:%02x:%02x", s_ap[3], s_ap[4], s_ap[5]);      // the end of it is enough to tell them apart
+  o["ap"] = t; o["channel"] = WiFi.channel(); o["joins"] = s_joins; o["drops"] = s_drops; o["dropWhy"] = s_dropWhy; o["moves"] = s_moves;
+}
 static bool netSuspect(uint32_t now) {
   static uint32_t seen = 0, toldMs = 0;
   const uint32_t n = allocFailCount();
@@ -584,6 +612,7 @@ static void netHealthTick() {
     if (!cooling) netRecover("no AP association");
     return;
   }
+  netApWatch(ap.bssid, ap.primary);
 
   if (netPing >= 0) {
     netPingTick();
