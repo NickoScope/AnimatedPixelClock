@@ -279,6 +279,9 @@ void GmEngine::drumOn(Voice& v, int key, float vel) {
   rng_ ^= rng_ << 13; rng_ ^= rng_ >> 17; rng_ ^= rng_ << 5;
   const int hard = (int)(sqrtf(vel) * 127.f + .5f);
   if (const Sample* s = bank_ ? bank_.find(SET_DRUMS, key, hard, rng_) : nullptr) {
+    // По той же тарелке бьют снова: звенит одна тарелка, а не десять. Остаются прошлый удар и новый.
+    Voice* last = nullptr;
+    for (int i = 0; i < nv_; i++) { Voice& o = v_[i]; if (&o == &v || !o.drum || !o.smp || o.key != key || o.stage == OFF || o.stage == KILL) continue; if (!last) last = &o; else if ((int32_t)(o.age - last->age) > 0) { last->stage = KILL; last = &o; } else o.stage = KILL; }
     sampled(v, *s, hard); v.fenv = d->pan; v.gain = vel * s->level;
     v.base = fastExp2((key - s->key) / 12.f + (int32_t)rng_ * 4e-12f);      // два соседних удара чуть разной высоты
     return;

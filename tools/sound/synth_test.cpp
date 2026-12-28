@@ -94,6 +94,7 @@ int main() {
     IS(p.e.bank(b.data(), b.size())); p.e.midi(0xC0, 40, 0);
     for (int key : {45, 57, 69, 74}) { Play q; q.e.bank(b.data(), b.size()); q.e.midi(0xC0, 40, 0); q.e.midi(0x90, key, 110); q.go(1.2); const double f = 440 * pow(2, (key - 69) / 12.); const auto y = q.cut(.2, 1.2); double b2 = 0; for (int c2 = -6; c2 <= 6; c2++) b2 = std::max(b2, tone(y, f * pow(2, c2 / 1200.)));      // the drift of a live player is 3 cents
       IS(b2 > 5 * tone(y, f * 1.03) && b2 > 5 * tone(y, f * .97)); q.e.midi(0x80, key, 0); q.go(.5); IS(q.e.activeVoices() == 0); }
+    { std::vector<uint8_t> r = make(SET_DRUMS, 160); Play q; q.e.bank(r.data(), r.size()); for (int i = 0; i < 12; i++) { q.e.midi(0x99, 51, 90); q.go(.05); } IS(q.e.activeVoices() <= 2); q.e.midi(0x99, 49, 90); q.go(.05); IS(q.e.activeVoices() == 3); }      // one cymbal, however often it is struck
     // from the card: takes the place of its program alone, and gives the old memory back when it goes
     IS(p.e.instrument(73, c.data(), c.size()) == nullptr); IS(p.e.instrument(73, d.data(), d.size()) == c.data()); p.e.midi(0xC0, 73, 0); p.e.midi(0x90, 69, 100); p.go(.3); IS(p.e.activeVoices() == 0);      // no loop: it ends by itself
     p.e.midi(0x90, 69, 100); IS(p.e.instrument(73, nullptr, 0) == d.data()); IS(p.e.activeVoices() <= 1); p.go(.1); IS(p.e.instrument(73, nullptr, 0) == nullptr); IS(p.e.instrument(73, x.data(), 40) == x.data());

@@ -16,6 +16,8 @@
 #include <mutex>
 #include <new>
 #include <sys/stat.h>
+#include <fcntl.h>
+#include <unistd.h>
 #include <dirent.h>
 #include "es8311.h"
 #include "motif.h"
@@ -388,16 +390,15 @@ Result fetchOnce(Fetch &f, ns32_radio::Url u) {
 // A file of the card into the ring, by the same task that would fetch a station.
 void playFile(Fetch &f) {
   Session *s = f.s;
-  FILE *in = fopen(s->path, "rb");
-  if (!in) { f.say("файл не открывается"); return; }
-  setvbuf(in, nullptr, _IONBF, 0);
+  const int in = ::open(s->path, O_RDONLY);             // read(): fread() without a buffer goes a byte at a time, 17 KB/s of any card
+  if (in < 0) { f.say("файл не открывается"); return; }
   for (;;) {
-    const size_t n = s->stop ? 0 : fread(f.buf, 1, ns32_radio::MAX_HEAD, in);
-    if (!n) break;
+    const int n = s->stop ? 0 : (int)::read(in, f.buf, ns32_radio::MAX_HEAD);
+    if (n <= 0) break;
     s->got += n;
     f.into(f.buf, n);
   }
-  fclose(in);
+  ::close(in);
 }
 
 void netTask(void *arg);
@@ -880,12 +881,12 @@ const char *kBank = "/sound/synth.bank", *kCardBanks = "/sounds/instruments";
 struct Instruments {
   static const size_t kHop = 4096, kPiece = 16384, kCardMost = 3u << 20, kLeave = 2u << 20;      // of PSRAM: for the card's, and what others keep
   uint8_t *p = nullptr; size_t n = 0, at = 0; uint32_t crc = 0; int program = 0;     // being read; 0: the panel's own
-  File flash; FILE *card = nullptr; uint8_t *hop = nullptr;      // the card reads into PSRAM a sector at a time, into inner memory eight
+  File flash; int card = -1; uint8_t *hop = nullptr;      // the card reads into PSRAM a sector at a time, into inner memory eight
   bool own = false, tried = false;
   struct Kept { int program; size_t n; uint32_t used; } kept[8] = {};
   uint32_t turn = 0, began = 0, spent = 0;
 
-  void close() { if (flash) flash.close(); if (card) fclose(card); card = nullptr; heap_caps_free(hop); hop = nullptr; }
+  void close() { if (flash) flash.close(); if (card >= 0) ::close(card); card = -1; heap_caps_free(hop); hop = nullptr; }
   void fail(const char *why) { dbgLogf("[sound] instrument %d: %s\n", program, why); close(); psFree(p); p = nullptr; }
   void open(int prog) {
     program = prog; n = at = crc = 0; began = millis(); spent = 0;
@@ -898,8 +899,7 @@ struct Instruments {
 #if defined(AGENT_ENABLED)
       char path[80]; struct stat st;
       snprintf(path, sizeof path, "%s%s/%03d.bank", sdRoot(), kCardBanks, prog);
-      if (!sdCardIn() || stat(path, &st) != 0 || !(card = fopen(path, "rb"))) return;
-      setvbuf(card, nullptr, _IONBF, 0);
+      if (!sdCardIn() || stat(path, &st) != 0 || (card = ::open(path, O_RDONLY)) < 0) return;
       hop = (uint8_t *)heap_caps_malloc(kHop, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
       n = st.st_size;
       size_t all = n; for (const Kept &k : kept) all += k.n;
@@ -920,9 +920,12 @@ struct Instruments {
   void read() {
     const size_t k = n - at < kPiece ? n - at : kPiece;
     size_t got = 0;
-    if (!card) got = flash.read(p + at, k);
-    else if (!hop) got = fread(p + at, 1, k, card);
-    else for (size_t m; got < k; got += m) { m = fread(hop, 1, k - got < kHop ? k - got : kHop, card); if (!m) break; memcpy(p + at + got, hop, m); }
+    if (card < 0) got = flash.read(p + at, k);
+    else for (int m; got < k; got += m) {              // read(), not fread(): without a buffer that one goes a byte at a time, 17 KB/s
+      const size_t want = k - got < kHop ? k - got : kHop;
+      if ((m = ::read(card, hop ? hop : p + at + got, want)) <= 0) break;
+      if (hop) memcpy(p + at + got, hop, m);
+    }
     if (got != k) { fail("does not read"); return; }
     const size_t head = sizeof(ns32_synth::BankHead), from = at < head ? head : at;
     crc = ns32_synth::SampleBank::crc(crc, p + from, at + k - from);
@@ -946,7 +949,7 @@ struct Instruments {
       if (!tried && (waits || millis() > 12000)) open(0);
       else if (waits) {
         { std::lock_guard<std::mutex> g(s_lock); if (s_wait.wants) want = s_wait.want[--s_wait.wants]; }
-        for (const Kept &x : kept) if (x.program == want) want = -1;      // it came meanwhile, for a song that was stopped
+        if (want) for (const Kept &x : kept) if (x.program == want) want = -1;      // it came meanwhile, for a song that was stopped
         if (want > 0) open(want);
         else if (want < 0) return;
         else {
