@@ -705,6 +705,7 @@ void yachtRadarStatusJson(JsonObject out) {
     if (v.name[0]) o["name"] = (const char *)v.name;
     else           o["mmsi"] = v.mmsi;
     o["km"]  = distKm(v);
+    { float x, y; kmFrom(v, millis(), &x, &y); o["x"] = x; o["y"] = y; if (v.cog >= 0) o["cog"] = v.cog; }      // km east and north of the port's middle
     o["sog"] = v.sog;
     if (v.length_m) o["len"] = v.length_m;
     o["m"]   = (uint8_t)motionOf(v);          // 0 anchored, 1 manoeuvring, 2 under way

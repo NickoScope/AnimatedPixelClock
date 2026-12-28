@@ -531,6 +531,31 @@ bool errandsRinging() { return s_shown && s_shown->alarm; }
 void errandsPaidDone(uint16_t q, float usd, bool ok) {
   for (Paid &p : s_paid) if (p.question == q) { for (Done &d : s_done) if (!d.question.load()) { d.usd = usd; d.ok = ok; d.question.store(q); return; } }
 }
+void errandsNext(JsonArray out) {
+  if (!s_tasks) return;
+  const int64_t now = time(nullptr);
+  int64_t after = 0;
+  uint16_t last = 0;
+  for (int k = 0; k < 12; k++) {                          // the next after the last one put, 40 tasks at the most
+    const Task *b = nullptr;
+    for (int i = 0; i < s_tasks->count(); i++) {
+      const Task *t = s_tasks->at(i);
+      if (!t->on || t->next < now || t->next < after || (t->next == after && t->id <= last)) continue;
+      if (!b || t->next < b->next || (t->next == b->next && t->id < b->id)) b = t;
+    }
+    if (!b) return;
+    after = b->next; last = b->id;
+    JsonObject o = out.add<JsonObject>();
+    const time_t at = (time_t)b->next; struct tm l; char hm[6];
+    localtime_r(&at, &l); strftime(hm, sizeof hm, "%H:%M", &l);
+    o["time"] = String(hm); o["min"] = (int)((b->next - now) / 60);
+    o["kind"] = b->has(Act::Alarm) ? "alarm" : b->has(Act::Timer) ? "timer" : b->has(Act::Say) ? "reminder" : "other";
+    String s = b->name;
+    for (int i = 0; i < b->nsteps && !s.length(); i++) s = b->steps[i].text;
+    o["text"] = s.substring(0, 160);
+  }
+}
+
 void errandsBrief(String &out) {
   out = "";
   if (!s_tasks) return;

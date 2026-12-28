@@ -493,11 +493,19 @@ static int l_sndTune(lua_State *L) { LuaFx::charge(L, 500); return px_snd_tune_l
 static int l_sndVolume(lua_State *L) { LuaFx::charge(L, 20); return px_snd_volume_lua(L, SND); }
 static int l_sndLook(lua_State *L) { LuaFx::charge(L, 20); return px_snd_look_lua(L, SND); }
 static int l_sndVu(lua_State *L) { LuaFx::charge(L, 400); return px_snd_vu_lua(L, SND); }
+static int l_sndSong(lua_State *L) { LuaFx::charge(L, 60); return px_snd_song_lua(L, SND); }
+static int l_sndMusic(lua_State *L) { LuaFx::charge(L, 4000); return px_snd_music_lua(L, SND); }
+static int l_sndFile(lua_State *L) { LuaFx::charge(L, 500); return px_snd_file_lua(L, SND); }
+static int l_sndSay(lua_State *L) { LuaFx::charge(L, 500); return px_snd_say_lua(L, SND); }
+static int l_sndNote(lua_State *L) { LuaFx::charge(L, 50); return px_snd_note_lua(L, SND); }
+static int l_sndSkip(lua_State *L) { LuaFx::charge(L, 500); return px_snd_skip_lua(L, SND); }
+static int l_sndPause(lua_State *L) { LuaFx::charge(L, 50); return px_snd_pause_lua(L, SND); }
 static const luaL_Reg kSndLib[] = {
   {"play", l_sndPlay}, {"tone", l_sndTone}, {"noise", l_sndNoise}, {"stop", l_sndStop},
   {"level", l_sndLevel}, {"band", l_sndBand}, {"scope", l_sndScope},
   {"radio", l_sndRadio}, {"station", l_sndStation}, {"tune", l_sndTune}, {"volume", l_sndVolume},
-  {"look", l_sndLook}, {"vu", l_sndVu}, {NULL, NULL}
+  {"look", l_sndLook}, {"vu", l_sndVu}, {"song", l_sndSong}, {"music", l_sndMusic},
+  {"file", l_sndFile}, {"say", l_sndSay}, {"note", l_sndNote}, {"skip", l_sndSkip}, {"pause", l_sndPause}, {NULL, NULL}
 };
 
 static const luaL_Reg kPxLib[] = {

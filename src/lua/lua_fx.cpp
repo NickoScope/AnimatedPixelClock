@@ -24,6 +24,9 @@ extern "C" {
 
 #include "nslua_sandbox.h"
 
+#if defined(PANEL_LUA_ENABLED)
+#include "../panel_lua/panel_lua.h"
+#endif
 #if defined(SKY_ENABLED)
 #include "../sky/sky.h"
 #endif
@@ -142,6 +145,9 @@ int libsProtected(lua_State *L) {
   // nslua_bindings.cpp into tools/luasim/fxhost, which compiles exactly three
   // files of this directory and must keep matching luasim pixel for pixel.
   presenceLuaOpen(L);
+#endif
+#if defined(PANEL_LUA_ENABLED)
+  panelLuaOpen(L, c->chunk, c->canvas);  // `panel`: the room, the yachts, a memory, the strip, photographs (src/panel_lua)
 #endif
 #if defined(SKY_ENABLED)
   skyLuaOpen(L);                         // `sky`: the aircraft around Cannes (src/sky)

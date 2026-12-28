@@ -43,6 +43,12 @@
 #if defined(SKY_ENABLED)
 #include "sky/sky.h"
 #endif
+#if defined(PANEL_LUA_ENABLED)
+#include "panel_lua/panel_lua.h"
+#define SCREEN_HEARS panelLuaHears()      // a screen reads the microphones, as the visualizer does
+#else
+#define SCREEN_HEARS false
+#endif
 #if defined(PRESENCE_ENABLED)
 #include "presence/presence.h"
 #endif
@@ -1482,6 +1488,9 @@ void loop() {
   loopMark("climate ha");
 #endif
 #endif
+#if defined(PANEL_LUA_ENABLED)
+  panelLuaLoop();            // what a screen asks of the panel
+#endif
 #if defined(SKY_ENABLED)
   skyLoop();                 // adsb.fi, while a script reads `sky`
 #endif
@@ -1566,9 +1575,9 @@ void loop() {
   // `wanted` goes false the moment httpForceViz does.
 #if defined(XIAO_LINK_ENABLED)
   if (ctrlPage != PAGE_PHOTO && photoViewIsOpen()) photoViewOpen(false);      // left: it is no page any more
-  senseWants(ctrlPage == PAGE_CAMERA && !agentOnScreen(), httpForceViz);
+  senseWants(ctrlPage == PAGE_CAMERA && !agentOnScreen(), httpForceViz || SCREEN_HEARS);
 #endif
-  audioPoll(httpForceViz && vizShouldDisplay(), httpForceViz);
+  audioPoll((httpForceViz && vizShouldDisplay()) || SCREEN_HEARS, httpForceViz || SCREEN_HEARS);
 #endif
 
   // Check timeout

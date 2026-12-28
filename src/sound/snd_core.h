@@ -74,6 +74,9 @@ class SndCore {
   void midi(uint8_t st, uint8_t a, uint8_t b) { engine_.midi(st, a, b); }
 
   void tone(const SndTone &t);
+  // A live note beside whatever plays. program 1..128, 0 a drum. On channels 11-16, which songs seldom use; a song or a
+  // signal that begins cuts them.
+  void note(int program, int key, int velocity, float seconds, float pan);
   void stopSignals();                                 // the jingle and the tones
   void volume(int percent);                           // 0..100, evenly loud to the ear
   void streamGain(float g) { streamGain_ = g; }
@@ -104,6 +107,11 @@ class SndCore {
   float vpeak_ = .05f;
   int vtail_ = 0;
   bool hush_ = false;
+  struct Live { uint8_t on, ch, key; int left; };
+  static const int LIVE = 8;
+  Live live_[LIVE] = {};
+  uint8_t liveCh_ = 0;
+  void liveTick(int n);
   Tone tone_[TONES] = {};
   int tones_ = 0;
   uint32_t rng_ = 0x2545F491;

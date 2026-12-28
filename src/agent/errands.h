@@ -1,4 +1,5 @@
 #pragma once
+#include <ArduinoJson.h>
 // ============================================================
 // errands.h - the assistant's errands on the panel
 // ============================================================
@@ -17,6 +18,7 @@ bool errandsPhrase(const char *text, String &said);                       // the
 bool errandsAct(const char *action, orc::Span in, String &said);          // Claude's: task_add, tasks, task_remove
 bool errandsRinging();                                                    // an alarm is on: the night does not darken it
 void errandsPaidDone(uint16_t question, float usd, bool ok);              // from the broker's task
+void errandsNext(JsonArray out);                                          // for a screen: what comes, the soonest first
 void errandsBrief(String &out);                                           // for the surroundings of a question: what is planned
 
 // What agent.cpp gives.

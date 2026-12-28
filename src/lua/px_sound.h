@@ -23,6 +23,13 @@
 //   snd.station(i) -> name           of the owner's favourites, 1..r.stations
 //   snd.tune(i), snd.volume(0..100) -> true or false   i=0 stops. They work while a
 //       hand is at the knob inside this screen (px.knob), never by themselves
+//   snd.music(notes or a saved piece's name [, loop])   a song, in place of what plays; it stops when the screen is left
+//   snd.note(program, key, velocity [, seconds [, pan]])   one live note of the synthesizer, beside whatever plays: program
+//       1..128 as @ in MML, 0 a drum; key 60 is middle C; velocity 1..127. Eight at a time
+//   snd.file("/music/...") a file or a folder of the card [, shuffle]      snd.say(text)   by the owner's speech service
+//   snd.song() -> s                  s.kind "song" "file" "radio" "ma" "", s.on, s.paused, s.at and s.length in seconds, exact
+//       enough to draw to the bar; s.name, s.title, s.volume, s.track, s.tracks
+//   snd.skip(1 or -1), snd.pause()   with a hand at the knob, as tune
 //   snd.look(n)                      keeps r.look, 0..9, which view the owner chose; by the same rule
 //
 // Whether a script is heard at all is the owner's setting and the hour's; the
@@ -114,6 +121,57 @@ static int px_snd_radio_lua(lua_State *L, const PxSndHost *host) {
   lua_pushstring(L, r->title); lua_setfield(L, -2, "title");
   return 1;
 }
+static int pxs2_playing = 0;                              // the computer's made-up song: 32 seconds, over and over
+static int px_snd_song_lua(lua_State *L, const PxSndHost *host) {
+  PxSndSong *s = (PxSndSong *)lua_newuserdatauv(L, sizeof(PxSndSong), 0);
+  memset(s, 0, sizeof *s);
+  if (host) host->song(s);
+  else { s->on = pxs2_playing; s->volume = pxs2_vol; s->length = 32; s->at = (float)(pxs2_clock % 640) / 20; if (s->on) { strcpy(s->kind, "song"); strcpy(s->name, "demo"); } }
+  lua_createtable(L, 0, 10);
+#define PXS2_B(k) lua_pushboolean(L, s->k); lua_setfield(L, -2, #k)
+#define PXS2_I(k) lua_pushinteger(L, s->k); lua_setfield(L, -2, #k)
+#define PXS2_N(k) lua_pushnumber(L, (lua_Number)s->k); lua_setfield(L, -2, #k)
+#define PXS2_S(k) lua_pushstring(L, s->k); lua_setfield(L, -2, #k)
+  PXS2_B(on); PXS2_B(paused); PXS2_I(volume); PXS2_I(track); PXS2_I(tracks); PXS2_N(at); PXS2_N(length); PXS2_S(kind); PXS2_S(name); PXS2_S(title);
+#undef PXS2_B
+#undef PXS2_I
+#undef PXS2_N
+#undef PXS2_S
+  return 1;
+}
+static int px_snd_music_lua(lua_State *L, const PxSndHost *host) {
+  size_t n = 0;
+  const char *s = luaL_checklstring(L, 1, &n);
+  luaL_argcheck(L, n > 0 && n <= 8000, 1, "notes or the name of a piece, 1 to 8000 characters");
+  if (!host) pxs2_playing = 1;
+  lua_pushboolean(L, host ? host->music(s, lua_toboolean(L, 2)) : 1);
+  return 1;
+}
+static int px_snd_file_lua(lua_State *L, const PxSndHost *host) {
+  size_t n = 0;
+  const char *s = luaL_checklstring(L, 1, &n);
+  luaL_argcheck(L, n > 1 && n < 200 && *s == '/', 1, "a path on the card: \"/music/a.mp3\"");
+  lua_pushboolean(L, host ? host->file(s, lua_toboolean(L, 2)) : 1);
+  return 1;
+}
+static int px_snd_say_lua(lua_State *L, const PxSndHost *host) {
+  size_t n = 0;
+  const char *s = luaL_checklstring(L, 1, &n);
+  luaL_argcheck(L, n > 0 && n <= 400, 1, "1 to 400 bytes to say");
+  lua_pushboolean(L, host ? host->say(s) : 1);
+  return 1;
+}
+static int px_snd_note_lua(lua_State *L, const PxSndHost *host) {
+  const int p = (int)pxs2_num(L, 1, 1, 0, 128), k = (int)pxs2_num(L, 2, 60, 0, 127), v = (int)pxs2_num(L, 3, 90, 1, 127);
+  luaL_checknumber(L, 2);
+  lua_pushboolean(L, host ? host->note(p, k, v, pxs2_num(L, 4, .4f, .02f, 10), pxs2_num(L, 5, 0, -1, 1)) : 1);
+  return 1;
+}
+static int px_snd_skip_lua(lua_State *L, const PxSndHost *host) {
+  lua_pushboolean(L, host ? host->step(luaL_optinteger(L, 1, 1) < 0 ? -1 : 1) : 1);
+  return 1;
+}
+static int px_snd_pause_lua(lua_State *L, const PxSndHost *host) { lua_pushboolean(L, host ? host->step(0) : 1); return 1; }
 static int px_snd_look_lua(lua_State *L, const PxSndHost *host) {
   const int n = (int)pxs2_num(L, 1, 0, 0, 9);
   if (!host) pxs2_look = n;

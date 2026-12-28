@@ -102,7 +102,7 @@ Session *newSession(size_t bytes) {
 }
 
 // ------------------------------------------------------------ orders for the audio task, and what it reports
-enum Op : uint8_t { STREAM, STREAM_NEXT, STREAM_STOP, VOICE, SONG, SONG_STOP, JINGLE, TONE, QUIET, PAUSE, VOLUME, HUSH };
+enum Op : uint8_t { STREAM, STREAM_NEXT, STREAM_STOP, VOICE, SONG, SONG_STOP, JINGLE, TONE, NOTE, QUIET, PAUSE, VOLUME, HUSH };
 struct Cmd { Op op; void *p; size_t n; int a; SndTone t; };
 enum Event : uint8_t { EV_HEAD, EV_LINK, EV_STARTED, EV_DECODED, EV_ENDED, EV_STARVED, EV_FAILED, EV_READ, EV_NEXT, EV_DONE };   // the last three: of a file
 const int kCmds = 32, kEvents = 32;
@@ -701,6 +701,7 @@ struct Audio {                                      // what only the task touche
       case SONG_STOP: s_core->songStop(); singing = false; break;
       case JINGLE: if (!s_core->jingle((uint8_t *)c.p, c.n, &why)) dbgLogf("[sound] signal: %s\n", why); break;
       case TONE: s_core->tone(c.t); break;
+      case NOTE: s_core->note(c.a >> 16, c.a >> 8 & 127, c.a & 127, c.t.seconds, c.t.pan); break;
       case QUIET: s_core->stopSignals(); s_core->voiceStop(); end(say); break;
       case PAUSE: s_core->streamPause(c.a != 0); s_core->songPause(c.a != 0); s_paused = c.a != 0; break;
       case VOLUME: s_core->volume(c.a); break;
@@ -1673,7 +1674,100 @@ static int luaLook(int n) {
 #endif
   return 0;
 }
-static const PxSndHost kLuaHost = {luaPlay, luaTone, luaStop, luaLevels, luaTap, luaRadio, luaStation, luaTune, luaVolume, luaLook};
+static void luaSong(PxSndSong *o) {
+  std::lock_guard<std::mutex> g(s_lock);
+  o->volume = s_volume; o->paused = s_paused;
+  if (Q && Q->n) { o->track = Q->at + (Q->ahead ? 0 : 1); o->tracks = Q->n; }
+  if (s_now) {
+    o->on = 1; o->at = s_playedMs / 1000.f;
+    strlcpy(o->kind, s_now->slim ? "ma" : s_now->path ? "file" : "radio", sizeof o->kind);
+    strlcpy(o->name, s_now->name, sizeof o->name); strlcpy(o->title, s_now->title, sizeof o->title);
+    o->title[orc::utf8_cut(o->title, strlen(o->title), sizeof o->title - 1)] = 0;
+  } else if (s_songOn) {
+    o->on = 1; o->at = s_songAt / 1000.f; o->length = s_songLen / 1000.f;
+    strcpy(o->kind, "song"); strlcpy(o->name, s_song, sizeof o->name);
+  }
+}
+// What reads the card or asks the network is done by soundLoop(), one at a time: a picture does not wait for it.
+struct LuaWish { char what[404]; volatile uint8_t kind; bool flag; };      // kind 0: none; 1 a saved piece, 2 a file or a folder, 3 speech
+static PSRAM_OBJECT(LuaWish, s_wish);
+static uint32_t s_luaRun = 0;                         // the showing of a screen whose music plays, 0 none
+static bool luaTrying() {
+#if defined(LUA_EFFECTS_ENABLED)
+  return luaEffectsTrying();
+#else
+  return false;
+#endif
+}
+static uint32_t luaRun() {
+#if defined(LUA_EFFECTS_ENABLED)
+  int16_t id; uint32_t run = 0, clicks; bool open = false;
+  luaEffectsFx(&id, &run, &clicks, &open);
+  return luaEffectOnScreen() ? run + 1 : 0;         // counted from its choice: its load may already ask for music
+#else
+  return 0;
+#endif
+}
+static int luaAsk(uint8_t kind, const char *what, bool flag) {
+  if (luaTrying()) return 1;
+  String why;
+  if (!allowed(SOUND_SCREEN, why) || s_wish.kind) return 0;
+  strlcpy(s_wish.what, what, sizeof s_wish.what);
+  s_wish.what[orc::utf8_cut(s_wish.what, strlen(s_wish.what), sizeof s_wish.what - 1)] = 0;
+  s_wish.flag = flag;
+  s_wish.kind = kind;
+  return 1;
+}
+static int luaMusic(const char *s, int loop) {
+  if (luaTrying()) return 1;
+  if (fileName(s) && strlen(s) >= 3) return luaAsk(1, s, loop);              // "1_orkestr"; notes of a word are too short to matter
+  String why;
+  if (!soundNotes(s, loop, SOUND_SCREEN, why)) return 0;
+  s_luaRun = luaRun();
+  return 1;
+}
+static int luaFile(const char *p, int shuffle) { return luaAsk(2, p, shuffle); }
+static int luaSay(const char *s) { return luaAsk(3, s, false); }
+static int luaNote(int program, int key, int velocity, float seconds, float pan) {
+  if (luaTrying()) return 1;
+  static uint32_t from = 0, many = 0;                  // the effect's task alone
+  String why;
+  if (!allowed(SOUND_SCREEN, why)) return 0;
+  if (millis() - from > 1000) { from = millis(); many = 0; }
+  if (++many > 40) return 0;
+  return post({NOTE, nullptr, 0, program << 16 | key << 8 | velocity, {SND_SINE, 0, 0, seconds, 0, pan}});
+}
+static int luaStep(int by) {
+#if defined(LUA_EFFECTS_ENABLED)
+  if (!luaEffectsKnobHeld()) return 0;
+  if (by) return soundSkip(by);
+  soundPause(!s_paused);
+  return 1;
+#else
+  return 0;
+#endif
+}
+static void luaWishLoop() {                              // soundLoop()
+  if (s_luaRun && s_luaRun != luaRun()) { s_luaRun = 0; soundStop(); }       // the screen is left: its music goes with it
+  if (!s_wish.kind) return;
+  String why;
+  bool ok = false;
+  const uint8_t k = s_wish.kind;
+  if (k == 3) ok = soundSay(s_wish.what, SOUND_SCREEN, why);
+  else if (k == 2) {
+    const char *dot = strrchr(s_wish.what, '.');
+    ok = dot && !strchr(dot, '/') ? soundFile(s_wish.what, SOUND_SCREEN, why) : soundFolder(s_wish.what, s_wish.flag, SOUND_SCREEN, why);
+  } else {
+    String notes;
+    if (soundRead(s_wish.what, notes)) ok = soundNotes(notes.c_str(), s_wish.flag, SOUND_SCREEN, why);
+    else if (!(ok = soundSong(s_wish.what, s_wish.flag, SOUND_SCREEN, why))) why = String("no such piece: ") + s_wish.what;
+  }
+  if (ok && k != 3) s_luaRun = luaRun();
+  if (!ok) dbgLogf("[sound] a screen asked, and: %s\n", why.c_str());
+  s_wish.kind = 0;
+}
+static const PxSndHost kLuaHost = {luaPlay, luaTone, luaStop, luaLevels, luaTap, luaRadio, luaStation, luaTune, luaVolume, luaLook,
+                                   luaSong, luaMusic, luaFile, luaSay, luaNote, luaStep};
 
 // ============================================================ setup and loop
 #if defined(XIAO_LINK_ENABLED)
@@ -1711,6 +1805,7 @@ __attribute__((constructor)) static void behindLua() { luaSndHost = &kLuaHost; }
 
 void soundLoop() {
   if (!S) return;
+  luaWishLoop();
   // the task, and the codec round it
   if (s_task && s_gone) { s_task = nullptr; s_clock = false; }
   if (!s_task && s_wanted && !s_codecMissing && (int32_t)(millis() - s_retryMs) >= 0 && !audioI2sBusy()) {

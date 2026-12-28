@@ -90,6 +90,23 @@ void SndCore::tone(const SndTone &t) {
   v.l = sqrtf((1 - pan) * .5f); v.r = sqrtf((1 + pan) * .5f);
 }
 
+void SndCore::note(int program, int key, int velocity, float seconds, float pan) {
+  Live *v = &live_[0];
+  for (Live &x : live_) { if (!x.on) { v = &x; break; } if (x.left < v->left) v = &x; }
+  if (v->on) engine_.midi(0x80 | v->ch, v->key, 0);
+  v->ch = program ? (uint8_t)(10 + liveCh_++ % 6) : 9;
+  v->key = (uint8_t)key; v->on = 1; v->left = (int)(seconds * RATE);
+  if (program) {
+    engine_.midi(0xC0 | v->ch, (uint8_t)(program - 1), 0);
+    engine_.midi(0xB0 | v->ch, 7, 110);
+    engine_.midi(0xB0 | v->ch, 10, (uint8_t)(64 + pan * 63));
+  }
+  engine_.midi(0x90 | v->ch, v->key, (uint8_t)velocity);
+}
+void SndCore::liveTick(int n) {
+  for (Live &x : live_) if (x.on && (x.left -= n) <= 0) { engine_.midi(0x80 | x.ch, x.key, 0); x.on = 0; }
+}
+
 void SndCore::tones(float *mix, int n) {
   tones_ = 0;
   for (int k = 0; k < TONES; k++) {
@@ -132,6 +149,7 @@ bool SndCore::feed(SmfPlayer *p, ns32_synth::GmEngine &e, float *mix, int n) {
 }
 
 void SndCore::synth(float *mix, int n) {
+  liveTick(n);
   if (jingle_) {
     if (!feed(jingle_, engine_, mix, n)) {
       delete jingle_;

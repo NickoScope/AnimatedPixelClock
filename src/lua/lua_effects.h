@@ -82,4 +82,5 @@ bool        luaEffectsSetRam(const char *src, size_t len);
 bool        luaEffectsSetInput(const char *text);   // its global INPUT, while it runs
 bool        luaEffectsThumb(uint8_t *out);          // 64 x 32 x RGB565 of what is on screen
 bool        luaEffectRamFailed();         // the one from memory has stopped with an error
+bool        luaEffectsTrying();           // an upload has its trial now: nobody sees it, nobody should hear it
 bool        luaEffectOnScreen();          // a page's effect or the one from memory

@@ -691,6 +691,7 @@ void luaEffectShow(uint8_t i) {
 int16_t luaEffectCurrent() { return s_selected == LUA_FX_RAM ? -1 : s_selected; }
 bool luaEffectRamFailed() { return s_selected == LUA_FX_RAM && luaEffectsHasError(s_wantWord); }
 bool luaEffectOnScreen() { return s_selected >= 0; }
+bool luaEffectsTrying() { return s_trialState == 2; }
 
 void luaEffectStop() { luaEffectsSelect(-1); }
 
