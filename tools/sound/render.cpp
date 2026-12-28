@@ -23,6 +23,7 @@ int main(int c, char **v) {
     std::string x = i + 1 < c ? v[++i] : "";
     double at = 0; const size_t q = x.rfind('@'); if ((a == "--jingle" || a == "--tone") && q != std::string::npos) { at = atof(x.c_str() + q + 1); x.resize(q); }
     if (a == "--bank") { static std::vector<uint8_t> k = slurp(x.c_str()); if (!core.bank(k.data(), k.size())) { fprintf(stderr, "bank?\n"); return 1; } }
+    if (a == "--card") { static std::vector<uint8_t> k; const size_t e = x.find(':'); k = slurp(x.c_str() + e + 1); if (core.instrument(atoi(x.c_str()) - 1, k.data(), k.size())) { fprintf(stderr, "card?\n"); return 1; } }      // 67:file
     if (a == "--vol") vol = atoi(x.c_str());
     if (a == "--pcm") { sscanf(x.c_str(), "%u,%u", &rate, &ch); fmt = SND_PCM_LE; }
     if (a == "--stream") { in = slurp(x.c_str()); stream = true; }

@@ -1,3 +1,4 @@
+# Picks the CC0 files of synth.bank out of the three repositories' lists. The tenor saxophone for the card: sgossner/VCSL, Tenor Saxophone/Non-Vibrato, *_vl3_rr1.wav
 import re,urllib.parse
 def rd(f): return [(int(a),b) for a,b in (l.rstrip('\n').split('\t') for l in open(f))]
 out=[];tot=0

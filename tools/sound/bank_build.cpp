@@ -96,6 +96,10 @@ int main(int c, char** v) {
     for (size_t i = 0; i < l.size(); i++) held((std::string(pre) + l[i].n + post).c_str(), set, l[i].k, i ? (l[i - 1].k + l[i].k) / 2 + 1 : lo, i + 1 < l.size() ? (l[i].k + l[i + 1].k) / 2 : hi, rate, db, sec); };
   // a third word: one instrument for the card, /sounds/instruments/NNN.bank
   if (c > 3 && !strcmp(v[3], "cello")) { run("susvib_", "_v3_1", {{"C1", 36}, {"G1", 43}, {"D2", 50}, {"A2", 57}, {"E3", 64}, {"B3", 71}}, SET_CARD, 0, 127, 32000, -16, 2.6); for (Sample& s : all) s.rel = 14; }
+  else if (c > 3 && !strcmp(v[3], "tenor")) {      // VCSL, CC0; the middle C of its names is C3
+    run("BrettTenor_NV_Main_", "_vl3_rr1", {{"G#1", 44}, {"C2", 48}, {"E2", 52}, {"G#2", 56}, {"A#2", 58}, {"D3", 62}, {"E3", 64}, {"G#3", 68}, {"C4", 72}, {"E4", 76}, {"G#4", 80}, {"C5", 84}, {"E5", 88}}, SET_CARD, 0, 127, 28000, -20, 2.4);
+    for (Sample& s : all) { s.rel = 8; s.vib = 11; }
+  }
   else {
   run("LLVln_ArcoVib_", "_f", {{"G3", 55}, {"C4", 60}, {"E4", 64}, {"G4", 67}, {"C5", 72}, {"E5", 76}, {"G5", 79}, {"C6", 84}, {"E6", 88}, {"A6", 93}}, SET_VIOLIN, 0, 127, 28000, -17, 2.1);
   run("susvib_", "_v3_1", {{"C1", 36}, {"G1", 43}, {"D2", 50}}, SET_STRINGS, 0, 53, 22050, -16, 2.0);

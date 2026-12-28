@@ -10,4 +10,4 @@ All sources are CC0 1.0 (public domain):
 - Spanish classical guitar, FreePats: https://github.com/freepats/spanish-classical-guitar
 
 Made by `tools/sound/bank_build.cpp` from the files `tools/sound/bank_sources.py` picks.
-One more instrument for the card: `bank_build wavs 043.bank cello`, into `/sounds/instruments/`, named by its General MIDI number.
+For the card: `067.bank`, a tenor saxophone out of VCSL (CC0, https://github.com/sgossner/VCSL), made by `bank_build wavs 067.bank tenor`. Put it into `/sounds/instruments/`, named by its General MIDI number.
