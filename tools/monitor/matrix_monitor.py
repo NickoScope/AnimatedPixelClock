@@ -233,6 +233,9 @@ def to_card(text):
     mark = HOME / "pin.refused"
     if mark.exists() and mark.stat().st_mtime >= f.stat().st_mtime: return None
     pin = f.read_text().strip(); b = text.encode()
+    try: urllib.request.urlopen(urllib.request.Request("http://%s/api/sd" % PANEL, json.dumps({"op": "mkdir", "path": "/reports", "pin": pin}).encode(), {"Content-Type": "application/json"}), timeout=20).read()
+    except urllib.error.HTTPError as e:              # 409: it is there already
+        if e.code in (401, 403, 429): mark.touch(); print("card:", e.code, flush=True); return False
     for name in (NAME, time.strftime("%Y-%m-%d.md")):
         for at in range(0, len(b), 32768):
             part = b[at:at + 32768]; body = b'--mm\r\nContent-Disposition: form-data; name="file"; filename="r"\r\nContent-Type: application/octet-stream\r\n\r\n' + part + b"\r\n--mm--\r\n"
