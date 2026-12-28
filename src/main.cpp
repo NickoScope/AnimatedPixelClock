@@ -40,6 +40,9 @@
 #if defined(IR_ENABLED)
 #include "ir/ir.h"
 #endif
+#if defined(SKY_ENABLED)
+#include "sky/sky.h"
+#endif
 #if defined(PRESENCE_ENABLED)
 #include "presence/presence.h"
 #endif
@@ -1477,6 +1480,9 @@ void loop() {
   climateHaLoop();           // its Home Assistant sensors: MQTT only, so "climate" above means I2C
   loopMark("climate ha");
 #endif
+#endif
+#if defined(SKY_ENABLED)
+  skyLoop();                 // adsb.fi, while a script reads `sky`
 #endif
 #if defined(PRESENCE_ENABLED)
   presenceLoop();            // the radar's trail ring while a page reads it; subscribes and unsubscribes

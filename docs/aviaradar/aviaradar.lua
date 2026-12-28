@@ -104,31 +104,43 @@ local function width(s) return px.width(s) - 1 end
 local function right(y, s, c) text(X1 - width(s), y, s, c) end
 
 -- ------------------------------------------------------------------ the chart
--- Drawn once a range and kept as a snapshot (slots 1-3).
-local baked = {}
+-- Drawn once a range and kept as a snapshot (slots 1-3), sixteen rows a frame: all of it
+-- at once took more than the 500 ms a frame may, when the panel was busy with other things.
+local baked = {}                       -- by range: true, or how far it has come
 local function chart(k)
-  if baked[k] and px.restore(k) then return end
-  px.clear(0, 0, 0)
-  local i = 0
-  for level, n in MAPS[k]:gmatch("(%a)(%d*)") do
-    local a = (level:byte() - 97) / 9
-    local shore = a > 0.25 and a < 0.75
-    for _ = 1, n == "" and 1 or n // 1 do
-      local x, y = i % 64, i // 64
-      i = i + 1
-      local r = sqrt((x - CX) ^ 2 + (y - CY) ^ 2)
-      if r <= R + 0.5 then
-        local cr, cg, cb = 3 + 14 * a, 20 + 14 * a, 44 - 22 * a
-        if shore then cr, cg, cb = 46, 92, 84 end
-        local q = 0.5 * max(0, 1 - min(abs(r - R / 2), abs(r - R)))     -- the two rings
-        px.pixel(x, y, floor(cr + (50 - cr) * q), floor(cg + (120 - cg) * q), floor(cb + (130 - cb) * q))
-      end
+  local b = baked[k]
+  if b == true and px.restore(k) then return end
+  if type(b) ~= "table" or not px.restore(k) then
+    b = {i = 0, left = 0, a = 0, run = MAPS[k]:gmatch("(%a)(%d*)")}
+    baked[k] = b
+    px.clear(0, 0, 0)
+  end
+  local i, left, a, run = b.i, b.left, b.a, b.run
+  local shore = a > 0.25 and a < 0.75
+  for _ = 1, 16 * 64 do
+    if left == 0 then
+      local level, n = run()
+      if not level then break end
+      a, left = (level:byte() - 97) / 9, n == "" and 1 or n // 1
+      shore = a > 0.25 and a < 0.75
+    end
+    local x, y = i % 64, i // 64
+    i, left = i + 1, left - 1
+    local r = sqrt((x - CX) ^ 2 + (y - CY) ^ 2)
+    if r <= R + 0.5 then
+      local cr, cg, cb = 3 + 14 * a, 20 + 14 * a, 44 - 22 * a
+      if shore then cr, cg, cb = 46, 92, 84 end
+      local q = 0.5 * max(0, 1 - min(abs(r - R / 2), abs(r - R)))       -- the two rings
+      px.pixel(x, y, floor(cr + (50 - cr) * q), floor(cg + (120 - cg) * q), floor(cb + (130 - cb) * q))
     end
   end
-  local c = {110, 140, 150}
-  text(30, 0, "N", c); text(30, 59, "S", c); text(0, 30, "W", c); text(60, 30, "E", c)
+  b.i, b.left, b.a = i, left, a
+  if i >= 64 * 64 then
+    local c = {110, 140, 150}
+    text(30, 0, "N", c); text(30, 59, "S", c); text(0, 30, "W", c); text(60, 30, "E", c)
+    baked[k] = true
+  end
   px.save(k)
-  baked[k] = true
 end
 
 -- --------------------------------------------------------------- the aircraft

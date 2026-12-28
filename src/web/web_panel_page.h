@@ -447,7 +447,7 @@ static const char PANEL_PAGES_HTML[] PROGMEM = R"PNL(<div id="panelRoot" data-f=
       <section class="page" data-page="plua" data-need="lua">
         <div class="page-header">
           <h1 class="page-h1">Effects &amp; clips</h1>
-          <p class="page-lede">Effects written in Lua and run by the panel's own interpreter, and clips stored on the panel.</p>
+          <p class="page-lede">Effects written in Lua and run by the panel's own interpreter, and clips stored on the panel. The aircraft of AviaRadar are from <a href="https://adsb.fi" target="_blank" rel="noopener">adsb.fi</a>, for personal use.</p>
         </div>
         <div class="card">
           <h2 class="card-title">Effects <span class="tag" id="luaTag">--</span></h2>

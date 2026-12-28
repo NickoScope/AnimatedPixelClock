@@ -126,6 +126,12 @@ const uint32_t kBodyCap[NB_CALLER_COUNT] = {
 #else
   0,          // NB_SHIPS
 #endif
+#if defined(SKY_ENABLED)
+  // Measured 2026-12-28: 650 to 904 B an aircraft, 9 to 13 KB in a winter's morning; 94 over Paris were 65 KB.
+  96 * 1024,  // NB_SKY         - adsb.fi's answer for 44 miles around Cannes
+#else
+  0,          // NB_SKY
+#endif
 };
 
 // The stack and the task block are .bss, not the heap. That is the whole point:

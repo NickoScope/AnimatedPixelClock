@@ -34,6 +34,9 @@
 #if defined(IR_ENABLED)
 #include "../ir/ir.h"
 #endif
+#if defined(SKY_ENABLED)
+#include "../sky/sky.h"
+#endif
 #if defined(PRESENCE_ENABLED)
 #include "../presence/presence.h"
 #endif
@@ -670,6 +673,9 @@ void handleDeviceInfo() {
  rtcInfoJson(doc["rtc"].to<JsonObject>());         // the board's PCF85063A: src/rtc
 #endif
  climateInfoJson(doc["climate"].to<JsonObject>());   // the board's SHTC3: src/climate
+#endif
+#if defined(SKY_ENABLED)
+ skyInfoJson(doc["sky"].to<JsonObject>());   // the aircraft: src/sky
 #endif
 #if defined(PRESENCE_ENABLED)
  presenceInfoJson(doc["presence"].to<JsonObject>());   // the room radar: src/presence

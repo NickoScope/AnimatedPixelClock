@@ -24,6 +24,9 @@ extern "C" {
 
 #include "nslua_sandbox.h"
 
+#if defined(SKY_ENABLED)
+#include "../sky/sky.h"
+#endif
 #if defined(PRESENCE_ENABLED)
 #include "../link/room_radar.h"
 #include "../presence/presence.h"   // guarded: the host build has no ArduinoJson
@@ -139,6 +142,9 @@ int libsProtected(lua_State *L) {
   // nslua_bindings.cpp into tools/luasim/fxhost, which compiles exactly three
   // files of this directory and must keep matching luasim pixel for pixel.
   presenceLuaOpen(L);
+#endif
+#if defined(SKY_ENABLED)
+  skyLuaOpen(L);                         // `sky`: the aircraft around Cannes (src/sky)
 #endif
 #if defined(XIAO_LINK_ENABLED)
   roomRadarLuaOpen(L);                   // `radar`: who is in the room, and the week of it (src/link/room_radar.h)

@@ -11,7 +11,8 @@ This writes a scratch env into a copy of platformio.ini and checks the RETURN
 CODE, which cannot be fooled. It then builds the two images the bring-up
 flashes before the firmware, which nothing else ever builds.
 
-  python3 tools/flag_matrix.py
+  python3 tools/flag_matrix.py            every row, and the two images
+  python3 tools/flag_matrix.py sky lua    only the rows with one of these words in the name
 """
 import pathlib, subprocess, sys
 
@@ -39,8 +40,11 @@ COMBOS = [
     ("flight direct + MQTT",   "-DFLIGHTBOARD_ENABLED -DFLIGHTBOARD_DIRECT_ENABLED -DCONTROL_ENCODER_ENABLED "
                                "-DMQTT_BUS_ENABLED -DFB_MQTT_ENABLED", True),
     ("yacht radar + encoder",  "-DYACHTRADAR_ENABLED -DCONTROL_ENCODER_ENABLED", True),
+    ("sky + lua + broker",     "-DSKY_ENABLED -DNET_BROKER_ENABLED -DNSLUA_ENABLED -DCONTROL_ENCODER_ENABLED -DLUA_EFFECTS_ENABLED -DLUA_STORE_ENABLED", True),
+    ("sky without the broker", "-DSKY_ENABLED -DNSLUA_ENABLED -DCONTROL_ENCODER_ENABLED -DLUA_EFFECTS_ENABLED", False),
+    ("sky without lua",        "-DSKY_ENABLED -DNET_BROKER_ENABLED", False),
     ("lua only",               "-DNSLUA_ENABLED", True),
-    ("lua effects + knob",     "-DNSLUA_ENABLED -DCONTROL_ENCODER_ENABLED -DLUA_EFFECTS_ENABLED", True),
+    ("lua effects + knob",     "-DNSLUA_ENABLED -DCONTROL_ENCODER_ENABLED -DLUA_EFFECTS_ENABLED -DLUA_STORE_ENABLED", True),
     ("world clock + encoder",  "-DWORLDCLOCK_ENABLED -DCONTROL_ENCODER_ENABLED", True),
     ("rail board + bus + knob", "-DRAILBOARD_ENABLED -DMQTT_BUS_ENABLED -DCONTROL_ENCODER_ENABLED", True),
     ("rail direct + board",    "-DRAILBOARD_DIRECT_ENABLED -DRAILBOARD_ENABLED -DMQTT_BUS_ENABLED "
@@ -71,7 +75,7 @@ COMBOS = [
     ("climate + bus",          "-DCLIMATE_ENABLED -DMQTT_BUS_ENABLED", True),
     ("climate without MQTT",   "-DCLIMATE_ENABLED", True),
     ("presence + bus + scene", "-DPRESENCE_ENABLED -DMQTT_BUS_ENABLED -DNSLUA_ENABLED "
-                               "-DLUA_EFFECTS_ENABLED -DCONTROL_ENCODER_ENABLED", True),
+                               "-DLUA_EFFECTS_ENABLED -DLUA_STORE_ENABLED -DCONTROL_ENCODER_ENABLED", True),
     ("presence without bus",   "-DPRESENCE_ENABLED -DNSLUA_ENABLED -DLUA_EFFECTS_ENABLED "
                                "-DCONTROL_ENCODER_ENABLED", False),
     ("presence without scene", "-DPRESENCE_ENABLED -DMQTT_BUS_ENABLED", False),
@@ -101,6 +105,9 @@ COMBOS = [
 IMAGES = ["provision", "matrix-waveshare-rgb-bringup"]
 
 def main():
+    only = sys.argv[1:]
+    combos = [c for c in COMBOS if not only or any(w in c[0] for w in only)]
+    images = [] if only else IMAGES
     base = (ROOT / "platformio.ini").read_text()
     # Inside this tree's own .pio, not /tmp. On 2026-09-14 a worktree and the
     # main tree ran the matrix at the same time: both wrote /tmp/pio_flag_matrix.ini,
@@ -110,7 +117,7 @@ def main():
     tmp  = ROOT / ".pio" / "flag_matrix.ini"
     tmp.parent.mkdir(exist_ok=True)
     bad  = 0
-    for name, flags, must in COMBOS:
+    for name, flags, must in combos:
         tmp.write_text(base + "\n[env:flagtest]\nextends = env:matrix-waveshare-rgb\n"
                               f"build_flags =\n\t{COMMON}\n\t{flags}\n")
         r = subprocess.run([str(PIO), "run", "-e", "flagtest", "--project-conf", str(tmp)],
@@ -122,13 +129,13 @@ def main():
               f"{'ok' if good else 'UNEXPECTED':10s} {note}")
         bad += not good
     tmp.unlink(missing_ok=True)
-    for env in IMAGES:
+    for env in images:
         r = subprocess.run([str(PIO), "run", "-e", env], capture_output=True, text=True, cwd=ROOT)
         built = r.returncode == 0
         print(f"  {'image ' + env:26s} {'builds' if built else 'FAILS':8s} "
               f"{'ok' if built else 'UNEXPECTED':10s}")
         bad += not built
-    total = len(COMBOS) + len(IMAGES)
+    total = len(combos) + len(images)
     print(f"\n{total - bad}/{total} behaved as intended")
     sys.exit(1 if bad else 0)
 
