@@ -463,7 +463,7 @@ void setupWebServer() {
  delay(1000);
  ESP.restart();
  }, []() {
- HTTPUpload& upload = server.upload();
+ HTTPUpload& upload = server.upload();  webAlive();
  esp_task_wdt_reset();  // a slow OTA otherwise trips the 15s watchdog mid-flash
  if (upload.status == UPLOAD_FILE_START) {
  s_otaSeen = true;
@@ -1042,7 +1042,7 @@ static void animUploadAbort(const char* why) {
 }
 
 void handleAnimUploadChunk() {
- HTTPUpload& upload = server.upload();
+ HTTPUpload& upload = server.upload();  webAlive();
  // A large upload keeps loop() inside handleClient for many seconds and
  // LittleFS writes are slow - feed the task WDT per chunk or it reboots
  // the device mid-upload (same starvation class as the page streaming fix).

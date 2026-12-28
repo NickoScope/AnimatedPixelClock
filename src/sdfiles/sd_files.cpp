@@ -199,7 +199,7 @@ size_t s_got = 0;
 bool   s_bad = false, s_began = false;
 
 void pieceChunk() {
-  HTTPUpload &u = server.upload();
+  HTTPUpload &u = server.upload();  webAlive();
   esp_task_wdt_reset();
   if (u.status == UPLOAD_FILE_START) { s_got = 0; s_began = true; s_bad = !buffer(); }
   else if (u.status == UPLOAD_FILE_WRITE) {

@@ -361,6 +361,7 @@ typedef struct MatchState {
   const char *p_end;  /* end ('\0') of pattern */
   lua_State *L;
   int matchdepth;  /* control for recursive depth (to avoid C stack overflow) */
+  int work;  /* NickoScope: characters still to be looked at in one call, see MAXWORK */
   unsigned char level;  /* total number of captures (finished or unfinished) */
   struct {
     const char *init;
@@ -372,6 +373,15 @@ typedef struct MatchState {
 /* recursive function */
 static const char *match (MatchState *ms, const char *s, const char *p);
 
+
+/*
+** NickoScope: a pattern such as ("a*"):rep(20).."b" backtracks for ever inside
+** one C call, where the count hook that keeps a screen to its time never comes:
+** it held core 0 until the watchdog restarted the panel (2026-12-28).
+*/
+#if !defined(MAXWORK)
+#define MAXWORK	1000000
+#endif
 
 /* maximum recursion depth for 'match' */
 #if !defined(MAXCCALLS)
@@ -469,6 +479,8 @@ static int matchbracketclass (int c, const char *p, const char *ec) {
 
 static int singlematch (MatchState *ms, const char *s, const char *p,
                         const char *ep) {
+  if (l_unlikely(--ms->work < 0))
+    luaL_error(ms->L, "pattern too slow");
   if (s >= ms->src_end)
     return 0;
   else {
@@ -493,6 +505,8 @@ static const char *matchbalance (MatchState *ms, const char *s,
     int e = *(p+1);
     int cont = 1;
     while (++s < ms->src_end) {
+      if (l_unlikely(--ms->work < 0))
+        luaL_error(ms->L, "pattern too slow");
       if (*s == e) {
         if (--cont == 0) return s+1;
       }
@@ -758,6 +772,7 @@ static void prepstate (MatchState *ms, lua_State *L,
                        const char *s, size_t ls, const char *p, size_t lp) {
   ms->L = L;
   ms->matchdepth = MAXCCALLS;
+  ms->work = MAXWORK;
   ms->src_init = s;
   ms->src_end = s + ls;
   ms->p_end = p + lp;
@@ -782,7 +797,10 @@ static int str_find_aux (lua_State *L, int find) {
   /* explicit request or no special characters? */
   if (find && (lua_toboolean(L, 4) || nospecials(p, lp))) {
     /* do a plain search */
-    const char *s2 = lmemfind(s + init, ls - init, p, lp);
+    const char *s2;
+    if (l_unlikely((double)(ls - init) * (double)lp > 100.0 * MAXWORK))  /* NickoScope: as MAXWORK */
+      return luaL_error(L, "search too slow");
+    s2 = lmemfind(s + init, ls - init, p, lp);
     if (s2) {
       lua_pushinteger(L, (s2 - s) + 1);
       lua_pushinteger(L, (s2 - s) + lp);
@@ -837,6 +855,7 @@ typedef struct GMatchState {
 
 static int gmatch_aux (lua_State *L) {
   GMatchState *gm = (GMatchState *)lua_touserdata(L, lua_upvalueindex(3));
+  gm->ms.work = MAXWORK;
   const char *src;
   gm->ms.L = L;
   for (src = gm->src; src <= gm->ms.src_end; src++) {

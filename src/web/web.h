@@ -57,6 +57,9 @@ void handleNtpTest();
 void handleNotify();
 void handleNotifyDismiss();
 
+// Each piece of an upload says so: without one for 20 s the connection is closed (paced_server.cpp). Feeds the watchdog too.
+void webAlive();
+
 // Custom animation storage API (uploaded .pca files on LittleFS)
 void handleAnimList();
 void handleAnimPlay();

@@ -1883,7 +1883,7 @@ static void handle() {
 // A song from the browser: a file of a form, straight to the flash.
 static File s_up; static String s_upName, s_upWhy; static size_t s_upSize = 0;
 static void upload() {
-  HTTPUpload &u = server.upload();
+  HTTPUpload &u = server.upload();  webAlive();
   const String part = String(kMusic) + "/.part";
   if (u.status == UPLOAD_FILE_START) {
     s_upWhy = ""; s_upSize = 0; s_upName = u.filename;

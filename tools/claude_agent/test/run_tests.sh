@@ -24,3 +24,4 @@ $C -std=c++11 -g -Wall -Wextra -fsanitize=address,undefined -I../../src/agent/pa
 $C -std=c++11 -g -Wall -Wextra -fsanitize=address,undefined test/guide_merge_test.cpp -o "$B/g" && "$B/g"
 python3 ../web_assets_gen.py --check
 python3 ../sky/check_sky.py
+$C -std=c++11 -Wall -Wextra -fsanitize=address,undefined ../web/whole_request_test.cpp -o "$B/wr" && "$B/wr"

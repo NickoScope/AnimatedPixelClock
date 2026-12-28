@@ -267,6 +267,7 @@ static inline uint8_t ctrlPageCount() {
 #include "night/night_clock.h"
 #include "health/boot_health.h"
 #include "web/web.h"
+void webServe();                       // src/web/paced_server.cpp
 #include "web/web_heap_backoff.h"   // ALLOC_FAIL_WIFI_NEVER: the portal backs off while the radio starves
 #include "net/net_reserve.h"       // the contiguous block held back for the radio's recovery
 #include "debug/dbg_log.h"        // the log readable over the network, off by default
@@ -1527,7 +1528,7 @@ void loop() {
   {
     extern const char *webLastUri();
     const uint32_t httpFromUs = micros();
-    if (!netAsking()) server.handleClient();
+    if (!netAsking()) webServe();
     // Which request, when one holds the loop: the part profiler names only the part.
     if (micros() - httpFromUs > 200000UL)
       Serial.printf("[loop] web %s took %u ms\n", webLastUri(), (unsigned)((micros() - httpFromUs) / 1000UL));

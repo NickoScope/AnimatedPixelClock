@@ -1303,7 +1303,7 @@ static String      s_luaUpName;
 static bool        s_luaUpSeen = false;
 
 static void handleLuaUploadChunk() {
-  HTTPUpload &upload = server.upload();
+  HTTPUpload &upload = server.upload();  webAlive();
   esp_task_wdt_reset();
   char err[160];
   if (upload.status == UPLOAD_FILE_START) {
@@ -1601,7 +1601,7 @@ static void clipUploadAbort(const char *why) {
 }
 
 static void handleClipUploadChunk() {
-  HTTPUpload &up = server.upload();
+  HTTPUpload &up = server.upload();  webAlive();
   esp_task_wdt_reset();  // a long upload keeps loop() here; same reason as web.cpp's
   if (up.status == UPLOAD_FILE_START) {
     clipUpError = nullptr;
