@@ -681,3 +681,6 @@ Listening…	Слушаю…
 the recording did not arrive	запись не дошла
 heard nothing	ничего не расслышал
 could not make out any words	слов не разобрал
+The Anthropic key is not set. Enter it on the agent's page.	Ключ Anthropic не настроен. Впишите его на странице агента.
+The server did not accept the Anthropic key. Check it on the agent's page.	Сервер не принял ключ Anthropic. Проверьте его на странице агента.
+The model in the settings is no longer available.	Модель из настроек больше недоступна.

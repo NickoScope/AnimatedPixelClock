@@ -1,7 +1,7 @@
 // Host test of src/agent/panel/look_ask.h: when the camera may open.
 #include <stdio.h>
 #include "look_ask.h"
-using namespace orc;
+using namespace nc;
 int main() {
   int n = 0, bad = 0;
   const struct { const char *q, *asked; bool go; } T[] = {

@@ -1,9 +1,9 @@
 // The panel's own devices, as the agent sees them: what is plugged in now, and what can be done with it.
 #pragma once
-#include "orc_json.h"
-#include "orc_mem.h"
+#include "nc_json.h"
+#include "nc_mem.h"
 
-namespace orc {
+namespace nc {
 struct Device {
     // One JSON object: a device's name, what it is and how it is. It goes with every question, so a device
     // plugged in a minute ago is known, and one that is gone is not promised.
@@ -37,4 +37,4 @@ inline void done_note(const char *w) {
 #define PANEL_IMAGE_HEAD "@@PANEL-IMAGE-"
 #define PANEL_IMAGE_TAIL "@@"
 enum { PANEL_IMAGES = 2, PANEL_IMAGE_LEN = 1 + 14 + 1 + 2 + 1 };     // with both quotation marks
-}  // namespace orc
+}  // namespace nc

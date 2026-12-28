@@ -1073,7 +1073,7 @@ static const KeySpec kKeys[] = {
   {"rtt", "rb", "token", 2047},        // rtt_direct.cpp kTokenMax = 2048
 #endif
 #if defined(AGENT_ENABLED)
-  {"claude", "agent", "key", 159},     // orc_agent.h Config::api_key; entered on /agent
+  {"claude", "agent", "key", 159},     // nc_agent.h Config::api_key; entered on /agent
 #endif
 #if defined(YACHTRADAR_ENABLED)
   {"ais", "yr", "ais", 128},           // a String there; 128 is our room, Pelyr's keys are 53

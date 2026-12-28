@@ -1,8 +1,8 @@
 // The SD card as the agent sees it: look, and make a folder. It can neither delete nor overwrite.
 #pragma once
-#include "orc_mem.h"
+#include "nc_mem.h"
 
-namespace orc {
+namespace nc {
 struct Card {
     // Both answer in words for Claude. false: it did not work, out says why.
     virtual bool list(Buf &out, uint32_t ms) = 0;                      // folders, files, room
@@ -23,4 +23,4 @@ inline bool card_path_ok(const char *p) {
     }
     return n > 0;
 }
-}  // namespace orc
+}  // namespace nc

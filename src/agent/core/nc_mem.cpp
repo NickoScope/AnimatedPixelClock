@@ -1,8 +1,8 @@
-#include "orc_mem.h"
+#include "nc_mem.h"
 #include <stdio.h>
 #include <strings.h>
 
-namespace orc {
+namespace nc {
 
 static const size_t HDR = 8;   // размер блока хранится перед ним, выравнивание 8
 
@@ -106,4 +106,4 @@ size_t utf8_chars(const char *s, size_t n) {
     return c;
 }
 
-}  // namespace orc
+}  // namespace nc

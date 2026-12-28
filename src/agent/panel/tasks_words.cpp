@@ -7,7 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-namespace orc {
+namespace nc {
 namespace {
 enum { TOKENS = 64 };
 struct Token { Word w; const char *a, *b; int num; bool used; };      // num -1: not a number
@@ -333,4 +333,4 @@ void task_phrase(MemPool &m, const char *text, time_t now, const char *screens, 
     memcpy(t.name, nm, k); t.name[k] = 0;
     out.said = Said::NewTask;
 }
-}  // namespace orc
+}  // namespace nc

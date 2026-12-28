@@ -4,10 +4,10 @@
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
-#include "orc_json.h"
-#include "orc_mem.h"
+#include "nc_json.h"
+#include "nc_mem.h"
 
-namespace orc {
+namespace nc {
 struct Url { bool tls; char host[80]; uint16_t port; const char *path; };       // path points into what was read, "" for none
 
 bool link_name_ok(const char *s);                         // a-z A-Z 0-9 _ -, 1 to 24
@@ -27,4 +27,4 @@ int mcp_words(MemPool &pool, Span list, const char *text, bool clock, const char
 bool skill_head(const char *s, size_t n, Buf &name, Buf &about, size_t &body);
 
 extern bool g_foreign;                                    // this question has read words of strangers: see panel_tools.cpp
-}  // namespace orc
+}  // namespace nc

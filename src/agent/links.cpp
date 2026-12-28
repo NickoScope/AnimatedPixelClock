@@ -16,7 +16,7 @@
 #include <mutex>
 #include "agent.h"
 #include "links_page.h"
-#include "orc_stream.h"
+#include "nc_stream.h"
 #include "panel/links.h"
 #include "panel_lua.h"
 #include "roots_bundle.h"
@@ -27,7 +27,7 @@
 #include "../web/web.h"
 #include "../web/web_panel.h"
 
-using namespace orc;
+using namespace nc;
 extern WebServer server;
 
 namespace {

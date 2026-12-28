@@ -3,10 +3,10 @@
 // Not all of them go with a question: those that share its words, those about people and the owner's own rules,
 // and the newest, while there is room. The rest is found by words.
 #pragma once
-#include "orc_json.h"
-#include "orc_mem.h"
+#include "nc_json.h"
+#include "nc_mem.h"
 
-namespace orc {
+namespace nc {
 enum { NOTE_MAX = 400, NOTE_TOPIC_MAX = 24, NOTES_BYTES = 512 * 1024, NOTE_FIRST_ID = 1001 };
 
 class Notes {
@@ -41,4 +41,4 @@ protected:
     ~Notebook() {}
 };
 extern Notebook *g_notebook;
-}  // namespace orc
+}  // namespace nc

@@ -4,7 +4,7 @@
 #include <stdint.h>
 #include <string.h>
 
-namespace orc {
+namespace nc {
 struct Qr1L { enum { N = 21, DATA = 19, EC = 7, LEVEL = 1, TEXT_MAX = 25, ALIGN = 0 }; };
 struct Qr2Q { enum { N = 25, DATA = 22, EC = 22, LEVEL = 3, TEXT_MAX = 29, ALIGN = 18 }; };
 
@@ -70,4 +70,4 @@ template <class V> inline bool qr_make(const char *text, uint8_t m[V::N][V::N]) 
     }
     return true;
 }
-}  // namespace orc
+}  // namespace nc

@@ -6,11 +6,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "orc_json.h"
-#include "orc_mem.h"
-#include "orc_types.h"
+#include "nc_json.h"
+#include "nc_mem.h"
+#include "nc_types.h"
 
-namespace orc {
+namespace nc {
 
 inline float span_num(Span v) {
     char t[32];
@@ -99,4 +99,4 @@ inline void air_path(char *d, size_t cap, double lat, double lon) {
                      "&current=european_aqi,pm2_5,pm10,nitrogen_dioxide,ozone", lat, lon);
 }
 
-}  // namespace orc
+}  // namespace nc

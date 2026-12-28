@@ -1,7 +1,7 @@
-// Инструменты Оракула для панели 128x64. Взято из oracle_core v0.4 (orc_tools.cpp), другой только draw_scene:
+// Инструменты агента для панели 128x64. Начаты из oracle_core v0.4, другой был только draw_scene:
 // вместо BeamLua и луча здесь px-API панели. Ядро отмечает вызовы в массиве на 8 мест, больше 8 инструментов нельзя.
-#include "orc_tools.h"
-#include "orc_prompts.h"
+#include "nc_tools.h"
+#include "nc_prompts.h"
 #include "panel_book.h"
 #include "guide_book.h"
 #include "../../util/psram_state.h"
@@ -14,7 +14,7 @@
 #include <math.h>
 #include <stdio.h>
 
-namespace orc {
+namespace nc {
 const char *panel_rules_fixed();               // panel_prompts.cpp
 
 static void num(Buf &o, const char *key, float v, int prec) {
@@ -93,7 +93,7 @@ static bool near_air(ToolCtx &c, Buf &o) {
     o.putc('}');
     return true;
 }
-// One tool for the three: the core keeps count of eight tools at most.
+// One tool for the three.
 static bool t_nearby(ToolCtx &c, Span in, Buf &o) {
     Buf w(c.pool);
     json_str(json_get(in, "what"), w);
@@ -105,24 +105,22 @@ static bool t_nearby(ToolCtx &c, Span in, Buf &o) {
     return false;
 }
 static bool t_remember(ToolCtx &c, Span in, Buf &o) {
-    // Текст с чужих сайтов не должен попасть в память.
-    if (c.web_used) { o.put("после веб-поиска запоминать нельзя: попроси хозяина повторить отдельно"); return false; }
     uint16_t id = 0;
     Buf fact(c.pool);
     json_str(json_get(in, "fact"), fact);
     if (fact.bad()) { o.mark_bad(); return false; }
     switch (c.memory.add_fact(c.pool, fact.c_str(), id)) {
         case Memory::Add::Ok:        o.put("запомнил, номер "); o.put_u32(id); return true;
+        case Memory::Add::Replaced:  o.put("запомнил вместо прежнего, номер "); o.put_u32(id); return true;
         case Memory::Add::Duplicate: o.put("это уже записано, номер "); o.put_u32(id); return true;
-        case Memory::Add::Full:      o.put("память полна, 30 фактов: сначала забудь лишний"); return false;
-        case Memory::Add::Bad:       o.put("факт пуст или длиннее 120 знаков"); return false;
+        case Memory::Add::Full:      o.put("память полна, 160 записей: сначала забудь лишний"); return false;
+        case Memory::Add::Bad:       o.put("факт пуст или длиннее 200 знаков"); return false;
         case Memory::Add::StoreFail: break;
     }
     o.put("не удалось записать");
     return false;
 }
 static bool t_forget(ToolCtx &c, Span in, Buf &o) {
-    if (c.web_used) { o.put("после веб-поиска память не меняется"); return false; }
     int id = json_int(json_get(in, "id"), 0);
     if (id > 0 && id <= 65535 && c.memory.forget(c.pool, (uint16_t)id)) { o.put("забыл"); return true; }
     o.put("факта с таким номером нет");
@@ -131,24 +129,25 @@ static bool t_forget(ToolCtx &c, Span in, Buf &o) {
 
 Notebook *g_notebook = nullptr;
 static bool t_memory(ToolCtx &c, Span in, Buf &o) {
-    if (g_foreign) c.web_used = true;                 // a source or a connector has been read: as after a search
     const Span a = json_get(in, "action");
     if (json_is(a, "find")) {
         Buf q(c.pool);
         json_str(json_get(in, "query"), q);
         if (q.bad()) { o.mark_bad(); return false; }
-        if (!g_notebook || !g_notebook->ready()) { o.put("карты с записями нет, есть только блок «память»"); return false; }
-        return g_notebook->find(q.c_str(), o, c.budget_ms);
+        Buf own(c.pool);                              // the short memory of the chip, then the card
+        const int n = c.memory.find_facts(own, q.c_str(), 1500);
+        if (own.bad()) { o.mark_bad(); return false; }
+        if (n) { o.put("ПАМЯТЬ: "); o.put(own.c_str(), own.size()); o.putc('\n'); }
+        if (!g_notebook || !g_notebook->ready()) { if (!n) o.put("ничего не нашлось; карты с записями нет"); return true; }
+        return g_notebook->find(q.c_str(), o, c.budget_ms) || n;
     }
     if (json_is(a, "forget")) {
         const int id = json_int(json_get(in, "id"), 0);
         if (id < NOTE_FIRST_ID) return t_forget(c, in, o);
-        if (c.web_used) { o.put("после веб-поиска память не меняется"); return false; }
         return g_notebook && g_notebook->ready() ? g_notebook->forget(id, o, c.budget_ms) : (o.put("карты с записями нет"), false);
     }
     if (!json_is(a, "save")) { o.put("action: save, find или forget"); return false; }
     if (!g_notebook || !g_notebook->ready()) return t_remember(c, in, o);
-    if (c.web_used) { o.put("после веб-поиска запоминать нельзя: попроси хозяина повторить отдельно"); return false; }
     Buf t(c.pool), x(c.pool);
     json_str(json_get(in, "topic"), t); json_str(json_get(in, "fact"), x);
     if (t.bad() || x.bad()) { o.mark_bad(); return false; }
@@ -162,8 +161,6 @@ static bool t_card(ToolCtx &c, Span in, Buf &o) {
     json_str(json_get(in, "folder"), name);
     if (name.bad()) { o.mark_bad(); return false; }
     if (!name.size()) return g_card->list(o, c.budget_ms);
-    // Чужой текст из сети не должен ничего менять на карте.
-    if (c.web_used) { o.put("после веб-поиска карту менять нельзя: попроси хозяина повторить отдельно"); return false; }
     if (!card_path_ok(name.c_str())) { o.put("имя не подходит: латинские буквы, цифры, - и _, до 24 знаков, не глубже двух папок"); return false; }
     return g_card->make(name.c_str(), o, c.budget_ms);
 }
@@ -176,12 +173,10 @@ static bool t_panel(ToolCtx &c, Span in, Buf &o) {
     if (a.bad()) { o.mark_bad(); return false; }
     if (!strcmp(a.c_str(), "sd")) return t_card(c, in, o);
     if (!g_device) { o.put("в этом устройстве такого нет"); return false; }
-    // Чужая страница не должна включать камеру.
-    if (c.web_used) g_foreign = true; else if (g_foreign) c.web_used = true;
-    static const char *const HARMLESS[] = { "sensors", "screens", "tasks", "task_add", "api", "skill" };
-    bool harmless = false;
-    for (const char *h : HARMLESS) harmless = harmless || !strcmp(h, a.c_str());
-    if (c.web_used && !harmless) { o.put("после веб-поиска устройства не включаются: попроси хозяина повторить отдельно"); return false; }
+    if (c.web_used) g_foreign = true;                 // the errands ask it: no paid errand after a stranger's words
+    // Чужая страница не должна включать камеру и микрофон, и «да» здесь мало: снимок надо просить новым вопросом.
+    static const char *const EYES[] = { "look", "live", "film", "learn_face", "hear" };
+    for (const char *x : EYES) if (c.web_used && !strcmp(x, a.c_str())) { o.put("после веб-поиска камера и микрофон не включаются: попроси хозяина повторить отдельно"); return false; }
     if (g_asked && (!strcmp(a.c_str(), "look") || !strcmp(a.c_str(), "film") || !strcmp(a.c_str(), "live"))) {
         Buf words(c.pool);
         json_str(json_get(in, "asked"), words);
@@ -268,6 +263,35 @@ static bool t_draw(ToolCtx &c, Span in, Buf &o) {
     return true;
 }
 
+// What an action risks, and its words for the owner. The core asks "yes or no" about an Own action only after a
+// stranger's text (a search, a source, a connector); without one the owner's request is the permission.
+static void fields(Span in, Buf &w) {
+    JsonIter it(in);
+    while (it.next()) if (it.key.n != 6 || memcmp(it.key.p, "action", 6)) {
+        w.put(", "); w.put(it.key.p, it.key.n); w.put(": ");
+        if (it.val.n && it.val.p[0] == '"') json_str(it.val, w); else w.put(it.val.p, it.val.n);
+    }
+}
+static bool one_of(Span a, const char *const *l) { for (; *l; l++) if (json_is(a, *l)) return true; return false; }
+static Risk own(const char *what, Span in, Buf &w) { w.put(what); json_str(json_get(in, "action"), w); fields(in, w); return Risk::Own; }
+static Risk risk_memory(Span in, Buf &w) {
+    if (json_is(json_get(in, "action"), "save")) { w.put("запомнить: "); json_str(json_get(in, "fact"), w); return Risk::Own; }
+    if (json_is(json_get(in, "action"), "forget")) { w.put("забыть запись "); w.put_i32(json_int(json_get(in, "id"), 0)); return Risk::Own; }
+    return Risk::Read;
+}
+static Risk risk_panel(Span in, Buf &w) {
+    // The camera and the microphone refuse by themselves after a stranger's text (t_panel); an errand has its own rule.
+    static const char *const READ[] = { "sensors", "screens", "tasks", "task_add", "api", "skill", "look", "live", "film", "learn_face", "hear", nullptr };
+    const Span a = json_get(in, "action");
+    if (one_of(a, READ) || (json_is(a, "sd") && json_get(in, "folder").n <= 2)) return Risk::Read;
+    return own("сделать на панели: ", in, w);
+}
+static Risk risk_settings(Span in, Buf &w) {
+    // A screen or a transition is changed in a copy and tried first: a drawing, not a setting.
+    static const char *const READ[] = { "get", "screen_code", "screen_edit", "transit", nullptr };
+    return one_of(json_get(in, "action"), READ) ? Risk::Read : own("изменить настройку: ", in, w);
+}
+
 // Built from the guide before the table below, which only points at it.
 static PSRAM_ARRAY(char, s_draw, [PANEL_DRAW_CAP]);
 static PSRAM_ARRAY(char, s_rules, [PANEL_RULES_CAP]);
@@ -282,14 +306,14 @@ void panel_book(const char *guide) {
     put(s_rules, PANEL_RULES_CAP, k + 2, guide::core(guide));
 }
 static const bool s_booked = (panel_book(kSkillGuide), true);
-const ToolDef TOOLS[] = {
+static const ToolDef TOOLS[] = {
     { "nearby", "Что сейчас вокруг дома. Поле what:\n"
       "aircraft: самолёты рядом: рейс, расстояние, высота, направление. Когда речь о небе и самолётах.\n"
       "ships: яхты и суда в море рядом, по данным AIS. Когда речь о море, яхтах или порте.\n"
       "air: качество воздуха на улице: индекс, пыль, NO2, озон. Воздух в комнате уже есть в обстановке.\n"
       "О том, что происходит вокруг прямо сейчас, спроси всё нужное одним шагом, отдельными вызовами.",
       "{\"type\":\"object\",\"properties\":{\"what\":{\"type\":\"string\",\"enum\":[\"aircraft\",\"ships\",\"air\"]}},\"required\":[\"what\"],\"additionalProperties\":false}",
-      3, false, t_nearby, false },
+      3, false, t_nearby, false, false, Risk::Read, nullptr, false },
     { "memory", "Твоя долгая память. Поле action:\n"
       "save: записать одно сведение, fact до 400 знаков, от третьего лица, и topic одним словом: хозяин, люди, дом, вкусы, правила, события, "
       "панель. Записывай сам, без просьбы, в том же шаге, что и другие инструменты, когда узнал то, что пригодится потом: кто есть кто и как "
@@ -300,7 +324,7 @@ const ToolDef TOOLS[] = {
       "чего нет в блоках «твои_записи» и «память».\n"
       "forget: удалить запись по id, когда хозяин просит забыть или она устарела.",
       "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"save\",\"find\",\"forget\"]},\"topic\":{\"type\":\"string\"},"
-      "\"fact\":{\"type\":\"string\"},\"query\":{\"type\":\"string\"},\"id\":{\"type\":\"integer\"}},\"required\":[\"action\"],\"additionalProperties\":false}", 5, true, t_memory, false },
+      "\"fact\":{\"type\":\"string\"},\"query\":{\"type\":\"string\"},\"id\":{\"type\":\"integer\"}},\"required\":[\"action\"],\"additionalProperties\":false}", 5, true, t_memory, false, false, Risk::Unset, risk_memory, false },
     { "panel", "Устройства самой панели: камера, микрофон, датчики, экраны, SD-карта. Что подключено прямо сейчас, написано в обстановке в поле "
       "«подключено»: это твои глаза, уши и руки, пользуйся ими, когда вопрос этого требует. Поле action:\n"
       "look: посмотреть камерой. Придёт снимок, он же появится на экране. Когда хозяин спрашивает, что ты видишь, что вокруг, как он выглядит, "
@@ -362,7 +386,7 @@ const ToolDef TOOLS[] = {
       "\"code\":{\"type\":\"string\"},\"auto\":{\"type\":\"boolean\"},\"color\":{\"type\":\"string\"},\"color2\":{\"type\":\"string\"},\"brightness\":{\"type\":\"integer\"},\"speed\":{\"type\":\"integer\"},"
       "\"id\":{\"type\":\"integer\"},\"query\":{\"type\":\"string\"},\"task\":{\"type\":\"object\"},"
       "\"folder\":{\"type\":\"string\",\"description\":\"Латиница, цифры, - и _; до 24 знаков\"}},"
-      "\"required\":[\"action\"],\"additionalProperties\":false}", 6, true, t_panel, false },
+      "\"required\":[\"action\"],\"additionalProperties\":false}", 6, true, t_panel, false, false, Risk::Unset, risk_panel, false },
     { "sound", "Динамик панели: радио, медиатека, синтезатор, сигналы, твой голос. Что звучит сейчас, сказано в «подключено», поле «звук». Поле action:\n"
       "play: включить. what: станция или песня по части названия (сначала ищи в медиатеке), путь на карте (/music/jazz), либо адрес потока радио http, "
       "MP3 или AAC, который ты нашёл в поиске (станции идут через модуль Sense, https он не умеет: ищи адрес http). Папка играет целиком, shuffle true вперемешку.\n"
@@ -384,7 +408,7 @@ const ToolDef TOOLS[] = {
       "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"play\",\"library\",\"stop\",\"pause\",\"resume\",\"next\",\"prev\",\"volume\",\"look\",\"keep_station\",\"compose\",\"read\",\"signal\",\"say\",\"record\",\"clock\"]},"
       "\"what\":{\"type\":\"string\"},\"url\":{\"type\":\"string\"},\"path\":{\"type\":\"string\"},\"query\":{\"type\":\"string\"},\"shuffle\":{\"type\":\"boolean\"},\"value\":{\"type\":\"integer\"},"
       "\"notes\":{\"type\":\"string\"},\"save\":{\"type\":\"string\"},\"name\":{\"type\":\"string\"},\"loop\":{\"type\":\"boolean\"},\"text\":{\"type\":\"string\"},\"on\":{\"type\":\"boolean\"}},"
-      "\"required\":[\"action\"],\"additionalProperties\":false}", 8, true, t_sound, false },
+      "\"required\":[\"action\"],\"additionalProperties\":false}", 8, true, t_sound, false, false, Risk::Read, nullptr, false },
     { "settings", "Настройки самой панели, которые хозяин меняет на портале. Меняй только то, о чём он просит; прежнее значение узнай через get и "
       "назови в ответе, чтобы можно было вернуть. Поле action:\n"
       "get: как всё стоит сейчас, со списками городов и аэропортов.\n"
@@ -407,7 +431,7 @@ const ToolDef TOOLS[] = {
       "\"name\":{\"type\":\"string\"},\"value\":{\"type\":\"integer\"},\"on\":{\"type\":\"boolean\"},\"from\":{\"type\":\"string\"},\"to\":{\"type\":\"string\"},\"title\":{\"type\":\"string\"},"
       "\"edits\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"find\":{\"type\":\"string\"},\"put\":{\"type\":\"string\"},\"all\":{\"type\":\"boolean\"}},"
       "\"required\":[\"find\",\"put\"],\"additionalProperties\":false}}},"
-      "\"required\":[\"action\"],\"additionalProperties\":false}", 8, true, t_settings, false },
+      "\"required\":[\"action\"],\"additionalProperties\":false}", 8, true, t_settings, false, false, Risk::Unset, risk_settings, false },
     { "show_photo", "Показать на панели настоящую фотографию из открытой библиотеки Wikimedia Commons, 128 на 64 точки. Вызывай вместо draw_scene, "
       "когда хозяин просит фото, реальный снимок, видео или «покажи по-настоящему», либо спрашивает, как выглядит конкретное место, здание, "
       "человек, животное, картина. Видео панель из сети не показывает: дай фото того же и скажи об этом коротко. "
@@ -415,17 +439,14 @@ const ToolDef TOOLS[] = {
       "Вернётся, что показано, и другие находки с номерами. Если показано не то, вызови ещё раз с тем же query и нужным pick. "
       "Не нашлось: попробуй проще, а потом нарисуй через draw_scene.",
       "{\"type\":\"object\",\"properties\":{\"query\":{\"type\":\"string\"},\"pick\":{\"type\":\"integer\",\"description\":\"Номер находки, обычно 1\"}},"
-      "\"required\":[\"query\"],\"additionalProperties\":false}", 4, true, t_photo, true },
+      "\"required\":[\"query\"],\"additionalProperties\":false}", 4, true, t_photo, true, false, Risk::Read, nullptr, false },
     { "draw_scene", s_draw,
       "{\"type\":\"object\",\"properties\":{\"lua\":{\"type\":\"string\"},\"period_s\":{\"type\":\"integer\",\"description\":\"Длина цикла, 2-30 секунд\"},"
       "\"glow\":{\"type\":\"object\",\"description\":\"Свет прозрачного корпуса к этому рисунку, если есть светодиодная лента. Без поля корпус сам повторит цвета рисунка; задавай, когда нужен другой свет: пульс, волна, контраст. effect, color, color2, speed или code, как у light и light_make инструмента panel\","
-      "\"properties\":{\"effect\":{\"type\":\"string\"},\"color\":{\"type\":\"string\"},\"color2\":{\"type\":\"string\"},\"speed\":{\"type\":\"integer\"},\"code\":{\"type\":\"string\"}},\"additionalProperties\":false}},"
-      "\"required\":[\"lua\",\"period_s\"],\"additionalProperties\":false}"
-      // The core writes the schema as it is, so this adds a field to the tool itself: the end of what Anthropic
-      // caches. The tools up to here are the same in every question, and the SDK above is most of a request.
-      ",\"cache_control\":{\"type\":\"ephemeral\"}", 3, false, t_draw, true },
+      "\"properties\":{\"effect\":{\"type\":\"string\"},\"color\":{\"type\":\"string\"},\"color2\":{\"type\":\"string\"},\"speed\":{\"type\":\"integer\"},\"code\":{\"type\":\"string\"}},\"additionalProperties\":false},"
+      "\"say\":{\"type\":\"string\",\"description\":\"Ответ хозяину целиком, как он прозвучит рядом с рисунком\"}},"
+      "\"required\":[\"lua\",\"period_s\"],\"additionalProperties\":false}", 3, false, t_draw, true, true, Risk::Read, nullptr, false },
 };
-const int TOOLS_N = (int)(sizeof(TOOLS) / sizeof(TOOLS[0]));
-static_assert(sizeof(TOOLS) / sizeof(TOOLS[0]) <= 8, "Agent::used_ holds 8 tools");
+ToolSet panel_tools() { ToolSet s = { TOOLS, (int)(sizeof(TOOLS) / sizeof(TOOLS[0])) }; return s; }
 
-}  // namespace orc
+}  // namespace nc

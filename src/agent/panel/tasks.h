@@ -6,10 +6,10 @@
 #pragma once
 #include <stdint.h>
 #include <time.h>
-#include "orc_json.h"
-#include "orc_mem.h"
+#include "nc_json.h"
+#include "nc_mem.h"
 
-namespace orc {
+namespace nc {
 enum class When : uint8_t { Once, Daily, Every, Monthly, Yearly, Sunrise, Sunset, If, Cron };
 enum class Act  : uint8_t { Say, Alarm, Timer, Brief, Climate, Show, Light, Screen, Health, Backup, Api, Ask, Sound, Bright };
 // What an If looks at. RainSoon and MinNext are the forecast of the next day; Api is a number of the owner's own source.
@@ -108,4 +108,4 @@ const char *what_name(What w);                     // "температура в
 enum class Said : uint8_t { NotMine, NewTask, List, Cancel, AskWhen };
 struct Phrase { Said said; Task task; int id; bool timers, alarms, all; };     // Cancel: which
 void task_phrase(MemPool &m, const char *text, time_t now, const char *screens, Phrase &out);
-}  // namespace orc
+}  // namespace nc

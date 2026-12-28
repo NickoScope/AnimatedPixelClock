@@ -4,7 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <string>
-using namespace orc;
+using namespace nc;
 static int bad = 0, all = 0;
 static const char NOTES[] =
     "{\"id\":1001,\"d\":\"2026-12-26\",\"t\":\"люди\",\"x\":\"Кота хозяина зовут Барсик\"}\n"

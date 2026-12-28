@@ -1,7 +1,7 @@
-#include "orc_queue.h"
-#include "orc_mem.h"
+#include "nc_queue.h"
+#include "nc_mem.h"
 
-namespace orc {
+namespace nc {
 
 AskQueue::Rank AskQueue::rank(const AskRequest &r) {
     if (r.source == AskSource::Event) return R_EVENT;
@@ -95,4 +95,4 @@ void Board::on_text(uint16_t id, const char *t, size_t n) {
 void Board::on_end(uint16_t id, const Outcome &o, size_t) { Guard g(l_); Row &r = make(id); r.done = true; r.code = o.code; }
 bool Board::get(uint16_t id, Row &out) { Guard g(l_); Row *r = find(id); if (!r) return false; out = *r; return true; }
 
-}  // namespace orc
+}  // namespace nc

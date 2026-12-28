@@ -2,7 +2,7 @@
 
 Claude answers a question about the world around the panel: aircraft, yachts,
 air, weather, the web, what it was told to remember - and draws a small scene
-to go with it. Built on `oracle_core` v0.4, the agent of NickoScope32.
+to go with it. Built on NickoClaw, the core of all our agents.
 Nothing here is in the firmware, and nothing is ever sent to the panel: it is
 read once, `GET /api/yachtradar`.
 
@@ -27,13 +27,13 @@ security add-generic-password -a "$USER" -s panel-agent-anthropic -w
 
 | Part | What it is |
 |---|---|
-| `core/` | `oracle_core` v0.4, unchanged. `SHA256SUMS` holds it to that: a fix goes to NickoScope32_Oracle-Kit first |
+| `core/` | NickoClaw's `src/`, unchanged. `SHA256SUMS` holds it to that: a fix goes to NickoClaw first |
 | `panel/panel_tools.cpp` | the tools. Only `draw_scene` differs from the core's: `px` Lua for 128x64 instead of the CRT's beam |
 | `panel/panel_prompts.cpp` | the character; answers up to 140 characters |
 | `panel/card.lua` | the answer card, 21 characters by 6 lines, page by page |
 | `host/panel_agent.cpp` | live data (OpenSky, Open-Meteo, the panel's yachts), curl as the network |
 | `host/scene_try.py` | the panel's own checks and a trial run in `fxhost` with the panel's limits |
-| `test/run_tests.sh` | 15 host tests, no key and no network |
+| `test/run_tests.sh` | the host tests, no key and no network |
 | `test/sdk_check.py` | the SDK told to Claude against the functions the firmware has |
 | `test/e2e.sh` | the whole chain with live data and a scripted server in place of Claude |
 
@@ -41,8 +41,6 @@ Worth knowing:
 
 - `px.pixel`, `line`, `rect`, `circle`, `text`, `clear` and a few more refuse a fraction, and
   motion makes fractions, so a scene gets a `px` that rounds them (`SHIM`).
-- The core marks tool use in an array of 8, so 8 tools is the limit; a
-  `static_assert` holds it.
 - Yachts are known only while the panel shows its yacht radar.
 - The place sent to OpenSky and Open-Meteo is the city, not the house:
   `AGENT_PLACE`, `AGENT_LAT`, `AGENT_LON`.

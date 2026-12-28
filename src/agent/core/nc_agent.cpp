@@ -1,12 +1,16 @@
-#include "orc_agent.h"
-#include "orc_prompts.h"
+#include "nc_agent.h"
+#include "nc_prompts.h"
+#include "nc_price.h"
+#include "nc_words.h"
 #include <stdio.h>
 #include <strings.h>
 
-namespace orc {
+namespace nc {
 
 Config::Config() : port(443), max_tokens(2000), max_calls(4), max_retries(2), max_searches(2),
-                   deadline_ms(45000), idle_ms(15000), connect_ms(8000), reserve_ms(12000) {
+                   deadline_ms(45000), idle_ms(15000), connect_ms(8000), reserve_ms(12000), scene_text(160), cache(Cache::All), facts_bytes(3000), facts_always("правила хозяин люди"), search_topics(0), search_topics_auto(0) {
+    static const Right R[RISKS] = { Right::Deny, Right::Allow, Right::Allow, Right::Allow, Right::Ask, Right::Ask, Right::Deny };
+    memcpy(rights, R, sizeof rights);
     api_key[0] = 0;
     strcpy(model, "claude-haiku-5-5"); strcpy(host, "api.anthropic.com"); strcpy(effort, "low");
 }
@@ -14,19 +18,20 @@ Config::Config() : port(443), max_tokens(2000), max_calls(4), max_retries(2), ma
 const char *code_text(Code c) {
     switch (c) {
         case Code::Ok: case Code::Saved: return "";
-        case Code::Timeout:    return "Оракул думал слишком долго. Попробуй ещё раз.";
-        case Code::NoNetwork:  return "Нет связи с интернетом. Попробуй через минуту, сеть восстановится сама.";
-        case Code::NoKey:      return "Ключ Anthropic не настроен. Впиши его в веб-интерфейсе.";
-        case Code::BadKey:     return "Сервер не принял ключ Anthropic. Проверь его в веб-интерфейсе.";
+        case Code::Timeout:    return "Ответ занял слишком много времени. Попробуйте ещё раз.";
+        case Code::NoNetwork:  return "Нет связи с интернетом. Попробуйте через минуту, сеть восстановится сама.";
+        case Code::NoKey:      return "Ключ Anthropic не настроен.";
+        case Code::BadKey:     return "Сервер не принял ключ Anthropic.";
+        case Code::BadCert:    return "Сервер не доказал, что он Anthropic. Ключ ему не отправлен.";
         case Code::NoCredit:   return "На счёте Anthropic закончились средства.";
-        case Code::NoModel:    return "Модель из настроек больше недоступна. Выбери другую в веб-интерфейсе.";
+        case Code::NoModel:    return "Модель из настроек больше недоступна. Выберите другую.";
         case Code::Http: case Code::BadRequest: return "Сервер Claude вернул ошибку. Подробности в журнале.";
-        case Code::Overloaded: return "Сервер Claude сейчас перегружен. Попробуй через минуту.";
-        case Code::Parse:      return "Ответ пришёл повреждённым. Попробуй ещё раз.";
+        case Code::Overloaded: return "Сервер Claude сейчас перегружен. Попробуйте через минуту.";
+        case Code::Parse:      return "Ответ пришёл повреждённым. Попробуйте ещё раз.";
         case Code::LowMemory:  return "Не хватило памяти для ответа.";
-        case Code::TooLong:    return "Ответ не поместился в предел. Спроси короче.";
+        case Code::TooLong:    return "Ответ не поместился в предел. Спросите короче.";
         case Code::DailyCap:   return "На сегодня вопросы закончились. Завтра продолжим.";
-        case Code::Refused:    return "На это Оракул отвечать не станет. Спроси о другом.";
+        case Code::Refused:    return "На это ответа не будет. Спросите о другом.";
         case Code::Cancelled:  return "Отменено.";
     }
     return "";
@@ -127,8 +132,8 @@ static bool effort_ok(const char *model) {       // старые модели о
 }
 
 bool Agent::allowed(const AskRequest &r, int i) const {
-    if (TOOLS[i].human_question && (r.kind != AskKind::Question || r.source == AskSource::Event)) return false;
-    return !TOOLS[i].draws || draw_;
+    if (d_.tools.list[i].human_question && (r.kind != AskKind::Question || r.source == AskSource::Event)) return false;
+    return !d_.tools.list[i].draws || draw_;
 }
 
 void Agent::build_head(const AskRequest &r, Buf &h) {
@@ -137,35 +142,51 @@ void Agent::build_head(const AskRequest &r, Buf &h) {
     h.put(",\"max_tokens\":"); h.put_u32(draw_ && c_.max_tokens < 3500 ? 3500 : c_.max_tokens);   // сцена занимает до 1500 токенов
     h.put(",\"stream\":true");
     if (c_.effort[0] && effort_ok(c_.model)) { h.put(",\"output_config\":{\"effort\":"); h.put_jstr(c_.effort); h.putc('}'); }
+    // Кэш у Anthropic идёт по порядку: инструменты, правила, разговор. Метка ставится после того, что не меняется.
+    static const char MARK[] = ",\"cache_control\":{\"type\":\"ephemeral\"}";
+    int last = -1; bool closes = false, asks = false;
+    for (int i = 0; i < d_.tools.n; i++) if (allowed(r, i)) {
+        const ToolDef &x = d_.tools.list[i];
+        last = i; closes |= x.closes; asks |= x.judge || x.risk > Risk::Read;
+    }
     Buf s(d_.pool);
     s.put(prompt_persona());
     if (r.kind == AskKind::Topic) { s.put(prompt_format()); s.put("\n\n"); s.put(prompt_topic(r.topic)); }
     else s.put(prompt_question());
     s.put(prompt_rules());
-    if (draw_) s.put("\n  — если нарисовал сцену, текст сделай короче: до 160 символов, и не описывай рисунок");
+    if (draw_) { s.put("\n  — если нарисовал сцену, текст сделай короче: до "); s.put_u32(c_.scene_text); s.put(" символов, и не описывай рисунок"); }
     if (r.source == AskSource::Alice || r.source == AskSource::Mic)
         s.put("\n  — вопрос распознан с голоса, в словах возможны ошибки. Если смысл неясен, переспроси одним коротким вопросом и ничего не запоминай");
     if (r.source == AskSource::Alice || (r.sinks & SINK_VOICE)) s.put("\n  — ответ прочитают вслух: до 300 символов, числа и единицы словами");
-    h.put(",\"system\":"); h.put_jstr(s.c_str(), s.size());
+    if (last >= 0) s.put("\n  — действия, которые не зависят друг от друга, вызывай вместе, одним ответом: каждый лишний шаг это ожидание хозяина");
+    if (asks) s.put("\n  — если на действие нужно согласие хозяина, прибор спросит сам: просто вызови инструмент, не спрашивай об этом словами. "
+                    "Не говори, что сделано, пока инструмент не ответил");
+    if (closes) s.put("\n  — у инструмента есть поле say: напиши в нём готовый ответ хозяину. Если вызов удастся, say и будет ответом, другого случая сказать не будет. "
+                      "Не пиши say, если для ответа нужен итог другого инструмента");
+    h.put(",\"system\":[{\"type\":\"text\",\"text\":"); h.put_jstr(s.c_str(), s.size());
+    if (c_.cache == Cache::All) h.put(MARK);
+    h.put("}]");
     h.put(",\"tools\":[");
     bool first = true;
-    for (int i = 0; i < TOOLS_N; i++) {
-        const ToolDef &t = TOOLS[i];
+    for (int i = 0; i < d_.tools.n; i++) {
+        const ToolDef &t = d_.tools.list[i];
         if (!allowed(r, i)) continue;
         if (!first) h.putc(',');
         first = false;
         h.put("{\"name\":"); h.put_jstr(t.name); h.put(",\"description\":"); h.put_jstr(t.description);
-        h.put(",\"input_schema\":"); h.put(t.schema); h.putc('}');
+        h.put(",\"input_schema\":"); h.put(t.schema);
+        if (i == last && c_.cache != Cache::Off) h.put(MARK);
+        h.putc('}');
     }
     // Простая версия поиска: новые требуют исполнения кода на сервере и возвращают больше блоков.
     // max_uses = 1 на запрос: менять набор инструментов внутри заявки нельзя, а предел
     // на заявку соблюдается через tool_choice none.
-    if (web_) h.put(",{\"type\":\"web_search_20250305\",\"name\":\"web_search\",\"max_uses\":1}");
+    if (web_) h.put(first ? "{\"type\":\"web_search_20250305\",\"name\":\"web_search\",\"max_uses\":1}" : ",{\"type\":\"web_search_20250305\",\"name\":\"web_search\",\"max_uses\":1}");
     h.put("],\"messages\":[");
     if (s.bad()) h.mark_bad();
 }
 
-void Agent::build_user(const AskRequest &r, Buf &m) {
+void Agent::build_user(const AskRequest &r, const Buf &note, Buf &m) {
     m.clear();
     if (r.kind == AskKind::Question) d_.memory.put_talk(m, r.session, d_.clock.now_ms());
     Buf u(d_.pool);
@@ -178,17 +199,23 @@ void Agent::build_user(const AskRequest &r, Buf &m) {
         u.put("<обстановка>"); put_snapshot(*s, u); u.put("</обстановка>\n");
         d_.pool.deallocate(s);
     }
-    if (d_.memory.facts()) { u.put("<память>"); d_.memory.put_facts(u); u.put("</память>\n"); }
+    if (d_.memory.facts()) {
+        u.put("<память>");
+        const int left = d_.memory.put_facts(u, r.kind == AskKind::Question ? r.text : "", c_.facts_always, c_.facts_bytes);
+        u.put("</память>\n");
+        if (left) { u.put("В памяти есть ещё записи, "); u.put_i32(left); u.put(": если нужны, найди их словами.\n"); }
+    }
     if (r.kind == AskKind::Topic) {
         u.put("<прошлые_ответы>"); d_.memory.put_recent(u, 8); u.put("</прошлые_ответы>\n");
         u.put(prompt_mood(r.tone));
         u.put("\n\nДай ОДИН ответ в этом тоне на заданную тему. Сразу мысль, без преамбулы. "
               "Не повторяй места, идеи и формулировки из прошлых ответов.");
     } else {
+        u.put(note.c_str(), note.size());
         u.put("Вопрос хозяина: "); u.put(r.text);
     }
     m.put("{\"role\":\"user\",\"content\":"); m.put_jstr(u.c_str(), u.size()); m.putc('}');
-    if (u.bad()) m.mark_bad();
+    if (u.bad() || note.bad()) m.mark_bad();
 }
 
 // ---------------- один запрос ----------------
@@ -240,12 +267,16 @@ struct Closer { Transport &t; explicit Closer(Transport &x) : t(x) {} ~Closer() 
 Agent::Step Agent::call(const AskRequest &r, const Buf &head, const Buf &msgs, bool last, MessageBuilder &mb, Outcome &o, int &retry_after) {
     retry_after = -1;
     mb.begin();
-    const char *tail = last ? "],\"tool_choice\":{\"type\":\"none\"}}" : "]}";
+    // tool_choice меняет разговор в кэше целиком: последний запрос оттуда не читает и туда не пишет.
+    const char *tail = last ? "],\"tool_choice\":{\"type\":\"none\"}}" : c_.cache == Cache::All ? "],\"cache_control\":{\"type\":\"ephemeral\"}}" : "]}";
     size_t tn = strlen(tail), total = head.size() + msgs.size() + tn;
     uint32_t lim = left();
     if (!lim) { o.code = Code::Timeout; return Step::Fatal; }
     if (!d_.net.online()) { o.code = Code::NoNetwork; return Step::Fatal; }
-    if (!d_.net.open(c_.host, c_.port, c_.connect_ms < lim ? c_.connect_ms : lim)) { d_.net.close(); o.code = Code::NoNetwork; return Step::Retry; }
+    if (!d_.net.open(c_.host, c_.port, c_.connect_ms < lim ? c_.connect_ms : lim)) {
+        const bool alien = d_.net.rejected(); d_.net.close();
+        o.code = alien ? Code::BadCert : Code::NoNetwork; return alien ? Step::Fatal : Step::Retry;
+    }
     Closer closer(d_.net);
     char hd[512];
     int hn = snprintf(hd, sizeof hd, "POST /v1/messages HTTP/1.1\r\nHost: %s\r\nContent-Type: application/json\r\nanthropic-version: 2023-06-01\r\n"
@@ -295,9 +326,80 @@ Agent::Step Agent::call(const AskRequest &r, const Buf &head, const Buf &msgs, b
 }
 
 // ---------------- инструменты ----------------
-bool Agent::run_tools(const AskRequest &r, const Buf &content, Buf &msgs, Outcome &o) {
+static bool human(const AskRequest &r) { return r.kind == AskKind::Question && r.source != AskSource::Event && !r.automatic && !r.unattended; }
+
+int yes_or_no(const char *text) {
+    static const char *const YES[] = { "да", "ага", "угу", "давай", "делай", "сделай", "конечно", "хорошо", "можно", "разрешаю", "согласен", "подтверждаю", "ок", "окей", "yes", "ok", "okay", "sure" };
+    static const char *const NO[] = { "нет", "не", "нельзя", "отмена", "стоп", "no", "not", "cancel" };
+    static const char *const FILL[] = { "ну", "надо", "пожалуйста", "спасибо", "please" };
+    if (strchr(text, '?')) return 0;
+    const char *e = text + strlen(text);
+    int yes = 0, no = 0; Stem w;
+    for (int n = 0; next_word(text, e, w); n++) {
+        bool y = false, x = false, f = false;
+        for (const char *k : YES) y = y || stem_is(w, k);
+        for (const char *k : NO) x = x || stem_is(w, k);
+        for (const char *k : FILL) f = f || stem_is(w, k);
+        if (n == 5 || !(y || x || f)) return 0;       // сказано что-то ещё: это не простое «да»
+        yes += y; no += x;
+    }
+    return no ? -1 : yes ? 1 : 0;
+}
+
+Right Agent::right(const AskRequest &r, Risk k) {
+    if (d_.world.foreign()) web_used_ = true;
+    if (k == Risk::Unset || k >= Risk::Never) return Right::Deny;
+    Right x = c_.rights[(int)k];
+    if (x == Right::Allow && k > Risk::Read && web_used_) x = Right::Ask;       // чужой текст мог подсказать это действие
+    if (x == Right::Ask && !(human(r) && r.session)) x = Right::Deny;            // спросить некого или негде
+    return x;
+}
+
+// Что именно будет сделано. Без judge: имя и поля вызова как есть. false: такое не спросить.
+static bool describe(const ToolDef &t, Span in, Risk &k, Buf &what) {
+    k = t.judge ? t.judge(in, what) : t.risk;
+    if (!what.size()) { what.put(t.name); if (in.n > 2) { what.putc(' '); what.put(in.p, in.n); } }
+    if (what.bad()) return false;
+    for (char *c = what.data(); *c; c++) if ((unsigned char)*c < 0x20) *c = ' ';
+    return true;
+}
+
+// Хозяин сказал «да»: выполняем ровно те вызовы, на которые он ответил, один раз. Итог уходит Claude вместе с вопросом.
+bool Agent::do_approved(const AskRequest &r, Outcome &o, Buf &note, bool &good) {
+    Buf list(d_.pool); list.put(ask_.c_str(), ask_.size()); list.putc(']');
+    drop_ask();                                      // до выполнения: второго раза не будет, что бы ни случилось
+    if (list.bad()) return false;
+    note.put("<разрешение>Хозяин согласился, и прибор уже выполнил:");
+    good = true;
+    JsonIter it(Span(list.c_str(), list.size()));
+    while (it.next() && !gone(r)) {
+        const int i = json_int(json_get(it.val, "i"), -1); const Span in = json_get(it.val, "in");
+        if (i < 0 || i >= d_.tools.n) continue;
+        const ToolDef &t = d_.tools.list[i];
+        Buf out(d_.pool, TOOL_RESULT_MAX), what(d_.pool, WHAT_MAX); bool ok = false; Risk k = Risk::Never;
+        const bool told = describe(t, in, k, what);
+        if (!told || !allowed(r, i) || k == Risk::Unset || k >= Risk::Never || c_.rights[(int)k] == Right::Deny) out.put("это теперь запрещено");
+        else {
+            used_[i]++; o.tools++;
+            d_.sink.on_state(r.id, State::Tool, t.name);
+            const uint32_t lim = left();
+            ToolCtx c = { d_.world, d_.memory, d_.pool, r, false, lim > c_.reserve_ms ? lim - c_.reserve_ms : 0, drawn_ };
+            ok = t.fn(c, in, out);
+            if (out.bad()) { out.clear(); out.put("ответ инструмента слишком большой"); ok = false; }
+            if (t.foreign) web_used_ = true;
+        }
+        good = good && ok;
+        note.put("\n"); note.put(t.name); note.putc(' '); note.put(in.p, in.n); note.put(ok ? "\nвышло: " : "\nне вышло: "); note.put_jstr(out.c_str(), out.size());
+    }
+    note.put("</разрешение>\nСкажи хозяину итог. Эти вызовы не повторяй; если из просьбы осталось ещё что-то, сделай.\n");
+    return true;
+}
+
+// say: готовый ответ, если все вызовы этого шага его принесли и удались; иначе пуст, и разговор идёт дальше.
+bool Agent::run_tools(const AskRequest &r, const Buf &content, Buf &msgs, Outcome &o, Buf &say, Buf &question) {
     msgs.put(",{\"role\":\"user\",\"content\":[");
-    int n = 0;
+    int n = 0; bool done = true;
+    say.clear();
     JsonIter it(Span(content.c_str(), content.size()));
     while (it.next()) {
         if (!json_is(json_get(it.val, "type"), "tool_use")) continue;
@@ -306,19 +408,39 @@ bool Agent::run_tools(const AskRequest &r, const Buf &content, Buf &msgs, Outcom
         if (!id.ok() || !name.ok()) { o.code = Code::Parse; return false; }
         Buf out(d_.pool, TOOL_RESULT_MAX); bool ok = false;
         int t = -1;
-        for (int i = 0; i < TOOLS_N; i++)
-            if (json_is(name, TOOLS[i].name) && allowed(r, i)) t = i;
+        for (int i = 0; i < d_.tools.n; i++)
+            if (json_is(name, d_.tools.list[i].name) && allowed(r, i)) t = i;
         uint32_t lim = left();
         if (t < 0) out.put("такого инструмента нет");
-        else if (used_[t] >= TOOLS[t].per_request) out.put("предел вызовов этого инструмента на вопрос исчерпан, ответь по тому, что есть");
+        else if (used_[t] >= d_.tools.list[t].per_request) out.put("предел вызовов этого инструмента на вопрос исчерпан, ответь по тому, что есть");
         else if (lim <= c_.reserve_ms) out.put("времени на инструмент не осталось, ответь по тому, что есть");
         else {
+            Buf what(d_.pool, WHAT_MAX); Risk k = Risk::Never;
+            const bool told = describe(d_.tools.list[t], in, k, what); const Right g = right(r, k);
+            if (g == Right::Ask) {
+                if (!told) out.put("описание действия слишком длинное, чтобы спросить хозяина: сократи");
+                else if (question.size() && asks_ >= ASKS) out.put("за раз хозяина можно спросить не больше чем о трёх действиях");
+                else {
+                    if (!question.size()) drop_ask();          // ждал ответа другой разговор: его вопрос устарел
+                    ask_.put(asks_ ? ",{\"i\":" : "[{\"i\":"); ask_.put_i32(t); ask_.put(",\"in\":"); ask_.put(in.p ? in.p : "{}", in.p ? in.n : 2); ask_.putc('}');
+                    question.put(asks_++ ? "; " : "Спрашиваю разрешения: "); question.put(what.c_str(), what.size());
+                    out.put("ждём ответа хозяина");
+                }
+            } else if (g == Right::Deny) {
+                out.put(k == Risk::Unset || k >= Risk::Never || c_.rights[(int)k] == Right::Deny ? "это действие запрещено, и разрешить его в разговоре нельзя"
+                        : web_used_ ? "после веб-поиска и чужих текстов на это нужно согласие хозяина, а спросить его здесь негде"
+                        : "на это нужно согласие хозяина, а спросить его здесь негде");
+            } else {
             used_[t]++; o.tools++;
-            d_.sink.on_state(r.id, State::Tool, TOOLS[t].name);
+            d_.sink.on_state(r.id, State::Tool, d_.tools.list[t].name);
             ToolCtx c = { d_.world, d_.memory, d_.pool, r, web_used_, lim - c_.reserve_ms, drawn_ };
-            ok = TOOLS[t].fn(c, in, out);
+            ok = d_.tools.list[t].fn(c, in, out);
             if (out.bad()) { out.clear(); out.put("ответ инструмента слишком большой"); ok = false; }
+            if (d_.tools.list[t].foreign) web_used_ = true;
+            }
         }
+        if (ok && d_.tools.list[t].closes) { const Span v = json_get(in, "say"); if (v.n > 2) { say.clear(); json_str(v, say); } }
+        else done = false;
         if (n++) msgs.putc(',');
         msgs.put("{\"type\":\"tool_result\",\"tool_use_id\":"); msgs.put(id.p, id.n);
         if (!ok) msgs.put(",\"is_error\":true");
@@ -326,15 +448,29 @@ bool Agent::run_tools(const AskRequest &r, const Buf &content, Buf &msgs, Outcom
     }
     msgs.put("]}");
     if (!n) { o.code = Code::Parse; return false; }
-    if (msgs.bad()) { o.code = Code::LowMemory; return false; }
+    if (!done || say.bad()) say.clear();
+    if (question.size()) {
+        if (question.c_str()[question.size() - 1] == '.') question.truncate(question.size() - 1);      // описание могло кончиться точкой
+        question.put(". Ответьте «да» или «нет».");
+        if (ask_.bad() || question.bad()) { drop_ask(); o.code = Code::LowMemory; return false; }
+        ask_session_ = r.session; ask_ms_ = d_.clock.now_ms(); say.clear();
+    }
+    if (msgs.bad()) { if (question.size()) drop_ask(); o.code = Code::LowMemory; return false; }
     return true;
 }
 
 // ---------------- заявка ----------------
 Outcome Agent::run(const AskRequest &r) {
     Outcome o; memset(&o, 0, sizeof o);
-    t0_ = d_.clock.now_ms(); memset(used_, 0, sizeof used_); web_used_ = billed_ = drawn_ = false;
+    t0_ = d_.clock.now_ms(); web_used_ = billed_ = drawn_ = false;
+    used_ = (uint8_t *)d_.pool.allocate((size_t)d_.tools.n + 1);
+    if (used_) memset(used_, 0, (size_t)d_.tools.n + 1);
+    if (asks_ && t0_ - ask_ms_ > ASK_MS) drop_ask();
+    int verdict = 0;
+    if (asks_ && human(r) && r.session == ask_session_ && !(verdict = yes_or_no(r.text))) drop_ask();      // разговор ушёл дальше
+    bool acted = false, good = false;
     draw_ = (r.sinks & SINK_SCREEN) && d_.world.can_draw();
+    d_.memory.talk_resume(t0_, d_.clock.epoch());
     d_.sink.on_begin(r);
     d_.sink.on_state(r.id, State::Accepted, nullptr);
 
@@ -344,15 +480,18 @@ Outcome Agent::run(const AskRequest &r) {
         bool taken = false;
         o.code = Code::Ok;
         if (gone(r)) o.code = Code::Cancelled;
+        else if (!used_) o.code = Code::LowMemory;
+        else if (verdict < 0) { drop_ask(); text.put("Хорошо, не делаю."); }
         else if (strlen(c_.api_key) < 20 || strpbrk(c_.api_key, "\r\n \t")) o.code = Code::NoKey;
         else if (!(taken = d_.quota.take(r.automatic))) o.code = Code::DailyCap;
         else {
-            web_ = !web_off_ && c_.max_searches && (r.kind == AskKind::Question || r.topic == 5 /* МИР */) && d_.quota.searches_left();
+            web_ = !web_off_ && c_.max_searches && (r.kind == AskKind::Question || ((r.automatic ? c_.search_topics_auto : c_.search_topics) >> (r.topic & 7) & 1)) && d_.quota.searches_left();
             uint16_t se = d_.quota.searches_left();
             if (se > c_.max_searches) se = c_.max_searches;
-            Buf head(d_.pool), msgs(d_.pool);
+            Buf head(d_.pool), msgs(d_.pool), say(d_.pool, 32768), note(d_.pool);
             MessageBuilder mb(d_.pool, 256 * 1024);
-            build_head(r, head); build_user(r, msgs);
+            if (verdict > 0) { acted = do_approved(r, o, note, good); if (!acted) note.mark_bad(); }
+            build_head(r, head); build_user(r, note, msgs);
             if (head.bad() || msgs.bad()) o.code = Code::LowMemory;
             bool paused = false;
             while (o.code == Code::Ok) {
@@ -377,8 +516,15 @@ Outcome Agent::run(const AskRequest &r) {
                 if (s == Step::Fatal) break;
 
                 o.calls++;
-                o.in_tokens += mb.usage().in; o.out_tokens += mb.usage().out; o.searches += mb.usage().searches;
+                const Usage &u = mb.usage();
+                o.in_tokens += u.in; o.out_tokens += u.out; o.searches += u.searches; o.cache_write += u.write; o.cache_read += u.read;
+                o.micro_usd += cost_micro_usd(c_.model, u.in, u.write, u.read, u.out, u.searches);
                 if (mb.usage().searches) { web_used_ = true; }
+                JsonIter b(Span(mb.content().c_str(), mb.content().size()));      // связи и прочее, что сервер принёс сам
+                while (b.next()) {
+                    const Span k = json_get(b.val, "type");
+                    if (!json_is(k, "text") && !json_is(k, "thinking") && !json_is(k, "redacted_thinking") && !json_is(k, "tool_use")) web_used_ = true;
+                }
                 Stop st = mb.stop();
                 if (st == Stop::Refusal) { o.code = Code::Refused; text.clear(); break; }
                 if (!paused || mb.text_reset()) text.clear();
@@ -403,23 +549,32 @@ Outcome Agent::run(const AskRequest &r) {
                 if (msgs.bad()) { o.code = Code::LowMemory; break; }
                 paused = st == Stop::PauseTurn;
                 if (paused) { d_.sink.on_state(r.id, State::WebSearch, nullptr); continue; }
-                if (!run_tools(r, mb.content(), msgs, o)) break;
+                Buf question(d_.pool, 4096);
+                if (!run_tools(r, mb.content(), msgs, o, say, question)) break;
                 mb.drop();
                 text.clear();
+                if (question.size()) {
+                    o.asks = true; text.put(question.c_str(), question.size());
+                    if (text.bad()) { drop_ask(); o.asks = false; o.code = Code::LowMemory; }
+                    break;
+                }
+                if (say.size()) { text.put(say.c_str(), say.size()); if (text.bad()) o.code = Code::LowMemory; break; }
             }
         }
         if (taken) {
             if (!billed_) d_.quota.give_back(r.automatic);
-            d_.quota.spend(o.in_tokens, o.out_tokens, o.searches);
+            d_.quota.spend(o.in_tokens, o.out_tokens, o.searches, o.micro_usd);
         }
         if (o.code == Code::Ok && gone(r)) o.code = Code::Cancelled;
+        if (o.code == Code::Cancelled && o.asks) { drop_ask(); o.asks = false; }      // вопроса никто не увидит
         if (o.code == Code::Ok) {
-            size_t n = clean_text(text.data(), text.size(), TEXT_MAX);
+            // Вопрос о разрешении показываем как есть: чистка убрала бы адрес ссылки, на которую соглашаются.
+            size_t n = o.asks ? text.size() : clean_text(text.data(), text.size(), TEXT_MAX);
             text.truncate(n);
             if (!n) o.code = Code::Parse;
             else {
-                d_.memory.add_answer(d_.pool, r.topic, r.kind == AskKind::Topic, text.c_str(), n);
-                if (r.kind == AskKind::Question) d_.memory.talk_add(r.session, d_.clock.now_ms(), r.text, text.c_str());
+                if (!o.asks && verdict >= 0) d_.memory.add_answer(d_.pool, r.topic, r.kind == AskKind::Topic, text.c_str(), n);
+                if (r.kind == AskKind::Question && r.session) { d_.memory.talk_add(r.session, d_.clock.now_ms(), r.text, text.c_str()); d_.memory.talk_save(d_.pool, d_.clock.epoch()); }
             }
         }
         // Автоцикл сверх предела показывает сохранённое, а не жалобу.
@@ -429,16 +584,20 @@ Outcome Agent::run(const AskRequest &r) {
         }
         o.elapsed_ms = d_.clock.now_ms() - t0_;
         if (o.code != Code::Cancelled) {
-            bool good = o.code == Code::Ok || o.code == Code::Saved;
-            const char *t = good ? text.c_str() : code_text(o.code);
+            const bool good_code = o.code == Code::Ok || o.code == Code::Saved;
+            const char *t = good_code ? text.c_str() : d_.world.phrase(o.code);
+            if (!t) t = code_text(o.code);
+            Buf both(d_.pool);                       // действие уже позади: молчать об этом нельзя, иначе его повторят
+            if (acted && !good_code) { both.put(good ? "Разрешённое действие выполнено. " : "Разрешённое действие не вышло. "); both.put(t); if (!both.bad()) t = both.c_str(); }
             shown = strlen(t);
             d_.sink.on_state(r.id, State::Answer, nullptr);
             d_.sink.on_text(r.id, t, shown);
         }
         d_.sink.on_end(r.id, o, shown);          // текст ещё жив: выход может отдать его вместе с итогом
     }
+    d_.pool.deallocate(used_); used_ = nullptr;
     d_.quota.tick();
     return o;
 }
 
-}  // namespace orc
+}  // namespace nc

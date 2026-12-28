@@ -33,8 +33,8 @@
 #include "../debug/sd_journal.h"
 #include "agent_roots.h"
 #include "live_data.h"
-#include "orc_agent.h"
-#include "orc_queue.h"
+#include "nc_agent.h"
+#include "nc_queue.h"
 #include "panel_config.h"
 #include "panel_card.h"
 #include "panel_notes.h"
@@ -68,7 +68,7 @@
 extern WebServer server;
 extern bool httpForceViz, httpForceClock, httpForceAmbient;
 
-using namespace orc;
+using namespace nc;
 
 namespace {
 
@@ -111,6 +111,7 @@ struct PanelClock : Clock {
     localtime_r(&t, &l);
     return (uint32_t)(l.tm_year * 366 + l.tm_yday + 1);
   }
+  uint32_t epoch() override { const time_t t = time(nullptr); return t < 1600000000 ? 0 : (uint32_t)t; }      // a talk outlives a restart
 };
 
 struct FlashStore : Store {
@@ -889,6 +890,15 @@ struct PanelWorld : World, Card, Photos, Device {
     psFree(p);
     dbgLogf("[agent] memory on the card: %d notes, %u B\n", notes.count(), (unsigned)notes.size());
   }
+  bool foreign() override { return g_foreign; }      // a source or a connector has been read
+  const char *phrase(Code c) override {
+    switch (c) {
+      case Code::NoKey:   return "Ключ Anthropic не настроен. Впишите его на странице агента.";
+      case Code::BadKey:  return "Сервер не принял ключ Anthropic. Проверьте его на странице агента.";
+      case Code::NoModel: return "Модель из настроек больше недоступна.";
+      default:            return nullptr;
+    }
+  }
   void brief(Buf &out) override { Guard g(lock); out.put(around.devices[0] ? around.devices : "{}"); }
   struct NotesBrief : Notebook {
     PanelWorld &w; explicit NotesBrief(PanelWorld &x) : w(x) {}
@@ -1013,13 +1023,13 @@ struct PanelSink : Sink {
       o.code = Code::Ok;
     }
     board.on_end(id, o, n);
-    errandsPaidDone(id, (o.in_tokens * 2.0f + o.out_tokens * 10.0f) / 1e6f + o.searches * 0.01f, o.code == Code::Ok);      // Sonnet 5.6, with nothing off for the cache
+    errandsPaidDone(id, o.micro_usd / 1e6f, o.code == Code::Ok);
     if (S_mcp) linksMcpEnd(o.code == Code::Ok, o.detail);
     working.store(0);
     if (screen && o.code != Code::Cancelled) finished.store(id);
-    dbgLogf("[agent] question %u: code %u, %u calls, %u tools, %u searches, %u + %u tokens, %u ms %s\n", (unsigned)id,
+    dbgLogf("[agent] question %u: code %u, %u calls, %u tools, %u searches, %u (cache +%u, %u read) + %u tokens, $%.4f, %u ms %s\n", (unsigned)id,
             (unsigned)was.code, (unsigned)o.calls, (unsigned)o.tools, (unsigned)o.searches, (unsigned)o.in_tokens,
-            (unsigned)o.out_tokens, (unsigned)o.elapsed_ms, o.detail);
+            (unsigned)o.cache_write, (unsigned)o.cache_read, (unsigned)o.out_tokens, o.micro_usd / 1e6, (unsigned)o.elapsed_ms, o.detail);
   }
 };
 
@@ -1031,9 +1041,9 @@ struct Service {
   Service()
     : pool(RawHeap{psAlloc, psResize, psFree}, kPoolLimit), memory(memL, store), quota(quotaL, store, clock, panel_limits()),
       queue(queueL, (uint16_t)esp_random()), board(boardL), world(net, pool, worldL), sink(board),
-      agent(Agent::Deps{pool, net, clock, queue, world, memory, quota, sink}, cfg) {}
+      agent(Agent::Deps{pool, net, clock, queue, world, memory, quota, sink, panel_tools()}, cfg) {}
 };
-Service *S = nullptr;                          // about 65 KB, in PSRAM
+Service *S = nullptr;                          // about 130 KB, in PSRAM
 std::atomic<bool> s_loaded{false};
 
 // ------------------------------------------------------------ the settings
@@ -1047,6 +1057,7 @@ void readConfig() {                            // on the broker's task, before a
   S->agent.set_config(S->cfg);
 }
 
+std::atomic<bool> s_forgetAsk{false};         // the panel has answered by itself: an old "yes or no?" is over
 std::atomic<bool> s_again{false};               // there may be another question in the queue
 
 void conversation(void *) {                    // on the broker's task
@@ -1056,6 +1067,7 @@ void conversation(void *) {                    // on the broker's task
   // One question a job: the trains and the weather get their turn between two.
   if (r && S->queue.next(*r)) { S->world.yields.store(false); S->world.pictured.store(false);
     g_foreign = false;
+    if (s_forgetAsk.exchange(false)) S->agent.drop_ask();
     S_mcp = r->kind == AskKind::Question && linksMcp(r->text, r->session, !strncmp(r->text, kByClock, strlen(kByClock)), S->net.servers, S->net.tools) > 0;
     { String g; bool fresh = false; S->world.job([&] { fresh = linksGuideNew(g); }); if (fresh) panel_book(g.c_str()); }
     S->agent.run(*r); S->net.forget(); S_mcp = false; S->queue.finish(); s_again.store(true); }
@@ -1198,6 +1210,7 @@ uint16_t ask(const char *text, bool screen, uint32_t session, bool byClock = fal
     }
     { Guard g(S->worldL); S->world.around = *a; }
     r->source = AskSource::Web; r->kind = AskKind::Question; r->session = session; r->created_ms = millis();
+    r->unattended = byClock;
     r->sinks = SINK_WEB | (screen ? SINK_SCREEN : 0);
     const size_t n = utf8_cut(text, strlen(text), sizeof r->text - 1);
     memcpy(r->text, text, n);
@@ -1213,7 +1226,7 @@ uint16_t ask(const char *text, bool screen, uint32_t session, bool byClock = fal
         memset(&o, 0, sizeof o);
         o.code = Code::Ok;
         S->board.on_end(id, o, strlen(own));
-        S->memory.talk_add(session, millis(), r->text, own);
+        S->memory.talk_add(session, millis(), r->text, own); s_forgetAsk.store(true);
         sdJournalPrivate((String("Q ") + id + ": " + r->text).c_str());
       }
       psFree(own);
@@ -1238,7 +1251,7 @@ uint16_t ask(const char *text, bool screen, uint32_t session, bool byClock = fal
         if (screen) { size_t none; psFree(S->world.takeScene(none)); S->world.pictured.store(false); S->world.yields.store(false); }
         S->sink.on_begin(*r);
         S->sink.on_text(id, own, k);
-        S->memory.talk_add(session, millis(), r->text, own);        // so that the next question can lean on it
+        S->memory.talk_add(session, millis(), r->text, own); s_forgetAsk.store(true);        // so that the next question can lean on it
         Outcome o;
         memset(&o, 0, sizeof o);
         o.code = Code::Ok;
@@ -1576,7 +1589,7 @@ void handleGet() {                             // nothing personal: no PIN is as
   d["model"] = S->cfg.model; d["loaded"] = s_loaded.load();
   const QuotaState q = S->quota.state(); const QuotaLimits l = panel_limits();
   d["asks"] = q.asks; d["asksMax"] = l.asks; d["searches"] = q.searches; d["searchesMax"] = l.searches;
-  d["tokensIn"] = q.in_tokens; d["tokensOut"] = q.out_tokens;
+  d["tokensIn"] = q.in_tokens; d["tokensOut"] = q.out_tokens; d["usd"] = q.micro_usd / 1e6;
   d["poolPeak"] = S->pool.peak(); d["onScreen"] = agentOnScreen();
   d["canSave"] = s_last.lua && !s_last.saved;
   d["canScreen"] = s_last.lua && !strncmp(s_last.lua, "PERIOD=", 7);
@@ -1652,8 +1665,8 @@ void handlePost() {
     const QuotaState q = S->quota.state();
     char b[200];
     // What Quota::tick writes, with nothing asked yet; the tokens stay, they were paid for.
-    const int n = snprintf(b, sizeof b, "{\"day\":%lu,\"asks\":0,\"auto\":0,\"searches\":0,\"in\":%lu,\"out\":%lu}",
-                           (unsigned long)q.day, (unsigned long)q.in_tokens, (unsigned long)q.out_tokens);
+    const int n = snprintf(b, sizeof b, "{\"day\":%lu,\"asks\":0,\"auto\":0,\"searches\":0,\"in\":%lu,\"out\":%lu,\"usd\":%lu}",
+                           (unsigned long)q.day, (unsigned long)q.in_tokens, (unsigned long)q.out_tokens, (unsigned long)q.micro_usd);
     if (!S->store.save("oracle_quota.json", b, (size_t)n)) return refuse(500, "the settings store refused the write");
     S->quota.load();
     dbgLogf("[agent] the day's limit was reset: %u questions, %u searches before\n", q.asks, q.searches);
@@ -1716,9 +1729,9 @@ void handlePost() {
   } else if (in["memory"] | false) {
     if (!s_loaded.load()) d["facts"].to<JsonArray>();
     else {
-      MemPool pool(RawHeap{psAlloc, psResize, psFree}, 32 * 1024);
+      MemPool pool(RawHeap{psAlloc, psResize, psFree}, 256 * 1024);
       Buf b(pool);
-      S->memory.put_facts(b);
+      S->memory.put_facts(b, "", "", 120000);      // all of them
       JsonDocument f(webJsonAllocator());
       if (!deserializeJson(f, b.c_str())) d["facts"] = f; else d["facts"].to<JsonArray>();
       // and what is on the card, the newest first, a hundred at the most
@@ -1807,7 +1820,7 @@ void agentForget() {
   s_pinRead = false;
   secretSet("pin", nullptr); secretSet("key", nullptr);
   linksForget();
-  for (const char *n : {"oracle_facts.json", "oracle_answers.json", "oracle_quota.json"}) LittleFS.remove(String("/agent/") + n);
+  for (const char *n : {"oracle_facts.json", "oracle_answers.json", "oracle_quota.json", "oracle_talk.json"}) LittleFS.remove(String("/agent/") + n);
 }
 
 // The AGENT page: home.lua with this panel's address in it, as text and as two codes.

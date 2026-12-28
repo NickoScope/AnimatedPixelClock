@@ -1,6 +1,6 @@
 // See quick.h.
 #include "quick.h"
-#include "orc_json.h"
+#include "nc_json.h"
 #include "words.h"
 #include <math.h>
 #include <stdarg.h>
@@ -8,7 +8,7 @@
 #include <stdio.h>
 #include <string.h>
 
-namespace orc {
+namespace nc {
 QuickNow::QuickNow() : room_c(NAN), room_rh(NAN), room_hpa(NAN), room_air(NAN), out_c(NAN) {}
 
 namespace {
@@ -225,4 +225,4 @@ bool quick_light_own(const char *q, const char *names, char *out, size_t cap) {
     memcpy(out, found, len); out[len] = 0;
     return true;
 }
-}  // namespace orc
+}  // namespace nc

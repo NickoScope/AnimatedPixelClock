@@ -8,14 +8,14 @@
 // /climate/<date>.csv on the card. /tasks is the page, /api/tasks behind the agent's PIN. For loop() only, but errandsPaidDone().
 #include <Arduino.h>
 #include <stdint.h>
-#include "orc_json.h"
-#include "orc_mem.h"
+#include "nc_json.h"
+#include "nc_mem.h"
 #if defined(AGENT_ENABLED)
 void errandsBegin();
 void errandsLoop();
 void errandsWebBegin();
 bool errandsPhrase(const char *text, String &said);                       // the owner's words were an errand: said is the answer
-bool errandsAct(const char *action, orc::Span in, String &said);          // Claude's: task_add, tasks, task_remove
+bool errandsAct(const char *action, nc::Span in, String &said);          // Claude's: task_add, tasks, task_remove
 bool errandsRinging();                                                    // an alarm is on: the night does not darken it
 void errandsPaidDone(uint16_t question, float usd, bool ok);              // from the broker's task
 void errandsNext(JsonArray out);                                          // for a screen: what comes, the soonest first

@@ -4,7 +4,7 @@
 #include <stdlib.h>
 #include <string>
 #include "screen_edit.h"
-using namespace orc;
+using namespace nc;
 typedef std::string S;
 static int n = 0, bad = 0;
 #define CHECK(c) do { n++; if (!(c)) { bad++; printf("FAIL %d %s\n", __LINE__, #c); } } while (0)

@@ -1,9 +1,9 @@
-// Характер Оракула для панели 128x64. Интерфейс тот же, что у oracle_core (orc_prompts.h).
+// Характер Оракула для панели 128x64. Интерфейс тот же, что у oracle_core (nc_prompts.h).
 // Панель показывает до 21 знака в строке и 6 строк, поэтому ответ короче, чем на NickoScope32.
-#include "orc_prompts.h"
+#include "nc_prompts.h"
 #include "panel_book.h"
 
-namespace orc {
+namespace nc {
 
 const char *prompt_persona() {
     return
@@ -46,4 +46,4 @@ const char *prompt_topic(uint8_t)  { return ""; }
 const char *prompt_mood(uint8_t)   { return ""; }
 const char *topic_name(uint8_t)    { return ""; }
 
-}  // namespace orc
+}  // namespace nc

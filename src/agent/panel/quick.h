@@ -6,7 +6,7 @@
 #pragma once
 #include <stddef.h>
 
-namespace orc {
+namespace nc {
 struct QuickNow {
     int year = 0, month = 0, day = 0, hour = 0, minute = 0, weekday = 0;       // year 0: no time yet; weekday 0: Sunday
     float room_c, room_rh, room_hpa, room_air, out_c;                           // NAN: not known; air 0..100
@@ -21,4 +21,4 @@ struct QuickLight { const char *effect = nullptr; int rgb = -1, bright = -1, ste
 bool quick_light(const char *request, QuickLight &out);
 // "Включи морской прибой на ленте": one of the owner's own effects, a name a line.
 bool quick_light_own(const char *request, const char *names, char *name, size_t cap);
-}  // namespace orc
+}  // namespace nc

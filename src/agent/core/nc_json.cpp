@@ -1,8 +1,8 @@
-#include "orc_json.h"
-#include "orc_mem.h"
+#include "nc_json.h"
+#include "nc_mem.h"
 #include <string.h>
 
-namespace orc {
+namespace nc {
 
 static const char *ws(const char *p, const char *e) {
     while (p < e && (*p == ' ' || *p == '\n' || *p == '\r' || *p == '\t')) p++;
@@ -154,4 +154,4 @@ int json_int(Span v, int def) {
     return (int)(neg ? -r : r);
 }
 
-}  // namespace orc
+}  // namespace nc

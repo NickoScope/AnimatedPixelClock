@@ -3,13 +3,13 @@
 Ask Claude from the page at `http://<panel>/agent`. It looks at the aircraft
 overhead, the yachts, the air and the web, remembers facts, and can draw a
 scene. The answer is on the page and on the panel.
-Built on `oracle_core` v0.4 of NickoScope32. In `env:matrix-waveshare-rgb-agent`,
+Built on NickoClaw, the private core of all our agents; `core/NICKOCLAW.txt` names its version. In `env:matrix-waveshare-rgb-agent`,
 which is the released firmware since 2.12.0; without a key it does nothing.
 Tried on virtual twins, and on the owner's panel since 2026-12-25.
 
 | Part | |
 |---|---|
-| `core/` | `oracle_core`, unchanged; `SHA256SUMS` holds it to that |
+| `core/` | NickoClaw's `src/`, unchanged; `SHA256SUMS` holds it to that: a fix goes to NickoClaw first |
 | `panel/` | the panel's tools, character, limits, Lua screens; shared with `tools/claude_agent` |
 | `agent.cpp` | what the core asks of a firmware: TLS, clock, files, the world, the screen, the page's API |
 | `page.html` | the page. After editing it or `panel/*.lua` run `tools/claude_agent/gen_embed.py` |
@@ -46,14 +46,21 @@ to Claude, twice at most, and the slow one is shown if nothing lighter comes.
 plugged in: the Sense's parts as they name themselves, the card, the climate sensor. The tool `panel` uses them: look
 (the camera), live, film, hear, sensors, visualizer, screens, show, sd. A photo goes to Anthropic as an image: the core
 writes text only, so `panel/image_send.h` puts it into the request as it leaves. The camera is used only for a question
-that asks for it, twice at most, and never after a web search. `sd_card` became `panel`'s `sd`: the core holds 8 tools.
+that asks for it, twice at most, and never after a web search. `sd_card` became `panel`'s `sd`.
 Tried on a twin with `tools/link/fake_sense.py` and `test/fake_claude.py`.
 
 **The long memory** (`panel/panel_notes.h`). Notes the agent writes by itself, one JSON a line in `/agent/notes.jsonl` on
 the card: people, tastes, the owner's rules. With a question go those that share its words, those about people and rules,
 and the newest, 6 KB at most; `find` looks through all of them and through the private journal of ten days. The page lists
-and deletes them. No writing after a web search. Without a card the core's 30 facts serve as before. The tool `memory`
+and deletes them. After a web search, a source or a connector the panel asks the owner first. Without a card the core's 160 facts serve. The tool `memory`
 took the place of `remember` and `forget`.
+
+**Yes or no.** Every action has a risk (`risk_*` in `panel/panel_tools.cpp`). The owner's request is the permission,
+until the question has read a stranger's text: then a note, a setting or a device waits for the owner's "да", for ten
+minutes, once, in the same talk. The core reads the "да", not Claude. The camera and the microphone do not ask: they stay off.
+An errand has nobody to ask, so it is refused. Sound, drawings and changes of screens in a copy are free of this.
+
+**The price** of a question is counted by the core from what Anthropic reports, the cache apart; the day's sum is on `/agent`.
 
 **A photograph under the knob** (`photo_view.cpp`). A click on the answer's photograph opens the page PHOTO, turns zoom
 it, a click gives the knob back. The picture is kept up to 1024 wide, 1.5 MB of PSRAM.

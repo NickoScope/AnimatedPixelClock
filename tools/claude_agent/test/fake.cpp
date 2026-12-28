@@ -66,7 +66,7 @@ void check_request(const S &raw) {
 Rig::Rig(size_t limit, QuotaLimits ql) : pool(HEAP, limit), mem(new Memory(l1, store)), quota(l2, store, clk, ql), q(l3, 100), net(clk) {
     strcpy(cfg.api_key, "sk-ant-test-000000000000000000");
     world.net = &net; world.clk = &clk;
-    Agent::Deps d = { pool, net, clk, q, world, *mem, quota, sink };
+    Agent::Deps d = { pool, net, clk, q, world, *mem, quota, sink, panel_tools() };
     agent = new Agent(d, cfg);
 }
 Rig::~Rig() { delete agent; delete mem; CHECK(pool.used() == 0 && pool.blocks() == 0); }

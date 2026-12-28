@@ -1,12 +1,12 @@
 // panel_agent: Оракул панели на компьютере. Ядро то же, что пойдёт в прошивку, сеть делает curl.
-// Взято из oracle_core/cli/oracle_cli.cpp v0.4; другие здесь World (живые данные) и показ ответа.
+// Начато из oracle_core/cli/oracle_cli.cpp v0.4; другие здесь World (живые данные) и показ ответа.
 //   ./ask.sh "Что летит надо мной?"     один вопрос; ./ask.sh без вопроса: разговор
 // Панель только читается: один GET /api/yachtradar. Ничего на неё не отправляется.
 #if __has_include("lights.h")
 #include "lights.h"
 #endif
-#include "orc_agent.h"
-#include "orc_queue.h"
+#include "nc_agent.h"
+#include "nc_queue.h"
 #include "panel_config.h"
 #include "live_data.h"
 #include "panel_card.h"
@@ -25,12 +25,13 @@
 #include <time.h>
 #include <unistd.h>
 #include <fcntl.h>
-using namespace orc;
+using namespace nc;
 
 struct PcClock : Clock {
     uint32_t now_ms() override { timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (uint32_t)(t.tv_sec * 1000ull + t.tv_nsec / 1000000); }
     void sleep_ms(uint32_t ms) override { usleep(ms * 1000); }
     uint32_t local_day() override { time_t n = time(nullptr); tm t; localtime_r(&n, &t); return (uint32_t)(t.tm_year * 366 + t.tm_yday + 1); }
+    uint32_t epoch() override { return (uint32_t)time(nullptr); }
 };
 struct PcStore : Store {
     PcStore() { mkdir("agent_data", 0700); }
@@ -131,7 +132,7 @@ static void card(uint16_t id, const std::string &text) {
 struct Term : Sink {
     void on_state(uint16_t, State s, const char *t) override { if (s == State::Tool) fprintf(stderr, "  [смотрю: %s]\n", t); else if (s == State::Thinking) fprintf(stderr, "  [думаю]\n"); else if (s == State::WebSearch) fprintf(stderr, "  [ищу в сети]\n"); }
     void on_text(uint16_t id, const char *t, size_t) override { printf("\n%s\n\n", t); fflush(stdout); card(id, t); }
-    void on_end(uint16_t, const Outcome &o, size_t) override { fprintf(stderr, "  код %d, запросов %d, инструментов %d, поисков %u, токенов %u + %u, %.1f с %s\n", (int)o.code, o.calls, o.tools, o.searches, o.in_tokens, o.out_tokens, o.elapsed_ms / 1000.0, o.detail); }
+    void on_end(uint16_t, const Outcome &o, size_t) override { fprintf(stderr, "  код %d, запросов %d, инструментов %d, поисков %u, токенов %u (в кэш %u, из кэша %u) + %u, $%.4f, %.1f с %s%s\n", (int)o.code, o.calls, o.tools, o.searches, o.in_tokens, o.cache_write, o.cache_read, o.out_tokens, o.micro_usd / 1e6, o.elapsed_ms / 1000.0, o.asks ? "СПРАШИВАЕТ " : "", o.detail); }
 };
 // The card of this computer is a folder.
 struct DirCard : Card {
@@ -184,7 +185,7 @@ int main(int ac, char **av) {
     static DirCard card; g_card = &card; static WebPhotos photos; g_photos = &photos;
     static ToldDevices told; if (getenv("AGENT_DEVICES")) g_device = &told;
     mem.load(pool); qu.load();
-    Agent::Deps d = { pool, net, ck, q, w, mem, qu, out }; Agent a(d, c); static AskRequest r;
+    Agent::Deps d = { pool, net, ck, q, w, mem, qu, out, panel_tools() }; Agent a(d, c); static AskRequest r;
     memset(&r, 0, sizeof r); r.sinks = SINK_WEB | SINK_SCREEN; r.session = 1; Outcome o; memset(&o, 0, sizeof o);
     {
         r.source = AskSource::Web; r.kind = AskKind::Question; char line[1025]; int i = 1;

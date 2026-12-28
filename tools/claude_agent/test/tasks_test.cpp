@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <string>
-using namespace orc;
+using namespace nc;
 static int bad = 0, all = 0;
 #define CHECK(x) do { all++; if (!(x)) { bad++; printf("FAIL %d %s\n", __LINE__, #x); } } while (0)
 static void *resize(void *p, size_t n) { if (n) return realloc(p, n); free(p); return nullptr; }

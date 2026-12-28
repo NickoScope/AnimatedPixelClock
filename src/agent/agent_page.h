@@ -66,7 +66,7 @@ function draw(){show('off',!!info.onScreen);show('save',!!info.canSave&&!busy);s
 $('pinT').textContent=info.pin?(mode=='pin'?'Новый PIN-код':'Введите PIN-код'):'Придумайте PIN-код';
 $('pinH').textContent=info.pin?(mode=='pin'?'Старый PIN перестанет действовать.':'Вопросы платные, поэтому они закрыты PIN-кодом.'):'Вопросы платные. PIN не даст задавать их всем в домашней сети.';
 $('pinB').textContent=info.pin&&mode!='pin'?'Войти':'Сохранить';if(need)show('sKey',false);const ok=!need&&info.key;for(const s of['sAsk','sAlb','sMem','sSet'])show(s,ok);
-$('use').textContent=`Сегодня вопросов: ${info.asks} из ${info.asksMax}, поисков: ${info.searches} из ${info.searchesMax}`}
+$('use').textContent=`Сегодня вопросов: ${info.asks} из ${info.asksMax}, поисков: ${info.searches} из ${info.searchesMax}`+(info.usd?`, $${info.usd.toFixed(2)}`:'')}
 async function load(){for(let i=0;;i++){try{info=await api();draw();if(pin&&info.pin){await mem();if(!albShown)await album(true)}return}catch(e){if(i>3){$('use').textContent='Панель не отвечает. Обновите страницу.';return}await wait(900)}}}
 async function mem(){try{const m=await api({memory:true}),u=$('mem');u.textContent='';for(const f of m.facts){const l=document.createElement('li'),b=document.createElement('button');l.textContent=f.text+' ';b.textContent='Забыть';b.onclick=async()=>{await api({forget:f.id});mem()};l.append(b);u.append(l)}$('memE').hidden=m.facts.length>0}catch(e){if(e.code==403){pin='';delete sessionStorage.pin;draw();$('pinE').textContent=e.message}}}
 $('fPin').onsubmit=async e=>{e.preventDefault();const v=$('pin').value;if(!/^\d{4,12}$/.test(v)){$('pinE').textContent='Нужно от 4 до 12 цифр';return}

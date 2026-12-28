@@ -1,8 +1,9 @@
 // fake.h: имитация сервера Claude, сети, времени и хранилища.
 #pragma once
-#include "orc_agent.h"
-#include "orc_queue.h"
-#include "orc_nsp.h"
+#include "nc_agent.h"
+#include "nc_queue.h"
+#include "panel_config.h"
+#include "links.h"
 #include <math.h>
 #include <functional>
 #include <map>
@@ -10,7 +11,7 @@
 #include <vector>
 #include <stdio.h>
 #include <stdlib.h>
-using namespace orc;
+using namespace nc;
 typedef std::string S;
 
 extern int g_checks, g_fail;
@@ -96,6 +97,7 @@ struct FWorld : World {
     int ships(Ship *, int, uint32_t &age, uint32_t) override { age = ship_age; return 0; }
     int air(Air &, uint32_t &, uint32_t) override { return -1; }
     bool drawer = false; int draws = 0; S lua;
+    bool foreign() override { return g_foreign; }
     bool can_draw() override { return drawer; }
     int draw(uint16_t, const char *l, size_t n, uint32_t, char *e, size_t cap, uint32_t) override { draws++; lua.assign(l, n); if (lua.find("oops") != S::npos) { snprintf(e, cap, "oracle:2: attempt to call a nil value (method 'oops')"); return -1; } return lua.find("BIG") != S::npos ? 12288 : 700; }
 };
@@ -108,7 +110,7 @@ struct FSink : Sink {
 };
 struct Rig {
     FClock clk; FStore store; NoLock l1, l2, l3; MemPool pool; Memory *mem; Quota quota; AskQueue q; FNet net; FWorld world; FSink sink; Config cfg; Agent *agent;
-    explicit Rig(size_t limit = 1200 * 1024, QuotaLimits ql = QuotaLimits{60, 10, 10});
+    explicit Rig(size_t limit = 1200 * 1024, QuotaLimits ql = QuotaLimits{60, 10, 10, 0});
     ~Rig();
     Outcome ask(const char *text, uint32_t session = 0, AskSource src = AskSource::Web);
     Outcome spin(uint8_t topic, bool automatic = false);

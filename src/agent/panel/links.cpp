@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-namespace orc {
+namespace nc {
 bool g_foreign = false;
 
 bool link_name_ok(const char *s) {
@@ -163,4 +163,4 @@ bool skill_head(const char *s, size_t n, Buf &name, Buf &about, size_t &body) {
     body = i < n ? i : n;
     return end && link_name_ok(name.c_str()) && about.size() && !name.bad() && !about.bad();
 }
-}  // namespace orc
+}  // namespace nc

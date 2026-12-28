@@ -47,7 +47,7 @@
 #if defined(AGENT_ENABLED)
 #include "../agent/links.h"
 #include "../agent/agent.h"
-#include "orc_mem.h"
+#include "nc_mem.h"
 #endif
 
 extern WebServer server;
@@ -266,7 +266,7 @@ bool recordName(char *to, size_t n, const char *name, const char *ext) {
   char plain[40]; int k = 0;
   for (const char *c = name; *c && k < 38; c++) { const uint8_t u = *c; plain[k++] = u < 0x20 || strchr(" \\/:*?\"<>|.,", u) ? '_' : u; }
   plain[k] = 0;
-  plain[orc::utf8_cut(plain, k, 37)] = 0;                          // not half a letter
+  plain[nc::utf8_cut(plain, k, 37)] = 0;                          // not half a letter
   struct tm t = {};
   getLocalTime(&t, 0);
   char when[20]; strftime(when, sizeof when, "%Y-%m-%d_%H%M%S", &t);
@@ -1709,7 +1709,7 @@ static void luaRadio(PxSndRadio *r) {
   r->on = 1; r->wait = !s_streaming || s_filling; r->kbps = s_kbps; r->at = s_playedMs / 1000;
   r->buffer = (float)s_now->ring.used() / s_now->ring.size();
   strlcpy(r->name, s_now->name, sizeof r->name); strlcpy(r->title, s_now->title, sizeof r->title);
-  r->title[orc::utf8_cut(r->title, strlen(r->title), sizeof r->title - 1)] = 0;
+  r->title[nc::utf8_cut(r->title, strlen(r->title), sizeof r->title - 1)] = 0;
   for (size_t i = 0; i < s_stations.size() && !r->now; i++) if (s_stations.at(i).name.compare(0, sizeof r->name - 1, r->name) == 0) r->now = (int)i + 1;
 }
 static int luaStation(int i, char *name, int n) {
@@ -1750,7 +1750,7 @@ static void luaSong(PxSndSong *o) {
     o->on = 1; o->at = s_playedMs / 1000.f;
     strlcpy(o->kind, s_now->slim ? "ma" : s_now->path ? "file" : "radio", sizeof o->kind);
     strlcpy(o->name, s_now->name, sizeof o->name); strlcpy(o->title, s_now->title, sizeof o->title);
-    o->title[orc::utf8_cut(o->title, strlen(o->title), sizeof o->title - 1)] = 0;
+    o->title[nc::utf8_cut(o->title, strlen(o->title), sizeof o->title - 1)] = 0;
   } else if (s_songOn) {
     o->on = 1; o->at = s_songAt / 1000.f; o->length = s_songLen / 1000.f;
     strcpy(o->kind, "song"); strlcpy(o->name, s_song, sizeof o->name);
@@ -1781,7 +1781,7 @@ static int luaAsk(uint8_t kind, const char *what, bool flag) {
   String why;
   if (!allowed(SOUND_SCREEN, why) || s_wish.kind) return 0;
   strlcpy(s_wish.what, what, sizeof s_wish.what);
-  s_wish.what[orc::utf8_cut(s_wish.what, strlen(s_wish.what), sizeof s_wish.what - 1)] = 0;
+  s_wish.what[nc::utf8_cut(s_wish.what, strlen(s_wish.what), sizeof s_wish.what - 1)] = 0;
   s_wish.flag = flag;
   s_wish.kind = kind;
   return 1;

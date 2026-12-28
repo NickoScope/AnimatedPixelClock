@@ -9,7 +9,7 @@
 #include <string.h>
 #include "panel_device.h"
 
-namespace orc {
+namespace nc {
 struct Image { const uint8_t *p; size_t n; const char *words; };   // words go with it: no quotation marks and no backslashes in them
 
 class ImageSend {
@@ -89,4 +89,4 @@ private:
     char hold_[PANEL_IMAGE_LEN]; int held_ = 0;
     char b_[1024]; size_t n_ = 0;
 };
-}  // namespace orc
+}  // namespace nc

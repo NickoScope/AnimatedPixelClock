@@ -1,12 +1,12 @@
 // Sources, connectors, skills: panel/links.cpp and panel/mcp_send.h, with the core's own reader at the other end.
 #include "links.h"
 #include "mcp_send.h"
-#include "orc_stream.h"
+#include "nc_stream.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string>
-using namespace orc;
+using namespace nc;
 static int all = 0, bad = 0;
 #define CHECK(x) do { all++; if (!(x)) { bad++; printf("FAIL %d %s\n", __LINE__, #x); } } while (0)
 static MemPool pool(RawHeap{malloc, realloc, free}, 4 << 20);

@@ -1,7 +1,7 @@
 // See panel_notes.h.
 #include "panel_notes.h"
 
-namespace orc {
+namespace nc {
 namespace {
 // The next letter in lower case, 0 at the end; anything else is a space.
 uint32_t letter(const char *&s, const char *e) {
@@ -179,4 +179,4 @@ int Notes::find(MemPool &pool, const char *text, size_t n, const char *query, Bu
     }
     return told;
 }
-}  // namespace orc
+}  // namespace nc

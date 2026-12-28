@@ -1,10 +1,10 @@
-// orc_stream.h: ответ сервера. HttpReader снимает HTTP (в том числе chunked),
+// nc_stream.h: ответ сервера. HttpReader снимает HTTP (в том числе chunked),
 // SseReader собирает строки любой длины, MessageBuilder собирает блоки Claude.
 #pragma once
-#include "orc_mem.h"
-#include "orc_json.h"
+#include "nc_mem.h"
+#include "nc_json.h"
 
-namespace orc {
+namespace nc {
 
 class HttpReader {
 public:
@@ -23,7 +23,7 @@ private:
     St st_; char ln_[256]; size_t ll_; int code_, retry_; long left_; bool chunked_;
 };
 
-struct Usage { uint32_t in, out, searches; };
+struct Usage { uint32_t in, out, searches, write, read; };      // in: весь вход, вместе с кэшем
 
 enum class Stop : uint8_t { None, EndTurn, ToolUse, PauseTurn, MaxTokens, Refusal, Other };
 enum class StreamErr : uint8_t { None, Protocol, Memory, Overloaded, Server };
@@ -56,4 +56,4 @@ private:
     Kind kind_; int idx_; bool started_, done_, text_reset_, cr_, cut_; Stop stop_; Usage use_; StreamErr err_;
 };
 
-}  // namespace orc
+}  // namespace nc

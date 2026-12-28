@@ -1,9 +1,9 @@
-// orc_json.h: чтение JSON без построения дерева. Нужно, чтобы большие блоки
+// nc_json.h: чтение JSON без построения дерева. Нужно, чтобы большие блоки
 // веб-поиска копировались байт в байт, а не разбирались в памяти целиком.
 #pragma once
 #include <stddef.h>
 
-namespace orc {
+namespace nc {
 
 class Buf;
 
@@ -31,4 +31,4 @@ private:
     const char *p_, *e_; bool obj_;
 };
 
-}  // namespace orc
+}  // namespace nc

@@ -4,7 +4,7 @@
 // ============================================================
 // One file, read three ways. The core (from "# Часть А" to "# Часть Б") stands in every request. Chapters 11.1-11.4 are the
 // drawing tool's own description. Any chapter of part B ("## 10.15 Радио") is opened by its number or by words of it: an answer
-// of a tool holds 6 KB (orc_tools.h), so no chapter may be longer; guide_check.py holds the file to that.
+// of a tool holds 6 KB (nc_tools.h), so no chapter may be longer; guide_check.py holds the file to that.
 // No Arduino here: tools/claude_agent/test/guide_book_test.cpp.
 #include <stdlib.h>
 #include <string.h>

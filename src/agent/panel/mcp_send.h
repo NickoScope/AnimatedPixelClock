@@ -13,7 +13,7 @@
 #include <string.h>
 #include <strings.h>
 
-namespace orc {
+namespace nc {
 #define MCP_BETA "mcp-client-2025-11-20"
 
 // Finds up to two words in a stream, wherever it is cut, and puts others in their place.
@@ -157,4 +157,4 @@ private:
     char l_[200]; size_t ln_ = 0; unsigned long left_ = 0; bool chunked_ = false;
     char b_[1600]; size_t n_ = 0, r_ = 0;
 };
-}  // namespace orc
+}  // namespace nc

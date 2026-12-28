@@ -1,11 +1,11 @@
-// orc_mem.h: память агента. Все большие данные берутся из одного пула с пределом.
+// nc_mem.h: память агента. Все большие данные берутся из одного пула с пределом.
 // На MAIN raw_* = heap_caps_malloc/realloc/free(MALLOC_CAP_SPIRAM), на ПК malloc.
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
 
-namespace orc {
+namespace nc {
 
 struct RawHeap {
     void *(*alloc)(size_t);
@@ -67,4 +67,4 @@ size_t utf8_cut(const char *s, size_t n, size_t max);
 bool has_ci(const char *s, const char *w);
 size_t utf8_chars(const char *s, size_t n);
 
-}  // namespace orc
+}  // namespace nc

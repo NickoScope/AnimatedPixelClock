@@ -10,7 +10,7 @@
 // /links is the page, /api/links behind the agent's PIN. Of loop(), but for linksApi and linksMcp.
 #include <ArduinoJson.h>
 #include <stdint.h>
-#include "orc_mem.h"
+#include "nc_mem.h"
 #if defined(AGENT_ENABLED)
 void linksBegin();
 const uint8_t *linksRoots();                                                   // the certificate authorities, for whoever else speaks TLS
@@ -25,7 +25,7 @@ bool linksKnown(const char *source);
 void linksNames(JsonArray to);                                                // the sources that need no query
 
 // On the broker's task, inside a conversation.
-bool linksApi(const char *name, const char *query, orc::Buf &out, uint32_t ms);
+bool linksApi(const char *name, const char *query, nc::Buf &out, uint32_t ms);
 int  linksMcp(const char *text, uint32_t session, bool clock, char *&servers, char *&tools);     // PSRAM, the caller's to free
 void linksMcpEnd(bool ok, const char *detail);
 

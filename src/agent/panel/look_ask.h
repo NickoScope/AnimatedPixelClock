@@ -4,7 +4,7 @@
 #pragma once
 #include "words.h"
 
-namespace orc {
+namespace nc {
 // q: the owner's question; asked: the words of it that ask for a picture, as Claude names them. nullptr: go on.
 inline const char *look_refused(const char *q, const char *asked) {
     enum { MOST = 160 };
@@ -28,4 +28,4 @@ inline const char *look_refused(const char *q, const char *asked) {
     if (!there) return kNone;
     return camera && trouble && !wish ? kState : nullptr;
 }
-}  // namespace orc
+}  // namespace nc

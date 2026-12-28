@@ -1,9 +1,9 @@
-// orc_queue.h: очередь заявок и доска последних ответов для страницы.
+// nc_queue.h: очередь заявок и доска последних ответов для страницы.
 #pragma once
-#include "orc_types.h"
+#include "nc_types.h"
 #include <string.h>
 
-namespace orc {
+namespace nc {
 
 class AskQueue : public Cancel {
 public:
@@ -13,6 +13,7 @@ public:
     // Возвращает номер или 0: очередь занята либо вопрос пуст.
     uint16_t submit(const AskRequest &r);
     bool cancel(uint16_t id);                      // ждущая или текущая
+    uint16_t current() { Guard g(l_); return active_ ? act_.id : 0; }
     bool next(AskRequest &out);                    // из задачи агента; человек, барабан, событие
     void finish();
     bool cancelled(uint16_t id) override;
@@ -27,10 +28,10 @@ private:
     struct Note { uint16_t id; uint8_t sinks; } n_[NOTES]; int nn_;
 };
 
-// Последние 4 заявки: страница и HA спрашивают состояние по номеру.
+// Последние 8 заявок: страница и HA спрашивают состояние по номеру.
 class Board : public Sink {
 public:
-    enum { ROWS = 4, TEXT = 4096 };
+    enum { ROWS = 8, TEXT = 4096 };              // очередь 4, текущая и несколько готовых: иначе ждущий вопрос терял строку
     struct Row { uint16_t id; State state; bool done; Code code; char tool[24]; uint16_t n; char text[TEXT]; };
     explicit Board(Lock &l) : l_(l), at_(0) { for (int i = 0; i < ROWS; i++) r_[i].id = 0; }
     void waiting(uint16_t id);                     // сразу после submit
@@ -45,4 +46,4 @@ private:
     Lock &l_; Row r_[ROWS]; int at_;
 };
 
-}  // namespace orc
+}  // namespace nc

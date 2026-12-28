@@ -1,8 +1,8 @@
-#include "orc_stream.h"
+#include "nc_stream.h"
 #include <stdlib.h>
 #include <strings.h>
 
-namespace orc {
+namespace nc {
 
 // ---------------- HTTP ----------------
 void HttpReader::reset() { st_ = STATUS; ll_ = 0; code_ = 0; retry_ = -1; left_ = -1; chunked_ = false; }
@@ -82,14 +82,14 @@ bool HttpReader::feed(const char *p, size_t n, Sink &out) {
 MessageBuilder::MessageBuilder(MemPool &m, size_t lim)
     : line_(m, lim), data_(m, lim), out_(m, lim), text_(m, 32768), start_(m, 16384),
       acc_(m, lim), sig_(m, lim), cites_(m, lim), kind_(K_NONE), idx_(-1), started_(false), done_(false), text_reset_(false), cr_(false),
-      cut_(false), stop_(Stop::None), err_(StreamErr::None) { use_.in = use_.out = use_.searches = 0; }
+      cut_(false), stop_(Stop::None), err_(StreamErr::None) { memset(&use_, 0, sizeof use_); }
 
 void MessageBuilder::begin() {
     line_.clear(); data_.clear(); out_.clear(); text_.clear(); start_.clear(); acc_.clear(); sig_.clear(); cites_.clear();
     kind_ = K_NONE; idx_ = -1; started_ = done_ = text_reset_ = cr_ = cut_ = false;
     err_ = StreamErr::None; out_.putc('[');
     if (out_.bad()) err_ = StreamErr::Memory;
-    stop_ = Stop::None; use_.in = use_.out = use_.searches = 0;
+    stop_ = Stop::None; memset(&use_, 0, sizeof use_);
 }
 void MessageBuilder::drop() {
     line_.release(); data_.release(); out_.release(); text_.release(); start_.release(); acc_.release(); sig_.release(); cites_.release();
@@ -133,8 +133,11 @@ bool MessageBuilder::sse_line() {
 void MessageBuilder::usage(Span u) {
     if (!u.ok()) return;
     int a = json_int(json_get(u, "input_tokens"), -1);
-    if (a >= 0) use_.in = (uint32_t)(a + json_int(json_get(u, "cache_creation_input_tokens"), 0)
-                                       + json_int(json_get(u, "cache_read_input_tokens"), 0));
+    if (a >= 0) {
+        use_.write = (uint32_t)json_int(json_get(u, "cache_creation_input_tokens"), 0);
+        use_.read = (uint32_t)json_int(json_get(u, "cache_read_input_tokens"), 0);
+        use_.in = (uint32_t)a + use_.write + use_.read;
+    }
     int o = json_int(json_get(u, "output_tokens"), -1);
     if (o >= 0) use_.out = (uint32_t)o;
     int w = json_int(json_get(json_get(u, "server_tool_use"), "web_search_requests"), -1);
@@ -265,4 +268,4 @@ bool MessageBuilder::block_stop() {
     return out_.putc('}') ? true : fail(StreamErr::Memory);
 }
 
-}  // namespace orc
+}  // namespace nc

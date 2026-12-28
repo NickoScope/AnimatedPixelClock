@@ -1,9 +1,10 @@
 // The panel's settings of the agent, one place for the computer and the firmware.
 // The owner, 2026-12-25: Sonnet by default. It draws well and keeps to one screen; Haiku did neither.
 #pragma once
-#include "orc_agent.h"
+#include "nc_agent.h"
 
-namespace orc {
+namespace nc {
+ToolSet panel_tools();
 inline void panel_config(Config &c) {
     strcpy(c.model, "claude-sonnet-5-6");
     strcpy(c.effort, "medium");     // against low, on the same questions: fuller scenes for 2 s and a fifth of a cent more
@@ -15,8 +16,8 @@ inline void panel_config(Config &c) {
 // Measured 2026-12-25 with the whole SDK in the request: $0.03-0.045 a question with its scene, about $0.085 with
 // a web search. Every day to the limits is about $25 a month; the hard limit is the one set on the key in Anthropic's console.
 #if defined(AGENT_TEST_HOST)
-inline QuotaLimits panel_limits() { QuotaLimits q = { 900, 5, 900 }; return q; }   // the scripted server costs nothing
+inline QuotaLimits panel_limits() { QuotaLimits q = { 900, 5, 900, 0 }; return q; }   // the scripted server costs nothing
 #else
-inline QuotaLimits panel_limits() { QuotaLimits q = { 20, 5, 5 }; return q; }
+inline QuotaLimits panel_limits() { QuotaLimits q = { 20, 5, 5, 0 }; return q; }
 #endif
-}  // namespace orc
+}  // namespace nc

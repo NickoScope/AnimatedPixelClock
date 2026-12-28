@@ -58,6 +58,14 @@ def special(req):
     q = question(req).lower()
     results = [b for m in req["messages"] if m["role"] == "user" and isinstance(m["content"], list) for b in m["content"]]
     n = TRIES[q] = TRIES.get(q, 0) + 1
+    if "после поиска" in q and not results:                  # a search, then a note: the panel has to ask the owner
+        said = message([tool(1, "memory", action="save", topic="вкусы", fact="любит маяки")], "tool_use")
+        return 200, said.replace('"output_tokens": 200}', '"output_tokens": 200, "server_tool_use": {"web_search_requests": 1}}')
+    if q.strip() == "да":
+        last = [m for m in req["messages"] if m["role"] == "user"][-1]["content"]
+        return 200, message([{"type": "text", "text": "Записал." if "<разрешение>" in last and "вышло" in last else "Что именно да?"}], "end_turn")
+    if "сколько реплик" in q:
+        return 200, message([{"type": "text", "text": f"Реплик до этой: {len(req['messages']) - 1}."}], "end_turn")
     say = lambda t: message([{"type": "text", "text": t}], "end_turn")
     err = lambda code, kind, text: (code, json.dumps({"type": "error", "error": {"type": kind, "message": text}}))
     if q.startswith("settings "):         # settings {"action": "get"}: the call as it is, its answer back

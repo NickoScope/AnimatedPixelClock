@@ -4,7 +4,7 @@
 #include <stdint.h>
 #include <string.h>
 
-namespace orc {
+namespace nc {
 namespace {
 enum { WORDS = 16, LETTERS = 24, NOTE_WORDS = 80 };
 struct Word { uint16_t c[LETTERS]; uint8_t n; bool digit; };
@@ -52,4 +52,4 @@ inline bool same(const Word &a, const Word &b) {
     return hi - lo <= 3 && k >= (lo - 2 > 3 ? lo - 2 : 3);
 }
 }  // namespace
-}  // namespace orc
+}  // namespace nc

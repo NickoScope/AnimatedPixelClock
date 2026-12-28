@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-namespace orc {
+namespace nc {
 Readings::Readings() : sunrise(-1), sunset(-1) { for (float &x : v) x = NAN; }
 
 namespace {
@@ -482,4 +482,4 @@ bool Tasks::tick(time_t now, const Readings &r, bool night, TaskRunner &go) {
     }
     return dirty;
 }
-}  // namespace orc
+}  // namespace nc

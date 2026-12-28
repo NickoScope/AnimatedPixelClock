@@ -33,7 +33,7 @@
 #include "../web/web.h"
 #include "../web/web_panel.h"
 
-using namespace orc;
+using namespace nc;
 String exportConfigJson(bool keys);              // web.cpp
 
 namespace {
@@ -598,7 +598,7 @@ void errandsApi(uint16_t, const char *name, const char *text, const char *value,
   if (!s.length()) s = "{}";
   if (s.indexOf("{}") < 0) s += " {}";
   String v = value;
-  if (v.length() > 200) v = v.substring(0, orc::utf8_cut(v.c_str(), v.length(), 197)) + "...";
+  if (v.length() > 200) v = v.substring(0, nc::utf8_cut(v.c_str(), v.length(), 197)) + "...";
   s.replace("{}", v);
   if (ok) notice("say", s.c_str(), 0);
   story(name, ok ? s.c_str() : (String("источник: ") + value).c_str());

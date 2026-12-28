@@ -4,10 +4,10 @@
 #pragma once
 #include <stdio.h>
 #include <string.h>
-#include "orc_json.h"
-#include "orc_mem.h"
+#include "nc_json.h"
+#include "nc_mem.h"
 
-namespace orc {
+namespace nc {
 enum { SCREEN_EDITS = 24, SCREEN_MOST = 200 * 1024 };
 
 // The comments a screen begins with: how long they are.
@@ -90,4 +90,4 @@ inline void screen_grep(const char *s, size_t n, const char *words, size_t most,
     if (left) { out.put("и ещё строк: "); out.put_i32(left); }
     else if (!found) out.put("таких строк нет");
 }
-}  // namespace orc
+}  // namespace nc
