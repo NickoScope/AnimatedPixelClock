@@ -197,6 +197,14 @@ Who is in the room, as the 24 GHz radar of a presence sensor sees it: up to thre
 
 ---
 
+## RADAR
+
+![Radar](preview/radar.png)
+
+Is somebody in the room, by an HLK-LD2410 radar on the panel's XIAO Sense, sitting still or in the dark too. On the left the radar: an arc, not a dot, because it knows how far somebody is and not on which side; orange moves, green keeps still. On the right how long somebody was there: today, by the half hour, and the last seven days. It needs firmware 2.23.0; on an older one, and in the simulator, it plays a made-up evening.
+
+---
+
 ## SNAKE CLOCK
 
 ![Snake Clock](preview/snake_clock.png)

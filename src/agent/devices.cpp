@@ -10,6 +10,7 @@
 #include "../climate/climate.h"
 #include "../clips/clip_sd.h"
 #include "../link/link.h"
+#include "../link/room_radar.h"
 #include "../link/sense.h"
 #include "../util/psram_json.h"
 
@@ -57,11 +58,13 @@ void devicesJson(JsonObject o, bool full) {
   }
 #endif
 #if defined(XIAO_LINK_ENABLED)
-  const RoomSeen r = senseRadar();
+  const RoomSeen r = roomRadar();
   if (r.there) {
     o["есть ли кто в комнате, по радару"] = r.agoS < 0 ? String("никого не видно с тех пор, как радар на связи") :
                               r.agoS < 5 ? String("да, кто-то есть, примерно в ") + String(r.m, 1) + " м от радара; кто именно, неизвестно" :
                               String("сейчас никого, последний раз видел человека ") + (r.agoS < 60 ? String(r.agoS) + " с назад" : String(r.agoS / 60) + " мин назад");
+    const long d = roomRadarToday();
+    if (d >= 0) o["сколько сегодня кто-то был в комнате, по радару"] = String(d / 3600) + " ч " + String(d / 60 % 60) + " мин";
   }
   {
     const long m = senseMovedS();

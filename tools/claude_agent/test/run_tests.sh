@@ -16,6 +16,7 @@ $C -std=gnu++11 -Wall -Wextra -fsanitize=address,undefined -I../../src/agent/pan
 $C -std=gnu++11 -Wall -Wextra -fsanitize=address,undefined -I../../src/agent/panel -I../../src/agent/core test/screen_edit_test.cpp ../../src/agent/core/orc_json.cpp ../../src/agent/core/orc_mem.cpp -o "$B/se" && "$B/se"
 $C -std=c++11 -Wall -Wextra -fsanitize=address,undefined ../luasim/order_test.cpp -o "$B/or" && "$B/or"
 $C -std=c++11 -Wall -Wextra -fsanitize=address,undefined ../link/ld2410_test.cpp -o "$B/ld" && "$B/ld"
+$C -std=c++11 -Wall -Wextra -fsanitize=address,undefined ../link/seen_week_test.cpp -o "$B/sw" && "$B/sw"
 python3 test/sdk_check.py
 python3 test/guide_check.py
 python3 test/functions_check.py

@@ -39,8 +39,6 @@ bool senseSay(int most, const char *&why);        // one phrase, 16 kHz WAV: it 
 int  senseSayStep();                              // as sensePhotoStep
 bool senseSayTake(uint8_t *&p, uint32_t &n);      // once: free() it, no copy stays here
 bool senseFilm(int seconds, const char *&why);    // and shows it when it is there
-struct RoomSeen { bool there; long agoS; float m; };
-RoomSeen senseRadar();                            // the radar on the Sense: is it there, seconds since it saw somebody (-1: never yet), how far then
 bool senseWatching();                             // "movement and light" is on in /sense and the camera answers
 long senseMovedS();                               // seconds since the camera saw something move, -1: not since the watch began
 bool senseLive(const char *&why);                 // the page CAMERA, until it is left

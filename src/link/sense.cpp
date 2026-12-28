@@ -1,5 +1,6 @@
 // The camera and the microphone of the Sense. See sense.h.
 #include "sense.h"
+#include "room_radar.h"
 #if defined(XIAO_LINK_ENABLED)
 #include <Arduino.h>
 #include <ArduinoJson.h>
@@ -564,7 +565,7 @@ void handleGet() {
   o["watch"] = (cfg() & 2) != 0;
   o["turn"] = (cfg() & 4) != 0;
   if (senseWatching()) o["movedAgoS"] = senseMovedS();
-  const RoomSeen r = senseRadar();
+  const RoomSeen r = roomRadar();
   if (r.there) { o["seenAgoS"] = r.agoS; o["seenM"] = r.m; }
   o["pictures"] = s_pics;
   o["lost"] = s_lost;
@@ -698,31 +699,26 @@ void senseTake(const lnk::Frame &f) {
 // Somebody moves: over 3% of the view changed in two looks of four seconds, so that one flicker is nobody. The Sense counts, twice
 // a second, and says it once; no picture leaves it. In the dark the camera sees nobody.
 bool s_watched = false, s_moved = false;
-uint32_t s_movedMs = 0, s_sawMs = 0;
-RoomSeen s_radar = {false, -1, 0};           // it sees those who sit still too, and in the dark
-bool s_saw = false;
+uint32_t s_movedMs = 0;
 void roomLook(uint32_t now) {
   static uint32_t at = 0, firstMs = 0;
   static bool first = false;
   if (now - at < 1000) return;
   at = now;
-  float m, far = 0;
-  s_radar.there = linkPart("radar") && linkValue("radar", "here", m, 3000);
-  if (!s_radar.there) s_saw = false;            // what it saw before it was silent says nothing of now
-  else if (m > 0) { s_saw = true; s_sawMs = now; if (linkValue("radar", "dist", far, 3000)) s_radar.m = far; }
+  float m;
   s_watched = (cfg() & 2) && linkPart("camera");
   if (!s_watched) { s_moved = first = false; return; }
   if (!linkValue("camera", "motion", m, 999) || m <= 3) return;      // younger than a turn: none is counted twice
   if (first && now - firstMs <= 4000) { s_moved = true; s_movedMs = now; }
   first = true; firstMs = now;
 }
-RoomSeen senseRadar() { RoomSeen r = s_radar; r.agoS = s_saw ? (long)((millis() - s_sawMs) / 1000) : -1; return r; }
 bool senseWatching() { return s_watched; }
 long senseMovedS() { return s_moved ? (long)((millis() - s_movedMs) / 1000) : -1; }
 
 void senseLoop() {
   const uint32_t now = millis();
   roomLook(now);
+  roomRadarLoop(now);
   const bool cam = linkPart("camera"), mic = linkPart("sound");
   if (cam) keep(s_cam, "camera", s_page && !s_playMs ? "live" : (cfg() & 2) ? "watch" : "off", (cfg() & 4) ? 1 : 0);
   else s_cam = Said();
