@@ -719,6 +719,8 @@ class TwinScreenHelp(unittest.TestCase):
         self.assertEqual(first(dict(clock, notify=True)), "notify")
         self.assertEqual(first({"key": "market", "name": "PORTFOLIO"}), "portfolio")
         self.assertEqual(first({"key": "lua", "name": "LASER CLOCK"}), "lua")
+        for name in ("AGENT", "PHOTO", "CAMERA"):
+            self.assertEqual(first({"key": "other", "name": name}), name.lower())
         for key in ("world", "flights", "trains", "yachts", "media", "cards"):
             self.assertEqual(first({"key": key}), key)
         # a Lua page's button line is the one a script's own "knob press" replaces

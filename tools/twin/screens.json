@@ -1,7 +1,7 @@
 {
  "version": 1,
  "about": "What each built-in screen of the firmware shows and how it is driven, in English and Russian, for the virtual twin's panel page (its \"This screen\" block, under the panel). twin.py build_web puts it next to panel.html. Every line is from the firmware's code: `source` says where. A screen is the first entry whose `match` fits GET /api/panel's `now` (plus `clip`: GET /api/clips `playing`). A control is `on` (words for the input), `remote` (buttons of the page's remote, by function) or both. Lua effects describe themselves in their script's header (gallery/README.md, \"What a screen says about itself\"); `effects` only adds what the firmware itself does for one of them.",
- "firmware": "AnimatedPixelClock, env matrix-waveshare-rgb",
+ "firmware": "AnimatedPixelClock, env matrix-waveshare-rgb-agent",
  "screens": [
   {
    "id": "notify",
@@ -905,8 +905,8 @@
     "ru": "Сейчас играет"
    },
    "what": {
-    "en": "What is playing on a Home Assistant or Music Assistant player: artist, title, album, progress and volume. The panel itself makes no sound.",
-    "ru": "Что играет на плеере Home Assistant или Music Assistant: исполнитель, название, альбом, прогресс и громкость. Сама панель звука не издаёт."
+    "en": "What is playing on a Home Assistant or Music Assistant player: artist, title, album, progress and volume. The panel can be such a player itself, if a loudspeaker is connected.",
+    "ru": "Что играет на плеере Home Assistant или Music Assistant: исполнитель, название, альбом, прогресс и громкость. Панель и сама может быть таким плеером, если подключён динамик."
    },
    "controls": [
     {
@@ -965,6 +965,142 @@
     ]
    },
    "source": "src/media/media.h:1-58; src/media/media_page.cpp:1-24, 187-245; src/main.cpp:1112-1118, 1161-1162"
+  },
+  {
+   "id": "agent",
+   "match": {
+    "key": "other",
+    "name": "AGENT"
+   },
+   "name": {
+    "en": "Agent",
+    "ru": "Агент"
+   },
+   "what": {
+    "en": "A QR code to the page where you ask Claude; the answer comes as words and a drawing over any screen. It needs your own Anthropic key.",
+    "ru": "QR-код страницы, где задают вопрос Claude; ответ приходит словами и рисунком поверх любого экрана. Нужен свой ключ Anthropic."
+   },
+   "controls": [
+    {
+     "on": {
+      "en": "Knob press",
+      "ru": "Нажатие ручки"
+     },
+     "en": "Listen to a spoken question, if a speech service is set up; otherwise the panel says what is missing.",
+     "ru": "Слушать вопрос голосом, если настроена служба распознавания; иначе панель скажет, чего не хватает.",
+     "source": "src/main.cpp:1262-1266"
+    },
+    {
+     "on": {
+      "en": "Knob, while an answer is shown",
+      "ru": "Ручка, пока показан ответ"
+     },
+     "en": "The first touch closes the answer and gives the page back.",
+     "ru": "Первое касание закрывает ответ и возвращает экран.",
+     "source": "src/main.cpp:1254-1260"
+    },
+    {
+     "on": {
+      "en": "Portal",
+      "ru": "Портал"
+     },
+     "en": "Questions, the key, the PIN and the notebook are on the page /agent.",
+     "ru": "Вопросы, ключ, PIN и записная книжка на странице /agent.",
+     "source": "src/agent/agent.cpp"
+    }
+   ],
+   "functions": {
+    "en": [
+     "Answers in words and with an animated drawing",
+     "Reminders, alarms and rules, done by the panel itself",
+     "Changes settings when asked"
+    ],
+    "ru": [
+     "Отвечает словами и живым рисунком",
+     "Напоминания, будильники и правила панель выполняет сама",
+     "Меняет настройки по просьбе"
+    ]
+   },
+   "source": "src/main.cpp:141; src/agent"
+  },
+  {
+   "id": "photo",
+   "match": {
+    "key": "other",
+    "name": "PHOTO"
+   },
+   "name": {
+    "en": "Photograph",
+    "ru": "Фотография"
+   },
+   "what": {
+    "en": "The last photograph the panel was given, under the knob. The page is there only while you look at it.",
+    "ru": "Последняя фотография, которую получила панель, под ручкой. Страница есть, только пока на неё смотрят."
+   },
+   "controls": [
+    {
+     "on": {
+      "en": "Knob press on a photograph",
+      "ru": "Нажатие ручки на фотографии"
+     },
+     "en": "Opens this page.",
+     "ru": "Открывает эту страницу.",
+     "source": "src/main.cpp:1247-1253"
+    },
+    {
+     "on": {
+      "en": "Knob turn",
+      "ru": "Поворот ручки"
+     },
+     "en": "Closer or farther; closer shows more detail, not bigger squares.",
+     "ru": "Ближе или дальше; вблизи видно больше деталей, а не крупнее точки.",
+     "source": "src/main.cpp:1350; src/agent/photo_view.h"
+    }
+   ],
+   "functions": {
+    "en": [
+     "Pictures up to 1024 pixels wide"
+    ],
+    "ru": [
+     "Снимки шириной до 1024 точек"
+    ]
+   },
+   "source": "src/agent/photo_view.h"
+  },
+  {
+   "id": "camera",
+   "match": {
+    "key": "other",
+    "name": "CAMERA"
+   },
+   "name": {
+    "en": "Camera",
+    "ru": "Камера"
+   },
+   "what": {
+    "en": "What the camera of the Sense module sees, live. The twin has no Sense module, so it does not show this page.",
+    "ru": "Живая картинка с камеры модуля Sense. У двойника этого модуля нет, поэтому такой страницы у него не бывает."
+   },
+   "controls": [
+    {
+     "on": {
+      "en": "Portal",
+      "ru": "Портал"
+     },
+     "en": "Switched on on the page /sense; the carousel never opens it.",
+     "ru": "Включается на странице /sense; карусель её никогда не открывает.",
+     "source": "src/main.cpp:783, 1404"
+    }
+   ],
+   "functions": {
+    "en": [
+     "A live picture, only while the page is on the screen"
+    ],
+    "ru": [
+     "Живая картинка, только пока страница на экране"
+    ]
+   },
+   "source": "src/main.cpp:783, 1569; src/link/sense.cpp"
   },
   {
    "id": "cards",
