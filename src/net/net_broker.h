@@ -106,7 +106,7 @@ struct NbMailbox {
   // The collected headers, in the order they were asked for; each "" if the
   // server did not send it. Index with the same position used in
   // NbRequest::collect.
-  char              header[NB_COLLECT_MAX][NB_HEADER_MAX];
+  char            (*header)[NB_HEADER_MAX];   // NB_COLLECT_MAX of them, PSRAM
   uint8_t           headers;     // how many were asked for
 };
 

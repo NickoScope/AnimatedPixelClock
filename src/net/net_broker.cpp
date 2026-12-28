@@ -167,7 +167,7 @@ SemaphoreHandle_t s_wake = nullptr;
 // What a caller asked for. The strings are in PSRAM - touched only by the loop
 // task and the broker task, never by DMA and never as a stack - so four generous
 // buffers cost nothing where it is scarce.
-struct NbText { char url[NB_URL_MAX]; char auth[NB_AUTH_MAX]; };
+struct NbText { char url[NB_URL_MAX]; char auth[NB_AUTH_MAX]; char header[NB_COLLECT_MAX][NB_HEADER_MAX]; };   // the last: NbMailbox::header
 NbText *s_text = nullptr;
 
 // The small part stays internal: a few bytes a caller.
@@ -529,6 +529,7 @@ bool nbBegin() {
     s_mb[i].code = 0; s_mb[i].tag = 0; s_mb[i].durationMs = 0;
     s_mb[i].bodyLen = 0; s_mb[i].bodyCap = 0; s_mb[i].body = nullptr;
     s_mb[i].headers = 0;
+    s_mb[i].header = s_text[i].header;
     for (uint8_t k = 0; k < NB_COLLECT_MAX; k++) s_mb[i].header[k][0] = '\0';
   }
   uint32_t mailboxBytes = 0;
