@@ -29,7 +29,6 @@
 #include "quick.h"
 #include "../link/lights.h"
 #include "errands.h"
-#include "../radio/radio_sense.h"
 #include "../control/control.h"
 #include "../debug/sd_journal.h"
 #include "agent_roots.h"
@@ -1100,13 +1099,6 @@ uint8_t s_askedAt = 0;
 size_t quickText(const char *text, const Around &a, char *out, size_t cap) {
   static String last;
   static uint32_t lastMs = 0;
-#if defined(RADIO_SENSE_ENABLED)
-  if (const int m = quick_mark(text)) {          // "I am leaving", "I am back": for the experiment with the radio
-    radioMark(m > 0);
-    snprintf(out, cap, "%s", m > 0 ? "С возвращением! Отметил." : "Отметил, что вы уходите. До встречи!");
-    return strlen(out);
-  }
-#endif
   {
     String said;
     if (errandsPhrase(text, said)) { strncpy(out, said.c_str(), cap - 1); out[cap - 1] = 0; out[utf8_cut(out, strlen(out), cap - 1)] = 0; return strlen(out); }

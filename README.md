@@ -60,8 +60,6 @@ Everything since 2.7.14, in one release:
 - **A night clock** to sleep beside: thin red figures, as faint as you like.
   See [Night clock](#night-clock).
 - **The board's own clock chip** gives the time before there is a network.
-- **An experiment: is somebody in the room**, by how the router's signal changes.
-  Numbers on the SD card, nothing obeys them yet. See [src/radio](src/radio/radio_sense.h).
 - **The module's firmware travels with the panel's**, and the panel updates it over
   the wire by itself.
 - **Room to grow.** A new flash layout: 7.5 MB for the program instead of 4.5.

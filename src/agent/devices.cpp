@@ -56,6 +56,12 @@ void devicesJson(JsonObject o, bool full) {
   }
 #endif
 #if defined(XIAO_LINK_ENABLED)
+  {
+    const long m = senseMovedS();
+    o["движение в комнате"] = !senseWatching() ? String("не знаю: слежение камерой выключено, владелец включает его на странице /sense") :
+                              m < 0 ? String("камера пока ничего не заметила; в темноте она не видит") :
+                              String("камера видела движение ") + (m < 60 ? String(m) + " с назад" : String(m / 60) + " мин назад") + "; кто это был, неизвестно";
+  }
   if (linkPart("leds")) {
     String own; senseLightNames(own);
     own.trim(); own.replace("\n", ", ");

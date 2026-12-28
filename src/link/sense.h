@@ -39,6 +39,8 @@ bool senseSay(int most, const char *&why);        // one phrase, 16 kHz WAV: it 
 int  senseSayStep();                              // as sensePhotoStep
 bool senseSayTake(uint8_t *&p, uint32_t &n);      // once: free() it, no copy stays here
 bool senseFilm(int seconds, const char *&why);    // and shows it when it is there
+bool senseWatching();                             // "movement and light" is on in /sense and the camera answers
+long senseMovedS();                               // seconds since the camera saw something move, -1: not since the watch began
 bool senseLive(const char *&why);                 // the page CAMERA, until it is left
 void senseHear(uint32_t ms);                      // the microphone listens that long
 // Faces: the Sense finds them in every photo, the names are here (faces_db.h, /agent/faces.bin on the card).

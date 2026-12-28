@@ -10,7 +10,7 @@ It says HELLO with the build that is inside the panel's firmware, so that no upd
 answers the orders for a photo with PHOTO.jpg, and for a film with a few bytes and a clip of its small copies
 (SMALL.jpg beside it, 128 x 64, if there is one). A recording (rec) is the file FAKE_WAV, 16 kHz mono, given back after its own length.
 No camera and no microphone are behind it. With FAKE_RADIO=1 it holds a station as xiao/src/radio.cpp does; FAKE_RADIO=0.02
-loses that part of the pieces on the way. With FAKE_PIPE=1 it carries a connection as xiao/src/pipe.cpp does; a part of 1 loses frames too."""
+loses that part of the pieces on the way. FAKE_MOTION=30: at 30 s the camera sees five seconds of movement. With FAKE_PIPE=1 it carries a connection as xiao/src/pipe.cpp does; a part of 1 loses frames too."""
 import hashlib, os, pathlib, random, socket, struct, sys, threading, time, urllib.request
 
 def crc(b, c=0xFFFF):
@@ -37,6 +37,7 @@ if small.exists():
     j = small.read_bytes()
     clip = b"SCL1" + struct.pack("<HH", 4, 0) + b"".join(struct.pack("<II", len(j), k * 250) for k in range(4)) + j * 4
 queue, done = [], set()
+born = time.time()
 lose, air = os.environ.get("FAKE_RADIO"), None
 class Station:                                   # the address is called, the titles are taken out, the bytes are kept
     def __init__(self, i, url, to=None):
@@ -97,6 +98,7 @@ while time.time() - t0 < secs:
     if now - told > 2:
         told = now
         out += part(1, "camera", "OV3660") + part(2, "i2c", "77 bme688") + part(3, "knob") + part(4, "sense", "slowest: knob, 0 ms") + part(5, "sound", "listening") + part(6, "leds", "off")
+        if os.environ.get("FAKE_MOTION"): out += values(1, ("motion", 12.0 if int(os.environ["FAKE_MOTION"]) <= time.time() - born < int(os.environ["FAKE_MOTION"]) + 5 else 0.5, "%"))
         out += values(2, ("temp", 23.4, "C"), ("hum", 41, "%"), ("press", 1025, "hPa"), ("gas", 50, "kOhm"), ("air", 88, "%")) + values(5, ("level", -52.5, "dB"), ("bpm", 0, "")) + values(4, ("chip", 44, "C"))
     if air and air.on and now - air.said > (.3 if air.to else 1): air.said = now; out += air.say(3) + air.say(0) if air.to else air.say(0) + air.say(1) + air.say(2)
     if pipe and pipe.on and now - pipe.said > .05: pipe.said = now; out += pipe.say()

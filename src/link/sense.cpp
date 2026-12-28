@@ -25,7 +25,6 @@
 #include "lights.h"
 #include "../night/night_clock.h"
 #include "../agent/errands.h"
-#include "../radio/radio_sense.h"
 
 extern WebServer server;
 
@@ -564,12 +563,10 @@ void handleGet() {
   o["screen"] = (cfg() & 1) != 0;
   o["watch"] = (cfg() & 2) != 0;
   o["turn"] = (cfg() & 4) != 0;
+  if (senseWatching()) o["movedAgoS"] = senseMovedS();
   o["pictures"] = s_pics;
   o["lost"] = s_lost;
   lightJson(o["light"].to<JsonObject>());
-#if defined(RADIO_SENSE_ENABLED)
-  radioInfoJson(o["radio"].to<JsonObject>());
-#endif
   tell(o["photo"].to<JsonObject>(), s_photo);
   tell(o["rec"].to<JsonObject>(), s_rec);
   tell(o["film"].to<JsonObject>(), s_film);
@@ -605,10 +602,6 @@ void handlePost() {
     else if (l["drop"].is<const char *>()) { if (!senseLightForget(l["drop"])) return refuse(404, "такого эффекта нет"); }
     else if (!senseLight(w, said)) return refuse(409, said.c_str());
   }
-#if defined(RADIO_SENSE_ENABLED)
-  if (in["radio"].is<bool>()) radioSet(in["radio"]);
-  if (in["mark"].is<const char *>()) radioMark(in["mark"] == "here");
-#endif
   if (in["photo"] | false) {
     if (!linkPart("camera")) return refuse(503, "камера не на связи");
     if (s_photo.step == ASKED || s_photo.step == COMING) return refuse(409, "снимок уже делается");
@@ -700,8 +693,28 @@ void senseTake(const lnk::Frame &f) {
   }
 }
 
+// Somebody moves: over 3% of the view changed in two looks of four seconds, so that one flicker is nobody. The Sense counts, twice
+// a second, and says it once; no picture leaves it. In the dark the camera sees nobody.
+bool s_watched = false, s_moved = false;
+uint32_t s_movedMs = 0;
+void roomLook(uint32_t now) {
+  static uint32_t at = 0, firstMs = 0;
+  static bool first = false;
+  if (now - at < 1000) return;
+  at = now;
+  float m;
+  s_watched = (cfg() & 2) && linkPart("camera");
+  if (!s_watched) { s_moved = first = false; return; }
+  if (!linkValue("camera", "motion", m, 999) || m <= 3) return;      // younger than a turn: none is counted twice
+  if (first && now - firstMs <= 4000) { s_moved = true; s_movedMs = now; }
+  first = true; firstMs = now;
+}
+bool senseWatching() { return s_watched; }
+long senseMovedS() { return s_moved ? (long)((millis() - s_movedMs) / 1000) : -1; }
+
 void senseLoop() {
   const uint32_t now = millis();
+  roomLook(now);
   const bool cam = linkPart("camera"), mic = linkPart("sound");
   if (cam) keep(s_cam, "camera", s_page && !s_playMs ? "live" : (cfg() & 2) ? "watch" : "off", (cfg() & 4) ? 1 : 0);
   else s_cam = Said();

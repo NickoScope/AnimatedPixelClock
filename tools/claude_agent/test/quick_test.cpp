@@ -60,8 +60,6 @@ int main() {
       struct { const char *q, *name; } O[] = {{"Включи морской прибой на ленте", "Морской прибой"}, {"поставь на ленту закат", "Закат"}, {"закат в Каннах на ленте", "Закат в Каннах"}, {"лента пульс", "Пульс"},
           {"включи закат", nullptr}, {"сделай ленту как закат", nullptr}, {"включи прибой на ленте", nullptr}, {"лента", nullptr}, {"придумай морской прибой для ленты", nullptr}};
       for (auto &l : O) { const bool y = quick_light_own(l.q, names, o, sizeof o); all++; if (y != (l.name != nullptr) || (y && strcmp(o, l.name))) { bad++; printf("FAIL %s: %s\n", l.q, y ? o : "-"); } } }
-    { struct { const char *q; int m; } M[] = {{"Я ухожу", -1}, {"я вернулась", 1}, {"привет, я пришёл", 1}, {"я ушёл из дома", -1}, {"кто вернулся?", 0}, {"я ухожу завтра", 0}, {"пока", 0}, {"я", 0}};
-      for (auto &l : M) { all++; if (quick_mark(l.q) != l.m) { bad++; printf("FAIL mark %s\n", l.q); } } }
     char tiny[64]; if (quick_answer("Где запасные ключи?", n, NOTES, sizeof NOTES - 1, tiny, sizeof tiny)) { bad++; puts("FAIL a small buffer"); }
     printf("quick: %d questions, %d wrong\n", all, bad);
     return bad ? 1 : 0;
