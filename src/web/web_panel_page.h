@@ -337,7 +337,7 @@ static const char PANEL_PAGES_HTML[] PROGMEM = R"PNL(<div id="panelRoot" data-f=
       <section class="page" data-page="pyachts" data-need="yachts">
         <div class="page-header">
           <h1 class="page-h1">Yacht radar</h1>
-          <p class="page-lede">Live AIS positions in the Bay of Cannes. The stream to aisstream.io is open only while the page is on the panel, so the table fills once it is showing.</p>
+          <p class="page-lede">Vessels in six ports of the Riviera. The panel asks about the port it shows, every half a minute, and only while the page is on it. AIS data from <a href="https://pelyr.com" target="_blank" rel="noopener">Pelyr</a>, Pelyr Data Licence 2.0; shores (c) OpenStreetMap contributors.</p>
         </div>
 
         <div class="card">
@@ -345,8 +345,8 @@ static const char PANEL_PAGES_HTML[] PROGMEM = R"PNL(<div id="panelRoot" data-f=
           <div class="status-readout pn-readout">
             <div class="sr-head"><span class="sr-led online" id="yrLed"></span><span class="sr-title" id="yrState">--</span></div>
             <dl class="sr-rows">
-              <div class="sr-row"><dt>ais key</dt><dd id="yrKey">--</dd></div>
-              <div class="sr-row"><dt>stream</dt><dd id="yrStream">--</dd></div>
+              <div class="sr-row"><dt>Pelyr key</dt><dd id="yrKey">--</dd></div>
+              <div class="sr-row"><dt>port</dt><dd id="yrStream">--</dd></div>
               <div class="sr-row"><dt>vessels</dt><dd id="yrCount">--</dd></div>
               <div class="sr-row"><dt>last fix</dt><dd id="yrAge">--</dd></div>
               <div class="sr-row"><dt>seen</dt><dd id="yrLogged">--</dd></div>
@@ -360,12 +360,17 @@ static const char PANEL_PAGES_HTML[] PROGMEM = R"PNL(<div id="panelRoot" data-f=
         <div class="card">
           <h2 class="card-title">Vessels</h2>
           <div class="field">
+            <label class="field-label" for="yrPort">Port</label>
+            <select id="yrPort"></select>
+            <p class="field-hint">Turning the knob inside the page does the same.</p>
+          </div>
+          <div class="field">
             <span class="field-label">Table order</span>
             <div class="mode-toggle pn-seg" role="group" aria-label="Table order" id="yrSort">
               <button type="button" data-v="0">Nearest</button>
               <button type="button" data-v="1">Biggest</button>
             </div>
-            <p class="field-hint">The same switch a click gives on the panel. Length arrives with a vessel's static data, minutes after its first position.</p>
+            <p class="field-hint">The panel keeps up to forty of a port: the yachts and the longest first.</p>
           </div>
           <div class="crt pn-board">
             <div class="pn-table pn-yr" id="yrRows"></div>
@@ -419,7 +424,7 @@ static const char PANEL_PAGES_HTML[] PROGMEM = R"PNL(<div id="panelRoot" data-f=
         </div>
 
         <div class="card" data-key="ais" hidden>
-          <h2 class="card-title">aisstream.io <span class="tag" id="keyTag-ais">--</span></h2>
+          <h2 class="card-title">Pelyr <span class="tag" id="keyTag-ais">--</span></h2>
           <div class="field">
             <label class="field-label" for="keyIn-ais">API key</label>
             <div class="pn-keyrow">
@@ -427,7 +432,7 @@ static const char PANEL_PAGES_HTML[] PROGMEM = R"PNL(<div id="panelRoot" data-f=
               <button type="button" class="btn btn-accent btn-sm" data-keysave="ais">Save</button>
               <button type="button" class="btn btn-danger btn-sm" data-keyclear="ais">Remove</button>
             </div>
-            <p class="field-hint" id="keyMsg-ais">For the yacht radar. The stream opens while its page is on the panel; if it is open when the key changes, it reconnects with the new one.</p>
+            <p class="field-hint" id="keyMsg-ais">For the yacht radar: a free key from <a href="https://dashboard.pelyr.com" target="_blank" rel="noopener">dashboard.pelyr.com</a>, it begins with pk_. An old key of aisstream.io is of no use any more and is sent nowhere.</p>
             <p class="field-hint" id="keyNote-ais" aria-live="polite"></p>
           </div>
         </div>

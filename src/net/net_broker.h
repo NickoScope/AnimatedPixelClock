@@ -159,15 +159,6 @@ bool nbUp();
 typedef void (*NbLongFn)(void *ctx);
 bool nbRunLong(NbLongFn fn, void *ctx);
 
-// A connection that stays open for as long as its page is up, on the same task: the yachts' stream. The broker calls it between
-// its jobs, every 10 ms while it answers true (there is something to carry) and about once a second while it answers false.
-// A fetch or the agent's answer comes first, and the stream waits meanwhile. One for the life of the firmware; nbWake() when it
-// has become wanted. It had a task of its own until 2.23.1: 12 KB of the 17 that are free (2026-12-28: 14 refusals of memory
-// in 28 minutes, 60 B left at the lowest).
-typedef bool (*NbStreamFn)();
-bool nbStream(NbStreamFn fn);
-void nbWake();
-
 // Is EVERY consumer on the broker? The portal's heap reserve asks this, not
 // nbUp(): the reserve exists for modules that still create their own fetch
 // task, and a module does that when nbReady() is false for it - which is not

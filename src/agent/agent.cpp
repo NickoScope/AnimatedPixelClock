@@ -723,6 +723,14 @@ struct PanelWorld : World, Card, Photos, Device {
       String all;
       const bool show = a[1] == 'h';
       const auto one = [](const char *x, const char *y) { for (; *x && *y; x++, y++) if (tolower((uint8_t)(*x == '_' ? ' ' : *x)) != tolower((uint8_t)(*y == '_' ? ' ' : *y))) return false; return !*x && !*y; };      // laser_green is LASER GREEN in the list
+#if defined(YACHTRADAR_ENABLED)
+      if (show && !strncasecmp(name.c_str(), "yachts ", 7)) {      // YACHTS and one of its ports
+        const int port = yachtRadarPortNamed(name.c_str() + 7);
+        if (port < 0) { out.put("такого порта нет, есть: MONACO, VILLEFRANCHE, NICE, ANTIBES, CANNES, ST TROPEZ"); return false; }
+        job([&] { yachtRadarPort((uint8_t)port); });
+        name.truncate(6);
+      }
+#endif
       ok = job([&] {
         for (int i = 0; i < panelPageCount(); i++) {
           const char *n = panelPageName((uint8_t)i);

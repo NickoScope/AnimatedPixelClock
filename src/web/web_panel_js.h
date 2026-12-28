@@ -1250,11 +1250,14 @@ function pollYr() { return api('/api/yachtradar').then(renderYr); }
 function renderYr(d) {
   pageIdx.yachts = d.page;
   setText('yrTag', d.showing ? 'on screen' : 'not on screen');
+  var ps = $('yrPort');
+  if (ps && !ps.options.length) (d.ports || []).forEach(function (p) { ps.add(new Option(p.name, p.id)); });
+  if (ps && document.activeElement !== ps) ps.value = d.port;
   var led = $('yrLed'); if (led) { led.classList.toggle('online', !!d.connected); led.classList.toggle('offline', !d.connected); }
-  setText('yrState', !d.keyPresent ? 'no ais key' : (d.open ? (d.connected ? 'streaming' : 'connecting') : 'stream closed'));
+  setText('yrState', !d.keyPresent ? 'no Pelyr key' : (d.error ? d.error : d.open ? (d.connected ? 'up to date' : 'asking') : 'page not on screen'));
   setText('yrKey', d.keyPresent ? 'present' : 'not stored');
-  setText('yrStream', d.open ? (d.connected ? 'connected' : 'connecting') : 'closed · page not on screen');
-  setText('yrCount', d.count + ' on the plot');
+  setText('yrStream', d.portName);
+  setText('yrCount', d.heard + ' in the port, ' + d.count + ' on the plot');
   setText('yrAge', d.age != null ? ago(d.age) : '--');
   setText('yrLogged', d.logged + ' since boot');
   segSet('yrSort', d.bySize ? '1' : '0');
@@ -1263,9 +1266,10 @@ function renderYr(d) {
     html += '<span class="m' + v.m + '">' + esc(v.name ? v.name : 'MMSI ' + v.mmsi) + '</span><span class="r">' + (v.len ? v.len + ' m' : '--') +
       '</span><span class="r">' + v.km.toFixed(1) + ' km</span><span class="r">' + v.sog.toFixed(1) + ' kn</span>';
   });
-  if (!(d.vessels || []).length) html += '<span class="empty">' + (!d.keyPresent ? 'No AIS key is stored - enter one on the Keys page.' : (!d.open ? 'Show the page on the panel to open the stream.' : 'No vessels reported yet.')) + '</span>';
+  if (!(d.vessels || []).length) html += '<span class="empty">' + (!d.keyPresent ? 'No Pelyr key is stored - enter one on the Keys page.' : (!d.open ? 'Show the page on the panel to ask.' : 'No vessels reported yet.')) + '</span>';
   var rows = $('yrRows'); if (rows) rows.innerHTML = html;
 }
+if ($('yrPort')) $('yrPort').onchange = function (e) { api('/api/yachtradar', { port: e.target.value }).then(renderYr).catch(function () {}); };
 seg('yrSort', function (v) { api('/api/yachtradar', { bySize: v === '1' }).then(renderYr).catch(function () {}); });
 
 // ---------------------------------------------------------------- keys

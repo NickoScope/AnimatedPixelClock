@@ -851,8 +851,8 @@
     "ru": "Яхт-радар"
    },
    "what": {
-    "en": "Live ships in the Bay of Cannes: a radar on the left, a list on the right. Colour tells anchored, manoeuvring or under way; a long list scrolls by itself.",
-    "ru": "Суда в бухте Канн в реальном времени: слева радар, справа список. Цвет — стоит на якоре, маневрирует или идёт; длинный список листается сам."
+    "en": "The ships in six ports, Monaco to St Tropez: a chart with a radar on the left, a list on the right. Colour tells anchored, manoeuvring or under way; a long list scrolls by itself.",
+    "ru": "Суда в шести портах, от Монако до Сен-Тропе: слева карта с радаром, справа список. Цвет — стоит на якоре, маневрирует или идёт; длинный список листается сам."
    },
    "controls": [
     {
@@ -860,8 +860,8 @@
       "en": "Knob press",
       "ru": "Нажатие ручки"
      },
-     "en": "Go in / come out. Inside, turning scrolls the list.",
-     "ru": "Войти / выйти. Внутри поворот листает список.",
+     "en": "Go in / come out. Inside, turning changes the port.",
+     "ru": "Войти / выйти. Внутри поворот меняет порт.",
      "source": "src/main.cpp:679-681, 762-763, 1138-1141"
     },
     {
@@ -869,8 +869,8 @@
       "en": "Knob turn, inside",
       "ru": "Поворот ручки внутри"
      },
-     "en": "Scroll the list by hand; it scrolls by itself again 3 s later.",
-     "ru": "Листать список вручную; через 3 с он снова листается сам.",
+     "en": "Monaco, Villefranche, Nice, Antibes, Cannes, St Tropez; the port is kept.",
+     "ru": "Монако, Вильфранш, Ницца, Антибы, Канны, Сен-Тропе; порт запоминается.",
      "source": "src/yachtradar/yachtradar.cpp:493-512; src/main.cpp:1153-1154"
     },
     {
@@ -878,19 +878,19 @@
       "en": "Portal",
       "ru": "Портал"
      },
-     "en": "Sort by nearest or by biggest. (Pressing the knob does not change the sort — only the portal does.)",
-     "ru": "Сортировка: ближайшие или самые большие. (Нажатие ручки сортировку не меняет — только портал.)",
+     "en": "The port; sort by nearest or by biggest.",
+     "ru": "Порт; сортировка: ближайшие или самые большие.",
      "source": "src/web/web_panel.cpp:927-934; src/yachtradar/yachtradar.h:41-44 (the comment there is stale: the knob never calls yachtRadarToggleSort)"
     }
    ],
    "functions": {
     "en": [
-     "Ship data streams in only while the page is on screen.",
-     "Without a ship-data key (it is set when the panel is prepared) the page says so."
+     "It asks about its port every half a minute, only while the page is on screen.",
+     "Without a ship-data key (a free one from pelyr.com, typed in the portal) the page says so."
     ],
     "ru": [
-     "Данные о судах идут, только пока страница на экране.",
-     "Без ключа к данным о судах (его ставят при подготовке панели) страница так и пишет."
+     "Данные о порте приходят раз в полминуты, только пока страница на экране.",
+     "Без ключа к данным о судах (бесплатный, с pelyr.com, вводится на портале) страница так и пишет."
     ]
    },
    "source": "src/yachtradar/yachtradar.h:1-27; src/yachtradar/yachtradar.cpp:373-386; src/main.cpp:1268-1280"

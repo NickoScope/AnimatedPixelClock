@@ -840,7 +840,7 @@ static const char *ctrlEnterHint(uint8_t page) {
   if (page == PAGE_FLIGHTBOARD) return "TURN: AIRPORT";
 #endif
 #if defined(YACHTRADAR_ENABLED)
-  if (page == PAGE_YACHTRADAR) return "TURN: SCROLL";
+  if (page == PAGE_YACHTRADAR) return "TURN: PORT";
 #endif
 #if defined(RAILBOARD_ENABLED)
   if (page == PAGE_RAILBOARD) return "TURN: LISTS";
@@ -1342,7 +1342,7 @@ void loop() {
     case PAGE_FLIGHTBOARD: fbKnob(d); break;
 #endif
 #if defined(YACHTRADAR_ENABLED)
-    case PAGE_YACHTRADAR:  yachtRadarScroll(d); break;
+    case PAGE_YACHTRADAR:  yachtRadarTurn(d); break;
 #endif
 #if defined(RAILBOARD_ENABLED)
     // Inside the rail board the knob steps departures, arrivals, diagnostics;
@@ -1493,18 +1493,15 @@ void loop() {
 #endif
 
 #if defined(YACHTRADAR_ENABLED)
-  // The AIS stream is held open only while its page is up: a websocket to
-  // aisstream.io costs a TLS session's worth of heap and a steady trickle of
-  // traffic, and neither is worth paying for a page nobody is looking at.
-  // Same gating fx34 uses on the NickoScope32 side.
+  // It asks Pelyr about its port only while its page is up.
   {
     static bool yrWasOn = false;
-    yachtRadarKeyPoll(httpForceYachtRadar);   // a key changed on the portal (Keys page)
     if (httpForceYachtRadar != yrWasOn) {
       if (httpForceYachtRadar) yachtRadarBegin();
       else                     yachtRadarStop();
       yrWasOn = httpForceYachtRadar;
     }
+    yachtRadarLoop();
   }
 #endif
   loopMark("yacht radar");

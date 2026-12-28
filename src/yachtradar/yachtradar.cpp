@@ -9,33 +9,29 @@
 #include <freertos/semphr.h>
 #include <freertos/task.h>
 #include "../config/key_file.h"
-#include <WebSocketsClient.h>
-#include <new>
+#include <HTTPClient.h>
+#include <LittleFS.h>
+#include <esp_heap_caps.h>
 #include <math.h>
 #include <string.h>
 
 #include "../display/display.h"
 #include "../net/net_broker.h"
-#include "../net/tls_client.h"
-#include "../network/net_lock.h"
-#include "basemap.h"
+#include "../agent/agent_roots.h"
+#include "ports.h"
 #include "../fonts/picopixel_fb.h"
 
 #include "../util/psram_json.h"
 #include "../fonts/sys_text.h"
 
 
-// ---------------------------------------------------------------- geometry
-// Centre and scale are fx34's, unchanged - the coastline was clipped to them,
-// so moving either would leave the shoreline in the wrong place.
-static const float YR_CENTRE_LAT = 43.5030f;
-static const float YR_CENTRE_LON = 7.0050f;
-static const float YR_DAC_PER_KM = 300.0f;
-static const float YR_R_DAC      = 1900.0f;   // outer ring = 6.33 km
-
-// Subscription box, sized to the outer ring plus a few percent (fx34's values).
-static const float YR_BBOX_LAT_HALF = 0.060f;
-static const float YR_BBOX_LON_HALF = 0.082f;
+// ---------------------------------------------------------------- the ports
+// Each has a chart of its own, made by tools/yr_ports.py; the ring is as many km out as the port says.
+static const uint8_t YR_PORTS = sizeof kYrPorts / sizeof kYrPorts[0];
+static const uint8_t YR_CANNES = 4;
+static const char *const YR_PORT_FILE = "/yr_port";
+static uint8_t s_port = YR_CANNES;
+static inline const YrPort &port() { return kYrPorts[s_port]; }
 
 // Panel layout. Left half is the plot, right half the table.
 static const int16_t YR_CX      = 31;
@@ -72,79 +68,32 @@ struct YrVessel {
   uint8_t  ship_type;
   char     name[YR_NAME_LEN];
   uint32_t last_seen;
+  float    cog;                // degrees, or -1
   uint32_t first_seen;
   uint32_t last_ping;          // millis() when the sweep last crossed it, 0 = never
 };
 
-static PSRAM_ARRAY(YrVessel, s_v, [YR_MAX_VESSELS]);
-static uint8_t      s_count    = 0;
-static uint32_t     s_lastPos  = 0;
-// Vessels admitted to the table since boot. A boat that leaves the bay and
-// returns is counted twice - this is "arrivals seen", not "distinct hulls".
+// A table for each port, so that a port looked at a minute ago is there at once.
+static PSRAM_ARRAY(YrVessel, s_all, [sizeof kYrPorts / sizeof kYrPorts[0]][YR_MAX_VESSELS]);
+static uint8_t      s_counts[sizeof kYrPorts / sizeof kYrPorts[0]] = {};
+#define s_v     (s_all[s_port])
+#define s_count (s_counts[s_port])
+// Vessels admitted to a table since boot. A boat that leaves and returns is counted twice.
 static uint32_t     s_logged   = 0;
-// What the stream actually delivers, so an empty screen can be told apart:
-// no frames at all, frames but nothing in the box, or an error from the server.
-static uint32_t     s_frames   = 0;
-static uint32_t     s_positions = 0;
-static uint32_t     s_lastFrame = 0;
+// What the server says, so that an empty screen can be told apart.
+static uint32_t     s_asked    = 0;          // questions answered since boot, well or badly
+static uint32_t     s_good     = 0;
+static uint16_t     s_heard[sizeof kYrPorts / sizeof kYrPorts[0]] = {};       // vessels in the last answer; the table keeps YR_MAX_VESSELS of them
+static uint32_t     s_goodMs[sizeof kYrPorts / sizeof kYrPorts[0]] = {};      // when each port was last heard, 0 never
+static int32_t      s_code     = 0;
 static char         s_err[64]  = "";
 static bool         s_open     = false;
-static volatile bool s_conn    = false;   // written by the stream task
-static volatile bool s_subbed  = false;
 static bool         s_noKey    = false;
 static uint8_t      s_scroll   = 0;      // first table row shown
 // By length, longest first: the owner's order for the list (2026-09-14). The
 // knob and the portal can still switch to range.
 static bool         s_bySize   = true;    // false = by range
-static String       s_key;
-// The key on the portal's Keys page (yachtRadarKeyChanged): s_key is read by
-// the stream task when it subscribes, so it is only replaced once that task is
-// gone - yachtRadarKeyPoll waits for it, then reopens if the page still wants.
-static bool         s_keyDirty = false;
-static bool         s_reopen   = false;
-static int8_t       s_keyKnown = -1;       // keyStored(): -1 not read yet
-// The library's client, but connected here: with TlsClient, whose context lies in PSRAM, which gives up a handshake after 12 s
-// and not after 120, and which closes nobody else's file (src/net/tls_client.h). The library's loop() never connects by itself:
-// its pause between two tries is endless.
-class AisSocket : public WebSocketsClient {
-public:
-  void prepare() {
-    beginSSL("stream.aisstream.io", 443, "/v0/stream");
-    setReconnectInterval(0xFFFFFFFFUL);
-    enableHeartbeat(15000, 3000, 2);
-    tried_ = false;
-  }
-  bool up() { return clientIsConnected(&_client); }
-  void dial() {                              // up to 5 s for the connection and 12 for the handshake
-    if (tried_ && millis() - triedMs_ < 5000) return;
-    const NetLockGuard net(20);              // one handshake at a time on this board
-    if (!net.held()) return;
-    if (TlsClient *c = new (std::nothrow) TlsClient(false, false)) {
-      c->setInsecure();                      // no CA bundle is carried, as on the NickoScope32's S3
-      c->setHandshakeTimeout(12);
-      _client.ssl = c;
-      _client.tcp = c;
-      if (c->connect(_host.c_str(), _port, WEBSOCKETS_TCP_TIMEOUT)) connectedCb();
-      else clientDisconnect(&_client, "no connection");
-    }
-    tried_ = true;
-    triedMs_ = millis();
-  }
-private:
-  bool tried_ = false;
-  uint32_t triedMs_ = 0;
-};
-static AisSocket s_ws;                    // touched only by the broker's task
-
-// The websocket runs on the network broker's task (streamStep, below). Pumped from loop(),
-// its TLS handshake to aisstream.io held the whole panel: entering the page
-// took 636 ms in loop() on 2026-09-14. The vessel table is written by that
-// task and read and edited (pings, expiry) by the render, so both hold s_mx.
-static SemaphoreHandle_t s_mx = nullptr;
-struct YrLock {
-  YrLock()  { if (s_mx) xSemaphoreTake(s_mx, portMAX_DELAY); }
-  ~YrLock() { if (s_mx) xSemaphoreGive(s_mx); }
-};
+static String       s_key;                   // loop() only, as everything here
 
 // ---------------------------------------------------------------- vessels
 static YrVessel *find(uint32_t mmsi) {
@@ -153,44 +102,16 @@ static YrVessel *find(uint32_t mmsi) {
   return NULL;
 }
 
-// Static data - length and type - comes about every six minutes per vessel
-// (see onMessage), and often for a hull that has no slot yet: before its first
-// position in the box, or while the table is full. Dropping it then leaves the
-// row without a length for another six minutes, which is what the owner saw.
-// The last sizes seen are kept here and handed over when the vessel is plotted.
-struct YrStatic { uint32_t mmsi; uint16_t length_m; uint8_t ship_type; };
-static const uint8_t YR_STATIC_CACHE = 32;
-static PSRAM_ARRAY(YrStatic, s_static, [YR_STATIC_CACHE]);
-static uint8_t  s_staticNext = 0;
-
-static void rememberStatic(uint32_t mmsi, uint16_t len, uint8_t type) {
-  if (!len && !type) return;
-  for (YrStatic &s : s_static)
-    if (s.mmsi == mmsi) {
-      if (len)  s.length_m  = len;
-      if (type) s.ship_type = type;
-      return;
-    }
-  s_static[s_staticNext] = {mmsi, len, type};          // oldest entry goes
-  s_staticNext = (uint8_t)((s_staticNext + 1) % YR_STATIC_CACHE);
+static void kmFrom(const YrVessel &v, uint32_t now, float *x, float *y) {      // east and north of the middle of the port
+  *x = (v.lon - port().lon) * 111.320f * cosf(port().lat * (float)DEG_TO_RAD);
+  *y = (v.lat - port().lat) * 110.574f;
+  if (v.sog < 0.5f || v.cog < 0) return;
+  // Heard every half a minute: meanwhile it goes on as it went, two minutes at the most.
+  const uint32_t ms = now - v.last_seen;
+  const float km = v.sog * 1.852f * (float)(ms < 120000 ? ms : 120000) / 3600000.0f;
+  *x += km * sinf(v.cog * (float)DEG_TO_RAD); *y += km * cosf(v.cog * (float)DEG_TO_RAD);
 }
-
-static void recallStatic(YrVessel *v) {
-  if (v->length_m && v->ship_type) return;
-  for (const YrStatic &s : s_static)
-    if (s.mmsi == v->mmsi) {
-      if (!v->length_m)  v->length_m  = s.length_m;
-      if (!v->ship_type) v->ship_type = s.ship_type;
-      return;
-    }
-}
-
-static float distDac(const YrVessel &v) {
-  const float dx = (v.lon - YR_CENTRE_LON) * 111.320f *
-                   cosf(YR_CENTRE_LAT * (float)DEG_TO_RAD) * YR_DAC_PER_KM;
-  const float dy = (v.lat - YR_CENTRE_LAT) * 110.574f * YR_DAC_PER_KM;
-  return sqrtf(dx * dx + dy * dy);
-}
+static float distKm(const YrVessel &v) { float x, y; kmFrom(v, millis(), &x, &y); return sqrtf(x * x + y * y); }
 
 // Is this the kind of vessel the page exists for? Unknown counts as yes: a
 // vessel that has not sent static data yet must not lose its slot for it.
@@ -200,26 +121,16 @@ static bool looksLikeYacht(const YrVessel &v) {
   return v.length_m >= YR_MIN_LENGTH_M;              // big enough to be one anyway
 }
 
-// Evict the vessel furthest from the centre once the table is full - but a
-// ferry crossing the middle of the bay must not push out a yacht moored at the
-// edge, which is what pure distance would do. Non-yachts go first.
-static YrVessel *slotFor(uint32_t mmsi) {
-  YrVessel *v = find(mmsi);
-  if (v) return v;
-  if (s_count < YR_MAX_VESSELS) {
-    v = &s_v[s_count++];
-    memset(v, 0, sizeof(*v));
-    v->mmsi = mmsi;
-    v->first_seen = millis();
-    s_logged++;
-    return v;
+// The table is full: a ferry must not push out a yacht, and among equals the longer one stays, then the nearer one.
+static float worth(const YrVessel &v) { return (looksLikeYacht(v) ? 1000.0f : 0.0f) + v.length_m - distKm(v); }
+static YrVessel *slotFor(uint32_t mmsi, const YrVessel &in) {
+  if (YrVessel *v = find(mmsi)) return v;
+  YrVessel *v = nullptr;
+  if (s_count < YR_MAX_VESSELS) v = &s_v[s_count++];
+  else {
+    for (uint8_t i = 0; i < s_count; i++) if (!v || worth(s_v[i]) < worth(*v)) v = &s_v[i];
+    if (worth(in) <= worth(*v)) return nullptr;
   }
-  uint8_t worst = 0; float worstD = -1.0f;
-  for (uint8_t i = 0; i < s_count; i++) {
-    const float d = distDac(s_v[i]) + (looksLikeYacht(s_v[i]) ? 0.0f : 100000.0f);
-    if (d > worstD) { worstD = d; worst = i; }
-  }
-  v = &s_v[worst];
   memset(v, 0, sizeof(*v));
   v->mmsi = mmsi;
   v->first_seen = millis();
@@ -241,197 +152,144 @@ static YrMotion motionOf(const YrVessel &v) {
   return YR_UNDERWAY;
 }
 
-// ---------------------------------------------------------------- AIS feed
-// A vessel is plotted as soon as position and name are known. ShipStaticData
-// is event-driven and rare - roughly every six minutes for a vessel under way
-// - and AISstream puts the name in MetaData on every message, so waiting for
-// static data means an empty screen over a bay full of boats. Type and length
-// refine the entry when they arrive; they do not gate it. This is the same
-// decision the NickoScope32 bridge reached after measuring it live.
-static void onMessage(const char *payload, size_t len) {
-  JsonDocument doc(psramJson());   // every AIS frame, while the page is on screen
-  if (deserializeJson(doc, payload, len)) return;
-  YrLock lock;   // parsed outside it; the table is shared with the render
+// ---------------------------------------------------------------- the feed
+// Pelyr's HTTPS API (dashboard.pelyr.com/en/docs/api): every vessel in a box, a question at a time by the network broker, no
+// connection that stays. Free for non-commercial use with the owner's own key, two questions a minute, and Pelyr has to be
+// named (the portal does). aisstream.io, which was here until 2.25.0, ends on 2026-12-31 and had given nothing for Cannes since
+// 2 October. Only the port on the screen is asked about, and only while the page is up. Measured 2026-12-28: 36 to 171 vessels
+// a port, 450 B each, nearly all with a name and a length.
+#if defined(AGENT_TEST_HOST)
+#define YR_HOST AGENT_TEST_HOST ":8797"                     // the twin's: tools/yr_fake_pelyr.py
+#define YR_ROOTS nullptr
+#else
+#define YR_HOST "api.pelyr.com"
+#define YR_ROOTS kAgentRootsPem
+#endif
+static const uint32_t YR_EVERY_MS = 32000;                  // two a minute, with a little to spare
+static const uint16_t YR_ASK_MAX  = 250;                    // 113 KB of the mailbox's 128
+static uint32_t s_askMs[2] = {0, 0};                        // the last two questions: a third within a minute is refused there
+static uint32_t s_nextMs = 0, s_seq = 0;
+static uint8_t  s_askPort = 0, s_fails = 0;
+static bool     s_busy = false, s_fromTop = false;            // s_fromTop: the first ships of this port: the list begins at its head
+static uint32_t s_saveMs = 0;                               // the port is written down once the knob rests
 
-  // A reply carrying an "error" field (the shape aisstream.io's docs are said to
-  // use for a rejected key or subscription - not verified here) is kept for the
-  // portal instead of being parsed as a vessel.
-  const char *err = doc["error"] | (const char *)nullptr;
-  if (err) {
-    strncpy(s_err, err, sizeof(s_err) - 1);
-    s_err[sizeof(s_err) - 1] = '\0';
-    return;
-  }
+static bool askNow(uint32_t now) {
+  if (s_askMs[0] && now - s_askMs[0] < 61000) return false;
+  char url[NB_URL_MAX], auth[140];
+  const YrPort &p = port();
+  const float k = p.km * 1.12f, la = k / 110.574f, lo = k / (111.320f * cosf(p.lat * (float)DEG_TO_RAD));      // the corners of the chart too
+  snprintf(url, sizeof url, "https://" YR_HOST "/v1/vessels?bbox=%.4f,%.4f,%.4f,%.4f&max=%u", p.lon - lo, p.lat - la, p.lon + lo, p.lat + la, YR_ASK_MAX);
+  snprintf(auth, sizeof auth, "Bearer %s", s_key.c_str());
+  NbRequest q = {};
+  q.url = url; q.auth = auth; q.caCert = YR_ROOTS; q.timeoutMs = 12000;
+  const bool ok = nbSubmitRequest(NB_SHIPS, q, true);
+  memset(auth, 0, sizeof auth);
+  if (!ok) return false;
+  s_askMs[0] = s_askMs[1]; s_askMs[1] = now ? now : 1;
+  s_askPort = s_port; s_busy = true;
+  return true;
+}
 
-  const char *type = doc["MessageType"] | "";
-  JsonObjectConst meta = doc["MetaData"];
-  const uint32_t mmsi = meta["MMSI"] | 0U;
-  if (!mmsi) return;
-
-  // Length and type, from whichever message carries them: kept for later, and
-  // applied now if the vessel is already on the plot.
-  auto takeStatic = [mmsi](JsonObjectConst dim, uint8_t shipType) {
-    const uint16_t l = (uint16_t)((dim["A"] | 0) + (dim["B"] | 0));
-    rememberStatic(mmsi, l, shipType);
-    if (YrVessel *v = find(mmsi)) {
-      if (l)        v->length_m  = l;
-      if (shipType) v->ship_type = shipType;
-    }
-  };
-
-  JsonObjectConst msg = doc["Message"];
-  JsonObjectConst pos;
-  if      (!strcmp(type, "PositionReport"))               pos = msg["PositionReport"];
-  else if (!strcmp(type, "StandardClassBPositionReport")) pos = msg["StandardClassBPositionReport"];
-  else if (!strcmp(type, "ExtendedClassBPositionReport")) pos = msg["ExtendedClassBPositionReport"];
-
-  if (!pos.isNull()) {
-    if (pos["Latitude"].isNull() || pos["Longitude"].isNull()) return;
-    s_positions++;
-    YrVessel *v = slotFor(mmsi);
-    recallStatic(v);
-    v->lat = pos["Latitude"].as<float>();
-    v->lon = pos["Longitude"].as<float>();
-    v->sog = pos["Sog"] | 0.0f;
-    const char *nm = meta["ShipName"] | (const char *)(pos["Name"] | "");
-    if (nm[0]) {
-      strncpy(v->name, nm, sizeof(v->name) - 1);
+// The whole picture each time: who is not in it has left.
+static bool takeAnswer(const char *body, size_t len, uint32_t now) {
+  JsonDocument only(psramJson());
+  JsonObject o = only["vessels"][0].to<JsonObject>();
+  o["mmsi"] = true;
+  for (const char *k : {"lat", "lon", "sog", "cog"}) o["position"][k] = true;
+  for (const char *k : {"name", "type", "length"}) o["static"][k] = true;
+  JsonDocument d(psramJson());
+  if (deserializeJson(d, body, len, DeserializationOption::Filter(only)) || !d["vessels"].is<JsonArray>()) return false;
+  const uint8_t shown = s_port;
+  s_port = s_askPort;                                       // the owner may have turned on meanwhile: it is that port's answer
+  uint16_t heard = 0;
+  for (JsonObjectConst x : d["vessels"].as<JsonArrayConst>()) {
+    JsonObjectConst p = x["position"], s = x["static"];
+    const uint32_t mmsi = x["mmsi"] | 0U;
+    if (!mmsi || p["lat"].isNull() || p["lon"].isNull()) continue;
+    heard++;
+    YrVessel in = {};
+    in.lat = p["lat"]; in.lon = p["lon"]; in.sog = p["sog"] | 0.0f; in.cog = p["cog"] | -1.0f; in.last_seen = now;
+    in.length_m = s["length"] | 0; in.ship_type = s["type"] | 0;
+    YrVessel *v = slotFor(mmsi, in);
+    if (!v) continue;
+    v->lat = in.lat; v->lon = in.lon; v->sog = in.sog; v->cog = in.cog;
+    if (in.length_m)  v->length_m  = in.length_m;
+    if (in.ship_type) v->ship_type = in.ship_type;
+    if (const char *n = s["name"] | (const char *)nullptr) {
+      strncpy(v->name, n, sizeof(v->name) - 1);
       v->name[sizeof(v->name) - 1] = '\0';
       utf8TrimPartial(v->name);
-      // AISstream pads names with trailing spaces out of the AIS frame.
-      for (int i = (int)strlen(v->name) - 1; i >= 0 && v->name[i] == ' '; i--)
-        v->name[i] = '\0';
+      for (int i = (int)strlen(v->name) - 1; i >= 0 && v->name[i] == ' '; i--) v->name[i] = '\0';
     }
-    if (!strcmp(type, "ExtendedClassBPositionReport"))    // carries its own size
-      takeStatic(pos["Dimension"], pos["Type"] | 0);
-    v->last_seen = millis();
-    s_lastPos = v->last_seen;
-  } else if (!strcmp(type, "ShipStaticData")) {
-    JsonObjectConst sd = msg["ShipStaticData"];
-    takeStatic(sd["Dimension"], sd["Type"] | 0);
-  } else if (!strcmp(type, "StaticDataReport")) {
-    // Class B static data comes in two parts; part B (PartNumber true) holds the
-    // dimensions and type, part A only the name that MetaData already gives.
-    JsonObjectConst sr = msg["StaticDataReport"];
-    if (!(sr["PartNumber"] | false)) return;
-    JsonObjectConst rb = sr["ReportB"];
-    takeStatic(rb["Dimension"], rb["ShipType"] | 0);
+    v->last_seen = now;
   }
+  uint8_t w = 0;
+  for (uint8_t i = 0; i < s_count; i++) if (s_v[i].last_seen == now) s_v[w++] = s_v[i];
+  s_count = w;
+  s_heard[s_port] = heard;
+  s_goodMs[s_port] = now ? now : 1;
+  s_port = shown;
+  return true;
 }
 
-static void subscribe() {
-  // One message, built by hand: ArduinoJson would cost a document for a shape
-  // that never varies.
-  String m = F("{\"APIKey\":\"");
-  m += s_key;
-  m += F("\",\"BoundingBoxes\":[[[");
-  m += String(YR_CENTRE_LAT - YR_BBOX_LAT_HALF, 4); m += ',';
-  m += String(YR_CENTRE_LON - YR_BBOX_LON_HALF, 4); m += F("],[");
-  m += String(YR_CENTRE_LAT + YR_BBOX_LAT_HALF, 4); m += ',';
-  m += String(YR_CENTRE_LON + YR_BBOX_LON_HALF, 4); m += F("]]],");
-  // Class B too. Most yachts carry Class B transponders, which report position
-  // in StandardClassBPositionReport / ExtendedClassBPositionReport and size in
-  // StaticDataReport part B - names and fields from aisstream's own models,
-  // github.com/aisstream/ais-message-models (golang/aisStream/docs). Class A
-  // alone, as the flagship subscribes, misses most of the bay.
-  m += F("\"FilterMessageTypes\":[\"PositionReport\",\"ShipStaticData\","
-         "\"StandardClassBPositionReport\",\"ExtendedClassBPositionReport\","
-         "\"StaticDataReport\"]}");
-  s_ws.sendTXT(m);
-  s_subbed = true;
+static void collect(uint32_t now) {
+  NbMailbox *mb = nbMailbox(NB_SHIPS);
+  if (!mb) return;
+  const uint32_t seq = mb->seq.load(std::memory_order_acquire);
+  if (seq == s_seq) return;
+  s_seq = seq;
+  s_busy = false;
+  s_asked++;
+  s_code = mb->code;
+  const bool first = !s_counts[s_askPort];
+  if (s_code == HTTP_CODE_OK && takeAnswer(mb->body, mb->bodyLen, now)) {
+    s_good++; s_fails = 0; s_err[0] = 0;
+    if (s_askPort == s_port && first) s_fromTop = true;
+    s_nextMs = s_askPort == s_port ? now + YR_EVERY_MS : now;                                 // turned on meanwhile: now that one
+    return;
+  }
+  const bool key = s_code == 401 || s_code == 403;
+  if (key)                snprintf(s_err, sizeof s_err, "Pelyr does not take this key");
+  else if (s_code == 429) snprintf(s_err, sizeof s_err, "Pelyr: too many questions in a minute");
+  else                    snprintf(s_err, sizeof s_err, "no good answer from Pelyr: %ld", (long)s_code);
+  if (s_fails < 4) s_fails++;
+  s_nextMs = now + (key ? 300000 : YR_EVERY_MS << s_fails);                                   // up to eight minutes and a half
 }
 
-static void onEvent(WStype_t type, uint8_t *payload, size_t len) {
-  switch (type) {
-  case WStype_CONNECTED:
-    s_conn = true; s_subbed = false;
-    subscribe();
-    break;
-  case WStype_DISCONNECTED:
-    s_conn = false; s_subbed = false;
-    break;
-  case WStype_TEXT:
-  case WStype_BIN:
-    // aisstream.io sends its JSON as BINARY frames (opcode 0x2), not text. The
-    // flagship found that live and fixed it in v33.0.3 (src/iot/yacht_radar.cpp,
-    // NickoScope32 S3); this port had kept only the text case, so every message
-    // was dropped: on the panel, 2026-09-14, four minutes connected and 0 frames.
-    s_frames++;
-    s_lastFrame = millis();
-    if (!s_subbed) subscribe();
-    onMessage((const char *)payload, len);
-    break;
-  default:
-    break;
-  }
-}
-
-// ---------------------------------------------------------------- the stream
-// A turn of it on the network broker's task (nbStream, src/net/net_broker.h): no task and no stack of its own.
-static portMUX_TYPE      s_mux    = portMUX_INITIALIZER_UNLOCKED;
-static bool              s_want   = false;   // the page is up; these two under s_mux
-static bool              s_live   = false;   // the socket is in use, s_key may be read
-static volatile uint32_t s_stackFree = 0;
-
-static bool streamStep() {
-  portENTER_CRITICAL(&s_mux);
-  const bool want = s_want, was = s_live;
-  if (want) s_live = true;
-  portEXIT_CRITICAL(&s_mux);
-  if (want) {
-    if (!was) { s_ws.onEvent(onEvent); s_ws.prepare(); }
-    if (s_ws.up()) s_ws.loop(); else s_ws.dial();
-    s_stackFree = uxTaskGetStackHighWaterMark(nullptr);
-    return true;
-  }
-  if (was) {
-    s_ws.disconnect();
-    s_conn = s_subbed = false;
-    portENTER_CRITICAL(&s_mux);
-    s_live = false;                          // wanted again meanwhile: the next turn begins anew
-    portEXIT_CRITICAL(&s_mux);
-  }
-  return false;
+static void readKey() {
+  char key[130] = "";
+  keyFileGet("yr", "ais", key, sizeof(key));
+  // Pelyr's begin with pk_. The same drawer held aisstream's key: that one is nobody's business there.
+  s_key = !strncmp(key, "pk_", 3) ? key : "";
+  memset(key, 0, sizeof key);
+  s_noKey = s_key.isEmpty();
 }
 
 bool yachtRadarBegin() {
   if (s_open) return !s_noKey;
-  // A key change is pending (yachtRadarKeyChanged): the old stream may
-  // still be ending, and restarting it here would reconnect with the old key.
-  // yachtRadarKeyPoll opens the stream once the task is gone.
-  if (s_keyDirty) { s_reopen = true; return false; }
-  if (s_key.isEmpty()) {
-    // Read once, and again after the portal's Keys page changes it
-    // (yachtRadarKeyPoll): the stream task reads s_key when it subscribes.
-    char key[130];
-    keyFileGet("yr", "ais", key, sizeof(key));
-    s_key = key;
-  }
-  if (s_key.isEmpty()) { s_noKey = true; return false; }
-  s_noKey = false;
-  if (!s_mx) s_mx = xSemaphoreCreateMutex();
-  if (!s_mx || !nbStream(streamStep)) {
-    strncpy(s_err, "no network task for the AIS stream", sizeof(s_err) - 1);
-    s_err[sizeof(s_err) - 1] = '\0';
-    return false;
-  }
-  portENTER_CRITICAL(&s_mux);
-  s_want = true;
-  portEXIT_CRITICAL(&s_mux);
-  nbWake();
+  if (s_key.isEmpty()) readKey();
   s_open = true;
-  return true;
+  s_fails = 0;
+  const uint32_t now = millis();
+  s_nextMs = s_goodMs[s_port] && now - s_goodMs[s_port] < YR_EVERY_MS ? s_goodMs[s_port] + YR_EVERY_MS : now;
+  return !s_noKey;
 }
+void yachtRadarStop() { s_open = false; }
 
-void yachtRadarStop() {
-  if (!s_open) return;
-  s_open = false;
-  portENTER_CRITICAL(&s_mux);
-  s_want = false;
-  portEXIT_CRITICAL(&s_mux);
-  nbWake();
+void yachtRadarLoop() {
+  static bool read = false;
+  const uint32_t now = millis();
+  if (!read && now > 5000) {
+    read = true;
+    if (LittleFS.exists(YR_PORT_FILE)) if (File f = LittleFS.open(YR_PORT_FILE, "r")) { const int c = f.read() - '0'; if (c >= 0 && c < YR_PORTS) s_port = (uint8_t)c; }
+  }
+  if (s_saveMs && (int32_t)(now - s_saveMs) >= 0) {
+    s_saveMs = 0;
+    if (File f = LittleFS.open(YR_PORT_FILE, "w")) f.write((uint8_t)('0' + s_port));
+  }
+  if (s_busy) collect(now);
+  if (s_open && !s_noKey && !s_busy && (int32_t)(now - s_nextMs) >= 0) askNow(now);
 }
-
 
 // ---------------------------------------------------------------- render
 static uint16_t colourFor(const YrVessel &v, uint8_t *r, uint8_t *g, uint8_t *b) {
@@ -452,7 +310,7 @@ static uint16_t colourFor(const YrVessel &v, uint8_t *r, uint8_t *g, uint8_t *b)
 // halo is the only resolution left to spend.
 static void blendOverMap(int16_t x, int16_t y, uint8_t r, uint8_t g, uint8_t b, uint8_t a) {
   if (a == 0 || x < 0 || x >= YR_MAP_W || y < 0 || y >= YR_MAP_H) return;
-  const uint16_t m = kYrBasemap[y * YR_MAP_W + x];
+  const uint16_t m = port().map[y * YR_MAP_W + x];
   const uint8_t mr = (uint8_t)((m >> 8) & 0xF8);
   const uint8_t mg = (uint8_t)((m >> 3) & 0xFC);
   const uint8_t mb = (uint8_t)((m << 3) & 0xF8);
@@ -475,18 +333,17 @@ static void softDot(float fx, float fy, uint8_t r, uint8_t g, uint8_t b, float a
 
 // lat/lon -> panel pixel, via the DAC space the map was baked in.
 static void project(const YrVessel &v, float *px, float *py) {
-  const float dx = (v.lon - YR_CENTRE_LON) * 111.320f *
-                   cosf(YR_CENTRE_LAT * (float)DEG_TO_RAD) * YR_DAC_PER_KM;
-  const float dy = (v.lat - YR_CENTRE_LAT) * 110.574f * YR_DAC_PER_KM;
-  *px = YR_CX + dx * YR_R_PX / YR_R_DAC;
-  *py = YR_CY - dy * YR_R_PX / YR_R_DAC;     // row 0 is the top
+  float x, y;
+  kmFrom(v, millis(), &x, &y);
+  *px = YR_CX + x * YR_R_PX / port().km;
+  *py = YR_CY - y * YR_R_PX / port().km;     // row 0 is the top
 }
 
 // Order for the table. The chart already shows where everything is, so the list
 // earns its place by answering one of two questions - what is nearest, or what
 // is biggest - and the knob picks which.
 static float sortKey(uint8_t i) {
-  return s_bySize ? -(float)s_v[i].length_m : distDac(s_v[i]);
+  return s_bySize ? -(float)s_v[i].length_m : distKm(s_v[i]);
 }
 static void sortRows(uint8_t *idx, uint8_t n) {
   for (uint8_t i = 1; i < n; i++) {          // insertion sort, n <= 16
@@ -512,23 +369,31 @@ static const uint32_t YR_PING_HOLD_MS = 1100;
 static const uint32_t YR_PING_MS      = 1500;
 // A list longer than the screen walks by itself, in a loop: the top row holds
 // for YR_ROW_HOLD_MS, then everything slides up one row. At the page's 10 Hz,
-// 700 ms is one pixel a frame. A turn of the knob moves it by hand and the walk
-// resumes after YR_KNOB_PAUSE_MS.
+// 700 ms is one pixel a frame. The knob chooses the port.
 static const uint32_t YR_ROW_HOLD_MS   = 1500;
 static const uint32_t YR_ROW_SLIDE_MS  = 700;
-static const uint32_t YR_KNOB_PAUSE_MS = 3000;
 
 static uint32_t s_scrollAnchor = 0;    // the walk counts from here
-static uint8_t  s_firstShown   = 0;    // row at the top in the last frame
 static float    s_prevSweep    = 0.0f;
 static uint32_t s_lastRender   = 0;
 
-void yachtRadarScroll(int8_t delta) {
-  if (s_count <= YR_TABLE_ROWS) { s_scroll = 0; return; }
-  int16_t v = ((int16_t)s_firstShown + delta) % (int16_t)s_count;
-  if (v < 0) v += s_count;
-  s_scroll = (uint8_t)v;
-  s_scrollAnchor = millis() + YR_KNOB_PAUSE_MS;
+bool yachtRadarPort(uint8_t i) {
+  if (i >= YR_PORTS) return false;
+  if (i == s_port) return true;
+  s_port = i;
+  s_scroll = 0;
+  const uint32_t now = millis();
+  s_scrollAnchor = now;
+  // What was heard of it less than half a minute ago will do.
+  // And a port only passed on the way to another costs none of the two questions a minute.
+  s_nextMs = s_goodMs[i] && now - s_goodMs[i] < YR_EVERY_MS ? s_goodMs[i] + YR_EVERY_MS : now + 1200;
+  s_saveMs = now + 3000;
+  return true;
+}
+void yachtRadarTurn(int8_t delta) { yachtRadarPort((uint8_t)(((int)s_port + delta % (int)YR_PORTS + YR_PORTS) % YR_PORTS)); }
+int yachtRadarPortNamed(const char *name) {               // "Nice", "st tropez", "sttropez"; -1: there is none
+  for (uint8_t i = 0; name && i < YR_PORTS; i++) if (!strcasecmp(name, kYrPorts[i].id) || !strcasecmp(name, kYrPorts[i].name)) return i;
+  return -1;
 }
 void yachtRadarToggleSort() { s_bySize = !s_bySize; s_scroll = 0; s_scrollAnchor = millis(); }
 bool yachtRadarSortsBySize() { return s_bySize; }
@@ -611,7 +476,6 @@ static void drawRow(const YrVessel &v, int16_t top, uint32_t now, uint16_t dim) 
 }
 
 void yachtRadarRender() {
-  YrLock lock;   // the stream task writes the table this reads
   display.fillScreen(0);
   display.setFont(&PicopixelFB);
   display.setTextWrap(false);
@@ -624,12 +488,13 @@ void yachtRadarRender() {
   // --- left: the chart ---
   // Blitted, not drawn: sea shaded by measured depth, land by measured
   // elevation with a hillshade, shoreline on top. The shading, the fill and
-  // the anti-aliasing are settled at build time by tools/yr_basemap_gen.py -
+  // the anti-aliasing are settled at build time by tools/yr_ports.py -
   // what remains here is 4096 drawPixel calls a frame, which is not free but
   // is a copy rather than a computation.
+  const uint16_t *const map = port().map;
   for (int16_t y = 0; y < YR_MAP_H; y++)
     for (int16_t x = 0; x < YR_MAP_W; x++)
-      display.drawPixel(x, y, kYrBasemap[y * YR_MAP_W + x]);
+      display.drawPixel(x, y, map[y * YR_MAP_W + x]);
 
   const float theta = YR_TWO_PI * (float)(now % YR_SWEEP_MS) / (float)YR_SWEEP_MS;
   if (now - s_lastRender > 500) s_prevSweep = theta;   // back on the page: no burst of stale pings
@@ -692,6 +557,7 @@ void yachtRadarRender() {
 
   // --- right: the table ---
   // Rows first, then the header over whatever slid up under it.
+  if (s_fromTop) { s_fromTop = false; s_scroll = 0; s_scrollAnchor = now; }
   const bool walking = s_count > YR_TABLE_ROWS;
   uint8_t first = 0;
   int16_t slide = 0;
@@ -704,7 +570,6 @@ void yachtRadarRender() {
   } else {
     s_scroll = 0;
   }
-  s_firstShown = first;
   const uint8_t rows = walking ? (uint8_t)(YR_TABLE_ROWS + 2) : s_count;
   for (uint8_t i = 0; i < rows; i++) {
     const int16_t top = YR_Y_ROW0 + i * YR_ROW_H - slide;
@@ -715,14 +580,18 @@ void yachtRadarRender() {
   display.fillRect(YR_X_TABLE - 2, 0, 128 - (YR_X_TABLE - 2), YR_Y_ROW0 - 1, 0);
   display.setTextColor(white);
   display.setCursor(YR_X_TABLE, YR_Y_TITLE + 4);
-  display.print(F("BAY OF CANNES"));
+  display.print(port().name);
+  // Where among the ports: six dots, the lit one is this.
+  for (uint8_t i = 0; i < YR_PORTS; i++) display.drawPixel(YR_X_RIGHT - (YR_PORTS - 1 - i) * 2, YR_Y_TITLE + 2, i == s_port ? white : display.color565(60, 70, 76));
 
   char sub[24];
-  if (s_noKey)            strncpy(sub, "NO AIS KEY", sizeof(sub));
-  else if (!s_conn)       strncpy(sub, "CONNECTING", sizeof(sub));
-  else if (s_count == 0)  strncpy(sub, "SCANNING", sizeof(sub));
-  else snprintf(sub, sizeof(sub), "%u NOW  BY %s",
-                (unsigned)s_count, s_bySize ? "SIZE" : "RANGE");
+  if (s_noKey)                 strncpy(sub, "NO PELYR KEY", sizeof(sub));
+  else if (!s_goodMs[s_port] && s_err[0])  strncpy(sub, "NO ANSWER", sizeof(sub));
+  else if (!s_goodMs[s_port] && !s_busy && s_askMs[0] && now - s_askMs[0] < 61000) snprintf(sub, sizeof(sub), "IN %lu S", (unsigned long)((61999 - (now - s_askMs[0])) / 1000));
+  else if (!s_goodMs[s_port])  strncpy(sub, "LOADING", sizeof(sub));
+  else if (now - s_goodMs[s_port] > 180000) snprintf(sub, sizeof(sub), "%lu MIN AGO", (unsigned long)((now - s_goodMs[s_port]) / 60000));
+  else if (s_count == 0)       strncpy(sub, "NOBODY", sizeof(sub));
+  else snprintf(sub, sizeof(sub), "%u NOW  BY %s", (unsigned)s_heard[s_port], s_bySize ? "SIZE" : "RANGE");
   sub[sizeof(sub) - 1] = '\0';
   display.setTextColor(dim);
   display.setCursor(YR_X_TABLE, YR_Y_SUB + 4);
@@ -734,64 +603,39 @@ void yachtRadarRender() {
 }
 
 bool     yachtRadarHasData() { return s_count > 0; }
-uint8_t  yachtRadarCount()   { return s_count; }
-uint32_t yachtRadarAge()     { return s_lastPos ? millis() - s_lastPos : 0xFFFFFFFFUL; }
 
 void yachtRadarSetSortBySize(bool bySize) {
   if (bySize != s_bySize) yachtRadarToggleSort();
 }
 
-// Whether NVS holds a key. Read once and remembered until the portal's Keys
-// page changes it (yachtRadarKeyChanged). isKey() rather than getString(),
-// which logs an error for a missing key.
-static bool keyStored() {
-  if (s_open) return true;                   // begin() opens only with a key
-  if (s_keyKnown < 0) {
-    s_keyKnown = keyFileHas("yr", "ais") ? 1 : 0;
-  }
-  return s_keyKnown == 1 && !s_noKey;        // stored but empty: begin() said so
-}
-
-void yachtRadarKeyChanged() {
-  s_keyDirty = true;
-  s_keyKnown = -1;
-  if (s_open) { s_reopen = true; yachtRadarStop(); }
-}
-
-void yachtRadarKeyPoll(bool wanted) {
-  if (!s_keyDirty) return;
-  bool busy;
-  portENTER_CRITICAL(&s_mux);
-  busy = s_live || s_want;
-  portEXIT_CRITICAL(&s_mux);
-  if (busy) return;                          // the stream task may still read s_key
-  s_keyDirty = false;
+void yachtRadarKeyChanged() {                // the portal's Keys page
   if (s_key.length()) memset(const_cast<char *>(s_key.c_str()), 0, s_key.length());
-  s_key = String();                          // yachtRadarBegin() reads NVS again
-  s_noKey = false;
-  s_keyKnown = -1;
-  // Reopen if the page wants the stream: it was open, or the page is up and
-  // the stream could not open before - the first key entered while it shows.
-  const bool again = wanted && (s_reopen || !s_open);
-  s_reopen = false;
-  if (again) yachtRadarBegin();
+  s_key = String();
+  readKey();
+  s_err[0] = 0;
+  s_fails = 0;
+  s_nextMs = millis();
 }
 
 void yachtRadarStatusJson(JsonObject out) {
-  YrLock lock;
-  out["keyPresent"] = keyStored();
-  out["task"]       = s_live;               // the stream is in use, while the page is up
-  out["stackFree"]  = s_stackFree;          // the broker's stack high-water mark, bytes
-  out["open"]       = s_open;               // only while the page is on screen
-  out["connected"]  = s_conn;
+  if (s_key.isEmpty()) readKey();
+  out["keyPresent"] = !s_noKey;
+  out["source"]     = "AIS data from Pelyr (pelyr.com), Pelyr Data Licence 2.0";
+  out["port"]       = port().id;
+  out["portName"]   = port().name;
+  JsonArray ports = out["ports"].to<JsonArray>();
+  for (const YrPort &p : kYrPorts) { JsonObject o = ports.add<JsonObject>(); o["id"] = p.id; o["name"] = p.name; }
+  out["open"]       = s_open;               // it asks only while the page is on screen
+  out["connected"]  = s_goodMs[s_port] && millis() - s_goodMs[s_port] < 180000;
   out["count"]      = s_count;
+  out["heard"]      = s_heard[s_port];      // in the port; the table keeps the ones that matter
   out["logged"]     = s_logged;
-  out["frames"]     = s_frames;             // every text frame since boot
-  out["positions"]  = s_positions;          // position reports among them
-  if (s_lastFrame) out["frameAge"] = (millis() - s_lastFrame) / 1000UL;
+  out["asked"]      = s_asked;
+  out["good"]       = s_good;
+  out["code"]       = s_code;
   if (s_err[0]) out["error"] = (const char *)s_err;
   out["bySize"]     = s_bySize;
-  if (s_lastPos) out["age"] = (millis() - s_lastPos) / 1000UL;
+  if (s_goodMs[s_port]) out["age"] = (millis() - s_goodMs[s_port]) / 1000UL;
   uint8_t idx[YR_MAX_VESSELS];
   for (uint8_t i = 0; i < s_count; i++) idx[i] = i;
   sortRows(idx, s_count);
@@ -801,7 +645,7 @@ void yachtRadarStatusJson(JsonObject out) {
     JsonObject o = list.add<JsonObject>();
     if (v.name[0]) o["name"] = (const char *)v.name;
     else           o["mmsi"] = v.mmsi;
-    o["km"]  = distDac(v) / YR_DAC_PER_KM;
+    o["km"]  = distKm(v);
     o["sog"] = v.sog;
     if (v.length_m) o["len"] = v.length_m;
     o["m"]   = (uint8_t)motionOf(v);          // 0 anchored, 1 manoeuvring, 2 under way

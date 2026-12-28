@@ -28,7 +28,7 @@
 // conservative half of the same idea and the replacement is what we would want
 // if a caller ever needed to supersede its own stale request; but the firmware
 // today does not, and the comment should not claim otherwise.
-enum NbCaller : uint8_t { NB_WEATHER, NB_WORLDCLOCK, NB_RAIL, NB_FLIGHT, NB_CALLER_COUNT };
+enum NbCaller : uint8_t { NB_WEATHER, NB_WORLDCLOCK, NB_RAIL, NB_FLIGHT, NB_SHIPS, NB_CALLER_COUNT };
 
 // What a slot is doing.
 enum NbSlotState : uint8_t {

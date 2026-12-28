@@ -992,9 +992,13 @@ static void handleYachtradar() {
   if (isPost()) {
     JsonDocument in(&s_alloc);
     if (!readBody(in)) return;
-    JsonVariantConst by = in["bySize"];
-    if (!by.is<bool>()) REJECT(400, "bySize must be true or false");
-    yachtRadarSetSortBySize(by.as<bool>());
+    JsonVariantConst by = in["bySize"], at = in["port"];
+    if (by.isNull() && at.isNull()) REJECT(400, "bySize or port");
+    if (!by.isNull() && !by.is<bool>()) REJECT(400, "bySize must be true or false");
+    const int port = at.isNull() ? -1 : yachtRadarPortNamed(at | "");
+    if (!at.isNull() && port < 0) REJECT(400, "there is no such port");
+    if (!by.isNull()) yachtRadarSetSortBySize(by.as<bool>());
+    if (port >= 0) yachtRadarPort((uint8_t)port);
   }
   JsonDocument doc(&s_alloc);
   doc["success"] = true;
@@ -1068,7 +1072,7 @@ static const KeySpec kKeys[] = {
   {"claude", "agent", "key", 159},     // orc_agent.h Config::api_key; entered on /agent
 #endif
 #if defined(YACHTRADAR_ENABLED)
-  {"ais", "yr", "ais", 128},           // a String there; 128 is our room, aisstream's keys are 40
+  {"ais", "yr", "ais", 128},           // a String there; 128 is our room, Pelyr's keys are 53
 #endif
 };
 // The body: the longest key, the JSON around it and some room.

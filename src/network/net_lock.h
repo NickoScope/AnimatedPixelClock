@@ -11,8 +11,8 @@
 // even create its task while another fetch holds the lock, and each task takes
 // the lock before it connects and releases it after the connection is closed.
 //
-// The yacht radar's AIS websocket takes it for its handshake only: it is one
-// long-lived session, on the broker's task while its page is on screen.
+// The yacht radar's AIS websocket is not under the lock: it is one long-lived
+// session that runs from loop() only while its page is on screen.
 
 #include <stdint.h>
 

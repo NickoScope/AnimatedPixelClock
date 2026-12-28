@@ -102,7 +102,7 @@ The pages:
 | World clock | A dotted world map with day, night and twilight, your cities, and home's time in home's zone | nothing | [src/worldclock](src/worldclock/README.md) |
 | Flight board | Departures and arrivals for any airport, and flights you track | a FlightAware AeroAPI key, or Home Assistant | [src/flightboard](src/flightboard/README.md) |
 | Rail board | Departures and arrivals for any National Rail station | a Realtime Trains token, or Home Assistant | [src/railboard](src/railboard/README.md) |
-| Yacht radar | Live AIS vessels in the Bay of Cannes: a sweeping plot and a vessel table | an aisstream.io key | [src/yachtradar](src/yachtradar/README.md) |
+| Yacht radar | Vessels in six ports of the Riviera, Monaco to St Tropez: a sweeping plot over a chart of each and a vessel table | a free Pelyr key | [src/yachtradar](src/yachtradar/README.md) |
 | Media | Now playing on a Home Assistant or Music Assistant player, and the knob as its remote | Home Assistant, MQTT | [src/media](src/media/README.md) |
 | Markets | Indices, ticker, portfolio and holdings pages with an exchange tape | Home Assistant, MQTT | [src/market](src/market/README.md) |
 | Lua effects | Up to 36 on a panel, loaded over the air; none are compiled in since 2.6.0. The gallery has the ones that used to be (football, snooker, snake and Tetris clocks, Minecraft, the room radar, La Gioconda) and more | nothing; the room radar needs a presence sensor over MQTT | [src/lua](src/lua/README.md), [gallery](gallery/README.md) |
@@ -354,7 +354,7 @@ Once on WiFi, open the device's IP address or `http://pixelclock.local` in a bro
   text modes, progress bars, drag-and-drop placement on a live preview
 - **Config export/import** as JSON (includes the color palette)
 - **Keys** (Panel group): the FlightAware AeroAPI key, the Realtime Trains token and
-  the aisstream.io key the flight board, rail board and yacht radar fetch with.
+  the Pelyr key the flight board, rail board and yacht radar fetch with.
   Write-only: the portal shows whether each is stored, never the key, and the
   settings export leaves them out. A new key is taken at the page's next fetch,
   without a restart. The `env:provision` image still works for a board with no
@@ -858,7 +858,8 @@ authors are listed in [tools/twin/README.md](tools/twin/README.md#authors-and-th
 - [WiFiManager](https://github.com/tzapu/WiFiManager) (tzapu, tablatronix), [ArduinoJson](https://arduinojson.org/) (Benoît Blanchon),
   [Adafruit GFX](https://github.com/adafruit/Adafruit-GFX-Library) (Adafruit)
 - [Improv WiFi Library](https://github.com/jnthas/Improv-WiFi-Library) (jnthas), [QRCode](https://github.com/ricmoo/QRCode) (Richard Moore)
-- [PubSubClient](https://github.com/knolleary/pubsubclient) (Nicholas O'Leary), [arduinoWebSockets](https://github.com/Links2004/arduinoWebSockets) (Markus Sattler)
+- [PubSubClient](https://github.com/knolleary/pubsubclient) (Nicholas O'Leary)
+- The yachts' page: AIS data from [Pelyr](https://pelyr.com) (Pelyr Data Licence 2.0, non-commercial), shores (c) [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL), heights and depths EU-DEM, SRTM and GEBCO 2020 by [Open Topo Data](https://www.opentopodata.org)
 - [IRremoteESP8266](https://github.com/crankyoldgit/IRremoteESP8266) (David Conran, Mark Szabo, Sébastien Warin, Ken Shirriff and others)
 - [ESP-DL](https://github.com/espressif/esp-dl) (Espressif, MIT) finds and compares faces, [esp_h264](https://components.espressif.com/components/espressif/esp_h264) (Espressif, Apache-2.0) with [OpenH264](https://github.com/cisco/openh264) (Cisco, BSD-2-Clause) encodes the films, and
   [BME68x](https://github.com/boschsensortec/BME68x_SensorAPI) (Bosch Sensortec, BSD-3-Clause) reads the air sensor, all in the Sense module
