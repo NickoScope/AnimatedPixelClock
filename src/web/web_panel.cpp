@@ -75,6 +75,7 @@
 //
 // A route whose module is not built is not registered, so it answers 404.
 
+#include "../night/night_clock.h"
 #include "web_panel.h"
 #include "upload_route.h"
 
@@ -501,6 +502,9 @@ static void handlePanel() {
     if (enableEffect >= 0 && !panelSetEffectOn(panelPageName((uint8_t)enableEffect), enableOn))
       REJECT(409, "too many effects switched off to remember another");
     if (haveCar) panelSetCarousel(car);
+#if defined(NIGHT_CLOCK_ENABLED)
+    if (styleId >= 0 || showPage >= 0) nightTouch();         // a hand on the page is a hand on the panel
+#endif
     if (styleId >= 0) panelShowStyle((uint8_t)styleId);
     if (showPage >= 0) panelShowPage((uint8_t)showPage);
   }

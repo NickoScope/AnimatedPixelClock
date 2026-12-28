@@ -6,7 +6,7 @@
 
 namespace ns32_synth {
 
-enum SampleSet : uint8_t { SET_NONE, SET_VIOLIN, SET_STRINGS, SET_TRUMPET, SET_GUITAR, SET_DRUMS, SET_CARD };      // SET_CARD: файл одного инструмента
+enum SampleSet : uint8_t { SET_NONE, SET_VIOLIN, SET_STRINGS, SET_TRUMPET, SET_GUITAR, SET_DRUMS, SET_CARD, SET_PIANO, SET_BASS, SET_EBASS, SET_SAX };      // SET_CARD: файл одного инструмента
 struct Sample {
   uint8_t set, key, lo, hi, vlo, vhi, vib, rel;   // key: нота записи; lo..hi, vlo..vhi: какие ноты и силы она играет; для SET_CARD: вибрато (центы) и отпускание (10 мс)
   float hz;                                        // высота записи; у ударных 1

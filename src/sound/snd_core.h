@@ -40,6 +40,7 @@ class SndCore {
   ~SndCore();
   bool begin(int voices);
   const uint8_t *instrument(int program, const uint8_t *p, size_t n) { return engine_.instrument(program, p, n); }   // one from the card; gives the old memory back
+  bool ownRecording(int program) const { return engine_.ownRecording(program); }
   bool bank(const uint8_t *p, size_t n) { return engine_.bank(p, n); }   // the recordings, kept by the caller for good
 
   // n frames, at most BLOCK: speaker and tap are L R L R, 2 * n numbers each

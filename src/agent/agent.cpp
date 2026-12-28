@@ -1538,6 +1538,13 @@ void screenLoop() {
     s_cardMs = 0;                                // the text stays alone
     if (!showCard()) { dropAnswer(); stage(OFF, 0); }
   }
+#if defined(NIGHT_CLOCK_ENABLED)
+  // A card and its picture take turns until somebody touches the knob. By night nobody does: two minutes, and the clock is back.
+  static uint32_t answerMs = 0;
+  if (s_stage != SCENE && s_stage != CARD) answerMs = 0;
+  else if (!answerMs) answerMs = millis() | 1;
+  else if (nightHolds() && !errandsRinging() && millis() - answerMs > 120000) { dropAnswer(); stage(OFF, 0); answerMs = 0; }
+#endif
   if (s_stageFor && millis() - s_stageMs >= s_stageFor) {
     if (!(s_stage == SCENE ? showCard() : showScene())) { dropAnswer(); stage(OFF, 0); }
   }

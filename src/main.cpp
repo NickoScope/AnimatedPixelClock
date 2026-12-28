@@ -1195,6 +1195,9 @@ void loop() {
 #if defined(CAROUSEL_ENABLED)
     carouselNote();            // somebody is here; stop advancing on our own
 #endif
+#if defined(NIGHT_CLOCK_ENABLED)
+    if (!nightOnScreen()) nightTouch();                   // also for a touch that an answer or a photograph takes for itself
+#endif
     ctrlLastEventMs = millis();
 #if defined(BOOT_SCREEN_ENABLED)
     if (bootActive()) { bootSkip(); continue; }
@@ -1225,7 +1228,7 @@ void loop() {
 #endif
 #endif
 #if defined(NIGHT_CLOCK_ENABLED)
-    if (nightEvent(e)) continue;                          // by night a turn is its brightness, a press the panel back
+    if (nightEvent(e)) continue;                          // by night a turn gives the panel back, a press is the clock's brightness
 #endif
     // One meaning for the switch: held a little too long, it is still a click.
     if (e == CTRL_LONG) e = CTRL_PRESS;
@@ -1405,6 +1408,12 @@ void loop() {
     if ((ctrlPage != agentPage || settings.clockStyle != agentStyle) && agentPage != 0xff && agentOnScreen()) agentDismiss();
     agentPage = ctrlPage; agentStyle = settings.clockStyle;
   }
+#if defined(NIGHT_CLOCK_ENABLED)
+  if (agentThinking()) nightTouch();             // the agent has the panel; its answer is seen, two minutes from its end
+  // The night's clock is up: the agent's page would lie over it, a turn would be the clock's brightness and a press would
+  // speak, and there was no way out till the morning (28 Dec 2026).
+  if (ctrlPage == PAGE_AGENT && nightOnScreen()) { ctrlPage = PAGE_CLOCK; ctrlEntered = false; }
+#endif
   agentHome(ctrlPage == PAGE_AGENT);
   luaEffectsSelect(agentOnScreen() || ctrlPage == PAGE_AGENT ? LUA_FX_RAM : ctrlLuaEffect(ctrlPage));
 #else
@@ -1705,7 +1714,7 @@ void loop() {
     } else
 #endif
 #if defined(AGENT_ENABLED)
-    if ((agentOnScreen() || ctrlPage == PAGE_AGENT) && luaEffectOnScreen()) {
+    if ((agentOnScreen() || (ctrlPage == PAGE_AGENT && !night)) && luaEffectOnScreen()) {
       luaEffectsRender();          // over whatever page is up
     } else
 #endif

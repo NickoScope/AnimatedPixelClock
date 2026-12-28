@@ -19,6 +19,7 @@ class GmEngine : public SoundEngine {
   // Банк записей (samples.h). Память остаётся у хозяина и живёт дольше движка; без банка всё считается, как раньше.
   bool bank(const uint8_t* p, size_t n) { SampleBank b; if (!b.open(p, n)) return false; bank_ = b; return true; }
   // Инструмент с карты вместо программы prog (0..127); p = nullptr убирает. Возвращает прежнюю память: её больше никто не читает.
+  bool ownRecording(int prog) const;            // этот инструмент записан в самом наборе: с карты он не нужен
   const uint8_t* instrument(int prog, const uint8_t* p, size_t n);
   int  activeVoices() const override { return active_; }
   void shedVoice() override;
@@ -56,7 +57,7 @@ class GmEngine : public SoundEngine {
   static const int STRING = 1280;               // 38 Гц
   float* str_ = nullptr;                        // PSRAM: по струне на голос
   SampleBank bank_;
-  static const int EXTRA = 8;
+  static const int EXTRA = 12;
   struct { int prog; SampleBank b; } extra_[EXTRA] = {};
   Voice* v_ = nullptr; int nv_ = 0, active_ = 0;
   Channel ch_[16];

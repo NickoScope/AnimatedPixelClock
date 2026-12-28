@@ -862,7 +862,7 @@ void recordTask(void *) {
 struct Hold { Session *s; explicit Hold(Session *x) : s(x) { s->refs++; } ~Hold() { drop(s); } Hold(const Hold &) = delete; };
 void letGo(Session *&s) { if (s) { s->stop = true; drop(s); s = nullptr; } }   // under s_lock
 // A song that waits for its instruments from the card. Under s_lock.
-struct Waiting { uint8_t *mid = nullptr; size_t n = 0; bool loop = false; uint8_t want[8]; int wants = 0; } s_wait;
+struct Waiting { uint8_t *mid = nullptr; size_t n = 0; bool loop = false; uint8_t want[12]; int wants = 0; } s_wait;
 void forgetAll() { letGo(s_now); letGo(s_then); s_song[0] = 0; psFree(s_wait.mid); s_wait = Waiting(); }
 
 uint8_t *readFile(const char *path, size_t max, size_t &n) {
@@ -879,11 +879,12 @@ uint8_t *readFile(const char *path, size_t max, size_t &n) {
 // General MIDI number: /sounds/instruments/066.bank. Before a song starts, those it plays are fetched, and they stay for the next one.
 const char *kBank = "/sound/synth.bank", *kCardBanks = "/sounds/instruments";
 struct Instruments {
-  static const size_t kHop = 4096, kPiece = 16384, kCardMost = 3u << 20, kLeave = 2u << 20;      // of PSRAM: for the card's, and what others keep
+  static const int kMany = 12;                        // as many as the engine has places for
+  static const size_t kHop = 4096, kPiece = 16384, kCardMost = 4608u << 10, kLeave = 1536u << 10;      // of PSRAM: for the card's, and what others keep
   uint8_t *p = nullptr; size_t n = 0, at = 0; uint32_t crc = 0; int program = 0;     // being read; 0: the panel's own
   File flash; int card = -1; uint8_t *hop = nullptr;      // the card reads into PSRAM a sector at a time, into inner memory eight
   bool own = false, tried = false;
-  struct Kept { int program; size_t n; uint32_t used; } kept[8] = {};
+  struct Kept { int program; size_t n; uint32_t used; } kept[kMany] = {};
   uint32_t turn = 0, began = 0, spent = 0;
 
   void close() { if (flash) flash.close(); if (card >= 0) ::close(card); card = -1; heap_caps_free(hop); hop = nullptr; }
@@ -906,7 +907,7 @@ struct Instruments {
       for (;;) {                                      // room: the one unused the longest goes
         Kept *old = nullptr; int busy = 0;
         for (Kept &k : kept) if (k.program) { busy++; if (k.used != turn && (!old || k.used < old->used)) old = &k; }
-        if (all <= kCardMost && busy < 8) break;
+        if (all <= kCardMost && busy < kMany) break;
         if (!old || !post({INSTRUMENT, nullptr, 0, old->program - 1, {}})) { fail("no room beside the others"); return; }
         all -= old->n; *old = Kept();
       }
@@ -982,9 +983,9 @@ struct Instruments {
     if (!song.load(mid, len, SndCore::RATE, false)) return 0;
     for (int i = 0; i < 60000 && !song.finished(); i++) { song.fire(look); song.advance(song.framesToNext(1 << 26)); }
     turn++;
-    for (int g = 1; g <= 128; g++) if (look.seen[g >> 3] & there[g >> 3] & 1 << (g & 7)) {
+    for (int g = 1; g <= 128; g++) if ((look.seen[g >> 3] & there[g >> 3] & 1 << (g & 7)) && !(own && s_core->ownRecording(g - 1))) {
       bool have = false; for (Kept &x : kept) if (x.program == g) { x.used = turn; have = true; }
-      if (!have && k < 8) want[k++] = g;
+      if (!have && k < kMany) want[k++] = g;
     }
 #endif
     return k;
@@ -992,7 +993,7 @@ struct Instruments {
 } s_instr;
 // The song now, or as soon as its instruments are here. It takes the memory if it says true.
 bool postSong(uint8_t *mid, size_t n, bool loop) {
-  uint8_t want[8]; const int k = s_instr.missing(mid, n, want);
+  uint8_t want[Instruments::kMany]; const int k = s_instr.missing(mid, n, want);
   if (!k) return post({SONG, mid, n, loop, {}});
   std::lock_guard<std::mutex> g(s_lock);
   psFree(s_wait.mid);

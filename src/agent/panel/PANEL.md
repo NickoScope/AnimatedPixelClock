@@ -108,7 +108,7 @@ description: Главное руководство по этой панели, �
 - **Когда:** «темнее», «выключи экран», «ночь с одиннадцати до семи».
 - **Команда:** settings brightness, value 1-100. settings screen, on. settings night, on, from и to ЧЧ:ММ, value 1-18.
 - **Нужно:** для ночи верное время.
-- **Пределы:** brightness это день; у ночных часов своя яркость. «Погаси на час» делай делом: screen off сейчас и task_add со шагом screen on. «Каждый вечер темнее»: task_add с шагом brightness, value; утром вернуть прежнюю другим делом, если просят.
+- **Пределы:** brightness это день; у ночных часов своя: нажать и повернуть. «Погаси на час» делай делом: screen off сейчас и task_add со шагом screen on. «Каждый вечер темнее»: task_add с шагом brightness, value; утром вернуть прежнюю другим делом, если просят.
 - **Проверка:** settings get показывает новое значение.
 - **Если нет:** экран тёмный сам по себе: сначала посмотри, не погашен ли он и не ночь ли.
 - **У хозяина:** ночью поворот меняет яркость, щелчок ненадолго возвращает панель; портал, «Display», там же вариант «темно, пока не тронут».
@@ -630,15 +630,14 @@ A 16-voice synthesizer, 48 kHz. Some timbres are recordings, the rest are reckon
 - `!c` an accent on one note or chord.
 
 ### Real instruments, recorded: take these first
-Nylon guitar 25, the same brighter 26, darker 27. Solo violin 41, viola 42. Cello and double bass 43 44. String group 45 49 50. Trumpet 57, two or three of them make a brass section 62. Drums on `#10`, the whole kit.
-- Violins and strings have their own vibrato: `M` only at a climax. Slow to start: `q98`, no runs faster than eighths at 120.
+In the panel itself: piano 1, nylon guitar 25, double bass 33, bass guitar 34, strings 49 50, trumpet 57, brass section 62, tenor sax 67, and the kit on `#10`: a band out of these starts at once.
+- Violin 41 (card) and strings have their own vibrato: `M` only at a climax. Slow to start: `q98`, no runs faster than eighths at 120.
 - Trumpet: o4-o5, `q80`; a fanfare is triads in repeated notes, three channels `@57 @57 @62` close together.
 - Guitar: `S1`, broken chords, the bass note accented.
-- Soft is darker, loud is brighter: use `v` and `X`.
+- Recorded, on the card: 1-16, 20-23, 26-53, 58-61, 63-75, 79-81, 83, 87-89, 93, 96, 98, 99, 102, 104, 106, 108-110, 113, 115. 12 a piece. Reckoned: 11, 17-19, 24, 29, 32, 54-56, 70, 76-78, 82.
 
 ### Every timbre, by the numbers that have it; within one group they sound alike
 Piano 1-4. E-piano 5 6. Clavinet, harpsichord 7 8. Bells 9 10 11 15 99 113 114. Mallets: vibraphone 12, marimba 13 14 48 109 117-119. Organ 17-21. Accordion, harmonica 22-24 110. Nylon guitar, harp 25 28 47. Steel guitar 26 27 29. Driven guitar 30 31. Bass 33-36. Synth bass 37-40. Solo bow 41-43 111. Bowed group 44 45 49. Slow strings 50-52. Pizzicato 46. Choir 53-55 86 92. Orchestra hit 56. Brass 57-64. Sax, oboe, reeds 65-71 112. Clarinet 72. Flute, whistle 73-80 83. Square lead 81. Saw lead 82 84 85 87 88. Warm pad 90 91 94-96 98 101 102 104. Glass pad 89 93 97 100. Plucked: 16 105-108 115. Noises: 103 120-128.
-Weak spots: a loud piano, sax, trombone 58 and horn 61 sound synthetic; e-piano, bells, mallets, pads, flute, clarinet, basses and organ sound good.
 
 ### Drums, `#10`
 k kick, s snare, x clap, h closed hat, i open hat, c crash, y ride, j rim, w m u low to high tom. `{kh}` together, `!s` accent, soft ones `v35`. By number, `n54,8`: 35 deep kick, 40 other snare, 44 pedal hat, 53 ride bell, 54 tambourine, 55 splash, 56 cowbell, 60 61 bongos, 62-64 congas, 65 66 timbales, 67 68 agogo, 69 cabasa, 70 maracas, 75 claves, 76 77 wood blocks, 80 81 triangle.

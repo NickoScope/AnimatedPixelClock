@@ -60,12 +60,16 @@ static const Pluck kS[] = {
   {13, .45f, .40f, .34f, .28f, 1.15f},  // пиццикато
   {24, 1.8f, .75f, .55f, .09f, .85f}};  // банджо, кото, ситар
 // Что играется записями: программа GM (с нуля) -> набор, сдвиг яркости, отпускание (с), вибрато (центы; у смычка оно уже в записи), уровень.
-struct FromBank { uint8_t prog, set; float bright, r, vib, level; };
+// own: это он и есть, с карты такой не нужен. Остальные похожие: файл с карты лучше.
+struct FromBank { uint8_t prog, set; float bright, r, vib, level; bool own; };
 static const FromBank kB[] = {
-  {24, SET_GUITAR, 1.8f, .10f, 0, .80f}, {25, SET_GUITAR, 3.f, .10f, 0, .75f}, {26, SET_GUITAR, .45f, .10f, 0, 1.10f},
-  {40, SET_VIOLIN, 1.f, .10f, 0, 1.00f}, {41, SET_VIOLIN, .75f, .12f, 0, 1.05f}, {42, SET_STRINGS, .9f, .14f, 0, 1.10f}, {43, SET_STRINGS, .6f, .14f, 0, 1.20f},
-  {44, SET_STRINGS, 1.f, .20f, 0, 1.00f}, {48, SET_STRINGS, 1.f, .22f, 0, 1.00f}, {49, SET_STRINGS, .8f, .35f, 0, 1.00f},
-  {56, SET_TRUMPET, 1.f, .07f, 7, .75f}, {61, SET_TRUMPET, 1.f, .08f, 4, .75f}};
+  {0, SET_PIANO, 1.6f, .14f, 0, .90f, true}, {1, SET_PIANO, 2.6f, .14f, 0, .85f, false}, {2, SET_PIANO, 1.4f, .14f, 0, .85f, false}, {3, SET_PIANO, 1.3f, .14f, 0, .85f, false},
+  {24, SET_GUITAR, 1.8f, .10f, 0, .80f, true}, {25, SET_GUITAR, 3.f, .10f, 0, .75f, false}, {26, SET_GUITAR, .45f, .10f, 0, 1.10f, false}, {27, SET_GUITAR, 2.f, .10f, 0, .80f, false},
+  {32, SET_BASS, 1.8f, .09f, 0, 1.35f, true}, {33, SET_EBASS, 2.2f, .08f, 0, 1.25f, true}, {34, SET_EBASS, 2.6f, .08f, 0, .95f, false}, {35, SET_BASS, 1.2f, .09f, 0, .95f, false}, {36, SET_EBASS, 3.f, .07f, 0, .9f, false}, {37, SET_EBASS, 3.f, .07f, 0, .9f, false},
+  {40, SET_VIOLIN, 1.f, .10f, 0, 1.00f, false}, {41, SET_STRINGS, .75f, .12f, 0, 1.05f, false}, {42, SET_STRINGS, .9f, .14f, 0, 1.10f, false}, {43, SET_STRINGS, .6f, .14f, 0, 1.20f, false},
+  {44, SET_STRINGS, 1.f, .20f, 0, 1.00f, false}, {48, SET_STRINGS, 1.f, .22f, 0, 1.00f, true}, {49, SET_STRINGS, .8f, .35f, 0, 1.00f, true},
+  {56, SET_TRUMPET, 1.f, .07f, 7, .75f, true}, {61, SET_TRUMPET, 1.f, .08f, 4, .75f, true},
+  {64, SET_SAX, 1.4f, .08f, 11, .80f, false}, {65, SET_SAX, 1.2f, .08f, 11, .80f, false}, {66, SET_SAX, 1.f, .08f, 11, .80f, true}, {67, SET_SAX, .8f, .08f, 9, .80f, false}};
 static const FromBank* banked(int prog) { for (auto& b : kB) if (b.prog == prog) return &b; return nullptr; }
 static const Pluck* string(const Patch* p) { for (auto& s : kS) if (p == &kP[s.patch]) return &s; return nullptr; }
 // Программа GM (0..127) -> патч
@@ -241,6 +245,8 @@ void GmEngine::noteOn(int ch, int key, int vel) {
   if (const FromBank* b = bank_ ? banked(c.prog) : nullptr) if (const Sample* s = bank_.find(b->set, key, vel, rng_)) { sampled(v, *s, vel); v.rel = b->r; v.own = b->vib; v.open = b->bright; v.gain = vg * b->level * s->level * 1.15f; return; }
   if (str_ && string(v.p) && v.base * STRING > sr_ * 1.1f) pluck(v, vel, c.bright);
 }
+
+bool GmEngine::ownRecording(int prog) const { const FromBank* b = bank_ ? banked(prog) : nullptr; return b && b->own && bank_.find(b->set, 60, 100, 0); }
 
 const uint8_t* GmEngine::instrument(int prog, const uint8_t* p, size_t n) {
   SampleBank b; if (p && !b.open(p, n)) return p;

@@ -26,11 +26,12 @@ static F resample(const F& x, double to) {
 }
 static double corr(const F& x, size_t a, size_t b, size_t n, int step = 1) { double s = 0, p = 1e-12, q = 1e-12; for (size_t i = 0; i < n; i += step) { const double u = x[a + i], v = x[b + i]; s += u * v; p += u * u; q += v * v; } return s / sqrt(p * q); }
 // Pitch near the written note; the octave in a file's name is not to be trusted, so the caller gives the real one.
+static double sure = 0;                                    // how like itself the note was, a period on
 static double pitch(const F& x, size_t at, double want) {
   double best = -2, hz = want; const size_t n = (size_t)(SR * .12);
   auto at_ = [&](double lag) { const long l = (long)lag; const double t = lag - l; return corr(x, at, at + l, n) * (1 - t) + corr(x, at, at + l + 1, n) * t; };
   for (double c = -90; c <= 90; c += 2) { const double f = want * pow(2, c / 1200), v = at_(4 * SR / f); if (v > best) best = v, hz = f; }
-  return hz;
+  sure = best; return hz;
 }
 static int put(Sample s, const F& x, size_t loop, double gain) {
   while (pcm.size() % 32) pcm.push_back(0);
@@ -43,8 +44,9 @@ static void fadeIn(F& x, int n) { for (int i = 0; i < n && i < (int)x.size(); i+
 static void fadeOut(F& x, int n) { for (int i = 0; i < n && i < (int)x.size(); i++) x[x.size() - 1 - i] *= (float)i / n; }
 
 static const double TARGET = .13;                          // one loudness for every held note
-static void held(const char* file, uint8_t set, int key, int lo, int hi, int rate, double startDb, double maxSec) {
-  F x = load(file); const size_t b = (size_t)(SR * .01); double top = 0; for (size_t i = 0; i + b < x.size(); i += b) top = std::max(top, rms(x, i, b * 4));
+static double tuned(const F& x, size_t at, int key, double tune) { const double f = 440 * pow(2, (key - 69) / 12.), hz = at + SR * .4 < x.size() ? pitch(x, at, f) : f; return at + SR * .4 < x.size() && sure > .8 ? hz : f * pow(2, -tune / 1200); }
+static bool held(const char* file, uint8_t set, int key, int lo, int hi, int rate, double startDb, double maxSec, double tune = 0) {
+  F x = load(file); if (x.size() < SR * .5) return false; const size_t b = (size_t)(SR * .01); double top = 0; for (size_t i = 0; i + b < x.size(); i += b) top = std::max(top, rms(x, i, b * 4));
   size_t on = 0; while (on + b < x.size() && rms(x, on, b) < top * pow(10, startDb / 20)) on += b / 2;
   on = on > 300 ? on - 300 : 0; x.erase(x.begin(), x.begin() + on);
   size_t end = 0; for (size_t i = 0; i + b < x.size(); i += b) if (rms(x, i, b * 6) > top * .32) end = i;      // the bow leaves the string
@@ -58,19 +60,20 @@ static void held(const char* file, uint8_t set, int key, int lo, int hi, int rat
       if (v > best) best = v, bestA = a, bestB = e;
     }
   }
-  if (!bestB) { fprintf(stderr, "без петли %s\n", file); exit(1); }
+  if (!bestB) return false;
   { size_t e0 = bestB; double c0 = -2; for (long d = -40; d <= 40; d++) { const double c = corr(x, bestA, e0 + d, X); if (c > c0) c0 = c, bestB = e0 + d; } best = c0; }
   // the end melts into what stood before the loop's start; the power holds whatever the likeness
   F y(x.begin(), x.begin() + bestB + X); const double r = std::max(0., best);
   for (size_t i = 0; i < X; i++) { const double t = (double)i / X, u = 1 - t, g = 1 / sqrt(u * u + t * t + 2 * r * u * t); y[bestB + i] = (float)((x[bestB + i] * u + x[bestA + i] * t) * g); }
   const size_t loopA = bestA + X, loopB = bestB + X;       // [loopA, loopB) repeats
   y.resize(loopB); fadeIn(y, 220);
-  const double hz = pitch(x, bestA, 440 * pow(2, (key - 69) / 12.)), g = TARGET / rms(y, loopA, loopB - loopA);
+  const double hz = tuned(x, bestA, key, tune), g = TARGET / rms(y, loopA, loopB - loopA);
   F z = resample(y, rate); Sample s = {}; s.set = set; s.key = key; s.lo = lo; s.hi = hi; s.vhi = 127; s.hz = (float)hz; s.rate = rate; s.level = 1;
   // a whole number of samples in the loop after the change of rate: the pitch of the loop moves by less than a cent
   const size_t la = (size_t)lrint(loopA * rate / SR), lb = std::min(z.size(), la + (size_t)lrint((loopB - loopA) * rate / SR)); z.resize(lb);
   put(s, z, la, g);
   printf("%-34s нота %3d  %+5.0f ц  атака %.2f с  петля %.2f с  сходство %.2f  %4zu КБ\n", file, key, 1200 * log2(hz / (440 * pow(2, (key - 69) / 12.))), loopA / SR, (loopB - loopA) / SR, best, z.size() / 512);
+  return true;
 }
 static void plucked(const char* file, int key, int lo, int hi, int rate, double sec) {
   F x = load(file); const double p = peak(x); size_t on = 0; while (on < x.size() && fabs(x[on]) < p * .02) on++; on = on > 60 ? on - 60 : 0;
@@ -79,6 +82,14 @@ static void plucked(const char* file, int key, int lo, int hi, int rate, double 
   const double hz = pitch(x, (size_t)(SR * .12), 440 * pow(2, (key - 69) / 12.)), g = .17 / rms(x, 0, (size_t)(SR * .35));
   F z = resample(x, rate); Sample s = {}; s.set = SET_GUITAR; s.key = key; s.lo = lo; s.hi = hi; s.vhi = 127; s.hz = (float)hz; s.rate = rate; s.level = 1; put(s, z, z.size(), g);
   printf("%-34s нота %3d  %+5.0f ц  %.2f с  %4zu КБ\n", file, key, 1200 * log2(hz / (440 * pow(2, (key - 69) / 12.))), x.size() / SR, z.size() / 512);
+}
+// Any instrument that dies away by itself: no body of its own, no brightening.
+static void fades(const char* file, int key, int lo, int hi, int rate, double sec, double tune) {
+  F x = load(file); const double p = peak(x); size_t on = 0; while (on < x.size() && fabs(x[on]) < p * .015) on++; on = on > 60 ? on - 60 : 0;
+  x.erase(x.begin(), x.begin() + on); const bool cut = x.size() > sec * SR; if (cut) x.resize((size_t)(sec * SR)); size_t n = x.size(); while (n > SR * .2 && fabs(x[n - 1]) < p * .0012) n--; x.resize(n); fadeIn(x, 30); fadeOut(x, (int)(n * (cut ? .35 : .1)));
+  const double hz = tuned(x, (size_t)(SR * .08), key, tune), g = std::min(.17 / rms(x, 0, (size_t)(SR * .30)), 1.6 / p);
+  F z = resample(x, rate); Sample s = {}; s.set = SET_CARD; s.key = key; s.lo = lo; s.hi = hi; s.vhi = 127; s.hz = (float)hz; s.rate = rate; s.level = 1; put(s, z, z.size(), g);
+  printf("%-34s нота %3d  %+5.0f ц  %.2f с  сходство %.2f  %4zu КБ\n", file, key, 1200 * log2(hz / (440 * pow(2, (key - 69) / 12.))), n / SR, sure, z.size() / 1024);
 }
 static int hit(F x, const char* name, int lo, int hi, int vlo, int vhi, int root, int rate, double sec, double level) {
   const double p = peak(x); size_t on = 0; while (on < x.size() && fabs(x[on]) < p * .03) on++; on = on > 40 ? on - 40 : 0;
@@ -96,12 +107,27 @@ int main(int c, char** v) {
     for (size_t i = 0; i < l.size(); i++) held((std::string(pre) + l[i].n + post).c_str(), set, l[i].k, i ? (l[i - 1].k + l[i].k) / 2 + 1 : lo, i + 1 < l.size() ? (l[i].k + l[i + 1].k) / 2 : hi, rate, db, sec); };
   // a third word: one instrument for the card, /sounds/instruments/NNN.bank
   if (c > 3 && !strcmp(v[3], "cello")) { run("susvib_", "_v3_1", {{"C1", 36}, {"G1", 43}, {"D2", 50}, {"A2", 57}, {"E3", 64}, {"B3", 71}}, SET_CARD, 0, 127, 32000, -16, 2.6); for (Sample& s : all) s.rel = 14; }
+  else if (c > 3 && !strcmp(v[3], "list")) {       // H|P file key lo hi rate seconds release vibrato tune, a line a note
+    char m, f[200]; int k, lo, hi, rate, rel, vib; double sec, tune;
+    while (scanf(" %c %199s %d %d %d %d %lf %d %d %lf", &m, f, &k, &lo, &hi, &rate, &sec, &rel, &vib, &tune) == 10) {
+      const size_t was = all.size();
+      if (m != 'H' || !held(f, SET_CARD, k, lo, hi, rate, -20, sec, tune)) fades(f, k, lo, hi, rate, sec, tune);
+      for (size_t i = was; i < all.size(); i++) { all[i].rel = rel; all[i].vib = vib; }
+    }
+  }
   else if (c > 3 && !strcmp(v[3], "tenor")) {      // VCSL, CC0; the middle C of its names is C3
     run("BrettTenor_NV_Main_", "_vl3_rr1", {{"G#1", 44}, {"C2", 48}, {"E2", 52}, {"G#2", 56}, {"A#2", 58}, {"D3", 62}, {"E3", 64}, {"G#3", 68}, {"C4", 72}, {"E4", 76}, {"G#4", 80}, {"C5", 84}, {"E5", 88}}, SET_CARD, 0, 127, 28000, -20, 2.4);
     for (Sample& s : all) { s.rel = 8; s.vib = 11; }
   }
   else {
-  run("LLVln_ArcoVib_", "_f", {{"G3", 55}, {"C4", 60}, {"E4", 64}, {"G4", 67}, {"C5", 72}, {"E5", 76}, {"G5", 79}, {"C6", 84}, {"E6", 88}, {"A6", 93}}, SET_VIOLIN, 0, 127, 28000, -17, 2.1);
+  // What nearly every piece stands on; the solo violin and the rest lie on the card.
+  { static const struct { const char* f; int k, lo, hi, rate; double sec; uint8_t set; } own[] = {
+      {"g001_30", 30, 0, 34, 20000, 2.4, SET_PIANO}, {"g001_38", 38, 35, 42, 20000, 2.4, SET_PIANO}, {"g001_46", 46, 43, 50, 20000, 2.4, SET_PIANO}, {"g001_54", 54, 51, 58, 24000, 2.2, SET_PIANO},
+      {"g001_62", 62, 59, 66, 24000, 2.2, SET_PIANO}, {"g001_70", 70, 67, 74, 24000, 2.0, SET_PIANO}, {"g001_78", 78, 75, 82, 24000, 1.6, SET_PIANO}, {"g001_86", 86, 83, 127, 28000, 1.2, SET_PIANO},
+      {"g033_27", 27, 0, 30, 16000, 1.8, SET_BASS}, {"g033_33", 33, 31, 36, 16000, 1.8, SET_BASS}, {"g033_39", 39, 37, 42, 16000, 1.8, SET_BASS}, {"g033_45", 45, 43, 48, 16000, 1.8, SET_BASS}, {"g033_51", 51, 49, 127, 20000, 1.6, SET_BASS},
+      {"g034_28", 28, 0, 29, 16000, 2.0, SET_EBASS}, {"g034_31", 31, 30, 32, 16000, 2.0, SET_EBASS}, {"g034_34", 34, 33, 35, 16000, 2.0, SET_EBASS}, {"g034_37", 37, 36, 127, 24000, 2.0, SET_EBASS}};
+    for (auto& q : own) { const size_t was = all.size(); fades(q.f, q.k, q.lo, q.hi, q.rate, q.sec, 0); all[was].set = q.set; } }
+  run("BrettTenor_NV_Main_", "_vl3_rr1", {{"G#1", 44}, {"C2", 48}, {"E2", 52}, {"G#2", 56}, {"D3", 62}, {"G#3", 68}, {"C4", 72}, {"E4", 76}, {"G#4", 80}, {"E5", 88}}, SET_SAX, 0, 127, 24000, -20, 1.7);
   run("susvib_", "_v3_1", {{"C1", 36}, {"G1", 43}, {"D2", 50}}, SET_STRINGS, 0, 53, 22050, -16, 2.0);
   run("VlnEns_susVib_", "_v2", {{"G2", 55}, {"B2", 59}, {"D3", 62}, {"F#3", 66}, {"A3", 69}, {"C4", 72}, {"E4", 76}, {"G4", 79}, {"B4", 83}, {"D5", 86}}, SET_STRINGS, 54, 127, 24000, -16, 2.0);
   run("Sum_SHTrumpet_sus_", "_v3_rr1", {{"F2", 53}, {"A2", 57}, {"C3", 60}, {"D#3", 63}, {"G3", 67}, {"A#3", 70}, {"D4", 74}, {"F4", 77}, {"A4", 81}, {"C5", 84}}, SET_TRUMPET, 0, 127, 26000, -22, 1.8);

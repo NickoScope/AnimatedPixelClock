@@ -22,7 +22,7 @@
 namespace {
 struct Night { bool on = true, dark = false; uint16_t from = 23 * 60, to = 7 * 60; uint8_t level = 7; } S;
 bool s_loaded = false, s_window = false, s_wasHeld = false;
-uint32_t s_awayUntil = 0, s_showUntil = 0, s_levelMs = 0, s_saveMs = 0, s_rampMs = 0, s_tryUntil = 0, s_turnMs = 0;
+uint32_t s_awayUntil = 0, s_showUntil = 0, s_editUntil = 0, s_saveMs = 0, s_rampMs = 0, s_tryUntil = 0, s_turnMs = 0;
 nightface::Look s_look;
 bool s_drawn = false;                            // s_look has been on the screen: a change of it may fade
 
@@ -31,6 +31,7 @@ bool s_drawn = false;                            // s_look has been on the scree
 // table (cie_luts.h). Each level is a third to a half more light than the one before.
 const uint8_t kShade[9] = {0, 5, 23, 47, 73, 105, 145, 193, 255};
 const uint8_t kLevels = 18;
+const uint32_t kAway = 120000, kEdit = 10000;    // quiet before the night's clock is back; how long its brightness stays under the knob
 const struct { uint8_t panel, shade; } kLevel[kLevels] = {{2, 2}, {2, 3}, {2, 4}, {2, 5}, {2, 6}, {2, 7}, {2, 8}, {5, 8}, {7, 8}, {9, 8}, {13, 8}, {17, 8}, {23, 8}, {31, 8}, {43, 8}, {59, 8}, {81, 8}, {111, 8}};
 
 void load() {
@@ -148,26 +149,25 @@ void nightRender() {
   if (S.dark && !before(s_showUntil) && !before(s_tryUntil)) return;
   nightface::Look l = s_look;
   l.turn = s_turnMs && now - s_turnMs < 1000 ? (now - s_turnMs) / 1000.0f : 1;
-  if (s_levelMs && now - s_levelMs < 2500) {     // the knob is being turned: how bright, in place of the second line
+  if (before(s_editUntil)) {                     // its brightness is under the knob, in place of the second line
     l.room = l.out = false;
     for (int i = 0; i < kLevels; i++) nightface::box(dot, 11 + i * 6, 53, 3, i < S.level ? 3 : 1, on);
   }
   nightface::draw(dot, l, on);
   s_drawn = true;
 }
+// Somebody has the panel, a hand or the agent: the night waits for quiet, and two minutes after it takes the screen again.
+void nightTouch() { if (s_window || before(s_tryUntil)) { s_awayUntil = later(kAway); s_editUntil = 0; } }
 bool nightEvent(CtrlEvent e) {
-  if (!nightHolds()) {
-    if ((s_window || before(s_tryUntil)) && s_awayUntil) s_awayUntil = later(300000);
-    return false;
-  }
-  if (S.dark && !before(s_showUntil) && !before(s_tryUntil)) { s_showUntil = later(10000); return true; }      // the first touch only shows it
-  s_showUntil = later(10000);
-  if (e == CTRL_CW || e == CTRL_CCW) {
+  if (!nightHolds()) { nightTouch(); return false; }
+  const bool turn = e == CTRL_CW || e == CTRL_CCW, edit = before(s_editUntil);
+  if (turn && !edit) { nightTouch(); return true; }          // the panel is back; the turn after this one is already a turn of it
+  if (turn) {
     S.level = constrain((int)S.level + (e == CTRL_CW ? 1 : -1), 1, (int)kLevels);
-    s_rampMs = 0; s_levelMs = later(0); s_saveMs = later(0);
-    return true;
+    s_rampMs = 0; s_saveMs = later(0);
   }
-  s_awayUntil = later(300000);
+  s_editUntil = turn || !edit ? later(kEdit) : 0;              // a press goes into the brightness, and out
+  s_showUntil = later(kEdit);
   return true;
 }
 void nightWords(String &out) {
