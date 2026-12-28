@@ -7,6 +7,8 @@ The app bundles three works of others. Their licenses follow. Thank you to their
 | `Contents/Resources/engine/esp32sim` | the emulator, built from the fork NickoScope/TWIN-NickoScopeMatrix-64x128 | Joakim Eriksson (@joakimeriksson), Alice (@aliceisjustplaying); the fork's additions by NickoScope | MIT |
 | `Contents/Resources/rom/esp32s3_rev0_rom.elf` | the ESP32-S3 mask ROM, from espressif/esp-rom-elfs | Espressif Systems | Apache-2.0 |
 | `Contents/Resources/firmware/merged.bin` | the AnimatedPixelClock firmware release | Keralots; the fork's additions by NickoScope; the libraries listed in the firmware's README | MIT (libraries: their own licenses) |
+| in that firmware | microMP3 0.2.3 (the OpenCORE MP3 decoder, (C) PacketVideo) and microFLAC 0.2.0, by Kevin Ahrendt, github.com/esphome-libs; PacketVideo's AAC decoder from the Android Open Source Project, with repairs | Kevin Ahrendt; PacketVideo; the Android Open Source Project | Apache-2.0 |
+| in that firmware | the coastlines of the yachts' page; the vessels and the aircraft themselves are asked for at run time, from Pelyr (Pelyr Data Licence 2.0) and adsb.fi (personal, non-commercial use) | OpenStreetMap contributors | ODbL |
 | `Contents/Resources/web/` | the engine's panel page; the project's web flasher page (ESP Web Tools and esptool-js load from unpkg.com at run time, Apache-2.0) | as above | MIT |
 
 ## esp32sim - MIT License

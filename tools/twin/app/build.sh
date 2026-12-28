@@ -10,7 +10,7 @@
 # (the engine's panel page, the project's web flasher with the twin's shim, as twin.py build_web makes
 # them). The release goes in twice, every file checked against its SHA256SUMS.txt: its merged Full.bin
 # as firmware/merged.bin, which a new chip starts from (the engine's --flash-image), and its parts -
-# bootloader, partition table, otadata, OTA_ONLY - in web/flasher/firmware/latest, the files the
+# bootloader, partition table, otadata, the Sense module's firmware (since 2.22), OTA_ONLY - in web/flasher/firmware/latest, the files the
 # flasher page writes (docs/flasher.js buildManifest; twin.py flasher_parts checks each against
 # Full.bin too, so both carry the same firmware). Build-time inputs, as tools/twin/README.md sets them up: the engine checkout (TWIN_ENGINE,
 # default ~/twin/esp32sim, built with cargo build --release), ~/twin/rom/esp32s3_rev0_rom.elf and
@@ -49,7 +49,7 @@ INSTALL=1; [ "${1:-}" = "--no-install" ] && INSTALL=0
 
 VERSION="$(tr -d '[:space:]' < "$LATEST/VERSION")"                     # v2.7.13
 IMAGE="$LATEST/AnimatedPixelClock-waveshare-$VERSION-Full.bin"
-APP_VERSION="1.4.2"
+APP_VERSION="1.5.0"
 NAME="TWIN-NickoScopeMatrix-64x128"
 BUNDLE_ID="${TWIN_BUNDLE_ID:-com.nickoscope.TWIN-NickoScopeMatrix-64x128}"
 APP_OUT="${APP_OUT:-}"

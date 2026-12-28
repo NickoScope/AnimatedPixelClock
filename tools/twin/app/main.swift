@@ -189,7 +189,8 @@ final class Twin {
         cpi = d.string(forKey: "cpi") ?? "2.45"; lanSocket = d.string(forKey: "lanSocket") ?? ""
     }
 
-    var pageURL: URL { URL(string: "http://127.0.0.1:\(port)/panel.html")! }
+    /// The page takes the portal at 8080 unless it is told another port (panel.html portalParam).
+    var pageURL: URL { URL(string: "http://127.0.0.1:\(port)/panel.html" + (httpPort == 8080 || onLan ? "" : "?portal=\(httpPort)"))! }
     var flasherURL: URL { URL(string: "http://127.0.0.1:\(port)/flasher/")! }
     var ours: Bool { process?.isRunning == true }
     var portalURL: URL? {

@@ -394,6 +394,8 @@ class TwinFlasherPage(unittest.TestCase):
             fw = os.path.join(fl, "firmware", "latest")
             names = [f"AnimatedPixelClock-waveshare-{version}-bootloader.bin", f"AnimatedPixelClock-waveshare-{version}-partitions.bin",
                      f"AnimatedPixelClock-waveshare-{version}-otadata.bin", f"OTA_ONLY_firmware-{version}-waveshare.bin"]
+            if os.path.exists(os.path.join(LATEST, f"AnimatedPixelClock-waveshare-{version}-sense.bin")):          # since 2.22
+                names.append(f"AnimatedPixelClock-waveshare-{version}-sense.bin")
             js, sense = get(os.path.join(fl, "flasher.js")).decode(), any(n.endswith("-sense.bin") for n in names)
             self.assertEqual("part('sense')" in js, sense)                       # asked for only if it is there
             self.assertEqual(js.count("offset: 0x"), 5 if sense else 4)
@@ -530,7 +532,7 @@ class TwinFlasherPage(unittest.TestCase):
                 self.assertIn("is missing", str(e.exception.code))
                 self.assertEqual(tree_digest(dest), before)                 # the copy made before is untouched
                 full = os.path.join(latest, f"AnimatedPixelClock-waveshare-{version}-Full.bin")
-                put(full, get(full)[:-1] + b"\0")
+                put(full, get(full)[:-1] + bytes([get(full)[-1] ^ 1]))
                 with self.assertRaises(SystemExit):                         # a new chip's image: its checksum too
                     T.flasher_firmware()
 
