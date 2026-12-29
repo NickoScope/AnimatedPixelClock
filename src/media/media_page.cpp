@@ -19,15 +19,18 @@
 // progress frozen, a red STALE tag and how long since the last update.
 //
 // The knob: a click brings a row of controls to the bottom of the page - PREV,
-// PLAY or PAUSE, NEXT, VOL, FM, VIZ, PLAYER, OUT. A turn walks it, a click does what
-// is lit. VOL, FM and PLAYER take the turn for themselves until the next click:
-// VOL is MEDIA_VOL_STEP percent a detent, coalesced in media_ha.cpp; FM walks
-// Music Assistant's radio favourites, and the one under the pointer starts once
-// the knob has rested MEDIA_TUNE_REST_MS (only for a player that can take them);
+// PLAY or PAUSE, NEXT, the volume, RADIO, VIZ, PIC, PLAYER, OUT. A turn walks it, a click does what
+// is lit. The volume, RADIO and PLAYER take the turn for themselves until the
+// next click: the volume is MEDIA_VOL_STEP percent a detent, coalesced in
+// media_ha.cpp; RADIO brings the panel's own radio with its list of stations, and
+// the one under the pointer starts once the knob has rested MEDIA_TUNE_REST_MS;
 // PLAYER walks the players of the home that answer now, Alice's speakers too,
 // and the click takes the one shown. With no player to command, PLAYER is the
 // first thing a click brings. VIZ goes to the visualizers, a turn there changes
-// them and a click comes back, as from RADIO (main.cpp).
+// them and a click comes back, as from RADIO (main.cpp). PIC changes the look of
+// the page: the plain player, the cover, a record and a microcassette that turn
+// while it plays, with the cover for a sticker, or the words in large letters;
+// where the words are known they run beside the picture (media_song.h).
 //
 // Text: every string from Home Assistant is transliterated before it is drawn
 // (media_model.h), because the fonts are ASCII. tools/media/render.py reads
@@ -46,6 +49,8 @@
 #include "../mqtt/mqtt_bus.h"
 #include "../panel/panel.h"
 #include "../fonts/sys_text.h"
+#include <math.h>
+#include "media_song.h"
 
 using namespace media;
 
@@ -122,11 +127,10 @@ static const char *const MP_W_FAVS     = "RADIO FAVOURITES";
 static const char *const MP_W_PLAYER   = "PLAYER";
 static const char *const MP_W_PLAYERS  = "PLAYERS AT HOME";
 static const char *const MP_W_NONE_ON  = "NONE ANSWERS";
-static const char *const MP_B_VOL      = "VOL";      // the words in the row of controls
-static const char *const MP_B_FM       = "FM";
+static const char *const MP_B_PIC      = "PIC";      // the words in the row of controls
+static const char *const MP_B_RADIO    = "RADIO";
 static const char *const MP_B_VIZ      = "VIZ";
 static const char *const MP_B_PLAYER   = "PLAYER";
-static const char *const MP_B_OUT      = "OUT";
 static const char *const MP_W_VOLUME   = "VOLUME";
 static const char *const MP_W_VOL      = "VOL";
 static const char *const MP_W_MUTED    = "MUTED";
@@ -147,14 +151,14 @@ static const char *const MP_L_APP      = "HOME ASSISTANT APP";
 static const char *const MP_L_APP_OFF  = "SAYS IT IS OFFLINE";
 static const char *const MP_L_FOR_HA   = "FOR HOME ASSISTANT";
 static const char *const MP_L_NONE     = "HOME ASSISTANT FOLLOWS NONE";
-static const char *const MP_L_CHOOSE   = "CLICK TO CHOOSE ONE";
+static const char *const MP_L_CHOOSE   = "CLICK: PLAYER, RADIO";
 static const char *const MP_L_UNAVAIL  = "UNAVAILABLE";
 static const char *const MP_L_DEV      = "DEV";
 static const char *const MP_T_PAGES    = "TURN: PAGES";
 
 // ── the knob ────────────────────────────────────────────────────────────────
 enum Mode : uint8_t { MODE_NONE = 0, MODE_BAR, MODE_TUNE, MODE_VOLUME, MODE_PLAYER };
-enum Control : uint8_t { C_PREV = 0, C_PLAY, C_NEXT, C_VOL, C_FM, C_VIZ, C_PLAYER, C_OUT, C_COUNT };
+enum Control : uint8_t { C_PREV = 0, C_PLAY, C_NEXT, C_VOL, C_RADIO, C_VIZ, C_PIC, C_PLAYER, C_OUT, C_COUNT };
 static uint8_t  s_bar         = C_PLAY;       // the control that is lit
 static uint8_t  s_mode        = MODE_NONE;
 static int16_t  s_tuneIdx     = 0;
@@ -204,7 +208,7 @@ static uint8_t pickList(uint8_t out[kMaxPlayers]) {
   const Players &l = players();
   uint8_t n = 0;
   for (uint8_t i = 0; i < l.n; i++)
-    if (l.p[i].st != ST_UNAVAILABLE) out[n++] = i;
+    if (l.p[i].st != ST_UNAVAILABLE && !localId(l.p[i].id)) out[n++] = i;      // the radio has a button of its own
   return n;
 }
 
@@ -220,7 +224,6 @@ static void enterPicker() {
   copyUtf8(s_pickId, sizeof(s_pickId), media::now().player);
 }
 
-static bool canTune() { return favs().n && (isLocal() || !strcmp(media::now().src, "MA")); }      // favourites are Music Assistant's own; the radio has its stations
 #if defined(HOME_ENABLED) && defined(AGENT_ENABLED)
 static const bool kViz = true;       // the page of the visualizers and the way back from it are there (main.cpp)
 #else
@@ -228,14 +231,14 @@ static const bool kViz = false;
 #endif
 static bool s_wantViz = false;
 bool mediaWantsViz() { const bool w = s_wantViz; s_wantViz = false; return w; }
-static bool shown(uint8_t c) { return c == C_FM ? canTune() : c == C_VIZ ? kViz : true; }
+static bool shown(uint8_t c) { return c == C_RADIO ? hasLocal() : c == C_VIZ ? kViz : true; }
 static bool noPlayer() { return !media::now().player[0] || media::now().st == ST_UNAVAILABLE; }
 
 bool mediaKnobClick(bool entered) {
   if (!ready()) { s_mode = MODE_NONE; return false; }
   if (!entered || s_mode == MODE_NONE) {
-    s_bar = C_PLAY;
-    if (noPlayer()) enterPicker(); else s_mode = MODE_BAR;
+    s_bar = !noPlayer() ? C_PLAY : bridgeOnline() ? C_PLAYER : hasLocal() ? C_RADIO : C_PLAYER;
+    s_mode = MODE_BAR;
     return true;
   }
   switch (s_mode) {
@@ -258,19 +261,23 @@ bool mediaKnobClick(bool entered) {
   }
   default: break;
   }
-  if (noPlayer() && s_bar != C_OUT) { enterPicker(); return true; }
+  if (noPlayer() && s_bar <= C_VOL) return true;       // nobody to tell
   switch (s_bar) {
   case C_PREV:   if (s_trackSteps > -5) s_trackSteps--; return true;
   case C_NEXT:   if (s_trackSteps < 5) s_trackSteps++; return true;
   case C_PLAY:   sendSimple("toggle"); return true;
   case C_VOL:    s_mode = MODE_VOLUME; s_overlayMs = millis() | 1; return true;
-  case C_FM:
-    if (canTune() && isLocal()) {                    // from the station that plays
-      copyUtf8(s_tuneId, sizeof(s_tuneId), localStation());
-      copyUtf8(s_playedId, sizeof(s_playedId), media::now().st == ST_PLAYING ? localStation() : "");
-    }
-    if (canTune()) { s_mode = MODE_TUNE; syncTuneIndex(favs()); } return true;
+  case C_RADIO:                                      // the panel's own, and its stations at once
+    useLocal();
+    if (!favs().n) return true;
+    copyUtf8(s_tuneId, sizeof(s_tuneId), localStation());
+    copyUtf8(s_playedId, sizeof(s_playedId), media::now().st == ST_PLAYING ? localStation() : "");
+    s_tuneMovedMs = 0; s_tuneSentMs = 0;
+    s_mode = MODE_TUNE;
+    syncTuneIndex(favs());
+    return true;
   case C_VIZ:    s_wantViz = true; s_mode = MODE_NONE; return false;
+  case C_PIC:    setLook(look() + 1); return true;
   case C_PLAYER: enterPicker(); return true;
   default:       s_mode = MODE_NONE; s_overlayMs = 0; return false;
   }
@@ -374,6 +381,24 @@ static void putBig(int16_t x, int16_t top, const char *s, uint16_t c) {
   display.setCursor(x, top);
   display.print(s);
   display.setFont(&PicopixelFB);
+}
+
+// Both fonts have Latin and Cyrillic; what they have not (curly quotes, a long dash, other scripts) is put in ASCII.
+static void words(const char *in, char *out, size_t cap) {
+  size_t n = 0;
+  for (const unsigned char *p = (const unsigned char *)in; *p;) {
+    const unsigned char *from = p;
+    const uint32_t cp = utf8Next(&p);
+    char one[8], ascii[12];
+    const size_t len = p - from < 7 ? p - from : 7;
+    memcpy(one, from, len); one[len] = 0;
+    const char *put = one;
+    if (cp >= 0x7F && sysClassicGlyph(cp) == kClassicMissing) { translit(one, ascii, sizeof(ascii)); put = ascii; }
+    const size_t k = strlen(put);
+    if (n + k >= cap) break;
+    memcpy(out + n, put, k); n += k;
+  }
+  out[n] = 0;
 }
 
 // Cut at the right until it fits: a name cut short still reads, a title scrolls.
@@ -518,25 +543,32 @@ static void drawVolumeRow(const NowPlaying &n) {
 
 // The row of controls on the bottom rows: the lit one is a filled box.
 static void drawBar() {
-  static const int16_t kX[C_COUNT] = {0, 11, 22, 34, 51, 64, 80, 111};
-  static const int16_t kW[C_COUNT] = {11, 11, 11, 16, 12, 15, 30, 16};
+  static const int16_t kX[C_COUNT] = {0, 10, 20, 30, 40, 63, 77, 91, 118};
+  static const int16_t kW[C_COUNT] = {10, 10, 10, 10, 23, 14, 14, 27, 10};
   const bool playing = media::now().st == ST_PLAYING;
   display.fillRect(0, MP_Y_BAR, 128, 64 - MP_Y_BAR, 0);
   for (uint8_t i = 0; i < C_COUNT; i++) {
     if (!shown(i)) continue;
     const bool lit = i == s_bar;
-    const uint16_t c = lit ? 0 : col(i == C_PLAY ? MP_COL_WHITE : MP_COL_DIM);
+    const uint16_t c = lit ? 0 : col(i == C_PLAY ? MP_COL_WHITE : i == C_RADIO && isLocal() ? MP_COL_RADIO : MP_COL_DIM);
     if (lit) display.fillRect(kX[i], MP_Y_BAR, kW[i], 9, col(MP_COL_AMBER));
     const int16_t x = kX[i] + 3, y = MP_Y_BAR + 2;
     switch (i) {
     case C_PREV: display.drawFastVLine(x, y, 5, c); display.fillTriangle(x + 4, y, x + 4, y + 4, x + 2, y + 2, c); break;
     case C_NEXT: display.drawFastVLine(x + 4, y, 5, c); display.fillTriangle(x, y, x, y + 4, x + 2, y + 2, c); break;
+    case C_OUT:                                    // a cross
+      display.drawLine(x, y, x + 4, y + 4, c); display.drawLine(x, y + 4, x + 4, y, c);
+      break;
+    case C_VOL:                                    // a loudspeaker
+      display.fillRect(x, y + 1, 2, 3, c); display.drawFastVLine(x + 2, y, 5, c);
+      display.drawPixel(x + 4, y + 1, c); display.drawPixel(x + 5, y + 2, c); display.drawPixel(x + 4, y + 3, c);
+      break;
     case C_PLAY:
       if (playing) { display.fillRect(x, y, 2, 5, c); display.fillRect(x + 3, y, 2, 5, c); }
       else         display.fillTriangle(x + 1, y, x + 1, y + 4, x + 3, y + 2, c);
       break;
     default: {
-      const char *w = i == C_VOL ? MP_B_VOL : i == C_FM ? MP_B_FM : i == C_VIZ ? MP_B_VIZ : i == C_PLAYER ? MP_B_PLAYER : MP_B_OUT;
+      const char *w = i == C_PIC ? MP_B_PIC : i == C_RADIO ? MP_B_RADIO : i == C_VIZ ? MP_B_VIZ : MP_B_PLAYER;
       put(kX[i] + (kW[i] - textW(w)) / 2, y, w, c);
     }
     }
@@ -573,15 +605,15 @@ static void drawNowPlaying(time_t t, bool synced, uint32_t ms) {
   const uint8_t *tag = n.kind == K_RADIO ? MP_COL_RADIO : (n.kind == K_TTS ? MP_COL_TTS : MP_COL_MUSIC);
   const int16_t x = drawTag(0, n.src, col(tag)) + MP_GAP;
   const int16_t right = drawHeadRight(t, synced, n.st, isStale) - MP_GAP;
-  translit(n.name, buf, sizeof(buf));
+  words(n.name, buf, sizeof(buf));
   fitCut(buf, right - x);
   put(x, MP_Y_HEAD, buf, col(MP_COL_DIM));
 
-  translit(n.artist, buf, sizeof(buf));
+  words(n.artist, buf, sizeof(buf));
   fitCut(buf, MP_X_RIGHT - MP_X_LEFT);
   put(MP_X_LEFT, MP_Y_ARTIST, buf, col(MP_COL_ARTIST));
 
-  translit(n.title, buf, sizeof(buf));
+  words(n.title, buf, sizeof(buf));
   if (buf[0]) {
     const bool fresh = newTrackMs() && ms - newTrackMs() < (uint32_t)MP_NEW_TRACK_MS;
     drawBigLine(MP_Y_TITLE, MP_X_LEFT, buf, col(fresh ? MP_COL_AMBER : MP_COL_WHITE), ms);
@@ -589,13 +621,200 @@ static void drawNowPlaying(time_t t, bool synced, uint32_t ms) {
     putBig(MP_X_LEFT, MP_Y_TITLE, n.st == ST_OFF ? MP_W_OFF : MP_W_IDLE, col(MP_COL_DIM));
   }
 
-  translit(n.album, buf, sizeof(buf));
+  words(n.album, buf, sizeof(buf));
   fitCut(buf, MP_X_RIGHT - MP_X_LEFT);
   put(MP_X_LEFT, MP_Y_ALBUM, buf, col(MP_COL_DIM));
 
   drawProgress(n, t, synced, isStale);
   drawVolumeRow(n);
   drawHint(ms, isStale);
+}
+
+// ── the looks with a picture ─────────────────────────────────────────────────
+static const int16_t MP_Y_PIC  = 8;      // 46 x 46 from the left edge: rows 8-53
+static const int16_t MP_X_SIDE = 50;     // what stands beside it
+static const float   MP_TURN   = 3.49f;  // radians a second: 33 1/3 turns a minute
+static float s_angle = 0;
+
+static uint16_t rgb(int r, int g, int b) { return display.color565(r * s_level / 100, g * s_level / 100, b * s_level / 100); }
+static uint16_t artAt(const uint16_t *art, int x, int y) {
+  x = x < 0 ? 0 : x >= kArtW ? kArtW - 1 : x; y = y < 0 ? 0 : y >= kArtW ? kArtW - 1 : y;
+  const uint16_t c = art[y * kArtW + x];
+  return s_level >= 100 ? c : rgb((c >> 11) << 3, (c >> 5 & 63) << 2, (c & 31) << 3);
+}
+
+static void drawRecord(const uint16_t *art) {
+  const float cs = cosf(s_angle), sn = sinf(s_angle);
+  for (int y = 0; y < kArtW; y++)
+    for (int x = 0; x < kArtW; x++) {
+      const float dx = x - 22.5f, dy = y - 22.5f, r = sqrtf(dx * dx + dy * dy);
+      if (r > 22.9f) continue;
+      const float u = dx * cs + dy * sn, v = dy * cs - dx * sn;      // turned back: a point of the record itself
+      uint16_t c;
+      if (r < 1.2f) c = 0;
+      else if (r < 10.5f) {
+        if (art) c = artAt(art, (int)(22.5f + u * 2.15f), (int)(22.5f + v * 2.15f));
+        else     c = r > 9.4f ? rgb(120, 60, 0) : fabsf(v) < 1.f && u > 3 ? rgb(40, 20, 0) : rgb(255, 140, 0);
+      } else if (r > 22.f) c = rgb(60, 62, 68);
+      else {
+        // two lights that stand still, and a groove or two that go round with the record
+        float g = ((int)(r * 1.3f) & 1) ? 22 : 34;
+        const float a = (dx * .82f - dy * .57f) / r, l = a * a * a * a;
+        g += 95 * l * l;
+        if (u > 0 && fabsf(v) < .8f) g += 60;
+        if (u < 0 && fabsf(v - u * .5f) < .8f) g += 35;
+        c = rgb((int)g, (int)g, (int)(g * 1.08f));
+      }
+      display.drawPixel(x, MP_Y_PIC + y, c);
+    }
+}
+
+static void drawReel(int16_t cx, int16_t cy, float tape, float a) {
+  for (int y = -7; y <= 7; y++)
+    for (int x = -7; x <= 7; x++) {
+      const float r = sqrtf(x * x + y * y);
+      if (r > tape + .3f) continue;
+      uint16_t c = rgb(70, 38, 20);
+      if (r < 3.6f) {
+        const float t = atan2f(y, x) + a, k = cosf(t * 3);
+        c = r < .8f ? 0 : (r < 2.9f && k > .35f) ? 0 : rgb(235, 235, 225);        // a hub with three teeth
+      }
+      display.drawPixel(cx + x, cy + y, c);
+    }
+}
+
+static void drawTape(const uint16_t *art, float done) {
+  const int16_t y0 = 14, h = 34;
+  display.fillRoundRect(0, y0, 46, h, 2, rgb(92, 96, 108));
+  display.drawRoundRect(0, y0, 46, h, 2, rgb(150, 154, 166));
+  for (int y = 0; y < h - 9; y++)                      // the sticker
+    for (int x = 0; x < 42; x++) {
+      const uint16_t c = art ? artAt(art, x + 2, y + 10) : (y / 3) % 2 && y < 6 ? rgb(255, 230, 180) : rgb(255, 140, 0);
+      display.drawPixel(x + 2, y0 + 2 + y, c);
+    }
+  display.fillRoundRect(6, y0 + 8, 34, 16, 2, 0);      // the window
+  display.drawRoundRect(5, y0 + 7, 36, 18, 2, rgb(40, 42, 48));
+  drawReel(14, y0 + 16, 7.f - 2.6f * done, s_angle);
+  drawReel(31, y0 + 16, 4.4f + 2.6f * done, s_angle);
+  for (int16_t x : {9, 16, 29, 36}) display.fillRect(x, y0 + h - 5, 2, 2, 0);      // where the capstan goes in
+}
+
+// One row of a line that fits the room: broken at a space, a longer word anywhere. Returns where the next begins.
+static const char *row(const char *p, int16_t room, bool big, char *out, size_t cap) {
+  while (*p == ' ') p++;
+  size_t n = 0, space = 0;
+  const char *q = p, *atSpace = nullptr;
+  out[0] = 0;
+  while (*q) {
+    const unsigned char *u = (const unsigned char *)q;
+    utf8Next(&u);
+    const size_t k = (const char *)u - q;
+    if (n + k + 1 >= cap) break;
+    if (*q == ' ') { space = n; atSpace = q; }
+    memcpy(out + n, q, k); out[n + k] = 0;
+    if ((big ? bigW(out) : textW(out)) > room) {
+      out[n] = 0;
+      if (atSpace) { out[space] = 0; return atSpace + 1; }
+      return n ? q : q + k;
+    }
+    n += k; q += k;
+  }
+  return q;
+}
+static int16_t rowsOf(const char *s, int16_t room, bool big) {
+  char b[72];
+  int16_t n = 0;
+  do { s = row(s, room, big, b, sizeof(b)); n++; } while (*s && n < 8);
+  return n;
+}
+
+// The words, going up with the music. Whatever passes over the edges is covered by the caller.
+static void drawWords(int16_t x, int16_t room, int16_t y0, int16_t y1, int16_t yNow, bool big) {
+  const int n = songLines();
+  const int32_t t = songMs();
+  const int16_t rh = big ? 9 : 7, gap = big ? 3 : 2;
+  int now = -1;
+  while (now + 1 < n && songLineMs(now + 1) <= t) now++;
+  char line[208], b[72];
+  auto high = [&](int i) -> int16_t { words(songLine(i), line, sizeof(line)); return (int16_t)(rowsOf(line, room, big) * rh + gap); };
+  float slide = 0;
+  if (now >= 0) {
+    const float k = (t - songLineMs(now)) / 350.f;
+    if (k < 1) slide = (1 - k) * (1 - k) * (now ? high(now - 1) : 8);
+  }
+  auto paint = [&](int i, int16_t y) {
+    words(songLine(i), line, sizeof(line));
+    const uint16_t c = i == now ? col(MP_COL_WHITE) : i < now ? rgb(52, 56, 62) : col(MP_COL_DIM);
+    const char *p = line;
+    int k = 0;
+    do {
+      p = row(p, room, big, b, sizeof(b));
+      if (y > y0 - rh && y <= y1) { if (big) putBig(x, y, b, c); else put(x, y, b, c); }
+      y += rh;
+    } while (*p && ++k < 8);
+  };
+  int16_t y = yNow + (int16_t)slide;
+  for (int i = now < 0 ? 0 : now; i < n && y <= y1; i++) { paint(i, y); y += high(i); }
+  y = yNow + (int16_t)slide;
+  for (int i = now - 1; i >= 0 && y > y0; i--) { y -= high(i); paint(i, y); }
+  if (media::now().st == ST_PLAYING) s_moving = true;
+}
+
+static void drawSong(time_t t, bool synced, uint32_t ms) {
+  const uint8_t lk = look();
+  const NowPlaying &n = media::now();
+  if (lk == LOOK_PLAYER || media::stale() || n.st == ST_OFF) { drawNowPlaying(t, synced, ms); return; }
+  static uint32_t last = 0;
+  const float dt = ms - last < 200 ? (ms - last) / 1000.f : 0;
+  last = ms;
+  const bool plays = n.st == ST_PLAYING && !(isLocal() && n.album[0]);
+  if (plays) s_angle = fmodf(s_angle + dt * MP_TURN, 6.2831853f);
+  s_level = 100;
+  const bool wide = lk == LOOK_WORDS, said = songLines() > 0;
+  const int16_t left = wide ? MP_X_LEFT : MP_X_SIDE;
+  char buf[kTitleLen];
+
+  if (said) {
+    drawWords(left, 127 - left, wide ? 8 : 18, 54, wide ? 21 : 27, wide);
+    display.fillRect(left - 1, 0, 129 - left, wide ? 8 : 18, 0);
+    display.fillRect(0, MP_Y_BAR, 128, 64 - MP_Y_BAR, 0);
+  }
+  if (!wide || !said) {                      // the name of the song, over the words or in their place
+    const bool fresh = newTrackMs() && ms - newTrackMs() < (uint32_t)MP_NEW_TRACK_MS;
+    words(n.title, buf, sizeof(buf));
+    if (!buf[0]) strlcpy(buf, MP_W_IDLE, sizeof(buf));
+    drawBigLine(said ? 9 : 19, left, buf, col(fresh ? MP_COL_AMBER : MP_COL_WHITE), ms);
+    if (!said) {
+      words(n.artist, buf, sizeof(buf)); fitCut(buf, MP_X_RIGHT - left); put(left, 11, buf, col(MP_COL_ARTIST));
+      words(n.album, buf, sizeof(buf));  fitCut(buf, MP_X_RIGHT - left); put(left, 31, buf, col(MP_COL_DIM));
+      if (n.err[0]) put(left, 40, n.err, col(MP_COL_RED));
+    }
+  }
+  if (!wide) {
+    display.fillRect(0, MP_Y_PIC, MP_X_SIDE - 1, kArtW + 1, 0);
+    const uint16_t *art = songArt();
+    if (lk == LOOK_COVER && art)
+      for (int y = 0; y < kArtW; y++) for (int x = 0; x < kArtW; x++) display.drawPixel(x, MP_Y_PIC + y, artAt(art, x, y));
+    else {
+      if (lk == LOOK_TAPE) drawTape(art, n.dur ? fminf(1.f, songMs() / 1000.f / n.dur) : .4f);
+      else drawRecord(art);
+      if (plays) s_moving = true;
+    }
+  }
+
+  const uint8_t *tag = n.kind == K_RADIO ? MP_COL_RADIO : (n.kind == K_TTS ? MP_COL_TTS : MP_COL_MUSIC);
+  display.fillRect(0, 0, 128, 7, 0);
+  const int16_t x = drawTag(0, n.src, col(tag)) + MP_GAP;
+  const int16_t right = drawHeadRight(t, synced, n.st, false) - MP_GAP;
+  words(n.kind == K_RADIO && n.artist[0] && isLocal() ? n.artist : n.name, buf, sizeof(buf));
+  fitCut(buf, right - x);
+  put(x, MP_Y_HEAD, buf, col(MP_COL_DIM));
+
+  if (s_mode != MODE_NONE) { drawHint(ms, false); return; }
+  if (n.kind == K_RADIO || !n.dur) return;
+  const int16_t done = (int16_t)(124LL * songMs() / 1000 / n.dur);        // how far it is, along the bottom
+  display.fillRect(2, 59, 124, 2, col(MP_COL_TRACK));
+  if (done > 0) display.fillRect(2, 59, done > 124 ? 124 : done, 2, col(n.st == ST_PLAYING ? MP_COL_GREEN : MP_COL_AMBER));
 }
 
 static int16_t dialX(int16_t k, int16_t n) {
@@ -617,15 +836,15 @@ static void drawTune(uint32_t ms) {
   put(x, MP_Y_HEAD, isLocal() ? MP_W_STATIONS : MP_W_FAVS, col(MP_COL_DIM));
 
   if (n > 1) {
-    translit(f.f[(i + n - 1) % n].name, buf, sizeof(buf));
+    words(f.f[(i + n - 1) % n].name, buf, sizeof(buf));
     fitCut(buf, MP_X_RIGHT - MP_X_TUNE_NAME);
     put(MP_X_TUNE_NAME, MP_Y_TUNE_PREV, buf, col(MP_COL_DIM));
   }
-  translit(f.f[i].name, buf, sizeof(buf));
+  words(f.f[i].name, buf, sizeof(buf));
   drawBigLine(MP_Y_TUNE_CUR, MP_X_TUNE_NAME, buf, col(MP_COL_AMBER), ms);
   putBig(MP_X_LEFT, MP_Y_TUNE_CUR, ">", col(MP_COL_AMBER));
   if (n > 2) {
-    translit(f.f[(i + 1) % n].name, buf, sizeof(buf));
+    words(f.f[(i + 1) % n].name, buf, sizeof(buf));
     fitCut(buf, MP_X_RIGHT - MP_X_TUNE_NAME);
     put(MP_X_TUNE_NAME, MP_Y_TUNE_NEXT, buf, col(MP_COL_DIM));
   }
@@ -670,7 +889,7 @@ static void drawPlayers(uint32_t ms) {
     if ((k < 0 && n < 2) || (k > 0 && n < 3)) continue;
     const Player &p = l.p[list[(i + k + n) % n]];
     const int16_t top = tops[k + 1];
-    translit(p.name, buf, sizeof(buf));
+    words(p.name, buf, sizeof(buf));
     if (k) { fitCut(buf, MP_X_RIGHT - 6 - MP_X_TUNE_NAME); put(MP_X_TUNE_NAME, top, buf, col(MP_COL_DIM)); }
     else   { drawBigLine(top, MP_X_TUNE_NAME, buf, col(MP_COL_AMBER), ms); putBig(MP_X_LEFT, top, ">", col(MP_COL_AMBER)); }
     if (!strcmp(p.id, media::now().player)) {        // over the end of a long name, on black
@@ -693,10 +912,11 @@ static void drawScreen(const char *big, const char *line1, const char *line2, ti
   const int16_t tops[2] = {MP_Y_LINE1, MP_Y_LINE2};
   for (uint8_t k = 0; k < 2; k++) {
     if (!lines[k] || !*lines[k]) continue;
-    translit(lines[k], buf, sizeof(buf));
+    words(lines[k], buf, sizeof(buf));
     fitCut(buf, MP_X_RIGHT - MP_X_LEFT);
     putCentre(tops[k], buf, col(MP_COL_DIM));
   }
+  if (s_mode == MODE_BAR) { drawBar(); return; }
   if (deviceId()[0]) {
     snprintf(buf, sizeof(buf), "%s %s", MP_L_DEV, deviceId());
     put(MP_X_LEFT, MP_Y_HINT, buf, col(MP_COL_DIM));
@@ -727,20 +947,21 @@ void mediaRender() {
   const bool     synced = t > 1700000000;   // before NTP the clock reads 1970
   const uint32_t ms     = millis();
   s_moving = false;
+  songShown();
   display.setFont(&PicopixelFB);
   display.setTextSize(1);
   display.setTextWrap(false);
 
   if (!ready())                                drawScreen(MP_W_NOMEM, "", "", t, synced);
   else if (s_mode == MODE_PLAYER)              drawPlayers(ms);      // the radio is there without the broker too
-  else if (isLocal())                          { if (s_mode == MODE_TUNE && favs().n) drawTune(ms); else drawNowPlaying(t, synced, ms); }
+  else if (isLocal())                          { if (s_mode == MODE_TUNE && favs().n) drawTune(ms); else drawSong(t, synced, ms); }
   else if (!mqttBusConnected())                drawScreen(MP_W_OFFLINE, mqttBusStatus(), MP_L_BROKER, t, synced);
   else if (haveBridge() && !bridgeOnline())    drawScreen(MP_W_OFFLINE, MP_L_APP, MP_L_APP_OFF, t, synced);
   else if (!media::now().have)                 drawScreen(MP_W_WAITING, MP_L_FOR_HA, "", t, synced);
   else if (s_mode == MODE_TUNE && favs().n)    drawTune(ms);
   else if (!media::now().player[0])            drawScreen(MP_W_NOPLAYER, MP_L_NONE, MP_L_CHOOSE, t, synced);
   else if (media::now().st == ST_UNAVAILABLE)  drawScreen(MP_W_NOPLAYER, media::now().name, MP_L_UNAVAIL, t, synced);
-  else                                         drawNowPlaying(t, synced, ms);
+  else                                         drawSong(t, synced, ms);
 
   if (ready() && (isLocal() || mqttBusConnected()) && media::now().have && overlayOn(ms)) drawVolumeOverlay();
   s_level = 100;

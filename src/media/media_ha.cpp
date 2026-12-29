@@ -19,6 +19,7 @@
 
 #include "../sound/sound.h"
 #include "../mqtt/mqtt_bus.h"
+#include "media_song.h"
 
 namespace media {
 
@@ -120,8 +121,14 @@ static uint32_t s_volTouchMs  = 0;
 bool ready() { return s_m != nullptr; }
 #if defined(SOUND_ENABLED)
 static const char *const kLocalId = "media_player.panel_radio";    // no such entity: it is never sent out
-bool isLocal() { return !strcmp(s_sel, kLocalId); }
+bool hasLocal() { return true; }
+bool localId(const char *id) { return !strcmp(id, kLocalId); }
+void useLocal() { if (!isLocal()) setSelected(kLocalId); }
+bool isLocal() { return localId(s_sel); }
 #else
+bool hasLocal() { return false; }
+bool localId(const char *) { return false; }
+void useLocal() {}
 bool isLocal() { return false; }
 #endif
 const NowPlaying &now() { return isLocal() ? s_m->npLoc : s_m->np; }
@@ -134,6 +141,7 @@ const Players &players() { return s_m->pl; }
 const char *selected() { return s_sel; }
 const char *deviceId() { return s_dev; }
 bool bridgeOnline() { return s_bridgeOnline; }
+bool bridgeReach() { return s_topics && mqttBusConnected(); }
 bool haveBridge() { return s_bridgeHave; }
 uint32_t newTrackMs() { return s_newTrackMs; }
 
@@ -192,7 +200,8 @@ static void onMessage(const char *topic, const uint8_t *payload, uint16_t len) {
   if (!s_m) return;
   const char *leaf = topic + strlen(s_root);
   // Ours, echoed back: the subscription is the whole media/+ level.
-  if (!strcmp(leaf, "cmd") || !strcmp(leaf, "select")) return;
+  if (!strcmp(leaf, "cmd") || !strcmp(leaf, "select") || !strcmp(leaf, "ask")) return;
+  if (!strcmp(leaf, "song")) { songPart(payload, len); return; }
   if (!strcmp(leaf, "ha")) {
     if (!len) { s_bridgeHave = false; return; }   // a cleared retained topic
     if (len == 6 && !memcmp(payload, "online", 6))       { s_bridgeHave = true; s_bridgeOnline = true; }
@@ -417,6 +426,16 @@ static bool publishCmd(const char *body, size_t n, const char *name) {
   return ok;
 }
 
+bool sendAsk(uint32_t id, const char *artist, const char *title, uint32_t dur, bool radio) {
+  JsonDocument d(&s_alloc);
+  d["v"] = 1; d["id"] = id; d["player"] = isLocal() ? "" : (const char *)now().player;
+  d["artist"] = artist; d["title"] = title; d["dur"] = dur; d["radio"] = radio; d["w"] = kArtW;
+  char body[640], topic[72];
+  const size_t n = serializeJson(d, body, sizeof(body));
+  snprintf(topic, sizeof(topic), "%sask", s_root);
+  return n && n < sizeof(body) - 1 && mqttBusPublish(topic, body, false);
+}
+
 bool sendSimple(const char *cmd) {
   if (isLocal()) return localCmd(cmd);
   char b[128];
@@ -514,6 +533,7 @@ void mediaLoop() {
   selectionTick();
   volumeTick();
   localTick(false);
+  songTick();
   pageTick();
 }
 
@@ -534,6 +554,9 @@ void mediaStatusJson(JsonObject out) {
   out["staleS"]     = MEDIA_STALE_S;
   out["synced"]     = synced;
   out["volPending"] = s_volTarget;
+  out["look"] = kLookNames[look()];
+  JsonObject sg = out["song"].to<JsonObject>();
+  sg["state"] = songState(); sg["art"] = songArt() != nullptr; sg["lines"] = songLines(); sg["rough"] = songRough();
   out["refused"]    = s_refused;
   out["lastRefusal"] = (const char *)s_refusal;
   out["jsonPeak"]   = (uint32_t)s_jsonPeak;
@@ -598,7 +621,7 @@ void mediaStatusJson(JsonObject out) {
 
 int mediaWebPost(JsonObjectConst in, const char **why) {
   using namespace media;
-  static const char *const kKeys[] = {"select", "cmd", "vol", "vol_step", "mute", "play_fav"};
+  static const char *const kKeys[] = {"select", "cmd", "vol", "vol_step", "mute", "play_fav", "look"};
   int present = 0;
   for (JsonPairConst kv : in) {
     bool known = false;
@@ -606,7 +629,7 @@ int mediaWebPost(JsonObjectConst in, const char **why) {
     if (!known) { *why = "unknown key: send one of select, cmd, vol, vol_step, mute, play_fav"; return 400; }
     present++;
   }
-  if (present != 1) { *why = "send exactly one of select, cmd, vol, vol_step, mute, play_fav"; return 400; }
+  if (present != 1) { *why = "send exactly one of select, cmd, vol, vol_step, mute, play_fav, look"; return 400; }
   if (!s_m) { *why = "the media player has no memory on this panel"; return 503; }
 
   JsonVariantConst v = in["select"];
@@ -619,6 +642,12 @@ int mediaWebPost(JsonObjectConst in, const char **why) {
     if (!listed) { *why = "that player is not in Home Assistant's list"; return 409; }
     setSelected(id);                   // published from mediaLoop(), now or on connect
     return 200;
+  }
+
+  if (!(v = in["look"]).isNull()) {
+    for (uint8_t i = 0; i < LOOK_COUNT; i++)
+      if (v.is<const char *>() && !strcmp(v.as<const char *>(), kLookNames[i])) { setLook(i); return 200; }
+    *why = "look must be player, cover, record, tape or words"; return 400;
   }
 
   // Everything else is a command: it has to be able to go now.
