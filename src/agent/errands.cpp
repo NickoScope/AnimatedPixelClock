@@ -106,7 +106,9 @@ void read() {
   if (w.valid && sscanf(w.sunset, "%d:%d", &h, &m) == 2) r.sunset = h * 60 + m;
   s_now = r;
 }
+uint32_t s_ran = 0;                               // grows with every line of the story: whoever reads the list sees that something has run
 void story(const char *name, const char *note) {
+  s_ran++;
   JsonDocument d(webJsonAllocator());
   d["t"] = (uint32_t)time(nullptr); d["n"] = name; d["x"] = note;
   String s; serializeJson(d, s); s += "\n";
@@ -261,8 +263,8 @@ struct Runner : TaskRunner {
       String x = "сделано";
       switch (s.act) {
       case Act::Say: notice("say", s.text, late); x = s.text; ring("message", s.text, SOUND_TIMER); break;
-      case Act::Alarm: notice("alarm", s.text, late); x = "будильник"; ring("alarm", s.text, SOUND_OWNER); break;      // asked for by name: the night does not hush it
-      case Act::Timer: notice("timer", s.text, late); x = "таймер"; ring("timer", s.text, SOUND_OWNER); break;
+      case Act::Alarm: notice("alarm", s.text, late); x = "будильник"; ring("alarm", s.text[0] ? s.text : t.name, SOUND_OWNER); break;      // asked for by name: the night does not hush it
+      case Act::Timer: notice("timer", s.text, late); x = "таймер"; ring("timer", s.text[0] ? s.text : "Время вышло.", SOUND_OWNER); break;
       case Act::Sound: {
 #if defined(SOUND_ENABLED)
         soundTask(s.name, x);
@@ -424,6 +426,7 @@ void handle() {
     heap_caps_free(b);
     return reply(200, d);
   } else if (op != "list") return refuse(400, "one of list, put, words, remove, pause, run, purse, story");
+  d["ran"] = s_ran;
   JsonArray l = d["tasks"].to<JsonArray>();
   const time_t now = time(nullptr);
   for (int i = 0; i < s_tasks->count(); i++) {

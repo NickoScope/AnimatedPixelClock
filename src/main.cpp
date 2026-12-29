@@ -663,6 +663,7 @@ static bool     ctrlEntered = false;
 #if defined(HOME_ENABLED) && defined(AGENT_ENABLED)
 const char *vizTurn(int by);                 // settings_tool.cpp
 static uint32_t s_vizSaveMs = 0;             // the style was turned: written when the knob rests
+static uint8_t  s_vizFrom = 255;             // the visualizer was entered from RADIO, its fourth stop: this page, 255 no
 #endif
 static uint32_t ctrlLastEventMs = 0;
 static const uint32_t CTRL_ENTER_TIMEOUT_MS = 30000;   // walk away and it browses again
@@ -1267,7 +1268,30 @@ void loop() {
       // (px.button) - the knob's, and the remote's OK, which holds this same
       // switch. OCEANARIUM switches its tank lights with it.
       // One that asks for the knob (px.knob) is entered by it, stop by stop.
-      if (ctrlLuaEffect(ctrlPage) >= 0) { if (luaEffectsKnobStops()) ctrlEntered = luaEffectsKnobClick(ctrlEntered); luaEffectsClick(); continue; }
+      if (ctrlLuaEffect(ctrlPage) >= 0) {
+#if defined(HOME_ENABLED) && defined(AGENT_ENABLED)
+        const bool in = ctrlEntered;
+        if (luaEffectsKnobStops()) ctrlEntered = luaEffectsKnobClick(ctrlEntered);
+        // RADIO: station, volume, face, and then the visualizers to the music that plays (the owner, 2026-12-29).
+        char name[LUA_EFFECT_NAME_CAP];
+        luaEffectName((uint8_t)ctrlLuaEffect(ctrlPage), name, sizeof name);
+        if (in && !ctrlEntered && !strcmp(name, "RADIO")) {
+          s_vizFrom = ctrlPage; ctrlPage = PAGE_VIZ; ctrlEntered = true;
+          vizNoteForced(); ctrlToast("TURN: VISUAL");
+          continue;
+        }
+#else
+        if (luaEffectsKnobStops()) ctrlEntered = luaEffectsKnobClick(ctrlEntered);
+#endif
+        luaEffectsClick();
+        continue;
+      }
+#endif
+#if defined(HOME_ENABLED) && defined(AGENT_ENABLED)
+      if (ctrlPage == PAGE_VIZ && ctrlEntered && s_vizFrom != 255) {      // and back to the radio
+        ctrlPage = s_vizFrom; s_vizFrom = 255; ctrlEntered = false; ctrlToast("TURN: PAGES");
+        continue;
+      }
 #endif
 #if defined(MEDIAPLAYER_ENABLED)
       // Three stops where the other pages have two: TUNE, VOLUME, out.
@@ -1371,8 +1395,10 @@ void loop() {
     if (turn > 0) { before = ctrlPage; ctrlPage = PAGE_VIZ; ctrlToast("VISUALIZER"); }
     if (turn < 0 && ON_VIZ) ctrlPage = ctrlPageVisitable(before) ? before : (uint8_t)PAGE_CLOCK;
     if (ON_VIZ && was != PAGE_VIZ) vizNoteForced();      // ten seconds for the first sound to come
+    if (!ON_VIZ) s_vizFrom = 255;
+    else if (s_vizFrom != 255) { if (soundMusic()) carouselNote(); }      // from the radio: it stays while the station plays
     if (ON_VIZ && homeVizHolds()) carouselNote();
-    if (ON_VIZ && !homeVizVisited() && !homeVizHolds()) ctrlPage = ctrlNextVisited(ctrlPage, +1);   // its music is over
+    if (ON_VIZ && s_vizFrom == 255 && !ctrlEntered && !homeVizVisited() && !homeVizHolds()) ctrlPage = ctrlNextVisited(ctrlPage, +1);   // its music is over
     was = ctrlPage;
   }
 #endif
