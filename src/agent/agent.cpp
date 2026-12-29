@@ -52,6 +52,7 @@
 #include "panel_book.h"
 #include "links.h"
 #include "../sound/sound.h"
+#include "../sound/alice.h"
 #include "../sound/voice_in.h"
 #include "mcp_send.h"
 #include "panel/links.h"
@@ -879,6 +880,7 @@ struct PanelWorld : World, Card, Photos, Device {
       if (ok && parts > 1) said = String("часть ") + k + " из " + parts + ": " + said.substring((k - 1) * most, min(k * most, len)); }
     else if (!strcmp(op, "signal")) { take("what"); if (!what.size()) take("notes"); ok = soundSignal(what.c_str(), SOUND_OWNER, why); }
     else if (!strcmp(op, "say")) { take("text"); ok = soundSay(what.c_str(), SOUND_OWNER, why); }
+    else if (!strcmp(op, "alice")) { take("text"); json_str(json_get(in, "what"), more); ok = aliceSay(what.c_str(), more.c_str(), yes("on"), said); why = said; }
     else if (!strcmp(op, "clock")) {
       take("what"); const Span on = json_get(in, "on"), qs = json_get(in, "loop");
       const int hm = json_int(json_get(in, "value"), -1);
@@ -1931,6 +1933,7 @@ void agentWebBegin() {
   linksWebBegin();
 #if defined(SOUND_ENABLED)
   soundWebBegin();
+  aliceWebBegin();
 #endif
   server.on("/A", HTTP_GET, page);             // as the QR code spells it
 }
