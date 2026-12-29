@@ -61,6 +61,7 @@ namespace {
 const i2s_port_t kPort = I2S_NUM_0;                 // shared with the microphones' ES7210: one of them at a time
 const int kMclk = 12, kBclk = 43, kWs = 38, kDout = 21, kAmp = 11;
 const int kDmaBufs = 5, kDmaFrames = 240;           // 4.8 KB of internal RAM, 25 ms: a frame of AAC+ takes 18
+const uint32_t kPauseMs = 120000;                   // after that the stream is let go, and Music Assistant starts it anew
 const uint32_t kIdleMs = 4000, kAudioStack = 3328, kNetStack = 3328, kTlsStack = 9216;   // used at the most: 1.6, 2.3 KB (twin, 2026-12-27)
 const int kVoices = 16;
 
@@ -750,7 +751,7 @@ void audioTask(void *) {
     memset(speaker, 0, SndCore::BLOCK * 4);
     for (const uint32_t t0 = millis(); !s_codec && millis() - t0 < 1500;) i2s_write(kPort, speaker, SndCore::BLOCK * 4, &w, portMAX_DELAY);
     float load = 0;
-    uint32_t block = 0;
+    uint32_t block = 0, pausedAt = millis();
     s_core->volume(s_volume);
     for (;;) {
       Cmd c;
@@ -778,6 +779,8 @@ void audioTask(void *) {
       }
       if (!s_core->silent()) s_lastMs = millis();
       if (A.now && !A.begun && millis() - A.sinceMs < 20000) s_lastMs = millis();      // it has not come yet: do not leave before it does
+      if (!s_paused || !A.now || !A.now->slim) pausedAt = millis();
+      else if (millis() - pausedAt < kPauseMs) s_lastMs = millis();                      // Music Assistant's pause: the stream is kept for its "on"
       if (millis() - s_lastMs > kIdleMs) { std::lock_guard<std::mutex> g(s_lock); if (S->cmdIn == S->cmdOut) { s_wanted = false; break; } }
       i2s_write(kPort, speaker, SndCore::BLOCK * 4, &w, portMAX_DELAY);
     }

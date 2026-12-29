@@ -66,6 +66,7 @@ uint8_t mediaRefreshHz();   // what the page needs now: more while something mov
 // mediaKnobClick() takes whether the page is entered now and returns whether
 // it stays entered. Rotation acts in the current mode.
 bool        mediaKnobClick(bool entered);
+bool        mediaWantsViz();        // the click just made asked for the visualizers; said once
 const char *mediaKnobHint();        // the toast on leaving; inside, the page itself says what a turn does
 void        mediaKnob(int8_t delta);
 

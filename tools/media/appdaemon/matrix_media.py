@@ -385,7 +385,7 @@ class MatrixMedia(hass.Hass):
         """With auto: those that answer first - the listed ones, then the found ones - then the listed ones that do not."""
         if not self._auto:
             return
-        every = self.get_state("media_player", attribute="all") or {}
+        every = self.get_state("media_player") or {}      # a whole domain takes no attribute: AppDaemon gives every state in full
         def here(e):
             return map_state((every.get(e) or {}).get("state")) != "unavailable"
         def ours(e):

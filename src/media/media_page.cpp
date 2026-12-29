@@ -19,14 +19,15 @@
 // progress frozen, a red STALE tag and how long since the last update.
 //
 // The knob: a click brings a row of controls to the bottom of the page - PREV,
-// PLAY or PAUSE, NEXT, VOL, FM, PLAYER, OUT. A turn walks it, a click does what
+// PLAY or PAUSE, NEXT, VOL, FM, VIZ, PLAYER, OUT. A turn walks it, a click does what
 // is lit. VOL, FM and PLAYER take the turn for themselves until the next click:
 // VOL is MEDIA_VOL_STEP percent a detent, coalesced in media_ha.cpp; FM walks
 // Music Assistant's radio favourites, and the one under the pointer starts once
 // the knob has rested MEDIA_TUNE_REST_MS (only for a player that can take them);
 // PLAYER walks the players of the home that answer now, Alice's speakers too,
 // and the click takes the one shown. With no player to command, PLAYER is the
-// first thing a click brings.
+// first thing a click brings. VIZ goes to the visualizers, a turn there changes
+// them and a click comes back, as from RADIO (main.cpp).
 //
 // Text: every string from Home Assistant is transliterated before it is drawn
 // (media_model.h), because the fonts are ASCII. tools/media/render.py reads
@@ -122,6 +123,7 @@ static const char *const MP_W_PLAYERS  = "PLAYERS AT HOME";
 static const char *const MP_W_NONE_ON  = "NONE ANSWERS";
 static const char *const MP_B_VOL      = "VOL";      // the words in the row of controls
 static const char *const MP_B_FM       = "FM";
+static const char *const MP_B_VIZ      = "VIZ";
 static const char *const MP_B_PLAYER   = "PLAYER";
 static const char *const MP_B_OUT      = "OUT";
 static const char *const MP_W_VOLUME   = "VOLUME";
@@ -151,7 +153,7 @@ static const char *const MP_T_PAGES    = "TURN: PAGES";
 
 // ── the knob ────────────────────────────────────────────────────────────────
 enum Mode : uint8_t { MODE_NONE = 0, MODE_BAR, MODE_TUNE, MODE_VOLUME, MODE_PLAYER };
-enum Control : uint8_t { C_PREV = 0, C_PLAY, C_NEXT, C_VOL, C_FM, C_PLAYER, C_OUT, C_COUNT };
+enum Control : uint8_t { C_PREV = 0, C_PLAY, C_NEXT, C_VOL, C_FM, C_VIZ, C_PLAYER, C_OUT, C_COUNT };
 static uint8_t  s_bar         = C_PLAY;       // the control that is lit
 static uint8_t  s_mode        = MODE_NONE;
 static int16_t  s_tuneIdx     = 0;
@@ -218,6 +220,14 @@ static void enterPicker() {
 }
 
 static bool canTune() { return favs().n && !strcmp(media::now().src, "MA"); }      // favourites are Music Assistant's own
+#if defined(HOME_ENABLED) && defined(AGENT_ENABLED)
+static const bool kViz = true;       // the page of the visualizers and the way back from it are there (main.cpp)
+#else
+static const bool kViz = false;
+#endif
+static bool s_wantViz = false;
+bool mediaWantsViz() { const bool w = s_wantViz; s_wantViz = false; return w; }
+static bool shown(uint8_t c) { return c == C_FM ? canTune() : c == C_VIZ ? kViz : true; }
 static bool noPlayer() { return !media::now().player[0] || media::now().st == ST_UNAVAILABLE; }
 
 bool mediaKnobClick(bool entered) {
@@ -254,6 +264,7 @@ bool mediaKnobClick(bool entered) {
   case C_PLAY:   sendSimple("toggle"); return true;
   case C_VOL:    s_mode = MODE_VOLUME; s_overlayMs = millis() | 1; return true;
   case C_FM:     if (canTune()) { s_mode = MODE_TUNE; syncTuneIndex(favs()); } return true;
+  case C_VIZ:    s_wantViz = true; s_mode = MODE_NONE; return false;
   case C_PLAYER: enterPicker(); return true;
   default:       s_mode = MODE_NONE; s_overlayMs = 0; return false;
   }
@@ -289,7 +300,7 @@ void mediaKnob(int8_t d) {
   default:
     s_mode = MODE_BAR;
     do s_bar = (uint8_t)((s_bar + (d > 0 ? 1 : C_COUNT - 1)) % C_COUNT);
-    while (s_bar == C_FM && !canTune());
+    while (!shown(s_bar));
     return;
   }
 }
@@ -501,16 +512,16 @@ static void drawVolumeRow(const NowPlaying &n) {
 
 // The row of controls on the bottom rows: the lit one is a filled box.
 static void drawBar() {
-  static const int16_t kX[C_COUNT] = {1, 15, 29, 43, 60, 73, 111};
-  static const int16_t kW[C_COUNT] = {13, 13, 13, 16, 12, 37, 16};
+  static const int16_t kX[C_COUNT] = {0, 11, 22, 34, 51, 64, 80, 111};
+  static const int16_t kW[C_COUNT] = {11, 11, 11, 16, 12, 15, 30, 16};
   const bool playing = media::now().st == ST_PLAYING;
   display.fillRect(0, MP_Y_BAR, 128, 64 - MP_Y_BAR, 0);
   for (uint8_t i = 0; i < C_COUNT; i++) {
-    if (i == C_FM && !canTune()) continue;
+    if (!shown(i)) continue;
     const bool lit = i == s_bar;
     const uint16_t c = lit ? 0 : col(i == C_PLAY ? MP_COL_WHITE : MP_COL_DIM);
     if (lit) display.fillRect(kX[i], MP_Y_BAR, kW[i], 9, col(MP_COL_AMBER));
-    const int16_t x = kX[i] + 4, y = MP_Y_BAR + 2;
+    const int16_t x = kX[i] + 3, y = MP_Y_BAR + 2;
     switch (i) {
     case C_PREV: display.drawFastVLine(x, y, 5, c); display.fillTriangle(x + 4, y, x + 4, y + 4, x + 2, y + 2, c); break;
     case C_NEXT: display.drawFastVLine(x + 4, y, 5, c); display.fillTriangle(x, y, x, y + 4, x + 2, y + 2, c); break;
@@ -519,7 +530,7 @@ static void drawBar() {
       else         display.fillTriangle(x + 1, y, x + 1, y + 4, x + 3, y + 2, c);
       break;
     default: {
-      const char *w = i == C_VOL ? MP_B_VOL : i == C_FM ? MP_B_FM : i == C_PLAYER ? MP_B_PLAYER : MP_B_OUT;
+      const char *w = i == C_VOL ? MP_B_VOL : i == C_FM ? MP_B_FM : i == C_VIZ ? MP_B_VIZ : i == C_PLAYER ? MP_B_PLAYER : MP_B_OUT;
       put(kX[i] + (kW[i] - textW(w)) / 2, y, w, c);
     }
     }

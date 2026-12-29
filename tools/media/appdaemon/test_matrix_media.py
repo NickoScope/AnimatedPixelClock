@@ -37,6 +37,8 @@ class FakeHass:
 
     def get_state(self, entity_id=None, attribute=None, default=None, **kwargs):
         if entity_id == "media_player":
+            if attribute:                             # as AppDaemon 4.5.13, state.py get_state
+                raise ValueError("Querying a specific attribute is only possible for a single entity")
             return json.loads(json.dumps(self.states))
         s = self.states.get(entity_id)
         if s is None:

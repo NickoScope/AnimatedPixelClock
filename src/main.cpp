@@ -1297,6 +1297,13 @@ void loop() {
       // A row of controls: a turn walks it, a click does what is lit (media_page.cpp).
       if (ctrlPage == PAGE_MEDIA) {
         ctrlEntered = mediaKnobClick(ctrlEntered);
+#if defined(HOME_ENABLED) && defined(AGENT_ENABLED)
+        if (mediaWantsViz()) {                             // to the visualizers and, by a click there, back: as from RADIO
+          s_vizFrom = ctrlPage; ctrlPage = PAGE_VIZ; ctrlEntered = true;
+          vizNoteForced(); ctrlToast("TURN: VISUAL");
+          continue;
+        }
+#endif
         if (!ctrlEntered) ctrlToast(mediaKnobHint());      // inside, the page says it itself, on the rows a toast would cover
         continue;
       }

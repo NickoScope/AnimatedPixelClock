@@ -126,14 +126,16 @@ past `dur` (radio: a red LIVE), volume bar, a hint. Screens:
 
 **Knob.** Outside the page it browses pages as before. On the page a click
 brings a row of controls to the bottom rows: PREV, PLAY or PAUSE, NEXT, VOL, FM,
-PLAYER, OUT; a turn walks it and a click does what is lit. **VOL**, **FM** and
+VIZ, PLAYER, OUT; a turn walks it and a click does what is lit. **VOL**, **FM** and
 **PLAYER** take the turn until the next click. VOL: 2 % a detent, with the
 volume band for 1.6 s after each change. FM (only for a player of Music
 Assistant, and only with favourites): the radio favourites on a dial, the one
 under the pointer starts once the knob rests 1.2 s (`SENT` or `NOT SENT` after).
 PLAYER: the players that answer now, the followed one with a green mark; the
 click takes the one shown. When the followed player is gone, the first click
-brings PLAYER at once. PREV and NEXT: one command per 350 ms. The 30 s idle
+brings PLAYER at once. VIZ goes to the visualizers: a turn
+changes them, a click comes back; they move to the panel's own sound. PREV and
+NEXT: one command per 350 ms. The 30 s idle
 timeout, the carousel and the portal also leave, committing a pending station.
 
 **Text.** The fonts are ASCII (Picopixel and the built-in 5x7). Every string
