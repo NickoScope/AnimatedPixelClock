@@ -117,6 +117,7 @@ static const char *const MP_W_STALE    = "STALE";
 static const char *const MP_W_LIVE     = "LIVE";
 static const char *const MP_W_TUNE     = "TUNE";
 static const char *const MP_W_MEDIA    = "MEDIA";
+static const char *const MP_W_STATIONS = "MY STATIONS";
 static const char *const MP_W_FAVS     = "RADIO FAVOURITES";
 static const char *const MP_W_PLAYER   = "PLAYER";
 static const char *const MP_W_PLAYERS  = "PLAYERS AT HOME";
@@ -219,7 +220,7 @@ static void enterPicker() {
   copyUtf8(s_pickId, sizeof(s_pickId), media::now().player);
 }
 
-static bool canTune() { return favs().n && !strcmp(media::now().src, "MA"); }      // favourites are Music Assistant's own
+static bool canTune() { return favs().n && (isLocal() || !strcmp(media::now().src, "MA")); }      // favourites are Music Assistant's own; the radio has its stations
 #if defined(HOME_ENABLED) && defined(AGENT_ENABLED)
 static const bool kViz = true;       // the page of the visualizers and the way back from it are there (main.cpp)
 #else
@@ -263,7 +264,12 @@ bool mediaKnobClick(bool entered) {
   case C_NEXT:   if (s_trackSteps < 5) s_trackSteps++; return true;
   case C_PLAY:   sendSimple("toggle"); return true;
   case C_VOL:    s_mode = MODE_VOLUME; s_overlayMs = millis() | 1; return true;
-  case C_FM:     if (canTune()) { s_mode = MODE_TUNE; syncTuneIndex(favs()); } return true;
+  case C_FM:
+    if (canTune() && isLocal()) {                    // from the station that plays
+      copyUtf8(s_tuneId, sizeof(s_tuneId), localStation());
+      copyUtf8(s_playedId, sizeof(s_playedId), media::now().st == ST_PLAYING ? localStation() : "");
+    }
+    if (canTune()) { s_mode = MODE_TUNE; syncTuneIndex(favs()); } return true;
   case C_VIZ:    s_wantViz = true; s_mode = MODE_NONE; return false;
   case C_PLAYER: enterPicker(); return true;
   default:       s_mode = MODE_NONE; s_overlayMs = 0; return false;
@@ -471,7 +477,7 @@ static int16_t drawHeadRight(time_t t, bool synced, uint8_t st, bool isStale) {
 static void drawProgress(const NowPlaying &n, time_t t, bool synced, bool isStale) {
   const int16_t top = MP_Y_PROGRESS;
   if (n.kind == K_RADIO || !n.dur) {
-    if (n.st != ST_PLAYING) return;   // a stream that is not playing has nothing to count
+    if (n.st != ST_PLAYING || (isLocal() && n.album[0])) return;   // CONNECTING, NO ANSWER: not live yet; a stream that is not playing has nothing to count
     const uint16_t red = col(MP_COL_RED);
     display.fillRect(MP_X_LEFT, top + 1, 3, 3, red);
     put(MP_X_LEFT + 5, top, MP_W_LIVE, red);
@@ -608,7 +614,7 @@ static void drawTune(uint32_t ms) {
   char count[8];
   snprintf(count, sizeof(count), "%d/%d", i + 1, n);
   putRight(panelEnteredPage() ? MP_X_RIGHT_IN : MP_X_RIGHT, MP_Y_HEAD, count, col(MP_COL_DIM));
-  put(x, MP_Y_HEAD, MP_W_FAVS, col(MP_COL_DIM));
+  put(x, MP_Y_HEAD, isLocal() ? MP_W_STATIONS : MP_W_FAVS, col(MP_COL_DIM));
 
   if (n > 1) {
     translit(f.f[(i + n - 1) % n].name, buf, sizeof(buf));
@@ -726,16 +732,17 @@ void mediaRender() {
   display.setTextWrap(false);
 
   if (!ready())                                drawScreen(MP_W_NOMEM, "", "", t, synced);
+  else if (s_mode == MODE_PLAYER)              drawPlayers(ms);      // the radio is there without the broker too
+  else if (isLocal())                          { if (s_mode == MODE_TUNE && favs().n) drawTune(ms); else drawNowPlaying(t, synced, ms); }
   else if (!mqttBusConnected())                drawScreen(MP_W_OFFLINE, mqttBusStatus(), MP_L_BROKER, t, synced);
   else if (haveBridge() && !bridgeOnline())    drawScreen(MP_W_OFFLINE, MP_L_APP, MP_L_APP_OFF, t, synced);
   else if (!media::now().have)                 drawScreen(MP_W_WAITING, MP_L_FOR_HA, "", t, synced);
   else if (s_mode == MODE_TUNE && favs().n)    drawTune(ms);
-  else if (s_mode == MODE_PLAYER)              drawPlayers(ms);
   else if (!media::now().player[0])            drawScreen(MP_W_NOPLAYER, MP_L_NONE, MP_L_CHOOSE, t, synced);
   else if (media::now().st == ST_UNAVAILABLE)  drawScreen(MP_W_NOPLAYER, media::now().name, MP_L_UNAVAIL, t, synced);
   else                                         drawNowPlaying(t, synced, ms);
 
-  if (ready() && mqttBusConnected() && media::now().have && overlayOn(ms)) drawVolumeOverlay();
+  if (ready() && (isLocal() || mqttBusConnected()) && media::now().have && overlayOn(ms)) drawVolumeOverlay();
   s_level = 100;
   display.setFont(NULL);   // other pages draw with the built-in font and would inherit this one
 }

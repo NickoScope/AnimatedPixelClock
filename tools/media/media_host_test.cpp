@@ -204,7 +204,7 @@ static void testLists() {
   for (int i = 0; i < 10; i++) many += std::string(i ? "," : "") + "{\"id\":\"media_player.p" + std::to_string(i) + "\",\"name\":\"P" + std::to_string(i) + "\",\"st\":\"idle\"}";
   many += "]}";
   EQS(parse(L_PLAYERS, many), "");
-  CHECK(g_pl.n == kMaxPlayers && g_pl.dropped == 2);
+  CHECK(g_pl.n == kMaxHome && g_pl.dropped == 2);
   EQS(g_pl.sel, "media_player.p0");
 
   EQS(parse(L_PLAYERS,

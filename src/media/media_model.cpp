@@ -202,7 +202,7 @@ const char *playersFrom(JsonObjectConst in, Players *out) {
       si = st[0] ? keyIndex(st, kStateKeys, ST_COUNT) : (int)ST_UNAVAILABLE;
     bool dup = false;
     for (uint8_t i = 0; si >= 0 && i < l.n; i++) dup = dup || !strcmp(l.p[i].id, id);
-    if (si < 0 || dup || l.n >= kMaxPlayers) { countDrop(&l.dropped); continue; }
+    if (si < 0 || dup || l.n >= kMaxHome) { countDrop(&l.dropped); continue; }
     Player &p = l.p[l.n++];
     copyUtf8(p.id, sizeof(p.id), id);
     copyUtf8(p.name, sizeof(p.name), name[0] ? name : idTail(id));

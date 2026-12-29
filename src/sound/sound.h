@@ -68,6 +68,11 @@ void soundBrief(String &out);                                                // 
 void soundJson(JsonObject o);
 void soundNames(JsonObject o);                                               // stations, songs, signals
 
+// The owner's own radio, for a remote on the screen. station: counted from 1 as in his list, 0 when what plays is not in it.
+struct SoundRadio { bool on, wait, paused, silent; int station, stations, volume; char name[48], title[128]; };
+void soundRadio(SoundRadio *out);                                             // *
+bool soundStation(int i, char *name, int n);                                  // *  its name
+bool soundTune(int i, String &why);                                           // *  and it plays, by the owner's hand
 bool soundMusic();                                                          // *  a station, a file or a song plays, and not a screen's own
 bool soundHoldsI2s();                                                        // the microphones must wait
 // The stereo that plays now, for pictures: the newest n frames, L R; false when nothing does.

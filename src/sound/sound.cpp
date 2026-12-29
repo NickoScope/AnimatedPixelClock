@@ -1849,6 +1849,27 @@ void soundNames(JsonObject o) {
   for (const auto &k : chimes::kClocks) { JsonObject x = cl.add<JsonObject>(); x["id"] = k.id; x["ru"] = k.ru; x["what"] = k.what; }
 }
 
+void soundRadio(SoundRadio *r) {
+  *r = {};
+  std::lock_guard<std::mutex> g(s_lock);
+  r->stations = (int)s_stations.size(); r->volume = s_volume; r->paused = s_paused;
+  if (!s_now || !s_now->radio) return;
+  r->on = true; r->wait = !s_streaming || s_filling; r->silent = r->wait && s_now->why[0];      // silent: it was asked and does not answer
+  strlcpy(r->name, s_now->name, sizeof r->name); strlcpy(r->title, s_now->title, sizeof r->title);
+  for (size_t i = 0; i < s_stations.size() && !r->station; i++) if (s_stations.at(i).name.compare(0, sizeof s_now->name - 1, s_now->name) == 0) r->station = (int)i + 1;
+}
+bool soundStation(int i, char *name, int n) {
+  std::lock_guard<std::mutex> g(s_lock);
+  if (i < 1 || i > (int)s_stations.size()) return false;
+  strlcpy(name, s_stations.at(i - 1).name.c_str(), n);
+  return true;
+}
+bool soundTune(int i, String &why) {
+  std::string url, name;
+  { std::lock_guard<std::mutex> g(s_lock); if (i < 1 || i > (int)s_stations.size()) return false; url = s_stations.at(i - 1).url; name = s_stations.at(i - 1).name; }
+  return soundUrl(url.c_str(), name.c_str(), SOUND_OWNER, why);
+}
+
 // ============================================================ behind snd.* of a script
 static int luaPlay(const char *s) { String why; return soundSignal(s, SOUND_SCREEN, why); }
 static int luaTone(int w, float a, float b, float sec, float v, float pan) { return soundTone({(SndWave)w, a, b, sec, v, pan}); }

@@ -17,6 +17,7 @@
 #include <string.h>
 #include <time.h>
 
+#include "../sound/sound.h"
 #include "../mqtt/mqtt_bus.h"
 
 namespace media {
@@ -65,6 +66,9 @@ class MediaJsonAllocator : public ArduinoJson::Allocator {
 static MediaJsonAllocator s_alloc;
 
 struct Model {
+  NowPlaying npLoc;            // the panel's own radio, and the lists the page sees
+  Players    plAll;
+  Favs       fvLoc;
   NowPlaying np, npIn;
   Players    pl, plIn;
   Favs       fv, fvIn;
@@ -114,9 +118,19 @@ static uint32_t s_volTouchMs  = 0;
 
 // ── accessors ───────────────────────────────────────────────────────────────
 bool ready() { return s_m != nullptr; }
-const NowPlaying &now() { return s_m->np; }
+#if defined(SOUND_ENABLED)
+static const char *const kLocalId = "media_player.panel_radio";    // no such entity: it is never sent out
+bool isLocal() { return !strcmp(s_sel, kLocalId); }
+#else
+bool isLocal() { return false; }
+#endif
+const NowPlaying &now() { return isLocal() ? s_m->npLoc : s_m->np; }
+const Favs &favs() { return isLocal() ? s_m->fvLoc : s_m->fv; }
+#if defined(SOUND_ENABLED)
+const Players &players() { return s_m->plAll; }
+#else
 const Players &players() { return s_m->pl; }
-const Favs &favs() { return s_m->fv; }
+#endif
 const char *selected() { return s_sel; }
 const char *deviceId() { return s_dev; }
 bool bridgeOnline() { return s_bridgeOnline; }
@@ -140,6 +154,7 @@ long ageS() {
 // Without a clock, or with one five minutes behind Home Assistant's, judge by
 // when the payload arrived instead - the rail board's rule.
 bool stale() {
+  if (s_m && isLocal()) return false;
   if (!s_m || !s_m->np.have) return true;
   long a;
   if (!clockAge(&a) || a < -300) return (millis() - s_rxMs) / 1000UL > (uint32_t)MEDIA_STALE_S;
@@ -149,6 +164,7 @@ bool stale() {
 // The player on screen gets the commands; before Home Assistant has named one,
 // the portal's choice.
 static const char *target() {
+  if (isLocal()) return s_sel;
   if (s_m && s_m->np.have && s_m->np.player[0]) return s_m->np.player;
   return s_sel;
 }
@@ -228,6 +244,111 @@ static void ensureTopics() {
                 s_subscribed ? "" : " - MQTT bus is full: subscription REFUSED");
 }
 
+// ── the panel's own radio ────────────────────────────────────────────────────
+#if defined(SOUND_ENABLED)
+static int      s_station   = 1;      // the last one heard, which PLAY starts
+static uint32_t s_tuneAtMs  = 0;      // it starts once the knob has rested: 0 = nothing waits
+static char     s_localId[16] = "";
+
+static void localNote(const char *name, bool ok) {
+  copyUtf8(s_cmdLast, sizeof(s_cmdLast), name);
+  s_cmdOk = ok; s_cmdMs = millis() | 1;
+  if (ok) s_cmdSent++; else s_cmdFailed++;
+}
+
+static void localTick(bool atOnce) {
+  static uint32_t last = 0;
+  if (!s_m || (!atOnce && millis() - last < 300)) return;
+  last = millis();
+  SoundRadio r;
+  soundRadio(&r);
+  if (s_tuneAtMs && (int32_t)(millis() - s_tuneAtMs) >= 0) {
+    s_tuneAtMs = 0;
+    String why;
+    const bool ok = soundTune(s_station, why);
+    localNote("tune", ok);
+    copyUtf8(s_m->npLoc.err, sizeof(s_m->npLoc.err), ok ? "" : "NO START");
+    soundRadio(&r);
+  }
+  if (!s_tuneAtMs && r.station) s_station = r.station;
+  if (s_station > r.stations) s_station = r.stations ? 1 : 0;
+  if (!s_station && r.stations) s_station = 1;
+
+  Players &a = s_m->plAll;
+  a = s_m->pl;
+  if (a.n > kMaxHome) a.n = kMaxHome;
+  memmove(&a.p[1], &a.p[0], a.n * sizeof(Player));
+  a.n++; a.have = true;
+  copyUtf8(a.p[0].id, sizeof(a.p[0].id), kLocalId);
+  copyUtf8(a.p[0].name, sizeof(a.p[0].name), "RADIO");
+  a.p[0].st = !r.on ? ST_IDLE : r.paused ? ST_PAUSED : ST_PLAYING;
+  if (!isLocal()) return;
+  copyUtf8(a.sel, sizeof(a.sel), kLocalId);
+
+  Favs &f = s_m->fvLoc;
+  f.have = true; f.ts = (uint32_t)time(nullptr); f.n = 0;
+  f.dropped = r.stations > kMaxFavs ? r.stations - kMaxFavs : 0;
+  char name[kNameLen];
+  for (int i = 1; i <= r.stations && f.n < kMaxFavs; i++) {
+    if (!soundStation(i, name, sizeof(name))) break;
+    snprintf(f.f[f.n].id, sizeof(f.f[f.n].id), "station:%d", i);
+    copyUtf8(f.f[f.n++].name, sizeof(f.f[0].name), name);
+  }
+  if (s_station) snprintf(s_localId, sizeof(s_localId), "station:%d", s_station); else s_localId[0] = 0;
+
+  NowPlaying &n = s_m->npLoc;
+  n.have = true; n.ts = f.ts; n.kind = K_RADIO; n.vol = (int8_t)r.volume; n.st = a.p[0].st;
+  copyUtf8(n.player, sizeof(n.player), kLocalId);
+  copyUtf8(n.name, sizeof(n.name), "RADIO");
+  copyUtf8(n.src, sizeof(n.src), "FM");
+  if (!soundStation(s_station, name, sizeof(name))) name[0] = 0;
+  const char *station = r.on && !s_tuneAtMs ? r.name : name;
+  const bool titled = r.on && !s_tuneAtMs && r.title[0];
+  if (titled && strcmp(n.title, r.title)) s_newTrackMs = millis() | 1;
+  copyUtf8(n.title, sizeof(n.title), titled ? r.title : station);
+  copyUtf8(n.artist, sizeof(n.artist), titled ? station : "");
+  copyUtf8(n.album, sizeof(n.album), r.on && r.silent ? "NO ANSWER" : (r.on && r.wait) || s_tuneAtMs ? "CONNECTING" : "");
+}
+
+static bool localCmd(const char *cmd) {
+  SoundRadio r;
+  soundRadio(&r);
+  const bool plays = r.on && !r.paused;
+  if (!strcmp(cmd, "next") || !strcmp(cmd, "prev")) {
+    if (!r.stations) return false;
+    s_station = (s_station - 1 + (*cmd == 'n' ? 1 : r.stations - 1)) % r.stations + 1;
+    s_tuneAtMs = (millis() + 700) | 1;               // several clicks, one station
+    localTick(true);
+    return true;
+  }
+  if (!strcmp(cmd, "pause") || (!strcmp(cmd, "toggle") && (plays || s_tuneAtMs))) {      // a live stream has nothing to keep: it stops
+    s_tuneAtMs = 0;
+    if (r.on) soundStop();
+    localNote(cmd, true);
+    return true;
+  }
+  if (plays) return true;
+  if (!s_station) return false;
+  s_tuneAtMs = millis() | 1;
+  localTick(true);
+  return true;
+}
+
+static bool localFav(const char *id) {
+  if (strncmp(id, "station:", 8)) return false;
+  s_station = atoi(id + 8);
+  s_tuneAtMs = millis() | 1;
+  localTick(true);
+  return true;
+}
+const char *localStation() { return s_localId; }
+#else
+static void localTick(bool) {}
+static bool localCmd(const char *) { return false; }
+static bool localFav(const char *) { return false; }
+const char *localStation() { return ""; }
+#endif
+
 // ── selection ───────────────────────────────────────────────────────────────
 static void loadSelection() {
   Preferences p;
@@ -240,7 +361,7 @@ static void loadSelection() {
     if (p.getString(NVS_PLAYER, buf, sizeof(buf)) && validPlayerId(buf)) {
       copyUtf8(s_sel, sizeof(s_sel), buf);
       copyUtf8(s_selSaved, sizeof(s_selSaved), buf);
-      s_selToSend = true;
+      s_selToSend = !isLocal();
     }
   }
   p.end();
@@ -262,7 +383,9 @@ bool setSelected(const char *id) {
     copyUtf8(s_sel, sizeof(s_sel), id);
     s_selDirtyAt = millis() | 1;
   }
-  s_selToSend = true;   // the same one again too: Home Assistant may have missed it
+  s_selToSend = !isLocal();   // the same one again too: Home Assistant may have missed it
+  s_volTarget = s_volSent = -1; s_stepPending = 0;      // what was turned for the one before
+  localTick(true);
   return true;
 }
 
@@ -275,7 +398,7 @@ static void selectionTick() {
   const uint32_t connects = mqttBusConnects();
   if (connects != s_seenConnects) {
     s_seenConnects = connects;
-    if (s_sel[0]) s_selToSend = true;
+    if (s_sel[0]) s_selToSend = !isLocal();
   }
   if (!up || !s_selToSend || !s_topics || !s_sel[0]) return;
   char body[96];
@@ -295,21 +418,25 @@ static bool publishCmd(const char *body, size_t n, const char *name) {
 }
 
 bool sendSimple(const char *cmd) {
+  if (isLocal()) return localCmd(cmd);
   char b[128];
   return publishCmd(b, cmdSimple(b, sizeof(b), cmd, target()), cmd);
 }
 
 bool sendMute(bool muted) {
+  if (isLocal()) return false;       // it has a volume, and no mute
   char b[128];
   return publishCmd(b, cmdMute(b, sizeof(b), target(), muted), "mute");
 }
 
 bool sendFav(const char *favId) {
+  if (isLocal()) return localFav(favId);
   char b[224];
   return publishCmd(b, cmdFav(b, sizeof(b), target(), favId), "play_fav");
 }
 
 bool sendVolStep(int step) {
+  if (isLocal()) { setVolume(volumeShown() + step); return true; }
   char b[128];
   return publishCmd(b, cmdInt(b, sizeof(b), "vol_step", target(), step), "vol_step");
 }
@@ -335,7 +462,7 @@ void nudgeVolume(int delta) {
 
 int volumeShown() {
   if (s_volTarget >= 0) return s_volTarget;
-  return (s_m && s_m->np.have) ? s_m->np.vol : -1;
+  return (s_m && now().have) ? now().vol : -1;
 }
 
 // At most one volume command every MEDIA_VOL_SEND_MS, however fast the knob
@@ -343,6 +470,13 @@ int volumeShown() {
 static void volumeTick() {
   const uint32_t ms = millis();
   const bool up  = mqttBusConnected();
+#if defined(SOUND_ENABLED)
+  if (isLocal()) {
+    if (s_volTarget >= 0 && s_volTarget != s_volSent) soundVolume(s_volSent = s_volTarget);
+    if (ms - s_volTouchMs > 1500) s_volTarget = s_volSent = -1;
+    return;
+  }
+#endif
   const bool due = !s_volSentMs || ms - s_volSentMs >= (uint32_t)MEDIA_VOL_SEND_MS;
   if (up && due && s_volTarget >= 0 && s_volTarget != s_volSent) {
     char b[128];
@@ -379,6 +513,7 @@ void mediaLoop() {
   saveSelection();
   selectionTick();
   volumeTick();
+  localTick(false);
   pageTick();
 }
 
@@ -410,7 +545,7 @@ void mediaStatusJson(JsonObject out) {
   if (s_cmdMs) c["agoMs"] = millis() - s_cmdMs;
   if (!s_m) return;
 
-  const NowPlaying &n = s_m->np;
+  const NowPlaying &n = now();
   const bool isStale = stale();
   JsonObject np = out["np"].to<JsonObject>();
   np["have"] = n.have;
@@ -434,7 +569,7 @@ void mediaStatusJson(JsonObject out) {
     if (ageS() >= 0) np["age"] = ageS();
   }
 
-  const Players &pl = s_m->pl;
+  const Players &pl = players();
   JsonObject jp = out["players"].to<JsonObject>();
   jp["have"] = pl.have;
   jp["sel"]  = (const char *)pl.sel;
@@ -448,7 +583,7 @@ void mediaStatusJson(JsonObject out) {
     o["st"]   = kStateKeys[pl.p[i].st < ST_COUNT ? pl.p[i].st : ST_UNAVAILABLE];
   }
 
-  const Favs &fv = s_m->fv;
+  const Favs &fv = favs();
   JsonObject jf = out["favs"].to<JsonObject>();
   jf["have"] = fv.have;
   jf["dropped"] = fv.dropped;
@@ -478,8 +613,8 @@ int mediaWebPost(JsonObjectConst in, const char **why) {
   if (!v.isNull()) {
     const char *id = v.is<const char *>() ? v.as<const char *>() : nullptr;
     if (!id || !validPlayerId(id)) { *why = "select must be a media_player entity id of at most 63 characters"; return 400; }
-    const Players &pl = s_m->pl;
-    bool listed = !pl.have || !pl.n;   // before any list arrives, any valid id: Home Assistant decides
+    const Players &pl = players();
+    bool listed = !s_m->pl.have || !s_m->pl.n;   // before any list arrives, any valid id: Home Assistant decides
     for (uint8_t i = 0; i < pl.n; i++) listed = listed || !strcmp(pl.p[i].id, id);
     if (!listed) { *why = "that player is not in Home Assistant's list"; return 409; }
     setSelected(id);                   // published from mediaLoop(), now or on connect
@@ -487,7 +622,7 @@ int mediaWebPost(JsonObjectConst in, const char **why) {
   }
 
   // Everything else is a command: it has to be able to go now.
-  if (!mqttBusConnected()) { *why = "MQTT is not connected: nothing was sent"; return 503; }
+  if (!isLocal() && !mqttBusConnected()) { *why = "MQTT is not connected: nothing was sent"; return 503; }
   if (!target()[0]) { *why = "Home Assistant follows no player yet"; return 409; }
 
   if (!(v = in["cmd"]).isNull()) {
@@ -521,7 +656,7 @@ int mediaWebPost(JsonObjectConst in, const char **why) {
   const char *id = v.is<const char *>() ? v.as<const char *>() : nullptr;
   if (!id || !validFavId(id)) { *why = "play_fav must be a favourite's id"; return 400; }
   bool listed = false;
-  for (uint8_t i = 0; i < s_m->fv.n; i++) listed = listed || !strcmp(s_m->fv.f[i].id, id);
+  for (uint8_t i = 0; i < favs().n; i++) listed = listed || !strcmp(favs().f[i].id, id);
   if (!listed) { *why = "not one of the favourites Home Assistant sent"; return 409; }
   if (!sendFav(id)) { *why = "not sent"; return 503; }
   return 200;

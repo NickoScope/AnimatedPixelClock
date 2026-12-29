@@ -16,7 +16,7 @@
 //     characters turned into spaces, broken sequences into '?';
 //   * ids from a closed alphabet: a player is media_player.<a-z 0-9 _>, a
 //     favourite is printable ASCII without quotes or backslashes;
-//   * at most kMaxPlayers players and kMaxFavs favourites; the rest dropped
+//   * at most kMaxHome players and kMaxFavs favourites; the rest dropped
 //     and counted.
 
 #include <ArduinoJson.h>
@@ -38,7 +38,8 @@ static const size_t   kArtistLen   = 96;
 static const size_t   kAlbumLen    = 96;
 static const size_t   kSrcLen      = 5;     // a tag of up to four capitals or digits: MA, HA, YA
 static const size_t   kErrLen      = 17;    // up to sixteen of A-Z 0-9 _
-static const uint8_t  kMaxPlayers  = 8;
+static const uint8_t  kMaxHome     = 8;     // from Home Assistant
+static const uint8_t  kMaxPlayers  = kMaxHome + 1;   // and the panel's own radio
 static const uint8_t  kMaxFavs     = 16;
 static const uint32_t kMaxSeconds  = 604800;   // position and duration: a week is not a track
 // src/mqtt/mqtt_bus.cpp's buffer holds the fixed header and the topic as well

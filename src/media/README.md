@@ -131,7 +131,9 @@ VIZ, PLAYER, OUT; a turn walks it and a click does what is lit. **VOL**, **FM** 
 volume band for 1.6 s after each change. FM (only for a player of Music
 Assistant, and only with favourites): the radio favourites on a dial, the one
 under the pointer starts once the knob rests 1.2 s (`SENT` or `NOT SENT` after).
-PLAYER: the players that answer now, the followed one with a green mark; the
+PLAYER: RADIO, the panel's own, first (FM is then the owner's stations, PREV and
+NEXT step through them, PLAY stops or starts; no broker needed, nothing of it is
+sent out), then the players that answer now, the followed one with a green mark; the
 click takes the one shown. When the followed player is gone, the first click
 brings PLAYER at once. VIZ goes to the visualizers: a turn
 changes them, a click comes back; they move to the panel's own sound. PREV and
