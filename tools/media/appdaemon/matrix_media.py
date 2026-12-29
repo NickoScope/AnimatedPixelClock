@@ -277,6 +277,10 @@ class MatrixMedia(hass.Hass):
             raise ValueError("matrix_media: players must list at least one media_player")
         default = a.get("default_player")
         self._followed = default if default in self._players else self._players[0]
+        # auto: every player of Music Assistant and every speaker with Alice that answers now joins the list by itself.
+        self._auto = bool(a.get("auto", False))
+        self._listed = list(self._players)
+        self._find_players()
         self._tags = {k: v for k, v in (a.get("tags") or {}).items() if valid_player(k) and TAG_RE.fullmatch(str(v))}
         self._entry = a.get("ma_config_entry_id")
         self._keepalive = max(15, int(a.get("keepalive", 60)))
@@ -305,8 +309,11 @@ class MatrixMedia(hass.Hass):
         self._mq.connect_async(a["mqtt_host"], int(a.get("mqtt_port", 1883)), 30)
         self._mq.loop_start()
 
-        for p in self._players:
-            self.listen_state(self._changed, p, attribute="all")
+        if self._auto:
+            self.listen_state(self._changed, "media_player", attribute="all")
+        else:
+            for p in self._players:
+                self.listen_state(self._changed, p, attribute="all")
         self.run_every(self._tick, "now", self._keepalive)
         self.log("media: %d players, following %s, device %s, favourites %s"
                  % (len(self._players), self._followed, device, "on" if self._entry else "off"))
@@ -374,6 +381,23 @@ class MatrixMedia(hass.Hass):
         self._mq.publish(self._t[leaf], data, qos=0, retain=retain)
 
     # ── Home Assistant to the panel ──────────────────────────────────────────
+    def _find_players(self):
+        """With auto: those that answer first - the listed ones, then the found ones - then the listed ones that do not."""
+        if not self._auto:
+            return
+        every = self.get_state("media_player", attribute="all") or {}
+        def here(e):
+            return map_state((every.get(e) or {}).get("state")) != "unavailable"
+        def ours(e):
+            return e.startswith("media_player.yandex_station") or "mass_player_type" in ((every.get(e) or {}).get("attributes") or {})
+        found = [e for e in sorted(every) if valid_player(e) and e not in self._listed and ours(e) and here(e)]
+        lst = [e for e in self._listed if here(e)] + found
+        lst += [e for e in self._listed if e not in lst]
+        lst = lst[:MAX_PLAYERS]
+        if self._followed not in lst:                 # the one on the screen never falls out of the list
+            lst[MAX_PLAYERS - 1:] = [self._followed]
+        self._players = lst
+
     def _changed(self, entity, attribute, old, new, *args, **kwargs):
         if entity == self._followed:
             self._want_state()
@@ -408,6 +432,7 @@ class MatrixMedia(hass.Hass):
 
     def _publish_players(self):
         with self._lock:
+            self._find_players()
             lst = []
             for p in self._players:
                 s = self.get_state(p, attribute="all") or {}
@@ -507,6 +532,8 @@ class MatrixMedia(hass.Hass):
             self.log("media: unknown command ignored", level="DEBUG")
 
     def _select(self, player):
+        with self._lock:
+            self._find_players()
         if not valid_player(player) or player not in self._players:
             self.log("media: the panel chose %s, which is not in players; still following %s"
                      % (player if valid_player(player) else "an invalid id", self._followed), level="WARNING")

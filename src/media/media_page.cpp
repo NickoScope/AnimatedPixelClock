@@ -11,18 +11,22 @@
 //   Olive Tree                                  FUN Radio
 //   0:56 ======------------------ 4:01          |   |   |   #   |   |
 //   VOL ==========---------- 50                 ====================
-//   CLICK: TUNE, VOLUME                        STARTS IN 0.8 S
+//   CLICK: CONTROLS                            STARTS IN 0.8 S
 //
 // Other screens: OFFLINE (no broker, or the app's will says offline), WAITING
 // (connected, nothing from Home Assistant yet), NO PLAYER (it follows none, or
 // the one it follows is unavailable), and STALE - the last state, dimmed, the
 // progress frozen, a red STALE tag and how long since the last update.
 //
-// The knob (docs/17 3.5): a click enters TUNE, the next VOLUME, the next leaves.
-// In TUNE rotation walks Music Assistant's radio favourites and the one under
-// the pointer starts once the knob has rested MEDIA_TUNE_REST_MS; without
-// favourites rotation is next / previous track. In VOLUME each detent is
-// MEDIA_VOL_STEP percent, coalesced in media_ha.cpp.
+// The knob: a click brings a row of controls to the bottom of the page - PREV,
+// PLAY or PAUSE, NEXT, VOL, FM, PLAYER, OUT. A turn walks it, a click does what
+// is lit. VOL, FM and PLAYER take the turn for themselves until the next click:
+// VOL is MEDIA_VOL_STEP percent a detent, coalesced in media_ha.cpp; FM walks
+// Music Assistant's radio favourites, and the one under the pointer starts once
+// the knob has rested MEDIA_TUNE_REST_MS (only for a player that can take them);
+// PLAYER walks the players of the home that answer now, Alice's speakers too,
+// and the click takes the one shown. With no player to command, PLAYER is the
+// first thing a click brings.
 //
 // Text: every string from Home Assistant is transliterated before it is drawn
 // (media_model.h), because the fonts are ASCII. tools/media/render.py reads
@@ -61,6 +65,7 @@ static const int16_t MP_Y_ALBUM     = 27;
 static const int16_t MP_Y_PROGRESS  = 37;    // bar on rows 38-40
 static const int16_t MP_Y_VOLUME    = 46;    // bar on rows 47-49
 static const int16_t MP_Y_HINT      = 57;
+static const int16_t MP_Y_BAR       = 55;    // the row of controls: rows 55-63
 static const int16_t MP_X_VOL_BAR   = 18;
 static const int16_t MP_VOL_BAR_W   = 60;
 static const int16_t MP_ICON_W      = 5;
@@ -112,14 +117,21 @@ static const char *const MP_W_LIVE     = "LIVE";
 static const char *const MP_W_TUNE     = "TUNE";
 static const char *const MP_W_MEDIA    = "MEDIA";
 static const char *const MP_W_FAVS     = "RADIO FAVOURITES";
+static const char *const MP_W_PLAYER   = "PLAYER";
+static const char *const MP_W_PLAYERS  = "PLAYERS AT HOME";
+static const char *const MP_W_NONE_ON  = "NONE ANSWERS";
+static const char *const MP_B_VOL      = "VOL";      // the words in the row of controls
+static const char *const MP_B_FM       = "FM";
+static const char *const MP_B_PLAYER   = "PLAYER";
+static const char *const MP_B_OUT      = "OUT";
 static const char *const MP_W_VOLUME   = "VOLUME";
 static const char *const MP_W_VOL      = "VOL";
 static const char *const MP_W_MUTED    = "MUTED";
 static const char *const MP_W_IDLE     = "Nothing playing";
 static const char *const MP_W_OFF      = "Player is off";
-static const char *const MP_H_BROWSE   = "CLICK: TUNE, VOLUME";
-static const char *const MP_H_TUNE     = "TURN: STATION  CLICK: VOLUME";
-static const char *const MP_H_TRACK    = "TURN: TRACK  CLICK: VOLUME";
+static const char *const MP_H_BROWSE   = "CLICK: CONTROLS";
+static const char *const MP_H_TUNE     = "TURN: STATION  CLICK: DONE";
+static const char *const MP_H_PLAYER   = "TURN: PLAYER  CLICK: TAKE";
 static const char *const MP_H_VOLUME   = "TURN: VOLUME  CLICK: DONE";
 static const char *const MP_H_STARTS   = "STARTS IN";
 static const char *const MP_H_SENT     = "SENT";
@@ -132,16 +144,15 @@ static const char *const MP_L_APP      = "HOME ASSISTANT APP";
 static const char *const MP_L_APP_OFF  = "SAYS IT IS OFFLINE";
 static const char *const MP_L_FOR_HA   = "FOR HOME ASSISTANT";
 static const char *const MP_L_NONE     = "HOME ASSISTANT FOLLOWS NONE";
-static const char *const MP_L_CHOOSE   = "CHOOSE ONE IN THE PORTAL";
+static const char *const MP_L_CHOOSE   = "CLICK TO CHOOSE ONE";
 static const char *const MP_L_UNAVAIL  = "UNAVAILABLE";
 static const char *const MP_L_DEV      = "DEV";
-static const char *const MP_T_STATION  = "TURN: STATION";   // the toasts
-static const char *const MP_T_TRACK    = "TURN: TRACK";
-static const char *const MP_T_VOLUME   = "TURN: VOLUME";
 static const char *const MP_T_PAGES    = "TURN: PAGES";
 
 // ── the knob ────────────────────────────────────────────────────────────────
-enum Mode : uint8_t { MODE_NONE = 0, MODE_TUNE, MODE_VOLUME };
+enum Mode : uint8_t { MODE_NONE = 0, MODE_BAR, MODE_TUNE, MODE_VOLUME, MODE_PLAYER };
+enum Control : uint8_t { C_PREV = 0, C_PLAY, C_NEXT, C_VOL, C_FM, C_PLAYER, C_OUT, C_COUNT };
+static uint8_t  s_bar         = C_PLAY;       // the control that is lit
 static uint8_t  s_mode        = MODE_NONE;
 static int16_t  s_tuneIdx     = 0;
 static char     s_tuneId[kFavIdLen]   = "";   // the favourite under the pointer, by id: the list may change
@@ -154,6 +165,7 @@ static int8_t   s_trackDir    = 0;
 static uint32_t s_trackSentMs = 0;
 static uint32_t s_trackShownMs = 0;
 static uint32_t s_overlayMs   = 0;
+static char     s_pickId[kPlayerIdLen] = "";   // the player under the pointer, by id: the list may change
 static bool     s_moving      = false;        // the last frame had something in motion
 
 static int16_t findFav(const Favs &f, const char *id) {
@@ -184,51 +196,101 @@ static void commitTune() {
   if (s_tuneOk) copyUtf8(s_playedId, sizeof(s_playedId), f.f[i].id);
 }
 
-bool mediaKnobClick(bool entered) {
-  if (!entered || s_mode == MODE_NONE) {
-    s_mode = MODE_TUNE;
-    if (ready()) syncTuneIndex(favs());
-    return true;
-  }
-  if (s_mode == MODE_TUNE) {
-    commitTune();                    // a click is a decision: no waiting for the rest
-    s_mode = MODE_VOLUME;
-    s_overlayMs = millis() | 1;
-    return true;
-  }
-  s_mode = MODE_NONE;
-  s_overlayMs = 0;
-  return false;
+// The players a turn can reach: those that answer, and the one followed now.
+static uint8_t pickList(uint8_t out[kMaxPlayers]) {
+  const Players &l = players();
+  uint8_t n = 0;
+  for (uint8_t i = 0; i < l.n; i++)
+    if (l.p[i].st != ST_UNAVAILABLE) out[n++] = i;
+  return n;
 }
 
-const char *mediaKnobHint() {
+static int16_t pickIndex(const uint8_t *list, uint8_t n) {
+  const Players &l = players();
+  for (uint8_t i = 0; i < n; i++)
+    if (!strcmp(l.p[list[i]].id, s_pickId)) return i;
+  return 0;
+}
+
+static void enterPicker() {
+  s_mode = MODE_PLAYER;
+  copyUtf8(s_pickId, sizeof(s_pickId), media::now().player);
+}
+
+static bool canTune() { return favs().n && !strcmp(media::now().src, "MA"); }      // favourites are Music Assistant's own
+static bool noPlayer() { return !media::now().player[0] || media::now().st == ST_UNAVAILABLE; }
+
+bool mediaKnobClick(bool entered) {
+  if (!ready()) { s_mode = MODE_NONE; return false; }
+  if (!entered || s_mode == MODE_NONE) {
+    s_bar = C_PLAY;
+    if (noPlayer()) enterPicker(); else s_mode = MODE_BAR;
+    return true;
+  }
   switch (s_mode) {
-  case MODE_TUNE:   return (ready() && favs().n) ? MP_T_STATION : MP_T_TRACK;
-  case MODE_VOLUME: return MP_T_VOLUME;
-  default:          return MP_T_PAGES;
+  case MODE_TUNE:
+    commitTune();                    // a click is a decision: no waiting for the rest
+    s_mode = MODE_BAR;
+    return true;
+  case MODE_VOLUME:
+    s_mode = MODE_BAR;
+    s_overlayMs = 0;
+    return true;
+  case MODE_PLAYER: {
+    uint8_t list[kMaxPlayers];
+    const uint8_t n = pickList(list);
+    if (!n) { s_mode = MODE_NONE; return false; }
+    setSelected(players().p[list[pickIndex(list, n)]].id);
+    s_bar = C_PLAY;
+    s_mode = MODE_BAR;
+    return true;
+  }
+  default: break;
+  }
+  if (noPlayer() && s_bar != C_OUT) { enterPicker(); return true; }
+  switch (s_bar) {
+  case C_PREV:   if (s_trackSteps > -5) s_trackSteps--; return true;
+  case C_NEXT:   if (s_trackSteps < 5) s_trackSteps++; return true;
+  case C_PLAY:   sendSimple("toggle"); return true;
+  case C_VOL:    s_mode = MODE_VOLUME; s_overlayMs = millis() | 1; return true;
+  case C_FM:     if (canTune()) { s_mode = MODE_TUNE; syncTuneIndex(favs()); } return true;
+  case C_PLAYER: enterPicker(); return true;
+  default:       s_mode = MODE_NONE; s_overlayMs = 0; return false;
   }
 }
+
+const char *mediaKnobHint() { return MP_T_PAGES; }
 
 void mediaKnob(int8_t d) {
-  if (!ready()) return;
+  if (!ready() || !d) return;
   const uint32_t ms = millis();
-  if (s_mode == MODE_VOLUME) {
+  switch (s_mode) {
+  case MODE_VOLUME:
     nudgeVolume(d * MEDIA_VOL_STEP);
     s_overlayMs = ms | 1;
     return;
+  case MODE_PLAYER: {
+    uint8_t list[kMaxPlayers];
+    const uint8_t n = pickList(list);
+    if (!n) return;
+    const int16_t i = (int16_t)((pickIndex(list, n) + (d > 0 ? 1 : n - 1)) % n);
+    copyUtf8(s_pickId, sizeof(s_pickId), players().p[list[i]].id);
+    return;
   }
-  s_mode = MODE_TUNE;
-  const Favs &f = favs();
-  if (f.n) {
+  case MODE_TUNE: {
+    const Favs &f = favs();
+    if (!f.n) { s_mode = MODE_BAR; return; }
     syncTuneIndex(f);
     s_tuneIdx = (int16_t)((s_tuneIdx + (d > 0 ? 1 : f.n - 1)) % f.n);
     copyUtf8(s_tuneId, sizeof(s_tuneId), f.f[s_tuneIdx].id);
     s_tuneMovedMs = ms | 1;
-  } else {
-    const int next = s_trackSteps + (d > 0 ? 1 : -1);
-    if (next >= -5 && next <= 5) s_trackSteps = (int8_t)next;
-    s_trackDir = d > 0 ? 1 : -1;
-    s_trackShownMs = ms | 1;
+    return;
+  }
+  default:
+    s_mode = MODE_BAR;
+    do s_bar = (uint8_t)((s_bar + (d > 0 ? 1 : C_COUNT - 1)) % C_COUNT);
+    while (s_bar == C_FM && !canTune());
+    return;
   }
 }
 
@@ -255,7 +317,7 @@ void media::pageTick() {
 static bool overlayOn(uint32_t ms) { return s_overlayMs && ms - s_overlayMs < (uint32_t)MEDIA_OVERLAY_MS; }
 
 uint8_t mediaRefreshHz() {
-  if (s_moving || s_tuneMovedMs || s_trackSteps || overlayOn(millis())) return 20;
+  if (s_mode != MODE_NONE || s_moving || s_tuneMovedMs || s_trackSteps || overlayOn(millis())) return 20;
   return 5;   // the clock and the progress: whole seconds
 }
 
@@ -437,6 +499,33 @@ static void drawVolumeRow(const NowPlaying &n) {
   if (n.err[0] && MP_X_RIGHT - textW(n.err) >= tx + textW(val) + MP_GAP) putRight(MP_X_RIGHT, top, n.err, col(MP_COL_RED));
 }
 
+// The row of controls on the bottom rows: the lit one is a filled box.
+static void drawBar() {
+  static const int16_t kX[C_COUNT] = {1, 15, 29, 43, 60, 73, 111};
+  static const int16_t kW[C_COUNT] = {13, 13, 13, 16, 12, 37, 16};
+  const bool playing = media::now().st == ST_PLAYING;
+  display.fillRect(0, MP_Y_BAR, 128, 64 - MP_Y_BAR, 0);
+  for (uint8_t i = 0; i < C_COUNT; i++) {
+    if (i == C_FM && !canTune()) continue;
+    const bool lit = i == s_bar;
+    const uint16_t c = lit ? 0 : col(i == C_PLAY ? MP_COL_WHITE : MP_COL_DIM);
+    if (lit) display.fillRect(kX[i], MP_Y_BAR, kW[i], 9, col(MP_COL_AMBER));
+    const int16_t x = kX[i] + 4, y = MP_Y_BAR + 2;
+    switch (i) {
+    case C_PREV: display.drawFastVLine(x, y, 5, c); display.fillTriangle(x + 4, y, x + 4, y + 4, x + 2, y + 2, c); break;
+    case C_NEXT: display.drawFastVLine(x + 4, y, 5, c); display.fillTriangle(x, y, x, y + 4, x + 2, y + 2, c); break;
+    case C_PLAY:
+      if (playing) { display.fillRect(x, y, 2, 5, c); display.fillRect(x + 3, y, 2, 5, c); }
+      else         display.fillTriangle(x + 1, y, x + 1, y + 4, x + 3, y + 2, c);
+      break;
+    default: {
+      const char *w = i == C_VOL ? MP_B_VOL : i == C_FM ? MP_B_FM : i == C_PLAYER ? MP_B_PLAYER : MP_B_OUT;
+      put(kX[i] + (kW[i] - textW(w)) / 2, y, w, c);
+    }
+    }
+  }
+}
+
 static void drawHint(uint32_t ms, bool isStale) {
   const int16_t top = MP_Y_HINT;
   if (isStale) {
@@ -449,11 +538,12 @@ static void drawHint(uint32_t ms, bool isStale) {
     put(MP_X_LEFT, top, t, display.color565(MP_COL_RED[0], MP_COL_RED[1], MP_COL_RED[2]));   // full level
     return;
   }
-  if (s_trackSteps || (s_trackShownMs && ms - s_trackShownMs < 1200)) {
+  if (s_mode != MODE_BAR && (s_trackSteps || (s_trackShownMs && ms - s_trackShownMs < 1200))) {
     put(MP_X_LEFT, top, s_trackDir > 0 ? MP_H_NEXT : MP_H_PREV, col(MP_COL_AMBER));
     return;
   }
-  const char *h = s_mode == MODE_VOLUME ? MP_H_VOLUME : (s_mode == MODE_TUNE ? (favs().n ? MP_H_TUNE : MP_H_TRACK) : MP_H_BROWSE);
+  if (s_mode == MODE_BAR) { drawBar(); return; }
+  const char *h = s_mode == MODE_VOLUME ? MP_H_VOLUME : MP_H_BROWSE;
   put(MP_X_LEFT, top, h, col(s_mode != MODE_NONE ? MP_COL_AMBER : MP_COL_DIM));
 }
 
@@ -545,6 +635,37 @@ static void drawTune(uint32_t ms) {
   }
 }
 
+// The players of the home, one under the other; the one taken now has a green dot.
+static void drawPlayers(uint32_t ms) {
+  s_level = 100;
+  uint8_t list[kMaxPlayers];
+  const uint8_t n = pickList(list);
+  const int16_t x = drawTag(0, MP_W_PLAYER, col(MP_COL_MUSIC)) + MP_GAP;
+  put(x, MP_Y_HEAD, MP_W_PLAYERS, col(MP_COL_DIM));
+  if (!n) { putBig((128 - bigW(MP_W_NONE_ON)) / 2, MP_Y_BIG, MP_W_NONE_ON, col(MP_COL_WHITE)); return; }
+  const int16_t i = pickIndex(list, n);
+  char buf[kNameLen];
+  snprintf(buf, sizeof(buf), "%d/%d", i + 1, n);
+  putRight(panelEnteredPage() ? MP_X_RIGHT_IN : MP_X_RIGHT, MP_Y_HEAD, buf, col(MP_COL_DIM));
+  const Players &l = players();
+  const int16_t tops[3] = {MP_Y_TUNE_PREV, MP_Y_TUNE_CUR, MP_Y_TUNE_NEXT};
+  for (int8_t k = -1; k <= 1; k++) {
+    if ((k < 0 && n < 2) || (k > 0 && n < 3)) continue;
+    const Player &p = l.p[list[(i + k + n) % n]];
+    const int16_t top = tops[k + 1];
+    translit(p.name, buf, sizeof(buf));
+    if (k) { fitCut(buf, MP_X_RIGHT - 6 - MP_X_TUNE_NAME); put(MP_X_TUNE_NAME, top, buf, col(MP_COL_DIM)); }
+    else   { drawBigLine(top, MP_X_TUNE_NAME, buf, col(MP_COL_AMBER), ms); putBig(MP_X_LEFT, top, ">", col(MP_COL_AMBER)); }
+    if (!strcmp(p.id, media::now().player)) {        // over the end of a long name, on black
+      display.fillRect(MP_X_RIGHT - 5, top, 128 - MP_X_RIGHT + 5, k ? 5 : 8, 0);
+      display.fillRect(MP_X_RIGHT - 3, top + (k ? 1 : 2), 3, 3, col(MP_COL_GREEN));
+    }
+  }
+  const uint8_t st = l.p[list[i]].st;
+  putCentre(MP_Y_DIAL + 2, st == ST_PLAYING ? "PLAYS NOW" : st == ST_PAUSED ? "PAUSED" : st == ST_OFF ? "OFF" : "QUIET", col(st == ST_PLAYING ? MP_COL_GREEN : MP_COL_DIM));
+  put(MP_X_LEFT, MP_Y_HINT, MP_H_PLAYER, col(MP_COL_DIM));
+}
+
 static void drawScreen(const char *big, const char *line1, const char *line2, time_t t, bool synced) {
   s_level = 100;
   drawTag(0, MP_W_MEDIA, col(MP_COL_DIM));
@@ -598,6 +719,7 @@ void mediaRender() {
   else if (haveBridge() && !bridgeOnline())    drawScreen(MP_W_OFFLINE, MP_L_APP, MP_L_APP_OFF, t, synced);
   else if (!media::now().have)                 drawScreen(MP_W_WAITING, MP_L_FOR_HA, "", t, synced);
   else if (s_mode == MODE_TUNE && favs().n)    drawTune(ms);
+  else if (s_mode == MODE_PLAYER)              drawPlayers(ms);
   else if (!media::now().player[0])            drawScreen(MP_W_NOPLAYER, MP_L_NONE, MP_L_CHOOSE, t, synced);
   else if (media::now().st == ST_UNAVAILABLE)  drawScreen(MP_W_NOPLAYER, media::now().name, MP_L_UNAVAIL, t, synced);
   else                                         drawNowPlaying(t, synced, ms);

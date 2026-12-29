@@ -90,6 +90,9 @@ Commands (`cmd`): `toggle` `play` `pause` `next` `prev`; `vol` with `value`
 itself uses the retained `select` topic, so the app learns the choice after
 its own restart). The app acts only on the player it follows and only if that
 player is in its `players` list.
+With `auto: true` the app adds by itself every Music Assistant player and every
+speaker with Alice (`media_player.yandex_station*`) that answers now; those that
+answer come first, eight in all, and the followed one never falls out.
 
 **Staleness.** The app sends `state` on real changes and again every 60 s.
 The panel calls it stale when `ts` is older than 150 s by its NTP clock (by
@@ -121,15 +124,17 @@ past `dur` (radio: a red LIVE), volume bar, a hint. Screens:
 | NO PLAYER | the app follows none, or the followed player is `unavailable` |
 | STALE | the last state at 45 % brightness, progress frozen, red STALE tag, `NO UPDATE FOR 7 MIN` |
 
-**Knob** (docs/17 3.5). Outside the page it browses pages as before. On the
-page a click enters **TUNE**: rotation walks the radio favourites on a dial and
-the one under the pointer starts once the knob rests 1.2 s (a countdown bar;
-`SENT` or `NOT SENT` after); with no favourites rotation is next / previous
-track, one command per 350 ms. The next click commits a pending station and
-enters **VOLUME**: 2 % a detent, with the volume band for 1.6 s after each
-change. The next click leaves. The 30 s idle timeout, the carousel and the
-portal also leave, committing a pending station. The page asks for 20 Hz while
-something moves, 5 Hz otherwise; carousel slot 20 s.
+**Knob.** Outside the page it browses pages as before. On the page a click
+brings a row of controls to the bottom rows: PREV, PLAY or PAUSE, NEXT, VOL, FM,
+PLAYER, OUT; a turn walks it and a click does what is lit. **VOL**, **FM** and
+**PLAYER** take the turn until the next click. VOL: 2 % a detent, with the
+volume band for 1.6 s after each change. FM (only for a player of Music
+Assistant, and only with favourites): the radio favourites on a dial, the one
+under the pointer starts once the knob rests 1.2 s (`SENT` or `NOT SENT` after).
+PLAYER: the players that answer now, the followed one with a green mark; the
+click takes the one shown. When the followed player is gone, the first click
+brings PLAYER at once. PREV and NEXT: one command per 350 ms. The 30 s idle
+timeout, the carousel and the portal also leave, committing a pending station.
 
 **Text.** The fonts are ASCII (Picopixel and the built-in 5x7). Every string
 from Home Assistant is transliterated before it is drawn:

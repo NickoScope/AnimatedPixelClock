@@ -62,11 +62,11 @@ void    mediaLoop();        // loop(): selection out, coalesced volume, the tune
 void    mediaRender();      // one frame; the caller has cleared the screen
 uint8_t mediaRefreshHz();   // what the page needs now: more while something moves
 
-// The knob inside the page (docs/17 3.5). A click walks TUNE -> VOLUME -> out;
+// The knob inside the page (docs/17 3.5). A click opens a row of controls (media_page.cpp);
 // mediaKnobClick() takes whether the page is entered now and returns whether
 // it stays entered. Rotation acts in the current mode.
 bool        mediaKnobClick(bool entered);
-const char *mediaKnobHint();        // the toast for the mode just entered
+const char *mediaKnobHint();        // the toast on leaving; inside, the page itself says what a turn does
 void        mediaKnob(int8_t delta);
 
 // ---- the web portal (src/web/web_panel.cpp, /api/media)

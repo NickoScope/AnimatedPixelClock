@@ -36,6 +36,8 @@ class FakeHass:
         self.logs.append((level, msg))
 
     def get_state(self, entity_id=None, attribute=None, default=None, **kwargs):
+        if entity_id == "media_player":
+            return json.loads(json.dumps(self.states))
         s = self.states.get(entity_id)
         if s is None:
             return None
@@ -338,6 +340,26 @@ class App(unittest.TestCase):
         a.handle(ROOT + "select", b"not json")
         a.handle(ROOT + "select", b'{"v":2,"player":"media_player.eversolo_dmp_a8"}')
         self.assertEqual(a._followed, "media_player.yandex_station_u00c533009fayb")
+
+    def test_auto_finds_the_players(self):
+        def st(state, name, ma=False):
+            return {"state": state, "attributes": {"friendly_name": name, **({"mass_player_type": "player"} if ma else {})}}
+        a = make(auto=True, players=["media_player.nickoscope32_audio_s3", "media_player.yandex_station_u00c533009fayb"])
+        a.states["media_player.yandex_station_u00c533009fayb"]["state"] = "unavailable"
+        a.states.update({"media_player.nickoscope_matrix": st("idle", "NickoScope-Matrix", True), "media_player.yandex_station_m0p": st("idle", "Мини 3 Про"),
+                         "media_player.yandex_station_gone": st("unavailable", "x"), "media_player.tv": st("on", "TV")})
+        self.assertEqual(a.listens, [("media_player", {"attribute": "all"})])
+        a._publish_players()
+        self.assertEqual([p["id"][13:] for p in last(a, "players")[0]["list"]],
+                         ["nickoscope32_audio_s3", "nickoscope_matrix", "yandex_station_m0p", "yandex_station_u00c533009fayb"])
+        a.handle(ROOT + "select", b'{"v":1,"player":"media_player.yandex_station_m0p"}')
+        self.assertEqual((a._followed, last(a, "state")[0]["src"]), ("media_player.yandex_station_m0p", "YA"))
+        a.states["media_player.yandex_station_m0p"]["state"] = "unavailable"
+        a._publish_players()
+        self.assertIn("media_player.yandex_station_m0p", a._players)      # followed: it stays, and says that it is away
+        a.handle(ROOT + "select", b'{"v":1,"player":"media_player.tv"}')
+        self.assertEqual(a._followed, "media_player.yandex_station_m0p")
+        a.terminate()
 
     def test_queue_hands_over(self):
         a = self.app

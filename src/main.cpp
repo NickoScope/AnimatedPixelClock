@@ -1294,10 +1294,10 @@ void loop() {
       }
 #endif
 #if defined(MEDIAPLAYER_ENABLED)
-      // Three stops where the other pages have two: TUNE, VOLUME, out.
+      // A row of controls: a turn walks it, a click does what is lit (media_page.cpp).
       if (ctrlPage == PAGE_MEDIA) {
         ctrlEntered = mediaKnobClick(ctrlEntered);
-        ctrlToast(mediaKnobHint());
+        if (!ctrlEntered) ctrlToast(mediaKnobHint());      // inside, the page says it itself, on the rows a toast would cover
         continue;
       }
 #endif

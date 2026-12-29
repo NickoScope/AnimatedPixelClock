@@ -19,6 +19,9 @@ matrix_media:
     - media_player.atom_voice_atom_speaker
     - media_player.yandex_station_u00c533009fayb
     - media_player.yandex_station_r1068ye002nbng
+  # And by itself: every Music Assistant player and every speaker with Alice
+  # that answers now, up to the same 8. Leave it out for the list above alone.
+  auto: true
   # Followed until the panel chooses; the panel's choice is retained and wins.
   default_player: media_player.nickoscope32_audio_s3
   # Music Assistant's config entry, for the radio favourites. An id, not a

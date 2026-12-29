@@ -184,6 +184,9 @@ void mqttBusBegin() {
   // a host nor a user there is no broker, and the panel says NO BROKER rather
   // than trying one it was never given.
   if (s_host.isEmpty() && !s_user.isEmpty()) s_host = MQTT_BUS_HOST_LEGACY;
+#if defined(AGENT_TEST_HOST)
+  if (s_host.isEmpty()) s_host = AGENT_TEST_HOST;     // the test build on a twin: a stand-in broker there
+#endif
   s_noBroker = s_host.isEmpty();
   if (s_noBroker) return;
 

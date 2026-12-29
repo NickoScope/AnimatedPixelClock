@@ -676,11 +676,12 @@ bool i2sOpen() {
 struct Audio {                                      // what only the task touches
   Session *now = nullptr, *then = nullptr, *say = nullptr;
   bool begun = false, starved = false, singing = false;
+  uint32_t sinceMs = 0;                             // when the stream was asked for
   void end(Session *&s) { if (s) { s->stop = true; drop(s); s = nullptr; } }
   void stopStream() { s_core->streamStop(); end(now); end(then); begun = false; s_paused = false; }
   bool begin() {
     if (!s_core->stream.open(&now->ring, now->fmt, now->rate, now->channels)) return false;
-    begun = false;
+    begun = false; sinceMs = millis();
     return true;
   }
   void order(Cmd &c) {
@@ -740,7 +741,7 @@ struct Audio {                                      // what only the task touche
 };
 
 void audioTask(void *) {
-  static Audio A;                                   // one task at a time; 20 bytes
+  static Audio A;                                   // one task at a time; 24 bytes
   int16_t *speaker = (int16_t *)heap_caps_malloc(SndCore::BLOCK * 4, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
   const bool up = speaker && i2sOpen();
   if (up) {
@@ -776,6 +777,7 @@ void audioTask(void *) {
         s_rate = s_core->stream.rate(); s_kbps = s_core->stream.kbps(); strlcpy(s_codecName, s_core->stream.codec(), sizeof s_codecName);
       }
       if (!s_core->silent()) s_lastMs = millis();
+      if (A.now && !A.begun && millis() - A.sinceMs < 20000) s_lastMs = millis();      // it has not come yet: do not leave before it does
       if (millis() - s_lastMs > kIdleMs) { std::lock_guard<std::mutex> g(s_lock); if (S->cmdIn == S->cmdOut) { s_wanted = false; break; } }
       i2s_write(kPort, speaker, SndCore::BLOCK * 4, &w, portMAX_DELAY);
     }
@@ -1048,7 +1050,7 @@ struct Ma : SlimHost {
     if (!ip) { const IPAddress a = ipOf(host); ip = (uint32_t)a[0] << 24 | a[1] << 16 | a[2] << 8 | a[3]; }   // 0: the server itself
     s->ip = ip;
     strlcpy(s->name, "Music Assistant", sizeof s->name);
-    pausedStart = !autostart;
+    pausedStart = !autostart; toldReady = false;
     const Hold mine(s);
     { std::lock_guard<std::mutex> g(s_lock);
       if (next && s_now && s_now->slim) { letGo(s_then); s_then = s; } else { forgetAll(); s_now = s; next = false; } }
@@ -1056,7 +1058,15 @@ struct Ma : SlimHost {
     startNet(s, tls, next);
     if (!hold) slimGo();
   }
-  bool pausedStart = false, isNext = false;
+  bool pausedStart = false, isNext = false, toldReady = false;
+  // A track that must not begin by itself waits for the server's word, and the server for ours that enough has come: STMl. Music
+  // Assistant begins every track so since 2.11.3 (28 December 2026); without it the panel stayed silent.
+  void readyLoop() {
+    if (!pausedStart || toldReady) return;
+    { std::lock_guard<std::mutex> g(s_lock); Session *s = latest(); if (!s || !s->live || !(s->ring.used() >= s->enough || (s->eof && s->got))) return; }
+    toldReady = true;
+    slim.ready();
+  }
   static IPAddress ipOf(const char *h) { IPAddress a; if (!a.fromString(h)) WiFi.hostByName(h, a); return a; }
   Session *latest() { return s_then && s_then->slim ? s_then : s_now && s_now->slim ? s_now : nullptr; }
   void slimFormat(SndFormat f, uint32_t rate, uint8_t ch) override { std::lock_guard<std::mutex> g(s_lock); if (Session *s = latest()) { s->fmt = f; s->rate = rate; s->channels = ch; } }
@@ -1138,6 +1148,7 @@ struct Ma : SlimHost {
     }
     if (fd >= 0 && millis() - rxMs > 35000) { close("сервер молчит"); return; }
     slim.tick();
+    readyLoop();
   }
   void event(Event e) {
     if (!up) return;

@@ -345,7 +345,7 @@ class Page:
             self.put(G["X_LEFT"], top, W["H_NEXT"] if self.sc.get("track_dir", 1) > 0 else W["H_PREV"], self.col("AMBER"))
             return
         m = self.mode()
-        h = W["H_VOLUME"] if m == "volume" else ((W["H_TUNE"] if self.favs() else W["H_TRACK"]) if m == "tune" else W["H_BROWSE"])
+        h = W["H_VOLUME"] if m == "volume" else W["H_BROWSE"]
         self.put(G["X_LEFT"], top, h, self.col("AMBER" if m != "none" else "DIM"))
 
     def now_playing(self):

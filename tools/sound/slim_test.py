@@ -38,6 +38,11 @@ async def main():
     ok(await until(lambda: c.current_url.endswith("a.mp3") and c.state.value == "playing", 14), "the next track by itself, MP3"); await asyncio.sleep(1.5)
     await c.stop(); ok(await until(lambda: c.state.value == "stopped"), "stopped"); await asyncio.sleep(.5)
     await c.play_url(u + "a.wav", "audio/wav;rate=44100;bitrate=16;channels=2", stream_threshold=64); ok(await until(lambda: c.state.value == "playing"), "PCM plays"); ok(await until(lambda: c.state.value == "stopped", 14), "and ends by itself")
+    # held back: as Music Assistant 2.11.3 does it. The player says that enough has come, only then the server lets it go.
+    await c.stop(); await until(lambda: c.state.value == "stopped"); ev.clear()
+    await c.play_url(u + "a.mp3", "audio/mpeg", stream_threshold=64, autostart=False)
+    ok(await until(lambda: any(t == EventType.PLAYER_BUFFER_READY for t, _ in ev), 10), "held back: it says when enough has come"); ok(c.state.value != "playing", "and does not begin by itself")
+    await c.unpause_at(c.jiffies + 500); ok(await until(lambda: c.state.value == "playing" and c.elapsed_seconds > .3), "and begins at the server's word"); await c.stop()
     if TWIN: await asyncio.to_thread(tell, op="set", maHost="")
     else: await p.wait()
     await s.stop()
