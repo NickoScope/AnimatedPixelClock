@@ -176,7 +176,7 @@ the network is busy, try again	сеть занята, попробуйте ещ�
 nothing has been checked	ничего не проверялось
 the skill is over 6000 bytes, the most one tool reply can hold	навык длиннее 6000 байт: столько помещается в один ответ инструмента
 a skill starts like this: ---, name: a name in Latin letters, description: when it is needed, ---, then the text	навык начинается так: ---, name: имя латиницей, description: когда он нужен, ---, а дальше текст
-the guide is over 98000 bytes	руководство длиннее 98000 байт
+the guide is over 100000 bytes	руководство длиннее 100000 байт
 answer received	ответ получен
 failed:	не вышло:
 # src/agent/agent.cpp

@@ -56,7 +56,7 @@ struct Skill { char name[25], about[220]; };
 // The guide (panel/PANEL.md) lies whole in the panel's memory: the agent reads this file and the owner edits it. A new
 // firmware puts what is new in it among the owner's lines (guide_merge.h); .sum remembers which lines were the firmware's.
 const char *const kGuide = "/agent/PANEL.md", *const kGuideSum = "/agent/PANEL.sum";
-const size_t kGuideMax = 98000;
+const size_t kGuideMax = 100000;
 std::atomic<bool> s_guideNew{true};                        // the next question takes it anew
 String guideText() {
   File o = LittleFS.exists(kGuide) ? LittleFS.open(kGuide, "r") : File();
@@ -412,7 +412,7 @@ void handle() {
     return reply(200, d);
   } else if (op == "guide") {                                // the agent's one guide, whole; an empty text: the firmware's again
     const char *text = in["text"] | "";
-    if (strlen(text) > kGuideMax) return refuse(400, "руководство длиннее 98000 байт");
+    if (strlen(text) > kGuideMax) return refuse(400, "руководство длиннее 100000 байт");
     if (!guideWrite(text[0] ? std::string(text) : std::string(kSkillGuide))) return refuse(500, "не записалось");
   } else if (op != "list") return refuse(400, "one of list, api, mcp, skill, guide, read, remove, try, tools, got");
   for (const char *k : {"apis", "mcp"}) {

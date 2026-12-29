@@ -127,7 +127,14 @@ void handle() {
 
 bool speakersPanel() { { std::lock_guard<std::mutex> g(s_lock); read(); } return s_panel.load(); }
 bool speakersSay(const char *text, const char *what, bool ask, String &said) {
-  if (!text || !text[0]) { said = "нечего говорить: пустой text"; return false; }
+  if (!text || !text[0]) {                            // the places, for the agent to choose from
+    std::lock_guard<std::mutex> g(s_lock);
+    read();
+    said = String("динамик панели (") + (s_panel ? "включён" : "выключен") + (soundCanSpeak() ? "" : ", голоса нет") + ")";
+    for (auto &x : s_all) if (x.joined) said += "; " + x.name + " (" + (x.kind == "alice" ? "Алиса" : "плеер") + (x.on ? ", включена" : ", выключена") + (here() && x.live ? "" : ", не на связи") + ")";
+    if (!here()) said += ". Мост Home Assistant не на связи";
+    return true;
+  }
   String want = what ? what : "", names, to, why; want.trim();
   const bool byName = want.length() > 0, ours = byName && String("динамик панели").indexOf(want) >= 0;
   bool alice = false, panel;

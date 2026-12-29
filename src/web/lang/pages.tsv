@@ -418,7 +418,7 @@ LEDs	Светодиодов
 LED zero is on the right: swap left and right	Нулевой светодиод справа: поменять лево и право
 Automatic light	Корпус сам
 Microphone	Микрофон
-The visualizer on the panel hears this microphone by itself.	Визуализатор на панели слышит этот микрофон сам.
+For recording and for questions aloud. The visualizer and the strip follow what the panel itself plays; they take the microphone only if it is chosen on the portal.	Нужен для записи и вопросов голосом. Визуализатор и лента слушают то, что играет сама панель; микрофон они берут, только если выбрать его на портале.
 Record 5 seconds	Записать 5 секунд
 First create a PIN on the “Agent” page	Сначала придумайте PIN на странице «Агент»
 Knob	Ручка
