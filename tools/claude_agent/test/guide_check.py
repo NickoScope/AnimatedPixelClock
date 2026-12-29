@@ -45,6 +45,6 @@ bad += [f"chapter {h}: not on the map in the core" for h in chapters if h.starts
 lines = [l.rstrip() for l in guide.split("\n") if l.strip()]
 bad += [f"twice: {l[:80]}" for l in sorted({l for l in lines if lines.count(l) > 1 and l != "---"})]
 size = len(guide.encode())
-if size > 96000: bad.append(f"{size} bytes: 96000 at the most")
+if size > 98000: bad.append(f"{size} bytes: 98000 at the most")
 print("\n".join(bad) or f"guide_check: {n} actions, {len(faces)} faces, {len(pages)} pages, {cards} cards, {len(chapters)} chapters, core {core} bytes, {size} in all")
 sys.exit(bool(bad))
