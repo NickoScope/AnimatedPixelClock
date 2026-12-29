@@ -12,10 +12,10 @@ translated by its pieces, so a piece is a line of its own, without the spaces at
 import gzip, pathlib, re, sys
 from html.parser import HTMLParser
 R = pathlib.Path(__file__).resolve().parents[2]; W = R / "src/web"; D = W / "lang"; OUT = W / "lang_js.h"
-OWN = ["src/agent/page.html", "src/agent/tasks.html", "src/agent/links.html", "src/sound/sound.html", "src/link/sense.html", "src/sdfiles/sd.html", "src/transit/transit.html", "src/home/home.html"]
+OWN = ["src/agent/page.html", "src/agent/tasks.html", "src/agent/links.html", "src/sound/sound.html", "src/link/sense.html", "src/sdfiles/sd.html", "src/transit/transit.html", "src/home/home.html", "src/itelex/telex.html"]
 PORTAL = ["src/web/web_pages.h", "src/web/web_panel_page.h", "src/web/web_panel_js.h", "src/fx3d/fx3d_page.h"]
 ANSWERS = ["src/sound/sound.cpp", "src/sound/voice_in.cpp", "src/sound/speakers.cpp", "src/link/sense.cpp", "src/link/link.cpp", "src/sdfiles/sd_files.cpp", "src/agent/errands.cpp", "src/agent/links.cpp", "src/agent/agent.cpp", "src/agent/panel/tasks.cpp",
-           "src/agent/panel/tasks_words.cpp", "src/agent/panel/links.cpp", "src/transit/transitions.cpp", "src/transit/tr_lua.cpp", "src/transit/shader.cpp", "src/home/home.cpp", "src/night/night_clock.cpp", "src/chimes/chimes_score.h", "src/sound/signals.h"]
+           "src/agent/panel/tasks_words.cpp", "src/agent/panel/links.cpp", "src/transit/transitions.cpp", "src/transit/tr_lua.cpp", "src/transit/shader.cpp", "src/home/home.cpp", "src/itelex/telex.cpp", "src/night/night_clock.cpp", "src/chimes/chimes_score.h", "src/sound/signals.h"]
 ENGLISH = ["src/web/web_panel.cpp", "src/web/web.cpp", "src/lua/lua_store.cpp", "src/lua/lua_effects.cpp", "src/sdfiles/sd_files.cpp", "src/agent/agent.cpp", "src/link/sense.cpp", "src/transit/transitions.cpp", "src/home/home.cpp"]      # their refusals are English
 CYR = re.compile("[А-Яа-яЁё]"); LAT = re.compile("[A-Za-z]{2}")
 norm = lambda s: re.sub(r"\s+", " ", s).strip()

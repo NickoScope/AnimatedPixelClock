@@ -1,0 +1,57 @@
+# /telex: telegrams between panels
+Telegraph	Телеграф
+Telegrams between panels. Each has a number of its own, and the receipt comes when the whole text already stands on the other side.	Телеграммы между панелями. У каждой свой номер, а квитанция приходит, когда весь текст уже показан на той стороне.
+Write	Написать
+To	Кому
+The line carries capitals only, up to 600 letters.	На линии только заглавные буквы, до 600 знаков.
+Send	Отправить
+First add somebody to the address book.	Сначала добавьте адресата в книгу.
+Telegrams	Телеграммы
+This panel	Эта панель
+Number	Номер
+The station is on	Станция включена
+Address book	Книга адресов
+Network address	Адрес в сети
+Add or change	Добавить или изменить
+Ready phrases	Готовые фразы
+They are chosen with the knob on the screen TELEX. One a line, up to eight.	Их выбирают ручкой на экране TELEX. По одной в строке, до восьми.
+Phrases	Фразы
+The panel did not answer	Панель не ответила
+The station is off.	Станция выключена.
+The station is on the line:	Станция на линии:
+, port	, порт
+The station waits for the network.	Станция ждёт сеть.
+Take the address out of the book?	Убрать адрес из книги?
+The line broke, this is the beginning of the telegram.	Связь оборвалась, это начало телеграммы.
+Read it	Прочитано
+Reply	Ответить
+Delete the telegram?	Удалить телеграмму?
+No telegrams yet.	Телеграмм пока нет.
+NEW	НОВАЯ
+RECEIVED	ПРИНЯТА
+QUEUED	В ОЧЕРЕДИ
+SENDING	ПЕРЕДАЕТСЯ
+DELIVERED	ДОСТАВЛЕНО
+NO RECEIPT	БЕЗ КВИТАНЦИИ
+NOT DELIVERED	НЕ ДОСТАВЛЕНО
+the telegraph is off: set the number and the name on the page /telex	телеграф выключен: номер и имя задают на странице /telex
+several names in the book are like this, give the number	таких имен в книге несколько, нужен номер
+nobody like this in the book	такого адресата нет в книге
+no text	нет текста
+the telegram is longer than 600 letters	телеграмма длиннее 600 знаков
+the box is full of unread ones	ящик полон непрочитанных
+the number has 3 to 9 figures	номер: от 3 до 9 цифр
+a name is needed	нужно имя
+first the number and the name	сначала номер и имя
+this is the number of this panel	это номер этой панели
+the address is four numbers with dots, for example 192.168.1.20	адрес: четыре числа через точку, например 192.168.1.20
+the port is 1 to 65535	порт: от 1 до 65535
+the book is full, 16 addresses	книга полна, 16 адресов
+a telegram is still on its way there	ему еще идет телеграмма
+The address is taken out	Адрес убран
+no such telegram	такой телеграммы нет
+it is being sent now	она сейчас передается
+The telegram is deleted	Телеграмма удалена
+nothing to repeat	повторять нечего
+The telegram is taken to be sent	Телеграмма принята к отправке
+Name	Имя

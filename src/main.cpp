@@ -158,6 +158,9 @@ enum CtrlPage : uint8_t {
 #if defined(XIAO_LINK_ENABLED)
   PAGE_CAMERA,                   // what the Sense sees: src/link/sense.h
 #endif
+#if defined(ITELEX_ENABLED)
+  PAGE_TELEX,                    // telegrams between panels: src/itelex
+#endif
   PAGE_COUNT
 };
 static uint8_t ctrlPage = PAGE_CLOCK;
@@ -197,6 +200,7 @@ int getOptimalRefreshRate();
 #include "flightboard/aero_direct.h"
 #include "mqtt/mqtt_bus.h"
 #include "cards/cards.h"
+#include "itelex/telex.h"
 #include "control/carousel.h"
 #include "health/black_box.h"
 #include "link/pipe.h"
@@ -343,6 +347,9 @@ int getOptimalRefreshRate() {
 #if defined(RAILBOARD_ENABLED)
   // The header clock shows seconds; the data itself changes every 20 s.
   if (ctrlPage == PAGE_RAILBOARD) return 5;
+#endif
+#if defined(ITELEX_ENABLED)
+  if (ctrlPage == PAGE_TELEX) return telexHz();
 #endif
 #if defined(XIAO_LINK_ENABLED)
   if (ctrlPage == PAGE_CAMERA) return 20;
@@ -623,6 +630,9 @@ void setup() {
 #if defined(TRANSIT_ENABLED)
   transitBegin();
 #endif
+#if defined(ITELEX_ENABLED)
+  telexBegin();
+#endif
 #if defined(HOME_ENABLED)
   homeBegin();
 #endif
@@ -740,6 +750,9 @@ static bool ctrlPageVisitable(uint8_t page) {
 #if defined(HOME_ENABLED)
   if (page == PAGE_VIZ) return homeVizVisited();     // always, or while music plays: /home
 #endif
+#if defined(ITELEX_ENABLED)
+  if (page == PAGE_TELEX) return telexVisited();     // the station has a number
+#endif
 #if defined(XIAO_LINK_ENABLED)
   if (page == PAGE_CAMERA) return senseScreenOn();   // switched on in /sense, and the camera is there
 #endif
@@ -790,6 +803,9 @@ static const char *ctrlPageName(uint8_t page) {
 #endif
 #if defined(HOME_ENABLED)
   if (page == PAGE_VIZ) return "VISUALIZER";
+#endif
+#if defined(ITELEX_ENABLED)
+  if (page == PAGE_TELEX) return "TELEX";
 #endif
 #if defined(XIAO_LINK_ENABLED)
   if (page == PAGE_CAMERA) return "CAMERA";
@@ -1333,6 +1349,13 @@ void loop() {
         continue;
       }
 #endif
+#if defined(ITELEX_ENABLED)
+      if (ctrlPage == PAGE_TELEX) {                    // the page says itself what a turn does
+        ctrlEntered = telexClick(ctrlEntered);
+        if (!ctrlEntered) ctrlToast("TURN: PAGES");
+        continue;
+      }
+#endif
       if (ctrlPageHasControls(ctrlPage)) {
         ctrlEntered = !ctrlEntered;
         ctrlToast(ctrlEntered ? ctrlEnterHint(ctrlPage) : "TURN: PAGES");
@@ -1371,6 +1394,9 @@ void loop() {
 #if defined(WORLDCLOCK_ENABLED)
     case PAGE_WORLDCLOCK:  wcKnob(d); break;
 #endif
+#if defined(ITELEX_ENABLED)
+    case PAGE_TELEX:       telexTurn(d); break;
+#endif
     default:               ctrlEntered = false; ctrlBrowse(d); break;
     }
   }
@@ -1389,6 +1415,9 @@ void loop() {
   if (bootActive()) carouselNote();
 #endif
   if (agentOnScreen()) carouselNote();
+#if defined(ITELEX_ENABLED)
+  if (ctrlPage == PAGE_TELEX && telexBusy()) carouselNote();     // not away from a telegram that is being written
+#endif
 #if defined(HOME_ENABLED)
   {
     // Music brings the visualizer and takes it away again. Not over the night, an answer, an alarm or a page the knob is inside.
@@ -1487,6 +1516,10 @@ void loop() {
   // showing means the page is already populated when you turn to it.
   mqttBusLoop();
   loopMark("mqtt");
+#if defined(ITELEX_ENABLED)
+  telexLoop();
+  loopMark("telex");
+#endif
 #endif
 #if defined(FLIGHTBOARD_ENABLED) && defined(FB_MQTT_ENABLED)
   fbMqttLoop();
@@ -1770,6 +1803,11 @@ void loop() {
 #if defined(NIGHT_CLOCK_ENABLED)
     if (night) {
       nightRender();
+    } else
+#endif
+#if defined(ITELEX_ENABLED)
+    if (ctrlPage == PAGE_TELEX) {
+      telexRender();
     } else
 #endif
 #if defined(XIAO_LINK_ENABLED)

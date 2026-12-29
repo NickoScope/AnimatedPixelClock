@@ -102,6 +102,7 @@
 #include "../flightboard/fb_settings.h"
 #include "../flightboard/flightboard.h"
 #include "../mqtt/mqtt_bus.h"
+#include "../itelex/telex.h"
 #include "../panel/panel.h"
 #include "../railboard/railboard.h"
 #if defined(RAILBOARD_DIRECT_ENABLED)
@@ -1739,6 +1740,9 @@ void panelWebBegin() {
   // large response like the portal's own, and refusing it costs nothing yet.
   routeGet("/api/lua/source", handleLuaSource);
 #endif
+#endif
+#if defined(ITELEX_ENABLED)
+  telexWebBegin();                     // /telex, /api/telex
 #endif
 #if defined(AGENT_ENABLED)
   agentWebBegin();                     // /agent, /api/agent

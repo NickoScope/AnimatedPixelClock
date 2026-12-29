@@ -1,0 +1,73 @@
+#pragma once
+// ============================================================
+// telex_call.h - one telegram over one call, either way. No socket and no Arduino here: tools/itelex/check_itelex.py
+// ============================================================
+// Who calls:                                      Who is called:
+//   dials, both say their Version                   asks WHO ARE YOU at once
+//   answers with its number and name                the first line, a number and a name, is the sender
+//   sends the text                                  shows it letter by letter; the count of the shown goes back
+//   all of it shown there: WHO ARE YOU?             answers with its number and name
+//   that is the receipt: DELIVERED, rings off       keeps the telegram
+// The words on the line are i-Telex (NickoScope-Telex, itx_session.h): a teleprinter of that network or a Minitel may be at the
+// other end too. A plain text caller, a phone, just types; its first line is taken for a sender only if it is one.
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+#include <itx_session.h>
+
+namespace telex {
+const size_t kText = 1200, kName = 40;               // bytes of a telegram; of a name
+const int    kShowPerS = 30;                          // letters a second on the screen
+enum End : uint8_t { NONE = 0, DELIVERED, NO_RECEIPT, OTHER, BUSY, LOST };      // the caller's: OTHER: another number has answered
+struct From { uint32_t number; char name[kName]; };
+
+// "10101 КУХНЯ": a number of 3 to 9 figures, then a name or nothing.
+bool parseWho(const char *line, size_t n, From &out);
+// What was received, taken apart: the sender's line off, empty lines off both ends. Returns the length of the text in out.
+size_t takeApart(const char *all, size_t n, From &from, char *out, size_t cap);
+// Capitals, as the line carries them, and what a telegram has no sign for left out. In place; never longer.
+size_t tidy(char *s);
+// The code of the line, MTK-2, has no sign for the letter Ч: it goes as the figure 4, as it did on paper. A 4 that touches a Russian
+// letter is read as Ч. In place; the length does not change by more than one byte a letter, cap is the room.
+void readable(char *s, size_t cap);
+
+class Call {
+ public:
+  typedef size_t (*Write)(void *ctx, const uint8_t *d, size_t n);
+  void start(bool caller, uint32_t number, const char *answerback, const char *text, Write w, void *ctx, uint32_t now);
+  void feed(const uint8_t *d, size_t n, uint32_t now) { s_.feed(d, n, now); }
+  void poll(uint32_t now);
+  void lineGone() { s_.transportClosed(); }
+  void drop() { s_.hangup("drop"); }
+  void flush() { s_.flushPending(); }
+  bool over() const { return s_.state() == itx::Session::State::Closed; }
+  bool unsent() const { return s_.outputPending(); }
+  bool caller() const { return caller_; }
+  bool typing() const { return s_.ascii(); }
+  End  end() const { return end_; }                   // the caller's result, when over()
+  bool whole() const { return whole_; }               // the called: he rang off himself
+  const char *got() const { return got_; }            // the called: all that came; the caller: the other's answerback
+  size_t gotN() const { return n_; }
+  size_t shown() const { return shownAt_; }           // bytes of got() that stand on the screen
+  int inFlight() const { return s_.inFlight(); }
+  size_t left() const { return outN_ - outAt_; }
+  uint8_t percent() const;                            // the caller: how much is out
+ private:
+  static size_t tWrite(void *c, const uint8_t *d, size_t n) { Call *t = (Call *)c; return t->w_(t->ctx_, d, n); }
+  static void tOpen(void *c, bool) { ((Call *)c)->open_ = true; }
+  static void tWru(void *c) { ((Call *)c)->asked_ = true; }
+  static void tChar(void *c, uint32_t cp);
+  static void tEnd(void *c, const char *why);
+  void finish(End e);
+  itx::Session s_;
+  Write w_ = nullptr; void *ctx_ = nullptr;
+  char back_[kName + 12];
+  char out_[kText + 8]; size_t outN_ = 0, outAt_ = 0;
+  char got_[kText + kName + 16]; size_t n_ = 0, shownAt_ = 0;
+  uint32_t number_ = 0, t0_ = 0, at_ = 0, showMs_ = 0, moveMs_ = 0;
+  uint8_t was_ = 0;
+  size_t seen_ = 0; uint32_t heard_ = 0;
+  bool caller_ = false, open_ = false, asked_ = false, wru_ = false, whole_ = false;
+  End end_ = NONE;
+};
+}  // namespace telex

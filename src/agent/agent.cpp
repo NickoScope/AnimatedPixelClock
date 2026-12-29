@@ -53,6 +53,7 @@
 #include "links.h"
 #include "../sound/sound.h"
 #include "../sound/speakers.h"
+#include "../itelex/telex.h"
 #include "../sound/voice_in.h"
 #include "mcp_send.h"
 #include "panel/links.h"
@@ -844,6 +845,21 @@ struct PanelWorld : World, Card, Photos, Device {
     out.put(said.c_str());
     return ok;
   }
+#if defined(ITELEX_ENABLED)
+  bool telex(Span in, Buf &out) override {
+    Buf a(pool), to(pool), text(pool);
+    json_str(json_get(in, "action"), a); json_str(json_get(in, "to"), to); json_str(json_get(in, "text"), text);
+    const Span v = json_get(in, "all");
+    const bool all = v.ok() && v.n == 4 && !memcmp(v.p, "true", 4), send = !strcmp(a.c_str(), "send");
+    String said = "панель занята";
+    bool ok = false;
+    if (send) job([&] { ok = telexSend(to.c_str(), text.c_str(), said); });
+    else job([&] { telexWords(all ? "all" : "", said); ok = true; });
+    out.put(said.c_str());
+    if (ok && !send) g_foreign = true;              // what others have written has been read
+    return ok;
+  }
+#endif
 #if defined(SOUND_ENABLED)
   bool sound(Span in, Buf &out) override {
     Buf a(pool), what(pool), more(pool);
