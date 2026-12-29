@@ -18,6 +18,7 @@
 #include "../network/network.h"
 #include "../panel/panel.h"
 #include "../sdfiles/sd_files.h"
+#include "../sound/sound.h"
 #include "../util/psram_json.h"
 #include "../web/web.h"
 #include "link.h"
@@ -363,7 +364,7 @@ void lightRead() {
 const char *kOwnDir = "/lights", *kOwnNow = "/sense_own";
 const int kOwnMost = 24;
 String s_ownName, s_ownCode;
-bool   s_ownHears = false, s_ownSees = false, s_micFor = false;      // s_micFor: what the strip shows now listens to the music
+bool   s_ownHears = false, s_ownSees = false, s_micFor = false, s_musicFor = false;      // what the strip shows now listens: to the microphone, or to what the panel plays
 lightcode::Program *program() {                 // PSRAM, 4 KB; for loop()
   static lightcode::Program *p = nullptr;
   if (!p) { void *m = ps(sizeof(lightcode::Program)); if (m) p = new (m) lightcode::Program(); }
@@ -474,6 +475,10 @@ void signalLight(uint32_t rgb, uint32_t ms) {
   s_event.on = true; s_event.code = ""; s_event.until = millis() + ms;
   s_event.l = {lights::BREATHE, (uint8_t)(rgb >> 16), (uint8_t)(rgb >> 8), (uint8_t)rgb, 0, 0, 0, (uint8_t)max<int>(s_light.bright, 40), 100, 15, 0};
 }
+void lightLoop();
+}  // namespace
+void senseMusic(const uint8_t *bands) { if (s_musicFor && linkPart("leds")) linkSay(lnk::LIGHT_MUSIC, bands, 32); }
+namespace {
 void lightLoop() {
   lightRead();
   static bool first = true;
@@ -489,7 +494,14 @@ void lightLoop() {
   else {
     const String *code;
     bool sees;
-    const lnk::Light l = lightNow(code, s_micFor, sees);
+    bool hears;
+    lnk::Light l = lightNow(code, hears, sees);
+    const bool byMic = audioMicChosen();
+    if (!byMic) l.order |= lnk::kNoMic;
+    s_micFor = hears && byMic; s_musicFor = hears && !byMic;
+#if defined(SOUND_ENABLED)
+    if (s_musicFor) { SoundLevels keepOn; soundLevels(keepOn); }        // asking keeps the analysis on: audioOwnFrame, then senseMusic
+#endif
     if (!s_lightMs || now - s_lightMs > 5000 || memcmp(&l, &sent, sizeof l)) {
       if (l.effect == lights::OWN) ownSay(*code);
       if (l.effect != sent.effect) envMs = 0;

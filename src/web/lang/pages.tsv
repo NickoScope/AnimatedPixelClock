@@ -684,12 +684,15 @@ could not make out any words	слов не разобрал
 The Anthropic key is not set. Enter it on the agent's page.	Ключ Anthropic не настроен. Впишите его на странице агента.
 The server did not accept the Anthropic key. Check it on the agent's page.	Сервер не принял ключ Anthropic. Проверьте его на странице агента.
 The model in the settings is no longer available.	Модель из настроек больше недоступна.
-Speakers with Alice	Колонки с Алисой
-The agent speaks through them of its own accord: reminders, timers, alarms and its messages. Tick one or several, then they speak together. A question asked aloud is answered by the speaker that was asked.	Через них агент говорит сам: напоминания, таймеры, будильники и его сообщения. Отметьте одну или несколько, тогда они скажут вместе. На вопрос голосом отвечает та колонка, которую спросили.
+Where the agent speaks	Где говорит агент
+Reminders, timers, alarms and the agent's messages. Tick one place or several, then they speak together. A question asked through Alice is answered by the speaker that was asked.	Напоминания, таймеры, будильники и сообщения агента. Отметьте одно место или несколько, тогда они скажут вместе. На вопрос, заданный через Алису, отвечает та колонка, которую спросили.
 Connect	Подключить
 Repeat the code	Повторить код
 connected	на связи
 not connected	не на связи
-The Home Assistant bridge is not connected: the speakers will appear once it answers.	Мост Home Assistant не на связи: колонки появятся, когда он ответит.
-No speakers in sight yet.	Колонок пока не видно.
+no voice yet	голоса пока нет
+Alice	Алиса
+the loudspeaker in the panel itself	динамик в самой панели
+Panel	Панель
+The Home Assistant bridge is not connected: the speakers and the players will appear once it answers.	Мост Home Assistant не на связи: колонки и плееры появятся, когда он ответит.
 The speaker is about to say four digits. Type them here:	Сейчас колонка скажет четыре цифры. Введите их:

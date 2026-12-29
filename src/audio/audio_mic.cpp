@@ -15,6 +15,9 @@
 #endif
 
 #include "audio_mic.h"
+#if defined(XIAO_LINK_ENABLED) && defined(AGENT_ENABLED)
+#include "../link/sense.h"
+#endif
 #include "../sound/sound.h"
 
 #include <driver/i2s.h>
@@ -153,7 +156,7 @@ bool micFeedsViz() {
   switch (sourceSetting()) {
     case AUDIO_SRC_PC: return false;
     case AUDIO_SRC_MIC: return true;
-    default: return !pcFresh();
+    default: return false;                    // the panel's own sound, or the PC's: never the room (the owner, 2026-12-29)
   }
 }
 
@@ -429,8 +432,10 @@ bool audioStartPending() {
          s_state == MIC_I2C_HELD || s_state == MIC_I2C_STALLED;
 }
 
+bool audioMicChosen() { return sourceSetting() == AUDIO_SRC_MIC; }
 static bool s_remote = false;                 // the Sense's microphone is there: the panel's own rest
 bool audioRemote(bool there) { s_remote = there; return micFeedsViz(); }
+static uint32_t s_ownMs = 0;                  // the panel itself sounded last
 static uint8_t s_far[32];
 static uint32_t s_farMs = 0;
 void audioRemotePacket(const uint8_t *p, int n) {
@@ -444,6 +449,10 @@ bool audioRemoteBands(uint8_t out[32]) {
 }
 
 void audioOwnFrame(const audiodsp::Frame &a, bool newPacket) {
+  s_ownMs = millis() | 1;
+#if defined(XIAO_LINK_ENABLED) && defined(AGENT_ENABLED)
+  if (newPacket) senseMusic(a.packet + 4);     // the strip dances to it too
+#endif
   if (newPacket) vizIngestMic(a.packet, audiodsp::kPacketLen);
 #if defined(VIZ_WOW_ENABLED)
   wow::VizFrame v;                            // styles 7-14 live on whole frames: from packets alone they stayed black
@@ -550,7 +559,8 @@ void audioInfoJson(JsonObject out) {
   const bool dspLive = have && millis() - s_lastActiveMs < kActiveHoldMs;
 
   const char *active = "none";
-  if (s_remote && micFeedsViz()) active = "sense";
+  if (s_ownMs && millis() - s_ownMs < 1500) active = "own";
+  else if (s_remote && micFeedsViz()) active = "sense";
   else if (micFeedsViz()) {
     if (s_state == MIC_OK) active = "mic";
   } else if (pcFresh()) {

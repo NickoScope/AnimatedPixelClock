@@ -25,6 +25,7 @@
 #include "signals.h"
 #include "slim.h"
 #include "sound_page.h"
+#include "speakers.h"
 #include "station_list.h"
 #include "voice_in.h"
 #include "../audio/audio_dsp.h"
@@ -1385,21 +1386,24 @@ static void stepAside() {
   post({STREAM_STOP, nullptr, 0, 0, {}});
 }
 
+static String s_lentUrl, s_lentKey;                  // Home Assistant's voice, under s_lock: speakers.h
 bool soundSay(const char *text, SoundBy by, String &why) {
   if (!allowed(by, why)) return false;
-  if (!C.sayUrl.length()) { why = "служба озвучки не настроена: адрес на странице /sound"; return false; }
+  String at = C.sayUrl, header = C.sayHeader, key = C.saySecret;
+  if (!at.length()) { std::lock_guard<std::mutex> g(s_lock); at = s_lentUrl; header = "X-Key"; key = s_lentKey; }
+  if (!at.length()) { why = "служба озвучки не настроена: адрес на странице /sound"; return false; }
   ns32_radio::Url u;
-  if (!ns32_radio::parse_url(C.sayUrl.c_str(), u)) { why = "адрес озвучки не подходит"; return false; }
+  if (!ns32_radio::parse_url(at.c_str(), u)) { why = "адрес озвучки не подходит"; return false; }
   JsonDocument d(psramJson());
   d["model"] = "tts-1"; d["input"] = text; d["response_format"] = "wav";
   if (C.sayVoice.length()) d["voice"] = C.sayVoice;
   String body; serializeJson(d, body);
   String r = String("POST ") + u.path.c_str() + " HTTP/1.0\r\nHost: " + u.host.c_str() + "\r\nContent-Type: application/json\r\nContent-Length: " + body.length() + "\r\nConnection: close\r\n";
-  if (C.sayHeader.length() && C.saySecret.length()) r += C.sayHeader + ": " + C.saySecret + "\r\n";
+  if (header.length() && key.length()) r += header + ": " + key + "\r\n";
   r += "\r\n" + body;
   Session *s = newSession(262144);
   if (!s) { why = "не хватило памяти"; return false; }
-  s->voice = true; s->url = psCopy(C.sayUrl.c_str()); s->request = psCopy(r.c_str());
+  s->voice = true; s->url = psCopy(at.c_str()); s->request = psCopy(r.c_str());
   // A second connection takes about 8 KB of internal RAM. Where that is not to be had, the station waits outside.
   if (s_onLine > 0 && dmaRoom() < 13000) {
     stepAside();
@@ -1703,7 +1707,15 @@ void soundHush(bool on) {
   if (!s_gone) post({HUSH, nullptr, 0, on, {}});
 }
 bool soundHearing(String &u, String &h, String &s) { u = C.hearUrl; h = C.hearHeader; s = C.hearSecret; return u.length() > 0; }
-bool soundHasVoice() { return C.sayUrl.length() > 0; }
+bool soundOwnVoice() { return C.sayUrl.length() > 0; }
+bool soundCanSpeak() { std::lock_guard<std::mutex> g(s_lock); return C.sayUrl.length() || s_lentUrl.length(); }
+void soundLend(const String &url, const String &key) { std::lock_guard<std::mutex> g(s_lock); if (key.indexOf('\n') < 0 && key.indexOf('\r') < 0) { s_lentUrl = url; s_lentKey = key; } }
+String soundPlayerName() { return C.name; }
+#if defined(AGENT_ENABLED)
+bool soundHasVoice() { return speakersPanel() && soundCanSpeak(); }
+#else
+bool soundHasVoice() { return soundOwnVoice(); }
+#endif
 void soundAnswer(const char *text) {
   if (!C.speak || !soundHasVoice() || !text[0] || !strcmp(text, ".")) return;
   String why;

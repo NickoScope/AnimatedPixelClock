@@ -6,10 +6,9 @@
  * companion sends; audioPoll() in loop() hands it to vizIngest(), so every
  * existing effect draws the room without knowing where the bytes came from.
  *
- * Source: settings.audioSource. Auto lets the PC's packets win while they keep
- * arriving and falls back to the microphones 1.5 s after they stop. PC ignores
- * the microphones; mic drops the PC's spectrum packets (its stats JSON is
- * untouched). -DAUDIO_MIC_ONLY fixes the source at mic.
+ * Source: settings.audioSource. Auto is what the panel itself plays (src/sound),
+ * and the PC's packets when they come: the microphones are never opened. PC the
+ * same; mic drops the PC's spectrum packets (its stats JSON is untouched). -DAUDIO_MIC_ONLY fixes the source at mic.
  *
  * Needs -DBOARD_WAVESHARE_RGB_MATRIX and PSRAM. docs/22 in the KB.
  */
@@ -49,6 +48,9 @@ void audioPoll(bool vizShown, bool vizSelected);
 // microphone may run - a first attempt that failed would be shut out before its
 // own retry came round.
 bool audioStartPending();
+
+// The owner has chosen the microphones for the pictures and the strip. false: only what the panel plays.
+bool audioMicChosen();
 
 // The capture task holds I2S0, which the loudspeaker (src/sound) needs too: one of the two at a time.
 bool audioI2sBusy();

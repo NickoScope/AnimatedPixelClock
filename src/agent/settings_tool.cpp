@@ -37,6 +37,18 @@ const char *vizName(int id) { for (const auto &v : kViz) if (v.id == id) return 
 const struct { const char *name; uint8_t key; } kPages[] = {{"world", PANEL_KEY_WORLD}, {"flights", PANEL_KEY_FLIGHTS}, {"trains", PANEL_KEY_TRAINS},
   {"yachts", PANEL_KEY_YACHTS}, {"cards", PANEL_KEY_CARDS}, {"lua", PANEL_KEY_LUA}, {"media", PANEL_KEY_MEDIA}, {"market", PANEL_KEY_MARKET}};
 
+}  // namespace
+// The knob inside the visualizer: the next style, its name for the toast. The flash is written once the hand rests: main.cpp.
+const char *vizTurn(int by) {
+  const int n = sizeof kViz / sizeof *kViz;
+  int at = 0;
+  for (int i = 0; i < n; i++) if (kViz[i].id == settings.vizStyle) at = i;
+  at = (at + by % n + n) % n;
+  settings.vizStyle = kViz[at].id;
+  vizNoteForced();                                    // shown in silence too, while it is being chosen
+  return kViz[at].name;
+}
+namespace {
 // Letters without their case, Russian too.
 String low(const String &s) {
   String o;

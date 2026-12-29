@@ -25,6 +25,7 @@
 #if !defined(AGENT_ENABLED)
 #error "XIAO_LINK_ENABLED needs AGENT_ENABLED: the camera is behind its PIN"
 #endif
+void senseMusic(const uint8_t *bands);           // 32 of what the panel plays, for the strip: audio_mic.cpp
 void senseTake(const lnk::Frame &f);              // from link.cpp: SHOT, PIECE, SOUND
 void senseLoop();
 void senseWants(bool cameraPage, bool visualizer);

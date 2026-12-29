@@ -1,4 +1,5 @@
 // See panel_lua.h.
+#include "../sound/sound.h"
 #include "panel_lua.h"
 
 #if defined(PANEL_LUA_ENABLED)
@@ -158,6 +159,18 @@ bool build(uint8_t t, JsonObject o, uint32_t &ageS) {
     static audiodsp::Frame *room = nullptr;                       // PSRAM: 800 B
     static uint32_t beats = 0;
     uint8_t far[32];
+#if defined(SOUND_ENABLED)
+    if (!audioMicChosen()) {                                      // what the panel plays, not the room
+      static float was = 0;
+      SoundLevels l;
+      if (!soundLevels(l)) return false;
+      JsonArray b = o["bands"].to<JsonArray>();
+      for (const float v : l.band) b.add(v);
+      o["bass"] = l.bass; o["mid"] = l.mid; o["treble"] = l.treble; o["beat"] = l.beat > .5f && was <= .5f;
+      was = l.beat;
+      return true;
+    }
+#endif
     if (audioRemoteBands(far)) {                                  // the microphone of the Sense: its bands, and from them the rest
       static float mean = 0;
       float s[3] = {0, 0, 0};

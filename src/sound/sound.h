@@ -58,6 +58,10 @@ bool soundForget(const char *name, String &why);                              //
 void soundLibrary(const char *path, const char *query, String &out);         // *  for the agent, in words
 void soundHush(bool on);                                                      // *  while somebody speaks to the panel
 bool soundHearing(String &url, String &header, String &secret);              //    the owner's recogniser of speech; false: none
+bool soundOwnVoice();                                                        // *  the owner has set a speech service of his own
+bool soundCanSpeak();                                                        // *  his, or the voice Home Assistant lends (speakers.h)
+void soundLend(const String &url, const String &key);                        //    that voice: only while nobody has set his own
+String soundPlayerName();                                                    //    what Music Assistant calls us
 bool soundHasVoice();                                                        // *  a speech service is set
 void soundAnswer(const char *text);                                          // *  the agent's answer, aloud if the owner chose so
 void soundBrief(String &out);                                                // *  one line for the agent

@@ -155,10 +155,10 @@ Runs until you stop it; returns to normal mode if the audio stream stops for 10s
 Keeps a small HH:MM in the corner over the bars.	Маленькое время ЧЧ:ММ в углу поверх столбиков.
 Sound source	Источник звука
 Source	Источник
-Auto: the PC stream when it arrives, the microphones otherwise	Авто: поток с ПК, когда он есть, иначе микрофоны
+What the panel plays, or the PC stream when it arrives	То, что играет сама панель, или поток с ПК, когда он есть
 PC companion only	Только приложение на ПК
-Microphones only	Только микрофоны
-Auto hands over to the microphones 1.5 s after the PC stream stops, and back as soon as it returns.	В режиме «Авто» микрофоны включаются через 1.5 с после остановки потока с ПК, а при его возвращении сразу уступают.
+Microphones	Микрофоны
+The visualizer, the pictures and the LED strip follow this sound. The microphones are used only when chosen here.	За этим звуком следуют визуализатор, картины и лента. Микрофоны работают, только если выбрать их здесь.
 Microphone gain (dB)	Усиление микрофонов (дБ)
 The codec's preamp, 0 to 37. Lower it if the panel reports clipping. Default 30.	Предусилитель кодека, от 0 до 37. Уменьшите, если панель сообщает о перегрузке. По умолчанию 30.
 Noise gate (dBFS)	Порог шума (dBFS)

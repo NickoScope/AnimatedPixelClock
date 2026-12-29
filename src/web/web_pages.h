@@ -532,8 +532,8 @@ static const char PAGE_HTML[] PROGMEM = R"PAGE(<!doctype html>
             <h2 class="card-title">Sound source</h2>
             <div class="field" id="audioSourceField">
               <label class="field-label" for="audioSource">Source</label>
-              <div class="select-wrap"><select name="audioSource" id="audioSource"><option value="0">Auto: the PC stream when it arrives, the microphones otherwise</option><option value="1">PC companion only</option><option value="2">Microphones only</option></select></div>
-              <p class="field-hint">Auto hands over to the microphones 1.5 s after the PC stream stops, and back as soon as it returns.</p>
+              <div class="select-wrap"><select name="audioSource" id="audioSource"><option value="0">What the panel plays, or the PC stream when it arrives</option><option value="1">PC companion only</option><option value="2">Microphones</option></select></div>
+              <p class="field-hint">The visualizer, the pictures and the LED strip follow this sound. The microphones are used only when chosen here.</p>
             </div>
             <div class="grid-2">
               <div class="field">

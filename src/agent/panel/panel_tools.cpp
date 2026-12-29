@@ -407,13 +407,14 @@ static const ToolDef TOOLS[] = {
       "signal: короткий звук поверх музыки. what: ding, message, done, question, error, warning, alarm, timer, morning, evening, welcome, bye, chime, win, lose, "
       "coin, rain, thunder, space, или свои ноты.\n"
       "say: произнести text вслух, если голос настроен. Обычный ответ хозяину панель озвучит сама, это не нужно.\n"
-      "alice: сказать text через колонки Яндекса, которые подключил хозяин. what: часть имени одной колонки, без него говорят все включённые; on true: после слов колонка слушает, "
-      "ответ придёт тебе следующим вопросом. Для вестей, которых хозяин просил, и для вопроса к нему; ночью только по его просьбе. Вопрос, заданный через Алису, она озвучит сама.\n"
+      "announce: объявить text там, где хозяин выбрал: колонки с Алисой, плееры Music Assistant, динамик панели. what: часть имени одной колонки, без него все включённые; "
+      "on true: после слов колонка с Алисой слушает, ответ придёт тебе следующим вопросом. Для вестей, которых хозяин просил, и для вопроса к нему; ночью только по его просьбе. "
+      "Ответ на вопрос, заданный через Алису, она прочитает сама.\n"
       "clock: часы с боем каждые 15, 30, 45 и 00 минут. what: westminster (Биг-Бен), kremlin, mayak, ship (рында), repeater, cuckoo, whittington, michael, trinity, canterbury, "
       "winchester, school, bbc, nhk; on: включить или выключить; loop: бить ли четверти; value: дать послушать сейчас, время ЧЧММ, например 1500.\n"
       "record: on true записать на карту то, что звучит, on false закончить.\n"
       "Включай звук, когда хозяин просит о музыке, звуке или голосе; без просьбы не шуми. Рисунок к ответу всё равно рисуй: музыка и картина вместе.",
-      "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"play\",\"library\",\"stop\",\"pause\",\"resume\",\"next\",\"prev\",\"volume\",\"look\",\"keep_station\",\"compose\",\"read\",\"signal\",\"say\",\"alice\",\"record\",\"clock\"]},"
+      "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"play\",\"library\",\"stop\",\"pause\",\"resume\",\"next\",\"prev\",\"volume\",\"look\",\"keep_station\",\"compose\",\"read\",\"signal\",\"say\",\"announce\",\"record\",\"clock\"]},"
       "\"what\":{\"type\":\"string\"},\"url\":{\"type\":\"string\"},\"path\":{\"type\":\"string\"},\"query\":{\"type\":\"string\"},\"shuffle\":{\"type\":\"boolean\"},\"value\":{\"type\":\"integer\"},"
       "\"notes\":{\"type\":\"string\"},\"save\":{\"type\":\"string\"},\"name\":{\"type\":\"string\"},\"loop\":{\"type\":\"boolean\"},\"text\":{\"type\":\"string\"},\"on\":{\"type\":\"boolean\"}},"
       "\"required\":[\"action\"],\"additionalProperties\":false}", 8, true, t_sound, false, false, Risk::Read, nullptr, false },

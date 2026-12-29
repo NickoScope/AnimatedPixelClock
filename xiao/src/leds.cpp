@@ -25,6 +25,8 @@ namespace {
 const rmt_channel_t kChannel = RMT_CHANNEL_0;
 lnk::Light s_light = {};
 lnk::LightEnv s_env = {255, 127, 0xFFFF, 0, {}};
+uint8_t s_bands[32] = {};                      // of what the panel plays: LIGHT_MUSIC
+volatile uint32_t s_bandsMs = 0;
 portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 volatile int s_ma = 0;
 volatile uint32_t s_spare = 0;                 // the least of its stack that was ever left
@@ -53,6 +55,16 @@ void show(const uint8_t *rgb, int n, bool asRgb) {
   for (int i = 0; i < n * 3; i += 3) { wire[i] = rgb[i + (asRgb ? 0 : 1)]; wire[i + 1] = rgb[i + (asRgb ? 1 : 0)]; wire[i + 2] = rgb[i + 2]; }
   rmt_write_sample(kChannel, wire, n * 3, false);
 }
+// What the strip dances to: the panel's own sound, and the microphone only where the panel allows it.
+bool musicBands(const lnk::Light &l, float *to) {
+  if (s_bandsMs && millis() - s_bandsMs < 300) {
+    portENTER_CRITICAL(&s_mux);
+    for (int i = 0; i < 32; i++) to[i] = s_bands[i] / 255.0f;
+    portEXIT_CRITICAL(&s_mux);
+    return true;
+  }
+  return !(l.order & lnk::kNoMic) && soundBands(to);
+}
 void work(void *) {
   static uint8_t rgb[lights::kMost * 3];
   static lights::Memory memory;
@@ -80,7 +92,7 @@ void work(void *) {
     if (L.effect != was) { was = L.effect; t0 = millis(); }
     if (L.effect == lights::OFF && !shown) { s_ma = 0; continue; }
     float bands[32];
-    const bool music = (lights::hears(L.effect) || L.effect == lights::OWN) && soundBands(bands);
+    const bool music = (lights::hears(L.effect) || L.effect == lights::OWN) && musicBands(L, bands);
     memset(rgb, 0, sizeof rgb);
     s_ma = lights::frame(memory, L, millis() - t0, music ? bands : nullptr, rgb, s_code[code], &env);
     const int n = constrain((int)L.count, 1, lights::kMost);
@@ -134,6 +146,13 @@ static void takeCode(const lnk::Frame &f) {
 }
 static void take(const lnk::Frame &f) {
   if (f.type == lnk::LIGHT_CODE) return takeCode(f);
+  if (f.type == lnk::LIGHT_MUSIC && f.n == 32) {
+    portENTER_CRITICAL(&s_mux);
+    memcpy(s_bands, f.data, 32);
+    portEXIT_CRITICAL(&s_mux);
+    s_bandsMs = millis() | 1;
+    return;
+  }
   if (f.type == lnk::LIGHT_ENV && f.n >= 5 && f.n <= sizeof(lnk::LightEnv)) {
     lnk::LightEnv e = {};
     memcpy(&e, f.data, f.n);

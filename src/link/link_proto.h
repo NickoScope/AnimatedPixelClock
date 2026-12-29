@@ -68,6 +68,7 @@ enum Type : uint8_t {
   PIPE_SET = 28,  // PipeSet, then the server's name: a connection for the panel. A state: said again every kOrderMs, or it is dropped
   PIPE_DATA = 29, // PipeAt, then up to kPiece bytes for the server
   PIPE_ASK = 30,  // PipeAt: the server's bytes from there on, please. Up to three at once
+  LIGHT_MUSIC = 31, // 32 bands of what the panel plays, 0..255, some 25 times a second while the strip shows an effect that hears
   LIGHT_ENV = 23,  // LightEnv: what the strip may follow: the picture on the screen, the hour, the air
 };
 const uint32_t kOrderMs = 2000, kOrderLostMs = 7000;
@@ -108,6 +109,7 @@ struct FwAsk   { uint32_t at; };
 struct FwEnd   { uint8_t ok; char why[40]; };
 // effect: lights.h; bright, speed 0..100; count: LEDs on the strip; order: 0 green first (WS2812B), 1 red first; 2 added: LED 0 is on the right.
 struct Light   { uint8_t effect, r, g, b, r2, g2, b2, bright, speed, count, order; };
+const uint8_t kNoMic = 4;       // in Light.order: the strip hears LIGHT_MUSIC only, not the microphone
 struct LightEnv { uint8_t air; int8_t temp; uint16_t minute; uint8_t n; uint8_t rgb[72]; };      // air 0..100, 255 unknown; temp 127 unknown; minute of the day; n columns of the screen
 struct LightCode { uint16_t sum; uint8_t part, parts; char text[180]; };                  // sum: of the whole text, crc16; the last piece is shorter
 // FACES follows a PHOTO with its id, a moment later: the faces in it, the surest first, none as well.

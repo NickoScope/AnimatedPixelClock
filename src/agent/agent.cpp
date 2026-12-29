@@ -52,7 +52,7 @@
 #include "panel_book.h"
 #include "links.h"
 #include "../sound/sound.h"
-#include "../sound/alice.h"
+#include "../sound/speakers.h"
 #include "../sound/voice_in.h"
 #include "mcp_send.h"
 #include "panel/links.h"
@@ -880,7 +880,7 @@ struct PanelWorld : World, Card, Photos, Device {
       if (ok && parts > 1) said = String("часть ") + k + " из " + parts + ": " + said.substring((k - 1) * most, min(k * most, len)); }
     else if (!strcmp(op, "signal")) { take("what"); if (!what.size()) take("notes"); ok = soundSignal(what.c_str(), SOUND_OWNER, why); }
     else if (!strcmp(op, "say")) { take("text"); ok = soundSay(what.c_str(), SOUND_OWNER, why); }
-    else if (!strcmp(op, "alice")) { take("text"); json_str(json_get(in, "what"), more); ok = aliceSay(what.c_str(), more.c_str(), yes("on"), said); why = said; }
+    else if (!strcmp(op, "announce")) { take("text"); json_str(json_get(in, "what"), more); ok = speakersSay(what.c_str(), more.c_str(), yes("on"), said); why = said; }
     else if (!strcmp(op, "clock")) {
       take("what"); const Span on = json_get(in, "on"), qs = json_get(in, "loop");
       const int hm = json_int(json_get(in, "value"), -1);
@@ -1213,6 +1213,7 @@ size_t quickText(const char *text, const Around &a, char *out, size_t cap, bool 
   if (k) { last = text; lastMs = millis(); }
   return k;
 }
+uint16_t s_elsewhere = 0;                        // this question's answer is read aloud elsewhere
 uint16_t ask(const char *text, bool screen, uint32_t session, bool byClock = false) {
   AskRequest *r = (AskRequest *)heap_caps_calloc(1, sizeof(AskRequest), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   Around *a = (Around *)psAlloc(sizeof(Around));
@@ -1499,7 +1500,7 @@ void showAnswer(uint16_t id) {
   }
   keepLast(id, scene, n, have ? row->text : "");
 #if defined(SOUND_ENABLED)
-  if (have && id != s_dismissed && row->code == Code::Ok) soundAnswer(row->text);      // aloud, if the owner wants it so
+  if (have && id != s_dismissed && row->code == Code::Ok && id != s_elsewhere) soundAnswer(row->text);      // aloud, if the owner wants it so
 #endif
 #if defined(XIAO_LINK_ENABLED)
   if (have && row->code != Code::Ok) senseSignal(SIGNAL_ERROR);
@@ -1672,6 +1673,7 @@ void handlePost() {
     if (strlen(q) > sizeof(AskRequest::text) - 1) return refuse(400, "the question is too long");
     const uint16_t id = ask(q, in["screen"] | true, in["session"] | 1u);
     if (!id) return refuse(503, "the queue is full or the question is empty");
+    if (!(in["aloud"] | true)) s_elsewhere = id;            // a speaker with Alice has asked it and reads the answer itself
     d["id"] = id;
   } else if (in["state"].is<int>()) {
     Board::Row *row = (Board::Row *)psAlloc(sizeof(Board::Row));
@@ -1933,7 +1935,7 @@ void agentWebBegin() {
   linksWebBegin();
 #if defined(SOUND_ENABLED)
   soundWebBegin();
-  aliceWebBegin();
+  speakersWebBegin();
 #endif
   server.on("/A", HTTP_GET, page);             // as the QR code spells it
 }

@@ -660,6 +660,10 @@ void setup() {
 // then the cards. A click selects: on a page with controls of its own it
 // enters, rotation then acts inside, and another click comes back out.
 static bool     ctrlEntered = false;
+#if defined(HOME_ENABLED) && defined(AGENT_ENABLED)
+const char *vizTurn(int by);                 // settings_tool.cpp
+static uint32_t s_vizSaveMs = 0;             // the style was turned: written when the knob rests
+#endif
 static uint32_t ctrlLastEventMs = 0;
 static const uint32_t CTRL_ENTER_TIMEOUT_MS = 30000;   // walk away and it browses again
 
@@ -690,6 +694,9 @@ static void wcKnob(int8_t d) {
 static bool ctrlPageHasControls(uint8_t page) {
 #if defined(AGENT_ENABLED)
   if (page == PAGE_PHOTO) return true;
+#endif
+#if defined(HOME_ENABLED) && defined(AGENT_ENABLED)
+  if (page == PAGE_VIZ) return true;                                      // its style
 #endif
 #if defined(FLIGHTBOARD_ENABLED)
   if (page == PAGE_FLIGHTBOARD) return true;
@@ -795,6 +802,9 @@ static const char *ctrlPageName(uint8_t page) {
 static const char *ctrlEnterHint(uint8_t page) {
 #if defined(AGENT_ENABLED)
   if (page == PAGE_PHOTO) return "TURN: ZOOM";
+#endif
+#if defined(HOME_ENABLED) && defined(AGENT_ENABLED)
+  if (page == PAGE_VIZ) return "TURN: STYLE";
 #endif
 #if defined(FLIGHTBOARD_ENABLED)
   if (page == PAGE_FLIGHTBOARD) return "TURN: AIRPORT";
@@ -1310,6 +1320,9 @@ void loop() {
 #if defined(AGENT_ENABLED)
     case PAGE_PHOTO:       photoViewZoom(d); break;
 #endif
+#if defined(HOME_ENABLED) && defined(AGENT_ENABLED)
+    case PAGE_VIZ:         ctrlToast(vizTurn(d)); s_vizSaveMs = millis() | 1; break;
+#endif
 #if defined(FLIGHTBOARD_ENABLED)
     case PAGE_FLIGHTBOARD: fbKnob(d); break;
 #endif
@@ -1337,6 +1350,9 @@ void loop() {
   loopMark("sound");
 #endif
   agentLoop();               // before the carousel: an answer on the screen holds it
+#if defined(HOME_ENABLED) && defined(AGENT_ENABLED)
+  if (s_vizSaveMs && millis() - s_vizSaveMs > 3000) { s_vizSaveMs = 0; saveSettings(); }
+#endif
 #if defined(CAROUSEL_ENABLED)
 #if defined(BOOT_SCREEN_ENABLED)
   if (bootActive()) carouselNote();

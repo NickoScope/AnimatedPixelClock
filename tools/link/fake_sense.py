@@ -93,7 +93,7 @@ def faces():
         out += struct.pack("<4hBB", 100 + 300 * k, 200, 350 + 300 * k, 600, 97, 0) + struct.pack("<512b", *(max(-127, min(127, v + random.randint(-40, 40))) for v in base))
     return out
 light = code = had = b""
-envs = 0
+envs = music = loud = 0; heard = time.time()
 seen = bytearray()                              # what went to servers: FAKE_SEEN keeps it, to look for a key in it
 t0, said, told, shot, orders = time.time(), 0, 0, None, []
 while time.time() - t0 < secs:
@@ -145,6 +145,9 @@ while time.time() - t0 < secs:
                 if d[2] == 0: code = b""
                 code += d[4:]
                 if d[2] + 1 == d[3] and code != had: had = code; print(f"{now - t0:6.1f} the strip's program: {code.decode()!r}", flush=True)
+            elif t == 31:                                          # what the panel plays, for the strip
+                music += 1; loud = max(loud, *d)
+                if now - heard > 3: print(f"{now - t0:6.1f} music for the strip: {music} frames, the loudest band {loud}", flush=True); heard, music, loud = now, 0, 0
             elif t == 21: light != d and print(f"{now - t0:6.1f} the strip: {struct.unpack('<11B', d)}", flush=True); light = d
             elif t == 24 and lose:
                 i, on = d[0], d[1]

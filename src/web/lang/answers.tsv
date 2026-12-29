@@ -437,7 +437,7 @@ Coin	Монетка
 Drops	Капли
 Thunder	Гром
 Space	Космос
-# src/sound/alice.cpp
+# src/sound/speakers.cpp
 the Home Assistant bridge is not connected	мост Home Assistant не на связи
 this speaker is not connected	эта колонка не на связи
 the code is out of date, start connecting again	код устарел, начните подключение снова
