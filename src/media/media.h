@@ -80,8 +80,15 @@ int  mediaWebPost(JsonObjectConst in, const char **why);
 // ---- shared by media_ha.cpp and media_page.cpp
 namespace media {
 bool  ready();                      // the model has its memory; false: every accessor below is off limits
-// The panel's own radio is a player for the portal's list; on the page it is the button RADIO: its state, its stations in place of the favourites and
+// The panel's own radio is a player for the portal's list; on the page its stations are in SOURCES: its state, its stations in place of the favourites and
 // its commands never leave the panel, so it needs neither the broker nor Home Assistant.
+// What can be listened to, in one list: the panel's own stations, then Music Assistant's radio favourites when the player
+// Home Assistant follows is one of Music Assistant's.
+static const uint8_t kMaxSources = 32;
+struct Source  { char id[kFavIdLen]; char name[kNameLen]; bool local; };
+struct Sources { uint8_t n; Source s[kMaxSources]; };
+const Sources &sources();
+bool  sendSource(const char *id);   // a station: the panel's radio takes over; a favourite: the player of the home gets it
 bool  isLocal();                    // it is the one on the screen
 bool  hasLocal();
 bool  localId(const char *id);

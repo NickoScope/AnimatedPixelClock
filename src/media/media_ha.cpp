@@ -67,6 +67,7 @@ class MediaJsonAllocator : public ArduinoJson::Allocator {
 static MediaJsonAllocator s_alloc;
 
 struct Model {
+  Sources    src;
   NowPlaying npLoc;            // the panel's own radio, and the lists the page sees
   Players    plAll;
   Favs       fvLoc;
@@ -133,6 +134,7 @@ bool isLocal() { return false; }
 #endif
 const NowPlaying &now() { return isLocal() ? s_m->npLoc : s_m->np; }
 const Favs &favs() { return isLocal() ? s_m->fvLoc : s_m->fv; }
+const Sources &sources() { return s_m->src; }
 #if defined(SOUND_ENABLED)
 const Players &players() { return s_m->plAll; }
 #else
@@ -291,8 +293,6 @@ static void localTick(bool atOnce) {
   copyUtf8(a.p[0].id, sizeof(a.p[0].id), kLocalId);
   copyUtf8(a.p[0].name, sizeof(a.p[0].name), "RADIO");
   a.p[0].st = !r.on ? ST_IDLE : r.paused ? ST_PAUSED : ST_PLAYING;
-  if (!isLocal()) return;
-  copyUtf8(a.sel, sizeof(a.sel), kLocalId);
 
   Favs &f = s_m->fvLoc;
   f.have = true; f.ts = (uint32_t)time(nullptr); f.n = 0;
@@ -304,6 +304,8 @@ static void localTick(bool atOnce) {
     copyUtf8(f.f[f.n++].name, sizeof(f.f[0].name), name);
   }
   if (s_station) snprintf(s_localId, sizeof(s_localId), "station:%d", s_station); else s_localId[0] = 0;
+  if (!isLocal()) return;
+  copyUtf8(a.sel, sizeof(a.sel), kLocalId);
 
   NowPlaying &n = s_m->npLoc;
   n.have = true; n.ts = f.ts; n.kind = K_RADIO; n.vol = (int8_t)r.volume; n.st = a.p[0].st;
@@ -454,6 +456,34 @@ bool sendFav(const char *favId) {
   return publishCmd(b, cmdFav(b, sizeof(b), target(), favId), "play_fav");
 }
 
+bool sendSource(const char *id) {
+  if (!s_m) return false;
+  if (!strncmp(id, "station:", 8)) { useLocal(); return localFav(id); }
+  const NowPlaying &h = s_m->np;
+  if (!h.have || !h.player[0]) return false;
+  if (isLocal()) { localCmd("pause"); setSelected(h.player); }      // the radio gives way to the player of the home
+  char b[224];
+  return publishCmd(b, cmdFav(b, sizeof(b), h.player, id), "play_fav");
+}
+
+static void sourcesTick() {
+  static uint32_t last = 0;
+  if (!s_m || millis() - last < 300) return;
+  last = millis();
+  Sources &o = s_m->src;
+  o.n = 0;
+  auto add = [&o](const Favs &f, bool local) {
+    for (uint8_t i = 0; i < f.n && o.n < kMaxSources; i++) {
+      copyUtf8(o.s[o.n].id, sizeof(o.s[0].id), f.f[i].id);
+      copyUtf8(o.s[o.n].name, sizeof(o.s[0].name), f.f[i].name);
+      o.s[o.n++].local = local;
+    }
+  };
+  if (hasLocal()) add(s_m->fvLoc, true);
+  const NowPlaying &h = s_m->np;
+  if (bridgeReach() && s_bridgeOnline && h.have && !strcmp(h.src, "MA") && h.st != ST_UNAVAILABLE) add(s_m->fv, false);
+}
+
 bool sendVolStep(int step) {
   if (isLocal()) { setVolume(volumeShown() + step); return true; }
   char b[128];
@@ -533,6 +563,7 @@ void mediaLoop() {
   selectionTick();
   volumeTick();
   localTick(false);
+  sourcesTick();
   songTick();
   pageTick();
 }

@@ -126,16 +126,19 @@ past `dur` (radio: a red LIVE), volume bar, a hint. Screens:
 
 **Knob.** Outside the page it browses pages as before. On the page a click
 brings a row of controls to the bottom rows: PREV, PLAY or PAUSE, NEXT, the
-volume, RADIO, VIZ, PIC, PLAYER, out; a turn walks it and a click does what is
-lit. The volume, RADIO and PLAYER take the turn until the next click. Volume:
-2 % a detent. RADIO: the panel's own radio with the owner's stations, the one
-under the pointer starts once the knob rests 1.2 s; it needs no broker and
-nothing of it is sent out, and PREV and NEXT step through the stations. VIZ goes
-to the visualizers: a turn changes them, a click comes back; they move to the
-panel's own sound. PIC: the next look. PLAYER: the players that answer now, the
-followed one with a green mark; the click takes the one shown. PREV and NEXT:
-one command per 350 ms. The 30 s idle timeout, the carousel and the portal also
-leave, committing a pending station.
+volume, SOURCES, VIZ, PIC, PLAYER, out; a turn walks it and a click does what is
+lit. The volume, SOURCES and PLAYER take the turn until the next click. Volume:
+2 % a detent. SOURCES: one list (`sources()`, at most 32) of the panel's own
+stations and, when the player Home Assistant follows is Music Assistant's, of
+its radio favourites; the head says which the pointer is on. The one under the
+pointer starts once the knob rests 1.2 s: a station on the panel's own radio,
+which needs no broker and sends nothing out, a favourite on that player, the
+radio giving way. With the radio on, PREV and NEXT step through its stations.
+VIZ goes to the visualizers: a turn changes them, a click comes back; they move
+to the panel's own sound. PIC: the next look. PLAYER: the players that answer
+now, the followed one with a green mark; the click takes the one shown. PREV
+and NEXT: one command per 350 ms. The 30 s idle timeout, the carousel and the
+portal also leave, committing a pending station.
 
 **Looks** (`media_song.h`, `{"look":...}`, NVS `media/look`): `player`, `cover`,
 `record`, `tape`, `words`. The cover, 46 x 46, and the words come from Home

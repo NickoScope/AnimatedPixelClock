@@ -19,10 +19,11 @@
 // progress frozen, a red STALE tag and how long since the last update.
 //
 // The knob: a click brings a row of controls to the bottom of the page - PREV,
-// PLAY or PAUSE, NEXT, the volume, RADIO, VIZ, PIC, PLAYER, OUT. A turn walks it, a click does what
-// is lit. The volume, RADIO and PLAYER take the turn for themselves until the
+// PLAY or PAUSE, NEXT, the volume, SOURCES, VIZ, PIC, PLAYER, OUT. A turn walks it, a click does what
+// is lit. The volume, SOURCES and PLAYER take the turn for themselves until the
 // next click: the volume is MEDIA_VOL_STEP percent a detent, coalesced in
-// media_ha.cpp; RADIO brings the panel's own radio with its list of stations, and
+// media_ha.cpp; SOURCES is one list of the panel's own stations and of Music
+// Assistant's radio favourites (those play on the player of the home), and
 // the one under the pointer starts once the knob has rested MEDIA_TUNE_REST_MS;
 // PLAYER walks the players of the home that answer now, Alice's speakers too,
 // and the click takes the one shown. With no player to command, PLAYER is the
@@ -122,13 +123,15 @@ static const char *const MP_W_STALE    = "STALE";
 static const char *const MP_W_LIVE     = "LIVE";
 static const char *const MP_W_TUNE     = "TUNE";
 static const char *const MP_W_MEDIA    = "MEDIA";
-static const char *const MP_W_STATIONS = "MY STATIONS";
+static const char *const MP_W_SOURCES  = "SOURCES";
+static const char *const MP_W_MINE     = "MY RADIO";
+static const char *const MP_W_MA       = "MUSIC ASSISTANT";
 static const char *const MP_W_FAVS     = "RADIO FAVOURITES";
 static const char *const MP_W_PLAYER   = "PLAYER";
 static const char *const MP_W_PLAYERS  = "PLAYERS AT HOME";
 static const char *const MP_W_NONE_ON  = "NONE ANSWERS";
 static const char *const MP_B_PIC      = "PIC";      // the words in the row of controls
-static const char *const MP_B_RADIO    = "RADIO";
+static const char *const MP_B_SRC      = "SOURCES";
 static const char *const MP_B_VIZ      = "VIZ";
 static const char *const MP_B_PLAYER   = "PLAYER";
 static const char *const MP_W_VOLUME   = "VOLUME";
@@ -158,7 +161,7 @@ static const char *const MP_T_PAGES    = "TURN: PAGES";
 
 // ── the knob ────────────────────────────────────────────────────────────────
 enum Mode : uint8_t { MODE_NONE = 0, MODE_BAR, MODE_TUNE, MODE_VOLUME, MODE_PLAYER };
-enum Control : uint8_t { C_PREV = 0, C_PLAY, C_NEXT, C_VOL, C_RADIO, C_VIZ, C_PIC, C_PLAYER, C_OUT, C_COUNT };
+enum Control : uint8_t { C_PREV = 0, C_PLAY, C_NEXT, C_VOL, C_SRC, C_VIZ, C_PIC, C_PLAYER, C_OUT, C_COUNT };
 static uint8_t  s_bar         = C_PLAY;       // the control that is lit
 static uint8_t  s_mode        = MODE_NONE;
 static int16_t  s_tuneIdx     = 0;
@@ -175,18 +178,20 @@ static uint32_t s_overlayMs   = 0;
 static char     s_pickId[kPlayerIdLen] = "";   // the player under the pointer, by id: the list may change
 static bool     s_moving      = false;        // the last frame had something in motion
 
-static int16_t findFav(const Favs &f, const char *id) {
+static int16_t findSrc(const char *id) {
+  const Sources &f = sources();
   for (uint8_t i = 0; i < f.n; i++)
-    if (!strcmp(f.f[i].id, id)) return i;
+    if (!strcmp(f.s[i].id, id)) return i;
   return -1;
 }
 
-static void syncTuneIndex(const Favs &f) {
+static void syncTuneIndex() {
+  const Sources &f = sources();
   if (!f.n) { s_tuneIdx = 0; return; }
-  int16_t i = s_tuneId[0] ? findFav(f, s_tuneId) : -1;
+  int16_t i = s_tuneId[0] ? findSrc(s_tuneId) : -1;
   if (i < 0) {
     i = s_tuneIdx < f.n ? s_tuneIdx : 0;
-    copyUtf8(s_tuneId, sizeof(s_tuneId), f.f[i].id);
+    copyUtf8(s_tuneId, sizeof(s_tuneId), f.s[i].id);
   }
   s_tuneIdx = i;
 }
@@ -195,12 +200,11 @@ static void commitTune() {
   if (!s_tuneMovedMs) return;
   s_tuneMovedMs = 0;
   if (!ready()) return;
-  const Favs &f = favs();
-  const int16_t i = findFav(f, s_tuneId);
+  const int16_t i = findSrc(s_tuneId);
   if (i < 0) return;                 // gone from the list meanwhile
-  s_tuneOk = sendFav(f.f[i].id);
+  s_tuneOk = sendSource(s_tuneId);
   s_tuneSentMs = millis() | 1;
-  if (s_tuneOk) copyUtf8(s_playedId, sizeof(s_playedId), f.f[i].id);
+  if (s_tuneOk) copyUtf8(s_playedId, sizeof(s_playedId), s_tuneId);
 }
 
 // The players a turn can reach: those that answer, and the one followed now.
@@ -231,13 +235,13 @@ static const bool kViz = false;
 #endif
 static bool s_wantViz = false;
 bool mediaWantsViz() { const bool w = s_wantViz; s_wantViz = false; return w; }
-static bool shown(uint8_t c) { return c == C_RADIO ? hasLocal() : c == C_VIZ ? kViz : true; }
+static bool shown(uint8_t c) { return c == C_SRC ? sources().n > 0 : c == C_VIZ ? kViz : true; }
 static bool noPlayer() { return !media::now().player[0] || media::now().st == ST_UNAVAILABLE; }
 
 bool mediaKnobClick(bool entered) {
   if (!ready()) { s_mode = MODE_NONE; return false; }
   if (!entered || s_mode == MODE_NONE) {
-    s_bar = !noPlayer() ? C_PLAY : bridgeOnline() ? C_PLAYER : hasLocal() ? C_RADIO : C_PLAYER;
+    s_bar = !noPlayer() ? C_PLAY : bridgeOnline() ? C_PLAYER : sources().n ? C_SRC : C_PLAYER;
     s_mode = MODE_BAR;
     return true;
   }
@@ -267,14 +271,15 @@ bool mediaKnobClick(bool entered) {
   case C_NEXT:   if (s_trackSteps < 5) s_trackSteps++; return true;
   case C_PLAY:   sendSimple("toggle"); return true;
   case C_VOL:    s_mode = MODE_VOLUME; s_overlayMs = millis() | 1; return true;
-  case C_RADIO:                                      // the panel's own, and its stations at once
-    useLocal();
-    if (!favs().n) return true;
-    copyUtf8(s_tuneId, sizeof(s_tuneId), localStation());
-    copyUtf8(s_playedId, sizeof(s_playedId), media::now().st == ST_PLAYING ? localStation() : "");
+  case C_SRC:                                        // every station there is, from the one that plays
+    if (!sources().n) return true;
+    if (isLocal()) {
+      copyUtf8(s_tuneId, sizeof(s_tuneId), localStation());
+      copyUtf8(s_playedId, sizeof(s_playedId), media::now().st == ST_PLAYING ? localStation() : "");
+    }
     s_tuneMovedMs = 0; s_tuneSentMs = 0;
     s_mode = MODE_TUNE;
-    syncTuneIndex(favs());
+    syncTuneIndex();
     return true;
   case C_VIZ:    s_wantViz = true; s_mode = MODE_NONE; return false;
   case C_PIC:    setLook(look() + 1); return true;
@@ -302,11 +307,11 @@ void mediaKnob(int8_t d) {
     return;
   }
   case MODE_TUNE: {
-    const Favs &f = favs();
+    const Sources &f = sources();
     if (!f.n) { s_mode = MODE_BAR; return; }
-    syncTuneIndex(f);
+    syncTuneIndex();
     s_tuneIdx = (int16_t)((s_tuneIdx + (d > 0 ? 1 : f.n - 1)) % f.n);
-    copyUtf8(s_tuneId, sizeof(s_tuneId), f.f[s_tuneIdx].id);
+    copyUtf8(s_tuneId, sizeof(s_tuneId), f.s[s_tuneIdx].id);
     s_tuneMovedMs = ms | 1;
     return;
   }
@@ -543,16 +548,16 @@ static void drawVolumeRow(const NowPlaying &n) {
 
 // The row of controls on the bottom rows: the lit one is a filled box.
 static void drawBar() {
-  static const int16_t kX[C_COUNT] = {0, 10, 20, 30, 40, 63, 77, 91, 118};
-  static const int16_t kW[C_COUNT] = {10, 10, 10, 10, 23, 14, 14, 27, 10};
+  static const int16_t kX[C_COUNT] = {0, 9, 18, 27, 36, 66, 79, 92, 119};
+  static const int16_t kW[C_COUNT] = {9, 9, 9, 9, 30, 13, 13, 27, 9};
   const bool playing = media::now().st == ST_PLAYING;
   display.fillRect(0, MP_Y_BAR, 128, 64 - MP_Y_BAR, 0);
   for (uint8_t i = 0; i < C_COUNT; i++) {
     if (!shown(i)) continue;
     const bool lit = i == s_bar;
-    const uint16_t c = lit ? 0 : col(i == C_PLAY ? MP_COL_WHITE : i == C_RADIO && isLocal() ? MP_COL_RADIO : MP_COL_DIM);
+    const uint16_t c = lit ? 0 : col(i == C_PLAY ? MP_COL_WHITE : i == C_SRC && isLocal() ? MP_COL_RADIO : MP_COL_DIM);
     if (lit) display.fillRect(kX[i], MP_Y_BAR, kW[i], 9, col(MP_COL_AMBER));
-    const int16_t x = kX[i] + 3, y = MP_Y_BAR + 2;
+    const int16_t x = kX[i] + 2, y = MP_Y_BAR + 2;
     switch (i) {
     case C_PREV: display.drawFastVLine(x, y, 5, c); display.fillTriangle(x + 4, y, x + 4, y + 4, x + 2, y + 2, c); break;
     case C_NEXT: display.drawFastVLine(x + 4, y, 5, c); display.fillTriangle(x, y, x, y + 4, x + 2, y + 2, c); break;
@@ -568,7 +573,7 @@ static void drawBar() {
       else         display.fillTriangle(x + 1, y, x + 1, y + 4, x + 3, y + 2, c);
       break;
     default: {
-      const char *w = i == C_PIC ? MP_B_PIC : i == C_RADIO ? MP_B_RADIO : i == C_VIZ ? MP_B_VIZ : MP_B_PLAYER;
+      const char *w = i == C_PIC ? MP_B_PIC : i == C_SRC ? MP_B_SRC : i == C_VIZ ? MP_B_VIZ : MP_B_PLAYER;
       put(kX[i] + (kW[i] - textW(w)) / 2, y, w, c);
     }
     }
@@ -823,34 +828,34 @@ static int16_t dialX(int16_t k, int16_t n) {
 }
 
 static void drawTune(uint32_t ms) {
-  const Favs &f = favs();
+  const Sources &f = sources();
   s_level = 100;
-  syncTuneIndex(f);
+  syncTuneIndex();
   const int16_t n = f.n, i = s_tuneIdx;
   char buf[kNameLen];
 
-  const int16_t x = drawTag(0, MP_W_TUNE, col(MP_COL_RADIO)) + MP_GAP;
+  const int16_t x = drawTag(0, MP_W_SOURCES, col(MP_COL_RADIO)) + MP_GAP;
   char count[8];
   snprintf(count, sizeof(count), "%d/%d", i + 1, n);
   putRight(panelEnteredPage() ? MP_X_RIGHT_IN : MP_X_RIGHT, MP_Y_HEAD, count, col(MP_COL_DIM));
-  put(x, MP_Y_HEAD, isLocal() ? MP_W_STATIONS : MP_W_FAVS, col(MP_COL_DIM));
+  put(x, MP_Y_HEAD, f.s[i].local ? MP_W_MINE : MP_W_MA, col(MP_COL_DIM));
 
   if (n > 1) {
-    words(f.f[(i + n - 1) % n].name, buf, sizeof(buf));
+    words(f.s[(i + n - 1) % n].name, buf, sizeof(buf));
     fitCut(buf, MP_X_RIGHT - MP_X_TUNE_NAME);
     put(MP_X_TUNE_NAME, MP_Y_TUNE_PREV, buf, col(MP_COL_DIM));
   }
-  words(f.f[i].name, buf, sizeof(buf));
+  words(f.s[i].name, buf, sizeof(buf));
   drawBigLine(MP_Y_TUNE_CUR, MP_X_TUNE_NAME, buf, col(MP_COL_AMBER), ms);
   putBig(MP_X_LEFT, MP_Y_TUNE_CUR, ">", col(MP_COL_AMBER));
   if (n > 2) {
-    words(f.f[(i + 1) % n].name, buf, sizeof(buf));
+    words(f.s[(i + 1) % n].name, buf, sizeof(buf));
     fitCut(buf, MP_X_RIGHT - MP_X_TUNE_NAME);
     put(MP_X_TUNE_NAME, MP_Y_TUNE_NEXT, buf, col(MP_COL_DIM));
   }
 
   // The dial: a tick per favourite, green for the last one sent, the pointer amber.
-  const int16_t played = s_playedId[0] ? findFav(f, s_playedId) : -1;
+  const int16_t played = s_playedId[0] ? findSrc(s_playedId) : -1;
   for (int16_t k = 0; k < n; k++)
     display.drawFastVLine(dialX(k, n), MP_Y_DIAL, 3, col(k == played ? MP_COL_GREEN : MP_COL_DIM));
   display.drawFastVLine(dialX(i, n), MP_Y_DIAL - 2, 7, col(MP_COL_AMBER));
@@ -954,11 +959,11 @@ void mediaRender() {
 
   if (!ready())                                drawScreen(MP_W_NOMEM, "", "", t, synced);
   else if (s_mode == MODE_PLAYER)              drawPlayers(ms);      // the radio is there without the broker too
-  else if (isLocal())                          { if (s_mode == MODE_TUNE && favs().n) drawTune(ms); else drawSong(t, synced, ms); }
+  else if (s_mode == MODE_TUNE && sources().n) drawTune(ms);
+  else if (isLocal())                          drawSong(t, synced, ms);
   else if (!mqttBusConnected())                drawScreen(MP_W_OFFLINE, mqttBusStatus(), MP_L_BROKER, t, synced);
   else if (haveBridge() && !bridgeOnline())    drawScreen(MP_W_OFFLINE, MP_L_APP, MP_L_APP_OFF, t, synced);
   else if (!media::now().have)                 drawScreen(MP_W_WAITING, MP_L_FOR_HA, "", t, synced);
-  else if (s_mode == MODE_TUNE && favs().n)    drawTune(ms);
   else if (!media::now().player[0])            drawScreen(MP_W_NOPLAYER, MP_L_NONE, MP_L_CHOOSE, t, synced);
   else if (media::now().st == ST_UNAVAILABLE)  drawScreen(MP_W_NOPLAYER, media::now().name, MP_L_UNAVAIL, t, synced);
   else                                         drawSong(t, synced, ms);
