@@ -106,6 +106,8 @@ struct RadioAsk { uint8_t id; uint32_t at; };
 struct RadioSay { uint8_t id, is, codec, text; uint16_t kbps; uint32_t from, to; };      // the bytes it has: from..to; codec: ns32_radio::Codec
 struct Net      { char ssid[33], pass[65]; };
 // flags: 1 this side called (it seals as the caller), 2 the microphone is open, 4 pictures too. key: of this one talk; kept in RAM while it lasts.
+// The owner's rule: a microphone and a camera open by a click of the knob on that panel and by nothing else. Flag 2 is set by that
+// click alone (telex.cpp, R.mic), and the camera may send only while 2 is set: 4 without 2 sends nothing.
 struct TalkSet  { uint8_t on, flags; uint8_t ip[4]; uint16_t port; uint8_t key[32]; };
 struct FwOffer { uint32_t size; uint8_t sha256[32]; };
 struct FwAsk   { uint32_t at; };
