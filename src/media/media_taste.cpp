@@ -89,8 +89,9 @@ Entry *entry(const What &w, uint8_t slot, bool make) {
   return worst;
 }
 
-// What plays now, whoever started it. False: nothing that can be named.
-bool heard(What &w) {
+// What plays now, whoever started it. False: nothing that can be named. fresh: the panel has just started something, and
+// the player of the home may still show what was there before.
+bool heard(What &w, bool fresh) {
   memset(&w, 0, sizeof(w));
 #if defined(SOUND_ENABLED)
   SoundRadio r;
@@ -104,7 +105,7 @@ bool heard(What &w) {
   if (!n.have || n.st != ST_PLAYING || !bridgeReach() || n.kind == K_TTS) return false;
   if (s_started.name[0] && !strcmp(s_startedPlayer, n.player)) {
     // still what the panel started there, unless the player was plainly moved to another station since
-    const bool moved = strstr(n.cid, "://radio/") && !strcmp(s_started.kind, "radio") && strcmp(n.cid, s_started.id);
+    const bool moved = !fresh && strstr(n.cid, "://radio/") && !strcmp(s_started.kind, "radio") && strcmp(n.cid, s_started.id);
     if (!moved) { w = s_started; return true; }
     s_started.name[0] = 0;
   }
@@ -159,7 +160,10 @@ void tasteTick() {
   struct tm lt;
   if (!ready() || !clockNow(&lt)) return;
   What w;
-  const bool on = heard(w);
+  // What was just started takes its time: a station connects, Home Assistant reports the new player and the new station some
+  // seconds later. Until then what is heard is the thing before, and that is no skip (it was counted as one, one start in six).
+  const bool fresh = s_explicit && !s_counted && ms - s_sinceMs < 45000;
+  const bool on = heard(w, fresh);
   const bool same = on && s_now.name[0] && !strcmp(w.kind, s_now.kind) && !strcmp(w.id, s_now.id) && !strcmp(w.name, s_now.name);
   if (same) {
     s_quiet = 0;
@@ -175,6 +179,7 @@ void tasteTick() {
       if (e) { e->seconds += (ms - s_lastMs) / 1000; s_dirty = true; }
     }
     s_lastMs = ms;
+  } else if (on && fresh) {                          // not there yet: wait
   } else if (on) {                                   // something else plays: a session of its own
     endSession();
     s_now = w; s_slot = slotOf(lt); s_sinceMs = s_lastMs = ms; s_quiet = 0;

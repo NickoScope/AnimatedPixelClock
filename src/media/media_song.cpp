@@ -69,7 +69,9 @@ int32_t songMs() {
   return (int32_t)(ms > (int64_t)n.dur * 1000 ? (int64_t)n.dur * 1000 : ms);
 }
 
-static void forget() { std::lock_guard<std::mutex> g(s_songLock); s_art = false; s_lines = 0; s_artGot = s_textGot = 0; s_rough = s_done = false; s_asks = 0; }
+// s_id too: an answer about the song before, coming late, must not be taken for this one (it gave the next track the cover
+// and the words of the last, for its whole length).
+static void forget() { std::lock_guard<std::mutex> g(s_songLock); s_id = 0; s_art = false; s_lines = 0; s_artGot = s_textGot = 0; s_rough = s_done = false; s_asks = 0; }
 
 void songTick() {
   const uint32_t t = millis();
@@ -132,7 +134,7 @@ void songPart(const uint8_t *p, uint16_t n) {
   if (n < 12 || p[0] != 'M' || p[1] != '1' || !s_song) return;
   uint32_t id; uint16_t total, at;
   memcpy(&id, p + 4, 4); memcpy(&total, p + 8, 2); memcpy(&at, p + 10, 2);
-  if (id != s_id || s_done) return;                       // about a song that is over
+  if (id != s_id || s_done || !s_asks) return;            // about a song that is over, or nothing was asked
   std::lock_guard<std::mutex> g(s_songLock);
   const uint16_t len = n - 12;
   if (p[2] == 'N') { s_done = true; return; }

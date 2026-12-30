@@ -525,7 +525,8 @@ bool sendSource(const char *id) {
 
 bool sendUri(const char *uri, const char *kind, const char *name) {
   char to[kPlayerIdLen], b[288];
-  if (!s_m || !validFavId(uri) || !maPlayer(to)) return false;
+  for (const char *k = kind; *k; k++) if (*k < 'a' || *k > 'z') return false;      // it goes into the command as it is
+  if (!s_m || !*kind || !validFavId(uri) || !maPlayer(to)) return false;
   const int n = snprintf(b, sizeof(b), "{\"v\":1,\"cmd\":\"play_uri\",\"player\":\"%s\",\"id\":\"%s\",\"type\":\"%s\"}", to, uri, kind);
   if (n <= 0 || n >= (int)sizeof(b) || !publishCmd(b, n, "play_uri")) return false;
   tasteStarted(name, uri, kind, to);
