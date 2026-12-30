@@ -48,6 +48,6 @@ such panels show each other their certificates before the text and prove that th
 ОТВЕТ and НОВАЯ send one of the ready phrases; own words are written on `/telex`.
 
 **API.** `GET /api/telex`; `POST` with `op`: `set {number, name, on}`, `book {number, name, host, port}`, `forget {number}`,
-`phrases {list}`, `send {to, text}`, `read|again|remove {id}`, `papers {root, cert, key}`, `revoked {list}`, `trust {number}`.
+`phrases {list}`, `send {to, text}`, `read|again|remove {id}`, `papers {root, cert, key}`, `revoked {list}`, `trust {number}`; these three take the agent's `pin`.
 
 **Checks:** `tools/itelex/check_itelex.py`, two stations in one program, and 21 cases of certificates with OpenSSL in the chip's place; `tools/itelex/twins.py A B`, two running panels.

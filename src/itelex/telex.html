@@ -32,7 +32,8 @@ label.c{display:flex;gap:9px;align-items:center;color:var(--ink)}#yaml{font:13px
 <label>Адрес в сети<input id="bh" placeholder="192.168.1.20" required></label><label>Порт<input id="bp" type="number" min="1" max="65535" value="134" required></label></div><div class="row"><button>Добавить или изменить</button></div></form></section>
 
 <section><h2>Сертификат</h2><p id="auS"></p><div id="alerts"></div>
-<form id="fPap"><label>Ключ корня<textarea id="pRoot" spellcheck="false"></textarea></label><label style="margin-top:12px">Сертификат этой панели<textarea id="pCert" spellcheck="false"></textarea></label>
+<label>PIN агента<input id="pPin" type="password" inputmode="numeric" autocomplete="off" maxlength="12"></label>
+<form id="fPap"><label style="margin-top:12px">Ключ корня<textarea id="pRoot" spellcheck="false"></textarea></label><label style="margin-top:12px">Сертификат этой панели<textarea id="pCert" spellcheck="false"></textarea></label>
 <label id="lKey" style="margin-top:12px" hidden>Ключ панели, только для виртуальной<textarea id="pKey" spellcheck="false"></textarea></label><div class="row"><button>Сохранить</button></div></form>
 <form id="fRev"><label style="margin-top:12px">Список отозванных<textarea id="pRev" spellcheck="false"></textarea></label><div class="row"><button>Загрузить</button></div></form></section>
 
@@ -50,7 +51,7 @@ say('line',!j.on?'Станция выключена.':j.listens?'Станция 
 $('fSend').hidden=!j.book.length;$('noBook').hidden=!!j.book.length;
 const u=j.auth,LV={family:'семья',friends:'друзья',strangers:'чужие'};$('lKey').hidden=!u.test;
 say('auS',u.on?'Эта панель: '+u.number+' '+u.name+', уровень: '+LV[u.level]+', действует до '+u.until:'Сертификата нет: абоненты не проверяют друг друга.');
-$('alerts').replaceChildren(...u.alerts.map(a=>{const d=el('div','bk');d.append(el('span','err','Возможна копия абонента '+a.number),btn('Разобрался, снять отметку',()=>go({op:'trust',number:a.number})));return d}));
+$('alerts').replaceChildren(...u.alerts.map(a=>{const d=el('div','bk');d.append(el('span','err','Возможна копия абонента '+a.number),btn('Разобрался, снять отметку',()=>go({op:'trust',number:a.number,pin:$('pPin').value})));return d}));
 const key=JSON.stringify([j.book,j.box,u.on]);if(key==was)return;was=key;
 const t=$('to').value;$('to').replaceChildren(...j.book.map(b=>new Option(b.number+' '+b.name,b.number)));if(t&&j.book.some(b=>b.number==t))$('to').value=t;
 $('book').replaceChildren(...j.book.map(b=>{const d=el('div','bk');d.append(el('span','',b.number+' '+b.name+' · '+b.host+':'+b.port),btn('Убрать',()=>{if(confirm(tr('Убрать адрес из книги?')))go({op:'forget',number:b.number})}));return d}));
@@ -65,8 +66,8 @@ for(const i of['num','name','on','ph'])$(i).addEventListener('input',e=>{e.targe
 $('fSend').onsubmit=e=>{e.preventDefault();go({op:'send',to:+$('to').value,text:$('text').value},()=>{$('text').value=''})};
 $('fSet').onsubmit=e=>{e.preventDefault();go({op:'set',number:+$('num').value,name:$('name').value,on:$('on').checked},()=>{for(const i of['num','name','on'])delete $(i).dataset.own;load()})};
 $('fBook').onsubmit=e=>{e.preventDefault();go({op:'book',number:+$('bn').value,name:$('bm').value,host:$('bh').value.trim(),port:+$('bp').value},()=>{$('fBook').reset()})};
-$('fPap').onsubmit=e=>{e.preventDefault();go({op:'papers',root:$('pRoot').value.trim(),cert:$('pCert').value.trim()+'\n',key:$('pKey').value.trim()?$('pKey').value.trim()+'\n':''},()=>{$('fPap').reset()})};
-$('fRev').onsubmit=e=>{e.preventDefault();go({op:'revoked',list:$('pRev').value.trim()+'\n'},()=>{$('fRev').reset()})};
+$('fPap').onsubmit=e=>{e.preventDefault();go({op:'papers',pin:$('pPin').value,root:$('pRoot').value.trim(),cert:$('pCert').value.trim()+'\n',key:$('pKey').value.trim()?$('pKey').value.trim()+'\n':''},()=>{$('fPap').reset()})};
+$('fRev').onsubmit=e=>{e.preventDefault();go({op:'revoked',pin:$('pPin').value,list:$('pRev').value.trim()+'\n'},()=>{$('fRev').reset()})};
 $('fPh').onsubmit=e=>{e.preventDefault();go({op:'phrases',list:$('ph').value.split('\n').map(s=>s.trim()).filter(Boolean).slice(0,8)},()=>{delete $('ph').dataset.own})};
 load();setInterval(()=>{if(!document.hidden)load()},4000)
 </script></body></html>

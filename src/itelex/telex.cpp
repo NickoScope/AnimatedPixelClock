@@ -18,6 +18,9 @@
 #include "../config/config.h"
 #include "../config/settings.h"
 #include "../debug/dbg_log.h"
+#if defined(AGENT_ENABLED)
+#include "../agent/agent.h"
+#endif
 #include "../display/display.h"
 #include "../fonts/picopixel_fb.h"
 #include "../fonts/sys_text.h"
@@ -924,6 +927,10 @@ void post() {
     if (d["to"].is<uint32_t>()) snprintf(to, sizeof to, "%u", (unsigned)d["to"].as<uint32_t>()); else strlcpy(to, d["to"] | "", sizeof to);
     return telexSend(to, d["text"] | "", said) ? state("Телеграмма принята к отправке") : refuse(400, said.c_str());
   }
+#if defined(AGENT_ENABLED)
+  // Who a panel is and whom it believes is changed by the owner only: with the agent's PIN, as his keys are.
+  if ((op == "papers" || op == "revoked" || op == "trust") && !agentPinOk(d["pin"] | (const char *)nullptr)) return;
+#endif
   if (op == "papers") return opPapers(d);
   if (op == "revoked") return opRevoked(d);
   if (op == "trust") {                                      // the owner has looked into it. The memory stays: the cure for a copy is a new certificate
