@@ -12,8 +12,10 @@
 -- @control.ru knob press: Ничего: этот эффект кнопку не использует.
 -- @function.en The time is the picture
 -- @function.en A figure of hands at 15 and at 45 seconds of every minute
+-- @function.en A dark grey ring round every clock
 -- @function.ru Время и есть картинка
 -- @function.ru Фигура из стрелок на 15-й и на 45-й секунде каждой минуты
+-- @function.ru Тёмно-серый круг вокруг каждого циферблата
 --
 -- The panel's own version of the Apple TV app's scene "Kinetic digits" (NickoScope-AppleTV,
 -- Sources/NickoKit/ScenesClocks.swift). The TV has a wall of 17 x 6 clocks with digits drawn as outlines; on
@@ -66,18 +68,31 @@ local K = {
   "r7LJLJ",
   "r7LJ>J",
 }
-local REST, DIM = SHAPE[" "], 0.22
+local REST, DIM = SHAPE[" "], 0.5        -- resting hands at half brightness: at 0.22 they vanished on the LEDs
 local function kshape(digit, row, cx)
   local i = row * 2 + cx + 1
   return SHAPE[K[digit]:sub(i, i)]
 end
 
--- The dial: twelve faint marks round the cell, the four quarters a little brighter.
-local MARK = {}
-for i = 0, 11 do
-  local a = i * math.pi / 6
-  MARK[i + 1] = { floor(MID + cos(a) * 7.5 + 0.5), floor(MID - sin(a) * 7.5 + 0.5), i % 3 == 0 }
+-- The dials: a dark grey ring round every clock, so that the wall is seen to be made of clocks with hands,
+-- and a brighter mark at each quarter. They stand still, so they are painted once and kept in slot 1.
+px.clear(0, 0, 0)
+for row = 0, ROWS - 1 do
+  for col = 0, COLS - 1 do
+    local x, y = X0 + col * CELL, Y0 + row * CELL
+    for j = 0, CELL - 1 do
+      for i = 0, CELL - 1 do
+        local d = sqrt((i - MID) ^ 2 + (j - MID) ^ 2)
+        if d >= 6.9 and d < 7.9 then px.pixel(x + i, y + j, 40, 42, 48) end
+      end
+    end
+    for q = 0, 3 do
+      local a = q * math.pi / 2
+      px.pixel(x + floor(MID + cos(a) * 7.5 + 0.5), y + floor(MID - sin(a) * 7.5 + 0.5), 74, 77, 86)
+    end
+  end
 end
+px.save(1)
 
 local function clamp01(x) return x < 0 and 0 or (x > 1 and 1 or x) end
 local function smooth(a, b, x)
@@ -123,7 +138,7 @@ function draw()
   local hh, mm, second = clock()
   local T = hh * 60 + mm
   local Tm, Th = (T + 1439) % 1440, (T + 1380) % 1440          -- the minute before, the hour before
-  px.clear(0, 0, 0)
+  px.restore(1)
 
   -- the show: at 15 s one figure, at 45 s another; eight figures, and a minute does not repeat the one before
   local late = second >= 45.0
@@ -171,10 +186,6 @@ function draw()
       end
 
       local x, y = X0 + col * CELL, Y0 + row * CELL
-      for i = 1, 12 do
-        local p = MARK[i]
-        if p[3] then px.pixel(x + p[1], y + p[2], 30, 32, 40) else px.pixel(x + p[1], y + p[2], 13, 14, 18) end
-      end
       hand(x, y, a1 * QUARTER, v)
       hand(x, y, a2 * QUARTER, v)
     end
