@@ -49,7 +49,9 @@ and never by a stranger's level. НОВАЯ, an addressee, then ПОЗВОНИТ
 itself and rings: a click answers, a turn refuses, forty seconds without either is a missed call, kept as a telegram. By night
 nothing rings and no screen changes: it is a missed call at once. In a talk a click opens and closes the microphone (one talks
 at a time), ОТБОЙ rings off. The two panels tell each other where their Sense modules listen (`mediaHost`, `mediaPort` of `set`);
-the sound and the pictures go between those, `src/link/call_media.h`. **Not there yet:** the Sense's own module for it and the
+the sound and the pictures go between those, `src/link/call_media.h`. Every call has a secret of its own, reckoned while the two
+prove themselves (X25519, signed by both); the packets are sealed with a key from it (AES-256-GCM). The key is never shown
+by the page; a twin's build alone gives it as `testKey`, for the stand-ins of the bench. **Not there yet:** the Sense's own module for it and the
 order to it; until then a talk is the agreement only, and the screen says НЕТ МОДУЛЯ SENSE when no address is set.
 
 **The knob on the screen NICKOTEL.** A click enters the box, a turn goes to another telegram, a click opens the row ЯЩИК, ЧИТАТЬ, ОТВЕТ, НОВАЯ, ВЫХОД.
