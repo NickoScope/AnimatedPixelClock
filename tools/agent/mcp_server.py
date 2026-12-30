@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --quiet --script
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["mcp>=1.2.0,<2", "pydantic>=2.6"]
+# dependencies = ["mcp>=1.2.0", "pydantic>=2.6"]
 # ///
 """An MCP server for a 128x64 HUB75 LED panel on an ESP32-S3.
 
@@ -49,7 +49,10 @@ import time
 from pathlib import Path
 from typing import Annotated, Literal
 
-from mcp.server.fastmcp import FastMCP
+try:                                    # mcp 2.x: the class has a new name and a new home
+    from mcp.server import MCPServer
+except ImportError:                     # mcp 1.x, 1.2.0 and later
+    from mcp.server.fastmcp import FastMCP as MCPServer
 from pydantic import BaseModel, ConfigDict, Field
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -82,7 +85,7 @@ def _find(name, from_gallery=False):
     a = SCRIPTS / f"{name}.lua"
     return a if a.exists() else (PRIVATE / f"{name}.lua")
 
-mcp = FastMCP("ledmatrix")
+mcp = MCPServer("ledmatrix")
 
 DEFAULT_PANEL = os.environ.get("LEDMATRIX_PANEL") or None
 

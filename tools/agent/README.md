@@ -56,7 +56,7 @@ the fix is to register it properly:
 ```bash
 cd tools/agent
 python3.12 -m venv .venv                    # any Python >= 3.10 that reaches your LAN
-./.venv/bin/pip install 'mcp>=1.2.0,<2' 'pydantic>=2.6'
+./.venv/bin/pip install 'mcp>=1.2.0' 'pydantic>=2.6'    # mcp 1.x and 2.x both work
 ./.venv/bin/python -c "import sys;sys.path.insert(0,'.');import panel;print(panel.resolve())"
 ```
 

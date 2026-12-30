@@ -38,7 +38,7 @@ python3 tools/free_check.py [--panel <IP>] [--jobs 3] [--lang en]   # ~1-3 min; 
 
 A check that lacks a Python module here (Pillow, numpy, mcp, littlefs) is
 counted as skipped and named; it uses `~/.panel-checks-venv` when that is there
-(the script's head says how to make it, with `mcp<2`), or the one `--python` names. A new
+(the script's head says how to make it), or the one `--python` names. A new
 host check gets a line in `CHECKS` of that script.
 
 **Is it healthy?** One command, before and after any change you make:

@@ -23,9 +23,7 @@ checks run with $PANEL_CHECK_PYTHON, else with ~/.panel-checks-venv/bin/python
 if it is there, else with python3. To make that one:
 
     python3 -m venv ~/.panel-checks-venv
-    ~/.panel-checks-venv/bin/pip install 'mcp<2' littlefs-python Pillow numpy
-
-(tools/agent/mcp_server.py is written for mcp 1.x: 2.x renamed FastMCP.)
+    ~/.panel-checks-venv/bin/pip install mcp littlefs-python Pillow numpy
 
 What it leaves out, and says so in the report: anything that needs a running
 twin (tools/sound/twin_test.py, slim_test.py, tools/twin/flasher/check_flasher.py),
