@@ -52,6 +52,9 @@
 #include "panel_book.h"
 #include "links.h"
 #include "../sound/sound.h"
+#if defined(MEDIAPLAYER_ENABLED)
+#include "../media/media.h"
+#endif
 #include "../sound/speakers.h"
 #include "../sound/voice_in.h"
 #include "mcp_send.h"
@@ -880,6 +883,14 @@ struct PanelWorld : World, Card, Photos, Device {
       if (ok && parts > 1) said = String("часть ") + k + " из " + parts + ": " + said.substring((k - 1) * most, min(k * most, len)); }
     else if (!strcmp(op, "signal")) { take("what"); if (!what.size()) take("notes"); ok = soundSignal(what.c_str(), SOUND_OWNER, why); }
     else if (!strcmp(op, "say")) { take("text"); ok = soundSay(what.c_str(), SOUND_OWNER, why); }
+#if defined(MEDIAPLAYER_ENABLED)
+    else if (!strcmp(op, "media")) {                   // the remote of the MEDIA page: the players of the home, the sources, the look
+      take("what"); json_str(json_get(in, "name"), more);
+      const int v = json_int(json_get(in, "value"), -1);
+      job([&] { ok = mediaAgent(what.c_str(), more.c_str(), v, said); });
+      why = said;
+    }
+#endif
     else if (!strcmp(op, "announce")) { take("text"); json_str(json_get(in, "what"), more); ok = speakersSay(what.c_str(), more.c_str(), yes("on"), said); why = said; }
     else if (!strcmp(op, "clock")) {
       take("what"); const Span on = json_get(in, "on"), qs = json_get(in, "loop");

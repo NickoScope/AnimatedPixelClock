@@ -431,7 +431,7 @@ World clock, flights, trains, the four market pages, media, yachts.
 *The knob and the remote inside a page* (click / OK to enter, the arrows act
 inside, click again to leave; the system corner shows an amber arrow meanwhile):
 flights step the airport, trains walk LISTS then STATION, market pages their
-window and list, media TUNE then VOLUME, yachts scroll, and since 2.5.9 the
+window and list, media a row of controls (below), yachts scroll, and since 2.5.9 the
 **world clock steps the home city** through the portal's cities, built-in and
 custom, keeping the choice as the portal's "home" does.
 
@@ -598,6 +598,43 @@ curl -s http://$PANEL/api/railboard
 `crs` is a three-letter station code, capitals only. `favourites` (up to eight)
 is the list the **knob** turns through on the rail page - the configuration
 portal has no station controls, by the owner's decision, and this replaced them.
+
+### The media page (2.36.2 - 2.39.0)
+
+`MEDIA` is a remote for one player of the home and, since 2.37.0, for the
+panel's own radio. `GET /api/media` gives `np` (what plays), `players` (the
+first is `media_player.panel_radio`, the panel's own radio, never sent out),
+`favs`, `look` and `song{state,art,lines,rough}`. `POST` takes exactly one of:
+
+| key | value | does |
+|---|---|---|
+| `select` | a player id from `players` | that player is on the page; the radio needs no broker |
+| `cmd` | `toggle` `play` `pause` `next` `prev` | to the player on the page |
+| `vol`, `vol_step`, `mute` | 0-100, -20..20, bool | its volume |
+| `play_fav` | an id from `favs` | a Music Assistant favourite, or `station:N` of the radio |
+| `look` | `player` `cover` `record` `tape` `words` | how the page looks, kept |
+
+On the page a click brings a row of controls: previous, play or pause, next,
+volume, `SOURCES`, `VIZ`, `PIC`, `PLAYER`, out. `SOURCES` is one list of the
+panel's stations and Music Assistant's radio favourites: a station plays on the
+panel's radio, a favourite on the Music Assistant player chosen in `PLAYER`,
+else on the panel itself. `VIZ` goes to the visualizers and back, `PIC` steps
+the look. `/api/ir/do?fn=ok|cw|ccw` works the same row from a script.
+
+The cover (46 x 46) and the timed words of the song are not fetched by the
+panel: it asks Home Assistant over MQTT (`media/ask`), only while the page shows
+a look with a picture, and the bridge `panel_oracle/songs.py` of the knowledge
+base answers in parts on `media/song` (format in `src/media/media_song.h`). Only
+the artist and the title leave the house, to LRCLIB and Apple's catalogue. With
+no bridge the record and the tape turn with a plain sticker.
+
+The panel's agent has the same remote as `sound`, action `media` (`what`:
+`player`, `source`, `look`, the five commands, `volume`; nothing: all of it in
+words). Players of Music Assistant and speakers with Alice are found by the
+AppDaemon app by itself (`auto: true`, `tools/media/appdaemon`).
+
+A Lua screen does not reach this page's player, its words or its cover yet:
+`snd.song()` and `snd.radio()` see only what the panel itself plays.
 
 ### Everything else
 

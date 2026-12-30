@@ -743,4 +743,80 @@ int mediaWebPost(JsonObjectConst in, const char **why) {
   return 200;
 }
 
+// ── the agent ───────────────────────────────────────────────────────────────
+static bool has(const char *text, const char *part) {      // a part of a name; Latin letters in any case
+  if (!*part) return false;
+  if (strstr(text, part)) return true;
+  const size_t n = strlen(part);
+  for (const char *p = text; *p; p++) if (!strncasecmp(p, part, n)) return true;
+  return false;
+}
+
+bool mediaAgent(const char *what, const char *name, int value, String &said) {
+  using namespace media;
+  static const char *const kLooksRu[LOOK_COUNT] = {"обычный", "обложка", "пластинка", "кассета", "слова"};
+  static const char *const kStRu[ST_COUNT] = {"нет на связи", "выключен", "молчит", "пауза", "играет"};
+  if (!s_m) { said = "плееру не хватило памяти"; return false; }
+  localTick(true);
+  const Players &pl = players();
+  const Sources &sr = sources();
+  if (!*what) {
+    const NowPlaying &n = now();
+    said = "На экране MEDIA: ";
+    if (!n.have || !n.player[0]) said += "плеер не выбран";
+    else {
+      said += String(isLocal() ? "радио панели" : n.name) + ", " + kStRu[n.st < ST_COUNT ? n.st : 0];
+      if (n.title[0]) said += String(": ") + (n.artist[0] ? String(n.artist) + " - " : String()) + n.title;
+      if (n.vol >= 0) said += String(", громкость ") + n.vol;
+    }
+    said += String(". Вид: ") + kLookNames[look()] + " (" + kLooksRu[look()] + "); слова песни " + (songLines() ? "есть" : "не найдены") + ", обложка " + (songArt() ? "есть" : "нет");
+    said += ". Плееры:";
+    for (uint8_t i = 0; i < pl.n; i++) if (pl.p[i].st != ST_UNAVAILABLE) said += String(i ? ", " : " ") + (localId(pl.p[i].id) ? "радио панели" : pl.p[i].name) + " (" + kStRu[pl.p[i].st] + ")";
+    said += ". Источники:";
+    for (uint8_t i = 0; i < sr.n; i++) said += String(i ? ", " : " ") + sr.s[i].name + (sr.s[i].local ? "" : " [MA]");
+    if (!bridgeReach() || !s_bridgeOnline) said += ". Home Assistant не на связи: работает только радио панели";
+    return true;
+  }
+  if (!strcmp(what, "look")) {
+    for (uint8_t i = 0; i < LOOK_COUNT; i++)
+      if (!strcmp(name, kLookNames[i]) || !strcmp(name, kLooksRu[i])) { setLook(i); said = String("вид: ") + kLooksRu[i]; return true; }
+    said = "вид: player, cover, record, tape или words";
+    return false;
+  }
+  if (!strcmp(what, "player")) {
+    if (has("radio радио панель", name) && hasLocal() && strlen(name) > 3) { useLocal(); said = "выбрано радио панели"; return true; }
+    for (uint8_t i = 0; i < pl.n; i++)
+      if (!localId(pl.p[i].id) && pl.p[i].st != ST_UNAVAILABLE && has(pl.p[i].name, name)) { setSelected(pl.p[i].id); said = String("выбран плеер ") + pl.p[i].name; return true; }
+    said = "такого плеера на связи нет; список даёт media без what";
+    return false;
+  }
+  if (!strcmp(what, "source")) {
+    for (uint8_t i = 0; i < sr.n; i++)
+      if (has(sr.s[i].name, name)) {
+        const String title = sr.s[i].name;                 // the list is made anew by the call below
+        const bool ok = sendSource(sr.s[i].id);
+        said = ok ? String("включаю ") + title + (isLocal() ? " на радио панели" : " через Music Assistant") : String("не отправлено: Home Assistant не на связи");
+        return ok;
+      }
+    said = "такого источника нет; список даёт media без what";
+    return false;
+  }
+  if (!now().have || !now().player[0]) { said = "плеер не выбран: media, what player, name"; return false; }
+  if (!strcmp(what, "volume")) {
+    if (value < 0 || value > 100) { said = "value: громкость 0-100"; return false; }
+    setVolume(value);
+    said = String("громкость ") + value;
+    return true;
+  }
+  static const char *const kCmds[] = {"toggle", "play", "pause", "next", "prev"};
+  for (const char *k : kCmds)
+    if (!strcmp(what, k)) {
+      const bool ok = sendSimple(k);
+      said = ok ? String(k) + ": отправлено плееру " + (isLocal() ? "радио панели" : now().name) : "не отправлено: нет связи с Home Assistant";
+      return ok;
+    }
+  said = "what: player, source, look, toggle, play, pause, next, prev, volume; без what: что играет и списки";
+  return false;
+}
+
 #endif  // MEDIAPLAYER_ENABLED

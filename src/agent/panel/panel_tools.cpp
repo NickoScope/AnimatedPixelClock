@@ -399,6 +399,10 @@ static const ToolDef TOOLS[] = {
       "library: что есть: станции, мелодии и папка карты path (по умолчанию /music); query ищет по названиям.\n"
       "stop, pause, resume, next, prev. volume: value 0-100; обычно 30-50, ночью не выше 20.\n"
       "keep_station: в избранное, what: название, url.\n"
+      "media: пульт экрана MEDIA к плеерам дома (Music Assistant, колонки с Алисой, радио панели). Без what: что играет, плееры, источники, вид. "
+      "what player, name часть имени: выбрать плеер («радио» это радио панели). what source, name: включить станцию панели или избранное Music Assistant. "
+      "what toggle, play, pause, next, prev; what volume, value 0-100: выбранному плееру. what look, name: player, cover (обложка), record (пластинка), "
+      "tape (кассета), words (слова песни крупно). Сам экран открывает panel show, имя MEDIA.\n"
       "look: вид экрана «Радио» (сам экран открывает panel show, имя RADIO), value: 0 Янтарь, 1 Неон, 2 Дека (стрелки VU), 3 Синий (голубые стрелки), "
       "4 Тюнер, 5 NickoScope-XY-Hi-Fi (волна и фигуры Лиссажу). На самом экране вид меняет ручка: щелчок станции, ещё щелчок громкость, ещё вид.\n"
       "compose: сыграть твою музыку. notes: ноты языком MML, save: имя латиницей, чтобы она осталась в медиатеке, loop true по кругу. "
@@ -414,7 +418,7 @@ static const ToolDef TOOLS[] = {
       "winchester, school, bbc, nhk; on: включить или выключить; loop: бить ли четверти; value: дать послушать сейчас, время ЧЧММ, например 1500.\n"
       "record: on true записать на карту то, что звучит, on false закончить.\n"
       "Включай звук, когда хозяин просит о музыке, звуке или голосе; без просьбы не шуми. Рисунок к ответу всё равно рисуй: музыка и картина вместе.",
-      "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"play\",\"library\",\"stop\",\"pause\",\"resume\",\"next\",\"prev\",\"volume\",\"look\",\"keep_station\",\"compose\",\"read\",\"signal\",\"say\",\"announce\",\"record\",\"clock\"]},"
+      "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"play\",\"library\",\"stop\",\"pause\",\"resume\",\"next\",\"prev\",\"volume\",\"look\",\"keep_station\",\"media\",\"compose\",\"read\",\"signal\",\"say\",\"announce\",\"record\",\"clock\"]},"
       "\"what\":{\"type\":\"string\"},\"url\":{\"type\":\"string\"},\"path\":{\"type\":\"string\"},\"query\":{\"type\":\"string\"},\"shuffle\":{\"type\":\"boolean\"},\"value\":{\"type\":\"integer\"},"
       "\"notes\":{\"type\":\"string\"},\"save\":{\"type\":\"string\"},\"name\":{\"type\":\"string\"},\"loop\":{\"type\":\"boolean\"},\"text\":{\"type\":\"string\"},\"on\":{\"type\":\"boolean\"}},"
       "\"required\":[\"action\"],\"additionalProperties\":false}", 8, true, t_sound, false, false, Risk::Read, nullptr, false },

@@ -77,6 +77,10 @@ void mediaStatusJson(JsonObject out);
 // Returns an HTTP status; on anything but 200 *why says what was wrong.
 int  mediaWebPost(JsonObjectConst in, const char **why);
 
+// ---- the agent (src/agent/agent.cpp, tool sound, action media); on the loop task
+// what: "" all of it in words; "player", "source", "look" with a part of a name; toggle play pause next prev; "volume" with value.
+bool mediaAgent(const char *what, const char *name, int value, String &said);
+
 // ---- shared by media_ha.cpp and media_page.cpp
 namespace media {
 bool  ready();                      // the model has its memory; false: every accessor below is off limits
