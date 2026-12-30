@@ -378,7 +378,7 @@ void hearStart(bool weCalled) {
 #if defined(SOUND_ENABLED)
   { String why; if (!soundTalkOpen(why)) dbgLogf("[telex] the talk will not sound: %s\n", why.c_str()); }
 #endif
-  if (xTaskCreate(hearWork, "nkhear", 4096, nullptr, 3, nullptr) != pdPASS) { H->run = false; H->gone = true; dbgLogf("[telex] no memory for the talk's task\n"); }
+  if (xTaskCreate(hearWork, "nkhear", 3072, nullptr, 3, nullptr)      /* it used 1.4 KB on twins */ != pdPASS) { H->run = false; H->gone = true; dbgLogf("[telex] no memory for the talk's task\n"); }
 }
 void hearStop() {
 #if defined(SOUND_ENABLED)

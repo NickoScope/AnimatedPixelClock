@@ -68,6 +68,8 @@ second, which suits a talk where one speaks at a time. On a twin this was seen a
 
 The other side's picture (a JPEG of 128 x 64) takes the screen of a talk; the knob's two words stay under it.
 
+**The page** `/telex` has a part for a talk: call, video call, answer, refuse, ring off, and how it stands.
+
 **The owner's rule** (microphone and camera open by a click of the knob on that panel, by nothing else): the page and the API
 can call, answer and ring off; only the knob opens the microphone, and the camera is to send only while it is open.
 

@@ -27,6 +27,8 @@ label.c{display:flex;gap:9px;align-items:center;color:var(--ink)}#yaml{font:13px
 <label style="margin-top:12px">Текст<textarea id="text" maxlength="600" required></textarea></label><p class="dim" style="margin:6px 0 0">На линии только заглавные буквы, до 600 знаков.</p>
 <div class="row"><button class="go">Отправить</button></div></form><p class="dim" id="noBook" hidden>Сначала добавьте адресата в книгу.</p></section>
 
+<section id="sTalk" hidden><h2>Разговор</h2><p id="tkS"></p><div class="row" id="tkB"></div><p class="dim">Звонят тому, кто выбран в поле «Кому». Микрофон открывает только ручка на самой панели.</p></section>
+
 <section><h2>Телеграммы</h2><div id="box"></div></section>
 
 <section><h2>Эта панель</h2><p id="line"></p><form id="fSet"><div class="g"><label>Номер<input id="num" inputmode="numeric" pattern="[0-9]{3,9}" maxlength="9" required></label><label>Имя<input id="name" maxlength="14" required></label></div>
@@ -56,6 +58,9 @@ $('fSend').hidden=!j.book.length;$('noBook').hidden=!!j.book.length;
 const u=j.auth,LV={family:'семья',friends:'друзья',strangers:'чужие'};$('lKey').hidden=!u.test;
 say('auS',u.on?'Эта панель: '+u.number+' '+u.name+', уровень: '+LV[u.level]+', действует до '+u.until:'Сертификата нет: абоненты не проверяют друг друга.');
 $('alerts').replaceChildren(...u.alerts.map(a=>{const d=el('div','bk');d.append(el('span','err','Возможна копия абонента '+a.number),btn('Разобрался, снять отметку',()=>go({op:'trust',number:a.number,pin:$('pPin').value})));return d}));
+const k=j.talk||{st:'none'};$('sTalk').hidden=!u.on;
+say('tkS',k.st=='none'?(k.note?'Последний вызов: '+k.note:'Сейчас никто не звонит.'):(k.st=='calling'?'Вызываю: ':k.st=='incoming'?'Вызывает: ':'Разговор: ')+k.number+' '+k.name+(k.video?', с картинкой':'')+(k.st=='talking'?', '+Math.floor(k.secs/60)+':'+String(k.secs%60).padStart(2,'0')+(k.sealed?', зашифрован':''):''));
+const kb=k.st+(j.book.length?1:0);if($('tkB').dataset.k!=kb){$('tkB').dataset.k=kb;$('tkB').replaceChildren(...(k.st=='none'?(j.book.length?[btn('Позвонить',()=>go({op:'call',to:+$('to').value})),btn('Видеозвонок',()=>go({op:'call',to:+$('to').value,video:true}))]:[]):k.st=='incoming'?[btn('Ответить на вызов',()=>go({op:'answer',yes:true})),btn('Отказать',()=>go({op:'answer',yes:false}))]:[btn('Отбой',()=>go({op:'hangup'}))]))}
 const key=JSON.stringify([j.book,j.box,u.on]);if(key==was)return;was=key;
 const t=$('to').value;$('to').replaceChildren(...j.book.map(b=>new Option(b.number+' '+b.name,b.number)));if(t&&j.book.some(b=>b.number==t))$('to').value=t;
 $('book').replaceChildren(...j.book.map(b=>{const d=el('div','bk');d.append(el('span','',b.number+' '+b.name+' · '+b.host+':'+b.port),btn('Убрать',()=>{if(confirm(tr('Убрать адрес из книги?')))go({op:'forget',number:b.number})}));return d}));
