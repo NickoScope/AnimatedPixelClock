@@ -507,7 +507,7 @@ One press of the knob or the remote's OK plays a bonus spin, and the time comes 
 
 ![Clock Of Clocks](preview/clock_of_clocks.png)
 
-Twenty-four clocks, 8 across and 3 down, each 16 pixels wide with two hands. A digit takes two clocks across and three down, and the hands of each clock are one stroke of it, so the time is written large, in a single line; a clock that is no part of its digit rests with its hands dim. When the minute changes, the hands of the digits that change go a whole turn round, the wall answering from the upper left. Twice a minute, at 15 and at 45 seconds, the hands leave the time and move together as one of eight figures, then come back. It came from the kinetic clock of the NickoScope Apple TV app, drawn again for the panel after its first version, a wall of 17 by 6 small clocks, proved too small to read.
+Twenty-four clocks, 8 across and 3 down, each a dark grey dial 16 pixels wide with two hands. A digit takes two clocks across and three down, and the hands of each clock are one stroke of it, so the time is written large, in a single line; a clock that is no part of its digit rests with both hands down-left. When the minute changes, the hands of the digits that change go a whole turn round, the wall answering from the upper left. Twice a minute the hands leave the time and come back. At 15 seconds they write words that run across, in letters made the way the digits are (even minutes, six Russian phrases), or draw one of eight pictures (odd minutes). At 45 seconds they move together as one of twelve figures: waves, a whirl, scissors, propellers, every clock telling the time, hands that follow a wandering point. It came from the kinetic clock of the NickoScope Apple TV app, drawn again for the panel.
 
 ---
 
