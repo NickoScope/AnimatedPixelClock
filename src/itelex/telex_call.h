@@ -61,6 +61,8 @@ class Call {
   size_t gotN() const { return n_; }
   size_t shown() const { return shownAt_; }           // bytes of got() that stand on the screen
   const Who *proved() const { return auth_.state() == Auth::PROVED ? &auth_.peer() : nullptr; }      // who it is, by its certificate
+  // The key of this talk's sound and pictures (src/link/call_media.h, seal): from the secret of the call. Never shown, never kept.
+  bool mediaKey(uint8_t out[32]) { uint8_t m[36]; memcpy(m, "NKM1", 4); if (!conf_.crypto || !auth_.secret(m + 4)) return false; conf_.crypto->sha256(m, sizeof m, out); memset(m, 0, sizeof m); return true; }
   bool alert() const { return auth_.state() == Auth::PROVED && auth_.alert(); }                        // and yet maybe a copy
   const char *unproved() const { return auth_.state() == Auth::FAILED ? auth_.why() : ""; }
   int inFlight() const { return s_.inFlight(); }

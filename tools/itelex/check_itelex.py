@@ -32,4 +32,8 @@ with tempfile.TemporaryDirectory() as t:
     exe2 = pathlib.Path(t, "a")
     subprocess.run(["c++", "-std=gnu++11", "-O1", "-g", "-Wall", "-Wextra", "-Wno-deprecated-declarations", "-fsanitize=address,undefined", "-fno-sanitize-recover", f"-I{lib}", f"-I{R/'src/itelex'}", f"-I{ssl/'include'}",
                     str(R / "tools/itelex/auth_test.cpp"), str(R / "src/itelex/telex_call.cpp"), str(R / "src/itelex/telex_auth.cpp"), *map(str, sorted(lib.glob("itx_*.cpp"))), f"-L{ssl/'lib'}", "-lcrypto", "-o", str(exe2)], check=True)
+    exe4 = pathlib.Path(t, "s")
+    subprocess.run(["c++", "-std=gnu++11", "-O1", "-g", "-Wall", "-Wextra", "-fsanitize=address,undefined", "-fno-sanitize-recover", f"-I{R/'src/link'}", f"-I{ssl/'include'}",
+                    str(R / "tools/itelex/seal_test.cpp"), f"-L{ssl/'lib'}", "-lcrypto", "-o", str(exe4)], check=True)
+    rc = rc or subprocess.run([str(exe4)]).returncode
     sys.exit(rc or subprocess.run([str(exe2), str(k)]).returncode)

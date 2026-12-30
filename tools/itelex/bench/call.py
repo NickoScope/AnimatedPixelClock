@@ -37,15 +37,25 @@ a, b = st(A), st(B); ok((a.get("theirPort"), b.get("theirPort")) == (47102, 4710
 shot(8795); shot(8796)
 with tempfile.TemporaryDirectory() as t:           # the two Senses that are not there
     T = pathlib.Path(t); exe = T / "m"
-    subprocess.run(["c++", "-std=gnu++11", "-O1", "-I%s" % (R / "src/link"), str(R / "tools/itelex/media_udp.cpp"), "-o", str(exe)], check=True)
-    pcm = [int(9000 * (0.5 + 0.5 * math.sin(2 * math.pi * 3.1 * i / 16000)) * math.sin(2 * math.pi * 300 * i / 16000)) for i in range(16000 * 4)]
-    with wave.open(str(T / "in.wav"), "wb") as w: w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000); w.writeframes(struct.pack("<%dh" % len(pcm), *pcm))
+    ssl = pathlib.Path("/opt/homebrew/opt/openssl@3")
+    subprocess.run(["c++", "-std=gnu++11", "-O1", "-DNK_SEAL", "-I%s" % (R / "src/link"), "-I%s" % (R / "tools/itelex"), "-I%s" % (ssl / "include"), str(R / "tools/itelex/media_udp.cpp"), "-L%s" % (ssl / "lib"), "-lcrypto", "-o", str(exe)], check=True)
+    ok(a.get("sealed") and b.get("sealed") and a.get("testKey") and a.get("testKey") == b.get("testKey"), "both panels reckoned one key for this talk, each by itself")
+    env = dict(os.environ, NK_KEY=a.get("testKey") or "", NK_CALLER="1")
+    def wav(name, secs):
+        pcm = [int(9000 * (0.5 + 0.5 * math.sin(2 * math.pi * 3.1 * i / 16000)) * math.sin(2 * math.pi * 300 * i / 16000)) for i in range(16000 * secs)]
+        with wave.open(str(T / name), "wb") as w: w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000); w.writeframes(struct.pack("<%dh" % len(pcm), *pcm))
+    wav("in.wav", 4); wav("short.wav", 1)
     pic = bytes(random.Random(1).randrange(256) for _ in range(2100)); (T / "pic").write_bytes(pic)
-    rx = subprocess.Popen([str(exe), "recv", str(a["theirPort"]), str(T / "out.wav"), "5"], stdout=subprocess.PIPE, text=True); time.sleep(.3)
-    subprocess.run([str(exe), "send", str(T / "in.wav"), a["theirHost"], str(a["theirPort"]), str(T / "pic")], capture_output=True)
-    said = rx.communicate()[0].strip()
-    ok("heard 2" in said or "heard 19" in said, "a voice from the first Sense to the second: " + said)
+    def pass_(out, secs, sender, *more):
+        rx = subprocess.Popen([str(exe), "recv", str(a["theirPort"]), str(T / out), str(secs)], stdout=subprocess.PIPE, text=True, env=env); time.sleep(.3)
+        subprocess.run([str(exe), "send", more[0], a["theirHost"], str(a["theirPort"]), *more[1:]], capture_output=True, env=sender)
+        return rx.communicate()[0].strip()
+    said = pass_("out.wav", 5, env, str(T / "in.wav"), str(T / "pic"))
+    ok(("heard 2" in said or "heard 19" in said) and "not opened 0" in said, "a sealed voice from the first Sense to the second: " + said)
     ok((T / "out.wav.pic").exists() and (T / "out.wav.pic").read_bytes() == pic, "and the picture, whole")
+    said = pass_("no1.wav", 2, dict(env, NK_KEY="11" * 32), str(T / "short.wav")); ok("heard 0 " in said and "not opened 5" in said, "one with another key is not heard: " + said)
+    said = pass_("no2.wav", 2, {k: v for k, v in env.items() if k != "NK_KEY"}, str(T / "short.wav")); ok("heard 0 " in said and "not opened 5" in said, "nor one that sends in the clear: " + said)
+    said = pass_("no3.wav", 2, dict(env, NK_CALLER="0"), str(T / "short.wav")); ok("heard 0 " in said and "not opened 5" in said, "nor a side's own words sent back to it: " + said)
 ok(st(A)["st"] == "talking" and st(B)["st"] == "talking", "the talk is still on after %s s" % st(A).get("secs"))
 c(A, {"op": "hangup"}); ok(until(lambda: st(A)["st"] == "none" and st(B)["st"] == "none", 30), "rung off: %s / %s" % (st(A).get("note"), st(B).get("note")))
 time.sleep(8)
@@ -55,6 +65,12 @@ time.sleep(3); turns = 0
 while st(A)["st"] == "incoming" and turns < 4: knob(A, "cw"); turns += 1; time.sleep(5)
 ok(turns == 1, "one turn of the knob was enough to refuse (it took %d)" % turns)
 ok(until(lambda: st(B)["st"] == "none" and st(B).get("note"), 30) == "ОТКАЗ" and st(A).get("note") == "ОТКАЗ", "refused by a turn: %s there, %s here, and no missed call kept" % (st(B).get("note"), st(A).get("note")))
+time.sleep(8)
+# 3. another talk has another key
+key1 = a.get("testKey"); c(A, {"op": "call", "to": 10201}); until(lambda: st(B)["st"] == "incoming", 60); c(B, {"op": "answer", "yes": True})
+ok(until(lambda: st(A)["st"] == "talking" and st(B)["st"] == "talking", 30), "a third call, answered from the page")
+k2 = st(A).get("testKey"); ok(k2 and k2 == st(B).get("testKey") and k2 != key1, "its key is another one")
+c(B, {"op": "hangup"}); until(lambda: st(A)["st"] == "none", 30)
 if pics:
     from PIL import Image
     w = Image.new("RGB", (394 * 2 - 10, 200 * ((len(pics) + 1) // 2)), (40, 40, 48))

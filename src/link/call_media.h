@@ -16,17 +16,20 @@
 //
 // One talks at a time, by the button (flags TALK): the loudspeaker is silent while the own microphone is open, so
 // there is no echo to cancel. The voice is played 60 ms late, which puts packets that overtook each other back in order.
-// Not here yet: the packets are not enciphered. Between houses they travel inside Tailscale; at home they are in the clear.
+// Enciphered: the payload of every packet is sealed (AES-256-GCM, flag SEALED, 16 bytes of tag behind it) with the key of this
+// one talk, which the two panels reckon while they prove themselves (src/itelex/telex_auth.h) and hand to their Sense. The head
+// stays readable and is signed with the rest. A packet that does not open is dropped, and so is an open one in a sealed talk.
+// The cipher itself is the board's (mbedTLS there, OpenSSL in the tests): this file only says what goes into it.
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
 
 namespace nkcall {
 const int kRate = 16000, kFrame = 320, kVoiceBytes = 4 + kFrame / 2;       // samples of 20 ms; of a voice payload
-const size_t kHead = 14, kPiece = 1100, kMostJpeg = 12000, kMostPacket = kHead + 4 + kPiece;
+const size_t kHead = 14, kPiece = 1100, kMostJpeg = 12000, kTag = 16, kMostPacket = kHead + 4 + kPiece + kTag;
 const int kLate = 3;                                                        // frames of 20 ms the voice is held back
 enum Type : uint8_t { VOICE = 1, VIDEO = 2, ALIVE = 3 };
-enum Flag : uint8_t { TALK = 1 };
+enum Flag : uint8_t { TALK = 1, SEALED = 2 };
 
 // ---- IMA ADPCM, 4 bits a sample
 struct Adpcm { int16_t last = 0; int8_t index = 0; };
@@ -84,6 +87,28 @@ inline bool headGet(const uint8_t *p, size_t n, Head &h) {
   for (int i = 0; i < 4; i++) { h.session |= (uint32_t)p[4 + i] << 8 * i; h.ms |= (uint32_t)p[10 + i] << 8 * i; }
   h.seq = (uint16_t)(p[8] | p[9] << 8);
   return true;
+}
+
+// ---- the seal
+// AES-256-GCM. seal true: data becomes the ciphertext and tag is written; false: the reverse, and false back if the tag does not fit.
+typedef bool (*Cipher)(void *ctx, bool seal, const uint8_t key[32], const uint8_t nonce[12], const uint8_t *aad, size_t aadN, uint8_t *data, size_t n, uint8_t tag[kTag]);
+// No two packets of a talk may have the same: who sends (the one who called, or the other), the type, its count and its time.
+// The count of a type turns over after 65536 packets, 22 minutes of voice; the time, in ms since the talk began, does not.
+inline void nonceOf(const uint8_t *packet, bool fromCaller, uint8_t nonce[12]) {
+  nonce[0] = fromCaller ? 1 : 2; nonce[1] = packet[2];
+  memcpy(nonce + 2, packet + 8, 6); memcpy(nonce + 8, packet + 4, 4);       // seq, ms; session
+}
+// packet: head and payload, n bytes, with room for kTag more. Returns the new length; 0: not sealed.
+inline size_t seal(Cipher f, void *ctx, const uint8_t key[32], bool fromCaller, uint8_t *packet, size_t n) {
+  if (n < kHead || n + kTag > kMostPacket) return 0;
+  uint8_t nonce[12]; packet[3] |= SEALED; nonceOf(packet, fromCaller, nonce);
+  return f(ctx, true, key, nonce, packet, kHead, packet + kHead, n - kHead, packet + n) ? n + kTag : 0;
+}
+// What came, n bytes. Returns the length of head and payload, opened in place; 0: not ours, not sealed, or changed on the way.
+inline size_t unseal(Cipher f, void *ctx, const uint8_t key[32], bool fromCaller, uint8_t *packet, size_t n) {
+  if (n < kHead + kTag || n > kMostPacket || packet[0] != 'N' || packet[1] != 'K' || !(packet[3] & SEALED)) return 0;
+  uint8_t nonce[12]; nonceOf(packet, fromCaller, nonce);
+  return f(ctx, false, key, nonce, packet, kHead, packet + kHead, n - kHead - kTag, packet + n - kTag) ? n - kTag : 0;
 }
 
 // ---- the voice that comes: held back kLate frames, put in order, a gap filled with a fading copy of the last

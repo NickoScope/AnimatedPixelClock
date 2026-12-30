@@ -25,9 +25,10 @@ t1='МИНИТЕЛЮ ПРИВЕТ %s'%s; c(8181,{'op':'send','to':10301,'text':t
 m=c(8616,path='/'); ok(any(t1 in x['text'] for x in m['minitel_inbox']),'it is in the Minitel inbox, in Russian: %s'%[ (x['peer'],x['trusted']) for x in m['minitel_inbox'] if t1 in x['text']])
 # Minitel -> panel
 t2='ОТ МИНИТЕЛЯ %s. ЧАЙ ГОТОВ'%s; r=c(8616,{'from':10301,'to':10201,'text':t2},path='/'); ok(r.get('status')=='delivered','Minitel -> panel: %s %s, code %s'%(r.get('status'),r.get('reason'),r.get('coding')))
-g=wait(lambda: came(8281,'ЧАЙ ГОТОВ'),10); ok(g and g['number']==10301 and g['text']==t2,'the panel has it from 10301: %s'%repr(g and (g['number'],g['name'],g['text'])))
+g=wait(lambda: came(8281,t2),10); ok(g and g['number']==10301 and g['text']==t2,'the panel has it from 10301: %s'%repr(g and (g['number'],g['name'],g['text'])))
 # panel -> plain telex (ITA2) and its echo back
 t3='ТЕЛЕКСУ ПРИВЕТ %s'%s; c(8181,{'op':'send','to':10401,'text':t3}); ok(wait(lambda: word(8181,t3)=='ДОСТАВЛЕНО',30),'panel -> telex: delivered, signed')
 m=c(8616,path='/'); print('     the telex printed:',[x for x in m['telex'] if s in x][-1:])
-g=wait(lambda: came(8181,'ECHO 10401'),40); ok(g and g['number']==10401,'its echo came back to the panel: %s'%repr(g and (g['number'],g['name'],g['text'])))
+g=wait(lambda: came(8181,'PRIVET %s'%s),40); ok(g and g['number']==10401 and 'ECHO 10401' in g['text'],      # this run's own, not an echo left from another
+ 'its echo came back to the panel: %s'%repr(g and (g['number'],g['name'],g['text'])))
 print('subscribers:','failed' if bad else 'all well')

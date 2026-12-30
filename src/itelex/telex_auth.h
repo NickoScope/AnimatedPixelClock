@@ -6,10 +6,13 @@
 // root key (tools/ca/ca.py there), and prove that they hold its key: each signs both random numbers of the call, the two telex
 // numbers, its counter of calls and what it remembers of the last call with this number.
 //   who calls: HELLO ->            <- HELLO          then both: PROOF
+// Each also shows a key made for this one call (X25519) and signs both: what the two then reckon from them is a secret that
+// nobody on the line can know, and nothing kept on a panel gives it back later. The voice and the picture are enciphered with it.
 // A copy of a panel shows itself by that memory: its counter does not grow, or its chain is one the other has never seen.
 // The words travel in packets of the types 0x10 (a piece) and 0x11 (the end, and what it was), which i-Telex keeps free.
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 #include <itx_session.h>
 
 namespace telex {
@@ -25,6 +28,8 @@ struct Crypto {
   virtual void verifyStart(const char *keyB64, size_t keyN, const uint8_t *msg, size_t n, const uint8_t *sig, size_t sigN) = 0;
   virtual void signStart(const uint8_t *msg, size_t n) = 0;                 // with the panel's own key
   virtual int  done(uint8_t *sig, size_t *sigN) = 0;                        // 0 still working, 1 yes, -1 no
+  virtual bool ephemeral(uint8_t pub[32]) = 0;                              // a key for one call (X25519, RFC 7748); the secret half stays inside
+  virtual bool agree(const uint8_t theirs[32], uint8_t out[32]) = 0;        // with the last ephemeral(): what both sides get the same
   virtual ~Crypto() {}
 };
 struct Memory {                                                             // of the calls with each number
@@ -56,6 +61,7 @@ class Auth {
   const Who &peer() const { return who_; }          // when PROVED
   bool alert() const { return alert_; }             // PROVED, and yet it may be a copy: its memory does not fit ours
   const char *why() const { return why_; }
+  bool secret(uint8_t out[32]) const { if (st_ != PROVED || !haveSecret_) return false; memcpy(out, secret_, 32); return true; }      // of this call only
  private:
   enum Step : uint8_t { HELLO_OUT, HELLO_IN, CERT, HELLO_BACK, SIGN, PROOF_OUT, PROOF_IN, PROOF, END };
   void fail(const char *why) { st_ = FAILED; why_ = why; }
@@ -65,18 +71,18 @@ class Auth {
   void finish();
   AuthConf c_;
   St st_ = IDLE; Step step_ = HELLO_OUT;
-  bool caller_ = false, alert_ = false, haveHello_ = false, haveProof_ = false, busy_ = false;
+  bool caller_ = false, alert_ = false, haveHello_ = false, haveProof_ = false, busy_ = false, haveSecret_ = false;
   const char *why_ = "";
   uint32_t dialled_ = 0, t0_ = 0, peerCounter_ = 0;
   Who who_{}, me_{};
   PeerState mem_{};
-  uint8_t nonce_[16], peerNonce_[16], peerChain_[8], peerPrev_[8];
+  uint8_t nonce_[16], peerNonce_[16], peerChain_[8], peerPrev_[8], eph_[32], peerEph_[32], secret_[32];
   const char *peerKey_ = nullptr; size_t peerKeyN_ = 0;
-  uint8_t out_[kCertMost + 160]; size_t outN_ = 0, outAt_ = 0; uint8_t outKind_ = 0;
-  uint8_t in_[kCertMost + 160]; size_t inN_ = 0;
-  char hello_[kCertMost + 160]; size_t helloN_ = 0;
+  uint8_t out_[kCertMost + 240]; size_t outN_ = 0, outAt_ = 0; uint8_t outKind_ = 0;
+  uint8_t in_[kCertMost + 240]; size_t inN_ = 0;
+  char hello_[kCertMost + 240]; size_t helloN_ = 0;
   uint8_t proof_[kSigMost]; size_t proofN_ = 0;
   uint8_t sig_[kSigMost]; size_t sigN_ = 0;
-  char msg_[260];
+  char msg_[420];
 };
 }  // namespace telex

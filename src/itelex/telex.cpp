@@ -909,7 +909,12 @@ void state(const char *said = nullptr) {
   static const char *const RS[] = {"none", "calling", "incoming", "talking"};
   tk["st"] = RS[R.st]; tk["note"] = R.noteMs && millis() - R.noteMs < 6000 ? R.note : "";
   if (R.st) { tk["number"] = R.number; tk["name"] = R.name; tk["video"] = R.video; tk["out"] = R.out; tk["mic"] = R.mic; tk["secs"] = (millis() - R.sinceMs) / 1000; }
-  if (R.st == R_TALKING && s_live) { const telex::Media &m = K->theirs(); char ip[16]; snprintf(ip, sizeof ip, "%u.%u.%u.%u", m.ip[0], m.ip[1], m.ip[2], m.ip[3]); tk["theirHost"] = ip; tk["theirPort"] = m.port; tk["session"] = m.session; }
+  if (R.st == R_TALKING && s_live) { const telex::Media &m = K->theirs(); char ip[16]; snprintf(ip, sizeof ip, "%u.%u.%u.%u", m.ip[0], m.ip[1], m.ip[2], m.ip[3]); tk["theirHost"] = ip; tk["theirPort"] = m.port; tk["session"] = m.session;
+    uint8_t key[32]; const bool sealed = K->mediaKey(key); tk["sealed"] = sealed;      // the key itself goes to the Sense only, never to a page
+#if defined(AGENT_TEST_HOST)
+    if (sealed) { char hx[65]; for (int i = 0; i < 32; i++) sprintf(hx + 2 * i, "%02x", key[i]); tk["testKey"] = hx; }      // twins only: for the stand-ins of the Sense
+#endif
+    memset(key, 0, sizeof key); }
   d["mediaHost"] = C->mediaHost; d["mediaPort"] = C->mediaPort;
   JsonObject au = d["auth"].to<JsonObject>();
   au["on"] = A->on; au["root"] = A->root != nullptr; au["key"] = A->key != nullptr; au["revokedVersion"] = A->version; au["revoked"] = A->nRevoked; au["counter"] = A->counter;

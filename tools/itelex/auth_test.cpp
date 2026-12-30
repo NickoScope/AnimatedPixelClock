@@ -30,6 +30,13 @@ struct Ssl : Crypto {
     EVP_MD_CTX_free(c);
   }
   int done(uint8_t *s, size_t *sn) override { if (r == 1 && s) { memcpy(s, sig, n); *sn = n; } return r; }
+  EVP_PKEY *eph = nullptr;
+  bool ephemeral(uint8_t pub[32]) override { EVP_PKEY_free(eph); eph = EVP_PKEY_Q_keygen(nullptr, nullptr, "X25519"); size_t k = 32; return eph && EVP_PKEY_get_raw_public_key(eph, pub, &k) == 1; }
+  bool agree(const uint8_t theirs[32], uint8_t out[32]) override {
+    EVP_PKEY *p = EVP_PKEY_new_raw_public_key(EVP_PKEY_X25519, nullptr, theirs, 32); EVP_PKEY_CTX *c = EVP_PKEY_CTX_new(eph, nullptr); size_t k = 32;
+    const bool ok = p && c && EVP_PKEY_derive_init(c) == 1 && EVP_PKEY_derive_set_peer(c, p) == 1 && EVP_PKEY_derive(c, out, &k) == 1;
+    EVP_PKEY_CTX_free(c); EVP_PKEY_free(p); return ok;
+  }
 };
 struct Mem : Memory { std::map<uint32_t, PeerState> m; bool load(uint32_t n, PeerState &s) override { if (!m.count(n)) { s = PeerState(); return false; } s = m[n]; return true; } void save(uint32_t n, const PeerState &s) override { m[n] = s; } };
 struct Side { std::string cert, root; Ssl ssl; Mem mem; uint32_t counter = 0, revoked[2] = {0, 0}; int nRev = 0; uint32_t today = 20270101;
@@ -100,7 +107,9 @@ int main(int, char **argv) {
       if (y->talk() == T_RINGING && !rang) { rang = true; rangAt = now; CHECK(y->theirs().video && y->theirs().port == 4000 && y->theirs().session == 0xABCD1234 && y->theirs().ip[3] == 1); }
       if (rang && now - rangAt == 3000 && scene == 0) y->answer(true, &his);
       if (rang && now - rangAt == (scene == 1 ? 3000u : 0u) && (scene == 1 || scene == 5)) y->answer(false, nullptr);      // scene 5: refused in the same moment
-      if (x->talk() == T_TALKING && y->talk() == T_TALKING && !bothTalked) { bothTalked = true; CHECK(x->theirs().port == 4002 && x->theirs().ip[3] == 2 && x->theirs().session == 0xABCD1234); }
+      if (x->talk() == T_TALKING && y->talk() == T_TALKING && !bothTalked) { bothTalked = true; CHECK(x->theirs().port == 4002 && x->theirs().ip[3] == 2 && x->theirs().session == 0xABCD1234); 
+        uint8_t k1[32], k2[32]; static uint8_t before[32];                      // one key on both sides, another one for every call
+        CHECK(x->mediaKey(k1) && y->mediaKey(k2) && !memcmp(k1, k2, 32)); CHECK(memcmp(k1, before, 32)); memcpy(before, k1, 32); }
       if (bothTalked && x->talkedMs(now) == 20000) x->drop();                   // twenty seconds of talk, with signs of life, then A rings off
     }
     if (scene == 0) { CHECK(rang && bothTalked && x->end() == TALKED && y->talk() == T_OVER && x->talk() == T_OVER); CHECK(y->gotN() == 0); }

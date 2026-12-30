@@ -6,6 +6,8 @@
 #include <esp_heap_caps.h>
 #include <esp_system.h>
 #include <mbedtls/base64.h>
+#include <mbedtls/ecdh.h>
+#include <mbedtls/ecp.h>
 #include <mbedtls/pk.h>
 #include <mbedtls/sha256.h>
 #include "../debug/dbg_log.h"
@@ -54,7 +56,43 @@ void start() {
   J.state = 0;
   if (xTaskCreate(work, "telexsig", 4608, nullptr, 1, nullptr) != pdPASS) { dbgLogf("[telex] no memory for the signing task\n"); J.state = -1; }
 }
+// A key for one call: X25519 (RFC 7748). The numbers travel low byte first; the secret half lives in s_eph until the next call.
+uint8_t s_eph[32];
+bool x25519(const uint8_t *scalar, const uint8_t *theirs, uint8_t out[32]) {      // theirs null: the public half of scalar
+  mbedtls_ecp_group g; mbedtls_ecp_point q, r; mbedtls_mpi d, z;
+  mbedtls_ecp_group_init(&g); mbedtls_ecp_point_init(&q); mbedtls_ecp_point_init(&r); mbedtls_mpi_init(&d); mbedtls_mpi_init(&z);
+  bool ok = !mbedtls_ecp_group_load(&g, MBEDTLS_ECP_DP_CURVE25519) && !mbedtls_mpi_read_binary_le(&d, scalar, 32);
+  if (ok && !theirs) ok = !mbedtls_ecp_mul(&g, &r, &d, &g.G, rng, nullptr) && !mbedtls_mpi_write_binary_le(&r.X, out, 32);
+  else if (ok) {
+    uint8_t u[32]; memcpy(u, theirs, 32); u[31] &= 0x7f;                          // the top bit is not part of the number
+    ok = !mbedtls_mpi_read_binary_le(&q.X, u, 32) && !mbedtls_mpi_lset(&q.Z, 1) && !mbedtls_ecdh_compute_shared(&g, &z, &q, &d, rng, nullptr) && !mbedtls_mpi_write_binary_le(&z, out, 32);
+  }
+  mbedtls_ecp_group_free(&g); mbedtls_ecp_point_free(&q); mbedtls_ecp_point_free(&r); mbedtls_mpi_free(&d); mbedtls_mpi_free(&z);
+  return ok;
+}
+void hexTo(const char *h, uint8_t *o) { for (int i = 0; i < 32; i++) { char b[3] = {h[2 * i], h[2 * i + 1], 0}; o[i] = (uint8_t)strtoul(b, nullptr, 16); } }
+bool asRfc7748() {                                   // section 6.1 of it: Alice's and Bob's keys and what they share
+  uint8_t a[32], A[32], B[32], K[32], got[32];
+  hexTo("77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a", a); hexTo("8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a", A);
+  hexTo("de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f", B); hexTo("4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742", K);
+  a[0] &= 248; a[31] &= 127; a[31] |= 64;
+  return x25519(a, nullptr, got) && !memcmp(got, A, 32) && x25519(a, B, got) && !memcmp(got, K, 32);
+}
 struct Chip : telex::Crypto {
+  bool ephemeral(uint8_t pub[32]) override {
+    static int8_t right = 0;                         // once after a start: does this board reckon as the standard says
+    if (!right) { right = asRfc7748() ? 1 : -1; dbgLogf("[telex] X25519 as RFC 7748 says: %s\n", right > 0 ? "yes" : "NO"); }
+    if (right < 0) return false;
+    const uint32_t t0 = millis();
+    esp_fill_random(s_eph, 32); s_eph[0] &= 248; s_eph[31] &= 127; s_eph[31] |= 64;
+    const bool ok = x25519(s_eph, nullptr, pub);
+    dbgLogf("[telex] a key for this call: %s, %u ms\n", ok ? "yes" : "no", (unsigned)(millis() - t0));
+    return ok;
+  }
+  bool agree(const uint8_t theirs[32], uint8_t out[32]) override {
+    static const uint8_t none[32] = {0};
+    return x25519(s_eph, theirs, out) && memcmp(out, none, 32);                   // all zeros: a key chosen to give everybody the same secret
+  }
   void random(uint8_t *to, size_t n) override { esp_fill_random(to, n); }
   void sha256(const uint8_t *p, size_t n, uint8_t out[32]) override { sha(p, n, out); }
   void verifyStart(const char *k, size_t kn, const uint8_t *msg, size_t n, const uint8_t *sig, size_t sn) override { J.sign = false; J.key = k; J.keyN = kn; J.msg = msg; J.n = n; J.sig = sig; J.sigN = sn; start(); }

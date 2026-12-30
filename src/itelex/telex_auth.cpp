@@ -70,12 +70,13 @@ bool certParse(const char *t, size_t n, Who &w, const char *&key, size_t &keyN, 
 void Auth::begin(bool caller, uint32_t dialled, const AuthConf &c, uint32_t now) {
   c_ = c; caller_ = caller; dialled_ = dialled; t0_ = now;
   st_ = WORKING; step_ = caller ? HELLO_OUT : HELLO_IN;
-  alert_ = haveHello_ = haveProof_ = busy_ = false; why_ = "";
+  alert_ = haveHello_ = haveProof_ = busy_ = haveSecret_ = false; why_ = "";
   outN_ = outAt_ = inN_ = helloN_ = proofN_ = sigN_ = 0;
   memset(&who_, 0, sizeof who_); memset(&mem_, 0, sizeof mem_);
   const char *k, *s; size_t kn, b, sn;
   if (!c.cert || !c.root || !c.crypto || !c.memory || !certParse(c.cert, strlen(c.cert), me_, k, kn, b, s, sn)) return fail("no certificate here");
   c_.crypto->random(nonce_, sizeof nonce_);
+  if (!c_.crypto->ephemeral(eph_)) return fail("no key for this call");
 }
 
 void Auth::say(uint8_t kind, const uint8_t *p, size_t n) {
@@ -85,19 +86,20 @@ void Auth::say(uint8_t kind, const uint8_t *p, size_t n) {
 
 void Auth::hello() {                                   // the certificate, then what belongs to this call
   if (caller_) c_.memory->load(dialled_, mem_); else c_.memory->load(who_.number, mem_);
-  char h[33], a[17], b[17], *t = (char *)out_;       // written where it goes from: not a second copy on the stack
-  hex(nonce_, 16, h); hex(mem_.chain, 8, a); hex(mem_.prev, 8, b);
-  const int n = snprintf(t, sizeof out_, "%s%snonce=%s\ncounter=%u\nchain=%s\nprev=%s\n", c_.cert, c_.cert[strlen(c_.cert) - 1] == '\n' ? "" : "\n", h, (unsigned)c_.counter, mem_.has ? a : "", mem_.has ? b : "");
+  char h[33], a[17], b[17], e[65], *t = (char *)out_;       // written where it goes from: not a second copy on the stack
+  hex(nonce_, 16, h); hex(mem_.chain, 8, a); hex(mem_.prev, 8, b); hex(eph_, 32, e);
+  const int n = snprintf(t, sizeof out_, "%s%snonce=%s\neph=%s\ncounter=%u\nchain=%s\nprev=%s\n", c_.cert, c_.cert[strlen(c_.cert) - 1] == '\n' ? "" : "\n", h, e, (unsigned)c_.counter, mem_.has ? a : "", mem_.has ? b : "");
   if (n <= 0 || (size_t)n >= sizeof out_) return fail("too long");
   outN_ = (size_t)n; outAt_ = 0; outKind_ = kHello;
 }
 
-// What a side signs: both random numbers, both telex numbers, its counter and its memory. mine: ours; else what the peer must have signed.
+// What a side signs: both random numbers, both keys of this call, both telex numbers, its counter and its memory. mine: ours; else what the peer must have signed.
 size_t Auth::words(char *to, size_t cap, bool mine) {
-  char own[33], other[33], a[17], b[17];
+  char own[33], other[33], a[17], b[17], e1[65], e2[65];
+  hex(mine ? eph_ : peerEph_, 32, e1); hex(mine ? peerEph_ : eph_, 32, e2);
   hex(mine ? nonce_ : peerNonce_, 16, own); hex(mine ? peerNonce_ : nonce_, 16, other);
   hex(mine ? mem_.chain : peerChain_, 8, a); hex(mine ? mem_.prev : peerPrev_, 8, b);
-  return (size_t)snprintf(to, cap, "NKP1\n%s\n%s\n%u\n%u\n%u\n%s\n%s\n", own, other, (unsigned)(mine ? me_.number : who_.number), (unsigned)(mine ? who_.number : me_.number),
+  return (size_t)snprintf(to, cap, "NKP2\n%s\n%s\n%s\n%s\n%u\n%u\n%u\n%s\n%s\n", own, other, e1, e2, (unsigned)(mine ? me_.number : who_.number), (unsigned)(mine ? who_.number : me_.number),
                           (unsigned)(mine ? c_.counter : peerCounter_), a, b);
 }
 
@@ -128,6 +130,13 @@ void Auth::finish() {                                  // both have proved thems
     memcpy(s.chain, h, 8); s.counter = peerCounter_; s.has = true;
     c_.memory->save(who_.number, s);
   }
+  uint8_t z[32 + 4 + 32];                              // the secret of this call: from the two keys, tied to the two random numbers
+  memcpy(z, "NKS1", 4);
+  if (c_.crypto->agree(peerEph_, z + 4)) {
+    memcpy(z + 36, caller_ ? nonce_ : peerNonce_, 16); memcpy(z + 52, caller_ ? peerNonce_ : nonce_, 16);
+    c_.crypto->sha256(z, sizeof z, secret_); haveSecret_ = true;
+  }
+  memset(z, 0, sizeof z);
   st_ = PROVED; step_ = END;
 }
 
@@ -152,6 +161,7 @@ void Auth::poll(itx::Session &s, uint32_t now) {
       const char *rest = sig + sigN; const size_t restN = helloN_ - (size_t)(rest - hello_);
       const char *v = field(rest, restN, "nonce", l);
       if (!v || !unhex(v, l, peerNonce_, 16)) return fail("no random number");
+      if (!(v = field(rest, restN, "eph", l)) || !unhex(v, l, peerEph_, 32)) return fail("no key for this call");
       peerCounter_ = number(rest, restN, "counter");
       memset(peerChain_, 0, 8); memset(peerPrev_, 0, 8);
       if ((v = field(rest, restN, "chain", l)) && l) unhex(v, l, peerChain_, 8);
