@@ -26,6 +26,20 @@ python3 tools/agent/discover.py --mac AA:BB:CC:00:11:22   # just that one's addr
   AA:BB:CC:00:11:22  NickoSha-64x128.local   v2.5.0   NickoSha-64x128
 ```
 
+**Does everything free still pass?** One command runs every check that costs
+nothing - host tests, bridges against stand-ins, guides against the code - and
+writes a report to `reports/` (not committed); `--panel` adds a read-only look
+at a live panel. No question to Claude is asked: the Anthropic variables are
+taken out of the checks' environment.
+
+```bash
+python3 tools/free_check.py [--panel <IP>] [--jobs 3] [--lang en]   # ~1-3 min; --list to see the checks
+```
+
+A check that lacks a Python module here (Pillow, numpy, mcp, littlefs) is
+counted as skipped and named; `--python` picks a Python that has them. A new
+host check gets a line in `CHECKS` of that script.
+
 **Is it healthy?** One command, before and after any change you make:
 
 ```bash
