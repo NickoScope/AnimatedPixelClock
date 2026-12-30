@@ -21,3 +21,4 @@ Since 30 December 2026:
 - The second twin may hold a P-256 key (`ca.py device-key DIR --p256`, then `papers` with the PIN).
 - A twin is started for a number of seconds (`tw.sh start a 40000`) and then ends by itself. After a start it may run an
   older build: wait for `"proof":2` in `/api/telex`, push again if it does not come. `build` of `/api/info` tells nothing.
+- `all.sh ADDRESS` runs the whole of it on two running twins and says `all: well` or what failed.
