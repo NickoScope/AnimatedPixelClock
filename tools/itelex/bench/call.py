@@ -51,7 +51,10 @@ c(A, {"op": "hangup"}); ok(until(lambda: st(A)["st"] == "none" and st(B)["st"] =
 time.sleep(8)
 # 2. a call refused by a turn of the knob
 c(B, {"op": "call", "to": 10101}); ok(until(lambda: st(A)["st"] == "incoming", 60), "the other way: the first panel rings")
-knob(A, "cw"); ok(until(lambda: st(B)["st"] == "none" and st(B).get("note"), 30) == "ОТКАЗ", "refused by a turn: %s" % st(B).get("note"))
+time.sleep(3); turns = 0
+while st(A)["st"] == "incoming" and turns < 4: knob(A, "cw"); turns += 1; time.sleep(5)
+ok(turns == 1, "one turn of the knob was enough to refuse (it took %d)" % turns)
+ok(until(lambda: st(B)["st"] == "none" and st(B).get("note"), 30) == "ОТКАЗ" and st(A).get("note") == "ОТКАЗ", "refused by a turn: %s there, %s here, and no missed call kept" % (st(B).get("note"), st(A).get("note")))
 if pics:
     from PIL import Image
     w = Image.new("RGB", (394 * 2 - 10, 200 * ((len(pics) + 1) // 2)), (40, 40, 48))

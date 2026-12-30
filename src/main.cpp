@@ -1417,7 +1417,9 @@ void loop() {
   if (agentOnScreen()) carouselNote();
 #if defined(ITELEX_ENABLED)
   if (ctrlPage == PAGE_TELEX && telexBusy()) carouselNote();     // not away from a telegram that is being written
-  if (telexCalls() && ctrlPage != PAGE_TELEX) { ctrlPage = PAGE_TELEX; ctrlEntered = true; carouselNote(); }      // a call brings its screen (never by night: then nothing rings)
+  if (telexCalls() && (ctrlPage != PAGE_TELEX || !ctrlEntered)) { ctrlPage = PAGE_TELEX; ctrlEntered = true; carouselNote(); }
+  if (telexCalls()) ctrlLastEventMs = millis();      // or the knob's own timeout lets go of the screen, and the first turn pages away instead of refusing
+  // also when the screen is shown already but the knob turns pages: a turn must refuse, not leave      // a call brings its screen (never by night: then nothing rings)
 #endif
 #if defined(HOME_ENABLED)
   {

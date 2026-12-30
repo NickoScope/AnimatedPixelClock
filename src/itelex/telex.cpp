@@ -63,6 +63,7 @@ enum Ring : uint8_t { R_NONE = 0, R_CALLING, R_INCOMING, R_TALKING };
 struct { uint8_t st; bool out, video, mic; uint32_t number, sinceMs, ringMs, noteMs; char name[kName], note[48]; } R;      // note: the longest of them is 20 Russian letters
 uint32_t s_callTo = 0; bool s_callVideo = false, s_talkOut = false;      // a call the owner asked for; the line carries one of ours
 int s_talkItem = 0;
+bool s_refused = false;                                       // this panel said no itself: that is not a missed call
 uint32_t s_drawnMs = 0;                                    // the screen TELEX was drawn then: what it shows needs no banner
 bool onScreen() { return s_drawnMs && millis() - s_drawnMs < 700; }
 const char *const kDir = "/telex", *const kConf = "/telex/conf.json", *const kTmp = "/telex/tmp";
@@ -323,8 +324,10 @@ void talkOver() {                                            // the line of a ta
   static const char *const W[] = {"", "", "", "ОТВЕТИЛ ДРУГОЙ НОМЕР", "ЗАНЯТО", "НЕТ СВЯЗИ", "НЕ ПОДТВЕРДИЛ СЕБЯ", "ОТКАЗ", "НЕТ ОТВЕТА", "РАЗГОВОР ОКОНЧЕН"};
   const bool out = s_talkOut; s_talkOut = false;
   if (out) { strlcpy(R.note, W[K->end() <= telex::TALKED ? K->end() : 5], sizeof R.note); if (!R.note[0]) strlcpy(R.note, "НЕТ СВЯЗИ", sizeof R.note); }
+  else if (R.st == R_INCOMING && s_refused) strlcpy(R.note, "ОТКАЗ", sizeof R.note);
   else if (R.st == R_INCOMING) { strlcpy(R.note, "ПРОПУЩЕННЫЙ ВЫЗОВ", sizeof R.note); keepNote(R.number, R.name, "ПРОПУЩЕННЫЙ ВЫЗОВ"); }
   else strlcpy(R.note, "РАЗГОВОР ОКОНЧЕН", sizeof R.note);
+  s_refused = false;
   dbgLogf("[telex] a talk with %u is over: %s\n", (unsigned)R.number, R.note);
   R.st = R_NONE; R.mic = false; R.noteMs = millis() | 1;
 }
@@ -859,7 +862,7 @@ bool telexClick(bool entered) {
 }
 void telexTurn(int8_t d) {
   if (!C || !d) return;
-  if (R.st == R_INCOMING) { K->answer(false, nullptr); return; }
+  if (R.st == R_INCOMING) { s_refused = true; K->answer(false, nullptr); return; }
   if (R.st == R_TALKING) { s_talkItem ^= 1; return; }
   if (R.st == R_CALLING) return;
   uint8_t o[kBox];
@@ -1067,7 +1070,7 @@ void post() {
   if (op == "answer") {
     if (R.st != R_INCOMING) return refuse(409, "никто не звонит");
     const telex::Media m = mediaOurs();
-    K->answer(d["yes"] | false, &m);
+    s_refused = !(d["yes"] | false); K->answer(!s_refused, &m);
     return state();
   }
   if (op == "hangup") {
