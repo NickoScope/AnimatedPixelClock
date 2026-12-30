@@ -356,7 +356,19 @@ void hearWork(void *) {
       const size_t m = nkcall::unseal(telexGcm, g, H->key, H->fromCaller, pk, (size_t)n);      // an open packet is not taken: every talk is sealed
       nkcall::Head h;
       if (!m || !nkcall::headGet(pk, m, h)) H->closed++;
-      else if (h.type == nkcall::VOICE && m == nkcall::kHead + nkcall::kVoiceBytes) { H->voiceIn++; if (H->voice.put(h.seq, pk + nkcall::kHead)) H->voiced++; }
+      else if (h.type == nkcall::VOICE && m == nkcall::kHead + nkcall::kVoiceBytes) {
+        H->voiceIn++;
+#if defined(AGENT_TEST_HOST)
+        // A twin has no loudspeaker and its clock runs behind: every packet of voice it has opened goes, as sound, to the
+        // computer of the trial, which puts them in order and keeps them (tools/itelex/bench/hear.py). A test build only.
+        static uint8_t tap[6 + nkcall::kFrame * 2];
+        tap[0] = (uint8_t)h.seq; tap[1] = (uint8_t)(h.seq >> 8); memcpy(tap + 2, &h.ms, 4);
+        nkcall::voiceUnpack(pk + nkcall::kHead, (int16_t *)(tap + 6));
+        sockaddr_in to = {}; to.sin_family = AF_INET; to.sin_port = htons(4299); to.sin_addr.s_addr = inet_addr(AGENT_TEST_HOST);
+        lwip_sendto(fd, tap, sizeof tap, 0, (sockaddr *)&to, sizeof to);
+#endif
+        if (H->voice.put(h.seq, pk + nkcall::kHead)) H->voiced++;
+      }
       else if (h.type == nkcall::VIDEO) { const uint32_t was = H->pic.shown(); H->pic.put(pk + nkcall::kHead, m - nkcall::kHead); if (H->pic.shown() != was) { H->pictures++; if (!H->hold.exchange(true)) { H->jpegN = H->pic.size(); memcpy(H->jpeg, H->pic.jpeg(), H->jpegN); H->jpegSeq++; H->hold = false; } } }
     }
     for (int i = 0; i < 12 && (int32_t)(millis() - next) >= 0; i++, next += 20) {

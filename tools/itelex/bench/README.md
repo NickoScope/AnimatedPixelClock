@@ -22,3 +22,6 @@ Since 30 December 2026:
 - A twin is started for a number of seconds (`tw.sh start a 40000`) and then ends by itself. After a start it may run an
   older build: wait for `"proof":2` in `/api/telex`, push again if it does not come. `build` of `/api/info` tells nothing.
 - `all.sh ADDRESS` runs the whole of it on two running twins and says `all: well` or what failed.
+- `hear.py OUT.wav` keeps what a twin has heard in a talk as sound (a test build sends it here, UDP 4299); `udp_door.py`
+  lets a real Sense on the Wi-Fi into a twin's talk; `tools/link/bridge.py` with `BRIDGE_NET=1` gives a real Sense the home's
+  Wi-Fi in place of the twin's own. The day's order: `xiao/pending/SENSE-DAY.md`.

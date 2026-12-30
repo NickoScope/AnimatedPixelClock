@@ -92,12 +92,21 @@ with tempfile.TemporaryDirectory() as t:           # the two Senses that are not
         while q.poll() is None: spoke.append('"speech":true' in json.dumps(c(B, path="/api/sound"), separators=(",", ":"))); time.sleep(.4)
         time.sleep(1.5)
         t = st(B); return t.get("voiceIn", 0), t.get("pictures", 0), t.get("notOpened", 0)
+    ear = subprocess.Popen([sys.executable, str(R / "tools/itelex/bench/hear.py"), str(T / "heard.wav"), "40"], stdout=subprocess.PIPE, text=True)      # what the twin hears, kept
+    time.sleep(.5)
     spoke = []
     h, p, n = send(env, str(T / "in.wav"), str(T / "pic"))
     ok(any(spoke), "and it goes out by the path of the panel's speech: sounding at %d of %d looks (a twin has no loudspeaker to hear it by)" % (sum(spoke), len(spoke)))
     ok(h >= 196 and n == 0, "the called panel itself opened a sealed voice: %d packets of 200, %d not opened" % (h, n))
     print("     in time for their turn %s, played %s (a twin's clock runs behind the world's and its queue of 16 runs over: no measure of the sound)" % (st(B).get("voice"), st(B).get("heard")))
     ok(p >= 36, "and the pictures, whole: %d of 40" % p)
+    said = ear.communicate()[0].strip()
+    with wave.open(str(T / "in.wav")) as w: src = struct.unpack("<%dh" % w.getnframes(), w.readframes(w.getnframes()))
+    try:
+        with wave.open(str(T / "heard.wav")) as w: hrd = struct.unpack("<%dh" % w.getnframes(), w.readframes(w.getnframes()))
+    except (OSError, EOFError): hrd = ()
+    k = min(len(src), len(hrd)); noise = sum((x - y) ** 2 for x, y in zip(src[:k], hrd[:k])) or 1; snr = 10 * math.log10(sum(x * x for x in src[:k]) / noise) if k else -99
+    ok(k >= 16000 * 3.8 and snr > 20, "the voice the twin heard is kept as sound on this computer and is the voice that was sent: %s; %.0f dB" % (said, snr))
     if face and len(sys.argv) > 1:                   # and on its screen
         time.sleep(2); shot(8796); got = pics[-1].convert("RGB").resize((128, 64)).crop((0, 0, 128, 56)); want = face.crop((0, 0, 128, 56))
         diff = sum(abs(x - y) for pa, pb in zip(got.getdata(), want.getdata()) for x, y in zip(pa, pb)) / (128 * 56 * 3)

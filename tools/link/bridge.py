@@ -5,7 +5,11 @@
 
 The panel must be built with AGENT_TEST_HOST (env matrix-waveshare-rgb-agent-fake): /api/link/test takes what
 the XIAO says and gives back what the panel says. Without a panel's address it only wakes the XIAO's USB side
-and prints its frames."""
+and prints its frames.
+
+BRIDGE_NET=1: a twin knows only its own made-up Wi-Fi and would tell the XIAO to join that. With this the bridge asks
+for the home's Wi-Fi here, at the keyboard (the password is not shown, not kept and not printed), tells the XIAO that
+one, and lets none of the twin's own pass. For what the XIAO does by the network itself: the radio, a talk."""
 import struct, sys, time, urllib.request
 import serial
 
@@ -43,7 +47,19 @@ def show(t, s, d):
     if t == 7: return f"VALUES {d[0]} " + ", ".join("%s %.1f %s" % (k.split(bytes(1))[0].decode(), v, u.split(bytes(1))[0].decode()) for k, v, u in struct.iter_unpack("<8sf6s", d[1:]))
     return f"{t} {d.hex()}"
 def order(part, what, arg=0, id=0): return pack(19, 0, struct.pack("<12s12sHB", part.encode(), what.encode(), arg, id))
+def home_net(panel_bytes, net):
+    """What the panel says, with every NET of its own (type 26) taken out and the home's put in its place, once for each."""
+    fs, rest = frames(panel_bytes)
+    if not any(t == 26 for t, _, _ in fs): return panel_bytes, False
+    out = b"".join(pack(t, s, d) for t, s, d in fs if t != 26) + rest
+    return out + net, True
+def ask_net():
+    import getpass
+    ssid = input("The home's Wi-Fi, its name: ").strip(); pw = getpass.getpass("Its password (not shown): ")
+    return pack(26, 0, struct.pack("<33s65s", ssid.encode()[:32], pw.encode()[:64]))
 def main():
+    import os
+    net = ask_net() if os.environ.get("BRIDGE_NET") else None
     port, panel, secs = sys.argv[1], sys.argv[2] if len(sys.argv) > 2 and sys.argv[2] != "-" else None, float(sys.argv[3]) if len(sys.argv) > 3 else 20
     s = serial.Serial(port, 115200, timeout=0.02); buf, last, t0, woke, heard = b"", None, time.time(), 0, 0
     while time.time() - t0 < secs:
@@ -68,5 +84,10 @@ def main():
                 last = line
         if panel:
             r = urllib.request.urlopen(urllib.request.Request(panel + "/api/link/test", data=("hex=" + got.hex()).encode()), timeout=20).read().decode()
-            if r: s.write(bytes.fromhex(r))
-main()
+            if r:
+                b = bytes.fromhex(r)
+                if net:
+                    b, told = home_net(b, net)
+                    if told: print(f"{time.time() - t0:6.2f} (the home's Wi-Fi told to the XIAO in place of the twin's)", flush=True)
+                s.write(b)
+if __name__ == "__main__": main()
