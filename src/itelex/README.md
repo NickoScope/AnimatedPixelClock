@@ -63,9 +63,11 @@ Who does what in a talk:
 the Sense by itself. Built from this branch, that image has the module `call`, which has never run on a Sense, under the
 same number 0.13.3. Give the Sense's firmware a number of its own and try it on a Sense first.
 
-**Not there yet:** what the panel hears goes nowhere (it is opened, put in order and counted: `talk.voice`, `heard`,
-`pictures`), not into the loudspeaker and not onto the screen; the Sense's module is compiled and has never run on a Sense, and
-sends no pictures. Without a Sense one can listen, not talk: the screen says НЕТ МОДУЛЯ SENSE.
+The voice the panel hears goes out by the path of its speech (`soundTalkPut` in `src/sound`): it holds back a third of a
+second, which suits a talk where one speaks at a time. On a twin this was seen as "speech sounding", not heard by ear.
+
+**Not there yet:** the pictures the panel takes are whole and counted (`talk.pictures`), not shown; the Sense's module is
+compiled and has never run on a Sense, and sends no pictures. Without a Sense one can listen, not talk: the screen says НЕТ МОДУЛЯ SENSE.
 
 **The knob on the screen NICKOTEL.** A click enters the box, a turn goes to another telegram, a click opens the row ЯЩИК, ЧИТАТЬ, ОТВЕТ, НОВАЯ, ВЫХОД.
 ОТВЕТ and НОВАЯ send one of the ready phrases; own words are written on `/telex`.

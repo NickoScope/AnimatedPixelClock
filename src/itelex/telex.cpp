@@ -321,7 +321,8 @@ void later(int i, telex::End why) {                          // it did not go: a
 }
 // ---- what comes in a talk: the other side's voice and pictures, by UDP, sealed. Here the panel itself listens (it has the
 // loudspeaker and the screen); its Sense sends (it has the microphone and the camera). A task of its own, while a talk lasts:
-// the loop is too uneven for sound. Not yet: the loudspeaker and the picture on the screen; the task counts what it could play.
+// the loop is too uneven for sound. The voice goes out of the loudspeaker by the speech's path (soundTalkPut). Not yet: the
+// picture on the screen.
 const uint16_t kHearPort = 4211;
 struct Hear {
   std::atomic<bool> run{false}, gone{true};
@@ -349,7 +350,13 @@ void hearWork(void *) {
       else if (h.type == nkcall::VOICE && m == nkcall::kHead + nkcall::kVoiceBytes) { if (H->voice.put(h.seq, pk + nkcall::kHead)) H->voiced++; }
       else if (h.type == nkcall::VIDEO) { const uint32_t was = H->pic.shown(); H->pic.put(pk + nkcall::kHead, m - nkcall::kHead); if (H->pic.shown() != was) H->pictures++; }
     }
-    for (int i = 0; i < 12 && (int32_t)(millis() - next) >= 0; i++, next += 20) { if (H->voice.take(pcm)) H->heard++; H->filled = H->voice.lost(); }      // to the loudspeaker, when it has a way in
+    for (int i = 0; i < 12 && (int32_t)(millis() - next) >= 0; i++, next += 20) {
+      if (!H->voice.take(pcm)) continue;                     // nothing was said in these 20 ms
+      H->heard++; H->filled = H->voice.lost();
+#if defined(SOUND_ENABLED)
+      soundTalkPut(pcm, nkcall::kFrame);                     // out of the loudspeaker
+#endif
+    }
   }
   if (fd >= 0) lwip_close(fd);
   telexGcmClose(g);
@@ -362,9 +369,16 @@ void hearStart(bool weCalled) {
   H->heard = H->filled = H->pictures = H->closed = H->packets = H->voiced = 0; H->voice.reset(); new (&H->pic) nkcall::VideoIn();      // in place: it is 12 KB
   H->sealed = K->mediaKey(H->key); H->fromCaller = !weCalled;      // what comes was sealed by the other side
   H->run = true; H->gone = false;
+#if defined(SOUND_ENABLED)
+  { String why; if (!soundTalkOpen(why)) dbgLogf("[telex] the talk will not sound: %s\n", why.c_str()); }
+#endif
   if (xTaskCreate(hearWork, "nkhear", 4096, nullptr, 3, nullptr) != pdPASS) { H->run = false; H->gone = true; dbgLogf("[telex] no memory for the talk's task\n"); }
 }
-void hearStop() { if (H && H->run) { H->run = false; memset(H->key, 0, sizeof H->key); dbgLogf("[telex] the talk took %u packets of voice and played %u frames, %u pictures; %u packets, %u not opened\n", (unsigned)H->voiced, (unsigned)H->heard, (unsigned)H->pictures, (unsigned)H->packets, (unsigned)H->closed); } }
+void hearStop() {
+#if defined(SOUND_ENABLED)
+  if (H && H->run) soundTalkClose();
+#endif
+  if (H && H->run) { H->run = false; memset(H->key, 0, sizeof H->key); dbgLogf("[telex] the talk took %u packets of voice and played %u frames, %u pictures; %u packets, %u not opened\n", (unsigned)H->voiced, (unsigned)H->heard, (unsigned)H->pictures, (unsigned)H->packets, (unsigned)H->closed); } }
 bool micThere() {                                            // the microphone is the Sense's
 #if defined(XIAO_LINK_ENABLED)
   return linkCan(lnk::CAN_MIC) && linkCan(lnk::CAN_TALK);      // and a Sense new enough to talk

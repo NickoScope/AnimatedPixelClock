@@ -80,15 +80,20 @@ with tempfile.TemporaryDirectory() as t:           # the two Senses that are not
     wav("in.wav", 4); wav("short.wav", 1)
     pic = bytes(random.Random(1).randrange(256) for _ in range(2100)); (T / "pic").write_bytes(pic)
     def send(env_, *more):                           # the Sense of the one who called, to the called panel itself
-        subprocess.run([str(exe), "send", more[0], a["theirHost"], str(a["theirPort"]), *more[1:]], capture_output=True, env=env_); time.sleep(1.5)
+        q = subprocess.Popen([str(exe), "send", more[0], a["theirHost"], str(a["theirPort"]), *more[1:]], stdout=subprocess.DEVNULL, env=env_)
+        while q.poll() is None: spoke.append('"speech":true' in json.dumps(c(B, path="/api/sound"), separators=(",", ":"))); time.sleep(.4)
+        time.sleep(1.5)
         t = st(B); return t.get("voice", 0), t.get("pictures", 0), t.get("notOpened", 0)
+    spoke = []
     h, p, n = send(env, str(T / "in.wav"), str(T / "pic"))
+    ok(any(spoke), "and it goes out by the path of the panel's speech: sounding at %d of %d looks (a twin has no loudspeaker to hear it by)" % (sum(spoke), len(spoke)))
     ok(h >= 196 and n == 0, "the called panel itself opened a sealed voice: %d packets of 200, %d not opened" % (h, n))
     print("     played in their time: %s frames (a twin's clock runs behind the world's, so this is no measure of the sound)" % st(B).get("heard"))
     ok(p >= 36, "and the pictures, whole: %d of 40" % p)
+    spoke = []
     h2, p2, n2 = send(dict(env, NK_KEY="11" * 32), str(T / "short.wav")); ok(h2 == h and n2 == 50, "one with another key is not heard: %d more frames, %d not opened" % (h2 - h, n2))
     h3, p3, n3 = send({k: v for k, v in env.items() if k != "NK_KEY"}, str(T / "short.wav")); ok(h3 == h and n3 == 100, "nor one that sends in the clear: %d more, %d not opened" % (h3 - h, n3))
-    h4, p4, n4 = send(dict(env, NK_CALLER="0"), str(T / "short.wav")); ok(h4 == h and n4 == 150, "nor the panel's own side's words sent back to it: %d more, %d not opened" % (h4 - h, n4))
+    h4, p4, n4 = send(dict(env, NK_CALLER="0"), str(T / "short.wav")); quiet = not any(spoke[2:]); ok(h4 == h and n4 == 150, "nor the panel's own side's words sent back to it: %d more, %d not opened" % (h4 - h, n4))
     # the whole way: the panel that called tells its Sense where to and the key; a Sense sends; the called panel hears
     was = st(B).get("voice", 0); nSets = len(sense.sets); t = sense.last()
     ok(t.get("on") == 1 and t.get("flags") == 1 | 4 and (t.get("host"), t.get("port")) == (a["theirHost"], a["theirPort"]), "the panel tells its Sense of the talk, microphone shut: %s" % {k: v for k, v in t.items() if k != "key"})

@@ -36,6 +36,12 @@ bool soundTouch(const SndTone *t, int program, int key, int velocity, float seco
 // moment now, for the owner to hear. any task. false: said is why not.
 bool soundClock(const char *id, int hours, int quarters, int hour, int minute, String &said);   // *
 void soundScreen(const char *page);                                           //    a page chosen by hand: its musical signature, once the knob rests
+// A talk between panels (src/itelex): the other side's voice as it comes, 16 kHz mono. It takes the place of the speech; a
+// talk is answered by hand, so it is the owner's. Put may be called from another task. The speech's path holds back a third
+// of a second before it sounds, and again after every gap: enough for a talk where one speaks at a time.
+bool soundTalkOpen(String &why);
+void soundTalkPut(const int16_t *pcm, size_t samples);
+void soundTalkClose();
 bool soundSay(const char *text, SoundBy by, String &why);                    // *  by the speech service
 bool soundFile(const char *path, SoundBy by, String &why);                   // *  a file of the card: "/music/a/b.flac"
 bool soundFolder(const char *path, bool shuffle, SoundBy by, String &why);   // *  all of a folder, one after another

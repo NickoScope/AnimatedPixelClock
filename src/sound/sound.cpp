@@ -1400,6 +1400,33 @@ static void stepAside() {
   post({STREAM_STOP, nullptr, 0, 0, {}});
 }
 
+static Session *s_talk = nullptr;                    // under s_lock: the voice of a talk, a reference of its own
+bool soundTalkOpen(String &why) {
+  if (!allowed(SOUND_OWNER, why)) return false;
+  soundTalkClose();
+  Session *s = newSession(32768);                    // a second of it
+  if (!s) { why = "не хватило памяти"; return false; }
+  s->voice = true; s->fmt = SND_PCM_LE; s->rate = 16000; s->channels = 1; s->live = true;
+  s->refs += 2;                                      // the audio task's, and the talk's own; the first is s_say's
+  { std::lock_guard<std::mutex> g(s_lock); letGo(s_say); s_say = s; s_talk = s; }
+  if (post({VOICE, s, 0, 0, {}})) return true;
+  { std::lock_guard<std::mutex> g(s_lock); s_talk = nullptr; }
+  drop(s); drop(s);                                  // the two nobody took; s_say's goes with the next speech
+  why = "звук занят";
+  return false;
+}
+void soundTalkPut(const int16_t *pcm, size_t samples) {
+  std::lock_guard<std::mutex> g(s_lock);
+  if (s_talk && !s_talk->stop) s_talk->ring.write((const uint8_t *)pcm, samples * 2);      // full: the oldest words are being said still, these are lost
+}
+void soundTalkClose() {
+  Session *s;
+  { std::lock_guard<std::mutex> g(s_lock); s = s_talk; s_talk = nullptr; }
+  if (!s) return;
+  s->eof = true;                                     // what is in the ring is said to its end; soundLoop lets it go
+  drop(s);
+}
+
 static String s_lentUrl, s_lentKey;                  // Home Assistant's voice, under s_lock: speakers.h
 bool soundSay(const char *text, SoundBy by, String &why) {
   if (!allowed(by, why)) return false;
