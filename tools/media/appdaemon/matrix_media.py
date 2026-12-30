@@ -45,6 +45,7 @@ media_player.py (get_library response items with uri and name; play_media
 media_id, media_type; mass_player_type attribute on MA players).
 """
 import json
+import os
 import queue
 import re
 import threading
@@ -61,6 +62,7 @@ MAX_PLAYERS = 8
 MAX_FAVS = 16
 MAX_FOUND = 10
 MIX_PHRASES, MIX_EACH, MIX_MOST, MIX_WORDS = 6, 8, 24, 200      # a playlist made on the spot: searches, finds of each, tracks, bytes of words
+MIX_KEPT = 12             # the playlists made last are kept whole, so that the same one can be played again
 FOUND_NAME_BYTES = 60
 # What Music Assistant can look for, and the key of each kind in its answer.
 KINDS = {"radio": "radio", "playlist": "playlists", "album": "albums", "artist": "artists", "track": "tracks"}
@@ -319,6 +321,32 @@ def mix_from(rows):
     return out
 
 
+def mixes_load(path):
+    """The playlists kept, the newest first; an unreadable file is no playlists."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            book = json.load(f)
+    except (OSError, ValueError):
+        return []
+    out = []
+    for m in book if isinstance(book, list) else []:
+        if not isinstance(m, dict) or not is_int(m.get("id")) or not isinstance(m.get("tracks"), list):
+            continue
+        tracks = [{"t": "track", "n": str(t.get("n") or t["u"]), "u": t["u"]} for t in m["tracks"]
+                  if isinstance(t, dict) and valid_fav(t.get("u"))][:MIX_MOST]
+        if tracks:
+            out.append({"id": m["id"], "name": str(m.get("name") or "")[:96], "q": str(m.get("q") or "")[:MIX_WORDS], "tracks": tracks})
+    return out[:MIX_KEPT]
+
+
+def mixes_save(path, book):
+    """Written whole beside the old one, then put in its place: a cut write leaves the old file."""
+    tmp = path + ".new"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(book, f, ensure_ascii=False)
+    os.replace(tmp, path)
+
+
 def favs_from(items):
     out, seen = [], set()
     for it in items:
@@ -360,6 +388,9 @@ class MatrixMedia(hass.Hass):
         self._find_players()
         self._tags = {k: v for k, v in (a.get("tags") or {}).items() if valid_player(k) and TAG_RE.fullmatch(str(v))}
         self._entry = a.get("ma_config_entry_id")
+        # Beside the apps folder, not in it: AppDaemon reloads an app when a file of its folder changes.
+        self._mixes_file = str(a.get("mixes_file") or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "matrix_media_mixes.json"))
+        self._mixes = mixes_load(self._mixes_file)
         self._keepalive = max(15, int(a.get("keepalive", 60)))
         self._min_interval = max(0.5, float(a.get("min_interval", 1)))
         self._favs_every = max(60, int(a.get("favs_refresh", 900)))
@@ -635,9 +666,13 @@ class MatrixMedia(hass.Hass):
 
     def _mix(self, msg):
         """A playlist made on the spot: several searches for tracks, their finds taken in turn, the whole queue started on the
-        followed player. The answer names the question by its id and tells the first of what was chosen."""
-        ident, words = msg.get("id"), msg.get("q")
+        followed player. The answer names the question by its id and tells the first of what was chosen. What was chosen is
+        kept whole under that id; "again" with such an id plays the same tracks once more, and makes the playlist anew from
+        its words ("fresh" in the answer) when it is no longer kept."""
+        ident, words, again = msg.get("id"), msg.get("q"), msg.get("again")
         if not is_int(ident) or not isinstance(words, str) or not words.strip() or len(words) > MIX_WORDS:
+            return
+        if again is not None and not is_int(again):
             return
         out = {"v": SCHEMA, "id": ident, "list": [], "err": ""}
         phrases = [w.strip() for w in words.split(";") if w.strip()][:MIX_PHRASES]
@@ -647,26 +682,41 @@ class MatrixMedia(hass.Hass):
         elif not ma or map_state((self.get_state(ma, attribute="all") or {}).get("state")) == "unavailable":
             out["err"] = "NOT_MA"
         else:
-            rows, failed = [], 0
-            for phrase in phrases:
-                try:
-                    answer = response_dict(self.call_service("music_assistant/search", config_entry_id=self._entry, name=phrase,
-                                                             media_type=["track"], limit=MIX_EACH, return_response=True))
-                except Exception as e:
-                    self.log("media: %s searching Music Assistant" % type(e).__name__, level="WARNING")
-                    answer = None
-                if answer is None:
-                    failed += 1
-                    continue
-                rows.append([{"t": "track", "n": f["n"], "u": f["u"]} for f in mix_tracks(answer)])
-            chosen = mix_from(rows)
+            kept = next((m for m in self._mixes if m["id"] == again), None) if again is not None else None
+            chosen, failed = (kept["tracks"] if kept else None), 0
+            if chosen is None:
+                rows = []
+                for phrase in phrases:
+                    try:
+                        answer = response_dict(self.call_service("music_assistant/search", config_entry_id=self._entry, name=phrase,
+                                                                 media_type=["track"], limit=MIX_EACH, return_response=True))
+                    except Exception as e:
+                        self.log("media: %s searching Music Assistant" % type(e).__name__, level="WARNING")
+                        answer = None
+                    if answer is None:
+                        failed += 1
+                        continue
+                    rows.append([{"t": "track", "n": f["n"], "u": f["u"]} for f in mix_tracks(answer)])
+                chosen = mix_from(rows)
             if not chosen:
                 out["err"] = "CALL_FAILED" if failed == len(phrases) else ""
             else:
                 self._call("mix", "music_assistant/play_media", ma, media_id=[c["u"] for c in chosen], media_type="track", enqueue="replace")
                 out["list"] = chosen[:MAX_FOUND]
                 out["n"] = len(chosen)
+                if not kept:
+                    if again is not None:
+                        out["fresh"] = True
+                    self._keep_mix(ident if again is None else again, msg.get("name"), words, chosen)
         self._publish("found", fit_list(out), retain=False)
+
+    def _keep_mix(self, ident, name, words, chosen):
+        name = name if isinstance(name, str) else ""
+        self._mixes = ([{"id": ident, "name": name[:96], "q": words, "tracks": chosen}] + [m for m in self._mixes if m["id"] != ident])[:MIX_KEPT]
+        try:
+            mixes_save(self._mixes_file, self._mixes)
+        except OSError as e:
+            self.log("media: the playlists were not written (%s)" % type(e).__name__, level="WARNING")
 
     def _find(self, msg):
         """Music Assistant's whole catalogue, by words. The answer names the question by its id; nothing of it is kept."""

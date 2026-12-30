@@ -151,7 +151,8 @@ def make(**over):
     args = {"device": "a1b2c3", "mqtt_host": "192.168.4.35", "mqtt_user": "u", "mqtt_pass": SECRET,
             "players": ["media_player.nickoscope32_audio_s3", "media_player.yandex_station_u00c533009fayb",
                         "media_player.eversolo_dmp_a8", "media_player.loud_esp32s3"],
-            "default_player": "media_player.nickoscope32_audio_s3", "ma_config_entry_id": "01KSTJEYV7QZEMM7CMJEWXVEHP"}
+            "default_player": "media_player.nickoscope32_audio_s3", "ma_config_entry_id": "01KSTJEYV7QZEMM7CMJEWXVEHP",
+            "mixes_file": str(pathlib.Path(tempfile.mkdtemp()) / "mixes.json")}
     args.update(over)
     app = mm.MatrixMedia(args, states())
     app.results["music_assistant/get_library"] = FAVS
@@ -418,6 +419,40 @@ class App(unittest.TestCase):
         self.assertEqual((last(a, "found")[0]["list"], [c[0] for c in a.calls[n:]]), ([], ["music_assistant/search"]))
         cmd(a, cmd="mix", id=9, q="x" * 201)
         self.assertEqual(last(a, "found")[0]["id"], 8)
+
+    def test_a_playlist_is_kept_and_played_again(self):
+        a = self.app
+        def tracks(tag, n):
+            return {"success": True, "result": {"response": {"tracks": [{"name": "%s %d" % (tag, i), "uri": "spotify://track/%s%d" % (tag, i), "artists": [{"name": "A"}]} for i in range(n)]}}}
+        answers, calls = [tracks("bossa", 8)], []
+        def search(service, **data):
+            a.calls.append((service, data))
+            if service == "music_assistant/search":
+                calls.append(data["name"]); return answers[0]
+            return {"success": True, "result": {}}
+        a.call_service = search
+        cmd(a, cmd="mix", id=7, q="bossa nova", name="Босса-нова")
+        made = a.calls[-1][1]["media_id"]
+        self.assertEqual(len(made), 8)
+        answers[:] = [tracks("other", 8)]; calls.clear()
+        cmd(a, cmd="mix", id=20, q="bossa nova", again=7)                 # the same tracks, and no search for them
+        f = last(a, "found")[0]
+        self.assertEqual((calls, a.calls[-1][1]["media_id"], f["id"], f["n"], f.get("fresh")), ([], made, 20, 8, None))
+        b = make(mixes_file=a._mixes_file)                                 # the app started anew reads what was kept
+        try:
+            self.assertEqual([(m["id"], m["name"], len(m["tracks"])) for m in b._mixes], [(7, "Босса-нова", 8)])
+        finally:
+            b.terminate()
+        cmd(a, cmd="mix", id=21, q="bossa nova", again=99)                # not kept any more: made anew from its words, under its id
+        f = last(a, "found")[0]
+        self.assertEqual((calls, f["id"], f["fresh"], a.calls[-1][1]["media_id"][0]), (["bossa nova"], 21, True, "spotify://track/other0"))
+        self.assertEqual([m["id"] for m in a._mixes], [99, 7])
+        for i in range(30, 30 + mm.MIX_KEPT):
+            cmd(a, cmd="mix", id=i, q="bossa nova")
+        self.assertEqual((len(a._mixes), a._mixes[0]["id"]), (mm.MIX_KEPT, 29 + mm.MIX_KEPT))
+        n = count(a, "found")
+        cmd(a, cmd="mix", id=60, q="bossa nova", again="7")
+        self.assertEqual(count(a, "found"), n)
 
     def test_find_and_play(self):
         a = self.app

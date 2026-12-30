@@ -79,7 +79,10 @@ struct Model {
   Found      found;
   MixView    mix;              // the playlist made last; n 0 = none
   uint32_t   mixId;            // the question whose answer is a playlist
+  uint32_t   mixKeepId;        // the id it is kept under: its own, or of the kept one played again
+  bool       mixAgain, mixFresh;   // one of the kept was asked for; Home Assistant had lost it and made it anew
   char       mixName[48];
+  char       mixWords[204];
   Sources    src;
   NowPlaying npLoc;            // the panel's own radio, and the lists the page sees
   Players    plAll;
@@ -242,6 +245,8 @@ static void onMessage(const char *topic, const uint8_t *payload, uint16_t len) {
       m.n = o.n; m.total = doc["n"] | (int)o.n;
       for (uint8_t i = 0; i < o.n; i++) copyUtf8(m.t[i], sizeof(m.t[0]), o.f[i].name);
       setLook(LOOK_LIST);
+      s_m->mixFresh = doc["fresh"] | false;
+      if (!s_m->mixAgain || s_m->mixFresh) mixKeep(s_m->mixKeepId, m.name, s_m->mixWords, m);   // the same one again: nothing new to write
     }
     return;
   }
@@ -735,6 +740,7 @@ void mediaStatusJson(JsonObject out) {
   out["volPending"] = s_volTarget;
   out["look"] = kLookNames[look()];
   out["taste"] = tasteCount();
+  mixWeb(out["mixes"].to<JsonArray>());
   if (s_m) {
     const Found &fd = s_m->found;
     JsonObject jf = out["found"].to<JsonObject>();
@@ -808,7 +814,7 @@ void mediaStatusJson(JsonObject out) {
 
 int mediaWebPost(JsonObjectConst in, const char **why) {
   using namespace media;
-  static const char *const kKeys[] = {"select", "cmd", "vol", "vol_step", "mute", "play_fav", "look", "find", "start", "mix", "name"};
+  static const char *const kKeys[] = {"select", "cmd", "vol", "vol_step", "mute", "play_fav", "look", "find", "start", "mix", "name", "again"};
   int present = 0;
   for (JsonPairConst kv : in) {
     bool known = false;
@@ -817,7 +823,7 @@ int mediaWebPost(JsonObjectConst in, const char **why) {
     present++;
   }
   if (!in["name"].isNull() && !in["mix"].isNull()) present--;          // the two go together
-  if (present != 1) { *why = "send exactly one of select, cmd, vol, vol_step, mute, play_fav, look, find, start, mix (with name)"; return 400; }
+  if (present != 1) { *why = "send exactly one of select, cmd, vol, vol_step, mute, play_fav, look, find, start, mix (with name), again"; return 400; }
   if (!s_m) { *why = "the media player has no memory on this panel"; return 503; }
 
   JsonVariantConst v = in["select"];
@@ -842,6 +848,12 @@ int mediaWebPost(JsonObjectConst in, const char **why) {
     String said;
     static String why2;
     if (!v.is<const char *>() || !mediaMixAsk(v.as<const char *>(), in["name"] | "", said)) { why2 = said.length() ? said : String("mix: track searches parted by ;"); *why = why2.c_str(); return 409; }
+    return 200;
+  }
+  if (!(v = in["again"]).isNull()) {                // one of the playlists kept, by its number
+    String said;
+    static String why2;
+    if (!v.is<long>() || !mediaMixAgain((int)v.as<long>(), "", said)) { why2 = said.length() ? said : String("again: the number of a kept playlist"); *why = why2.c_str(); return 409; }
     return 200;
   }
   if (!(v = in["start"]).isNull()) {
@@ -924,7 +936,7 @@ uint32_t mediaFindAsk(const char *words, const char *kinds, String &said) {
   return id;
 }
 
-uint32_t mediaMixAsk(const char *words, const char *name, String &said) {
+static uint32_t mixSend(const char *words, const char *name, uint32_t again, String &said) {
   using namespace media;
   if (!s_m || !bridgeReach() || !s_bridgeOnline) { said = "Home Assistant не на связи: каталог Music Assistant недоступен"; return 0; }
   if (!*words || strlen(words) > 200) { said = "query: несколько поисков треков через точку с запятой, до 200 знаков"; return 0; }
@@ -932,16 +944,32 @@ uint32_t mediaMixAsk(const char *words, const char *name, String &said) {
   if (!maPlayer(to)) { said = "плеера Music Assistant на связи нет"; return 0; }
   JsonDocument d(&s_alloc);
   static uint32_t last = 0;
-  const uint32_t id = last = (last + 1) | (millis() << 8) | 1;
-  d["v"] = 1; d["cmd"] = "mix"; d["id"] = id; d["q"] = words;
-  char body[320];
+  uint32_t id = last = (last + 1) | (millis() << 8) | 1;
+  const time_t now = time(nullptr);
+  if (!again && now > 1700000000) id = last = (uint32_t)now | 1;       // kept for long: the time names it, a count from the start would come again
+  char nm[48];
+  copyUtf8(nm, sizeof(nm), *name ? name : words);
+  d["v"] = 1; d["cmd"] = "mix"; d["id"] = id; d["q"] = words; d["name"] = (const char *)nm;
+  if (again) d["again"] = again;
+  char body[420];
   const size_t n = serializeJson(d, body, sizeof(body));
   s_m->found.id = id; s_m->found.have = false; s_m->found.n = 0;
-  s_m->mixId = id;
-  copyUtf8(s_m->mixName, sizeof(s_m->mixName), *name ? name : words);
-  tasteAsked(words);
+  s_m->mixId = id; s_m->mixKeepId = again ? again : id;
+  s_m->mixAgain = again != 0; s_m->mixFresh = false;
+  copyUtf8(s_m->mixName, sizeof(s_m->mixName), nm);
+  copyUtf8(s_m->mixWords, sizeof(s_m->mixWords), words);
+  if (!again) tasteAsked(words);
   if (!n || n >= sizeof(body) - 1 || !mqttBusPublish(s_tCmd, body, false)) { said = "вопрос не отправлен"; return 0; }
   return id;
+}
+
+uint32_t mediaMixAsk(const char *words, const char *name, String &said) { return mixSend(words, name, 0, said); }
+
+uint32_t mediaMixAgain(int n, const char *part, String &said) {
+  uint32_t kept = 0;
+  char name[48], words[204];
+  if (!media::mixKept(n, part, &kept, name, words)) { said = "такого плейлиста среди сохранённых нет: список даёт media, what mixes; новый: what mix с query"; return 0; }
+  return mixSend(words, name, kept, said);
 }
 const media::MixView *media::mixView() { return s_m && s_m->mix.n ? &s_m->mix : nullptr; }
 
@@ -954,7 +982,8 @@ bool mediaFindGot(uint32_t id, String &said, bool &ok) {
   if (f.err[0]) said = String("Music Assistant не ответил на поиск (") + f.err + ")";
   else if (!f.n) said = "ничего не найдено: другие слова, лучше по-английски, или другой вид (name: radio, playlist, album, artist, track)";
   else if (id == s_m->mixId) {
-    said = String("Плейлист «") + s_m->mix.name + "» составлен и включён через Music Assistant: " + s_m->mix.total + " треков. Первые:";
+    said = String("Плейлист «") + s_m->mix.name + (!s_m->mixAgain ? "» составлен, сохранён и включён через Music Assistant: "
+           : s_m->mixFresh ? "» составлен заново по тем же поискам (прежний состав в Home Assistant не сохранился) и включён: " : "» включён снова, состав тот же: ") + s_m->mix.total + " треков. Первые:";
     for (uint8_t i = 0; i < f.n && i < 6; i++) said += String(" ") + (i + 1) + ". " + f.f[i].name + ";";
     said += " экран MEDIA показывает его списком (вид list); открой экран: panel show, name MEDIA. Заиграет сам за несколько секунд, на колонке Алисы до полуминуты: next и play не нужны";
   }
@@ -987,10 +1016,15 @@ bool mediaAgent(const char *what, const char *name, int value, String &said) {
     said += String(". Вид: ") + kLookNames[look()] + " (" + kLooksRu[look()] + "); слова песни " + (songLines() ? "есть" : "не найдены") + ", обложка " + (songArt() ? "есть" : "нет");
     said += ". Плееры:";
     for (uint8_t i = 0; i < pl.n; i++) if (pl.p[i].st != ST_UNAVAILABLE) said += String(i ? ", " : " ") + (localId(pl.p[i].id) ? "радио панели" : pl.p[i].name) + " (" + kStRu[pl.p[i].st] + ")";
+    if (mixCount()) said += String(". Сохранённых плейлистов: ") + mixCount() + " (what mixes)";
     said += ". Источники:";
     for (uint8_t i = 0; i < sr.n; i++) said += String(i ? ", " : " ") + sr.s[i].name + (sr.s[i].local ? "" : " [MA]");
     if (!bridgeReach() || !s_bridgeOnline) said += ". Home Assistant не на связи: работает только радио панели";
     return true;
+  }
+  if (!strcmp(what, "mixes")) {
+    if (!strcmp(name, "clear")) { mixClear(); said = "сохранённые плейлисты забыты"; return true; }
+    return mixList(said);
   }
   if (!strcmp(what, "taste")) {
     if (!strcmp(name, "clear")) { tasteClear(); said = "журнал музыки очищен"; return true; }
@@ -1053,7 +1087,7 @@ bool mediaAgent(const char *what, const char *name, int value, String &said) {
       said = ok ? String(k) + ": отправлено плееру " + (isLocal() ? "радио панели" : now().name) : "не отправлено: нет связи с Home Assistant";
       return ok;
     }
-  said = "what: auto, taste, find, start, player, source, look, toggle, play, pause, next, prev, volume; без what: что играет и списки";
+  said = "what: auto, taste, mix, mixes, find, start, player, source, look, toggle, play, pause, next, prev, volume; без what: что играет и списки";
   return false;
 }
 

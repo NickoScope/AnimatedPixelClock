@@ -621,7 +621,7 @@ panel's radio, a favourite on the Music Assistant player or the speaker of Alice
 `PLAYER`, else on the panel itself. The agent makes a playlist of its own (`sound media`, `what: mix`, `name`, `query` of
 several track searches parted by `;`): the bridge's `mix` searches each, takes the finds in turn (24 at the most, none twice),
 starts them as one queue (`music_assistant.play_media`, `enqueue: replace`) and answers on `found` with the first ten and `n`;
-the page shows it as the look `list`. Choosing a player carries what Music
+the page shows it as the look `list`. A playlist made is kept: the panel holds the last eight (`/media_mixes.bin`: name, searches, first ten titles; `what: mixes` lists them), the bridge the last twelve whole, by track address, in `matrix_media_mixes.json` beside its apps folder. `what: mix` with no `query` and a `value` or a part of the `name` sends `again` with the kept id: the same tracks, or, should the bridge have lost them, the searches run anew (`fresh` in the answer). Choosing a player carries what Music
 Assistant plays in the one left to the one chosen (`music_assistant.transfer_queue`,
 done by the bridge; a speaker of Alice is reached through the Music Assistant
 player its provider `hass_players` made of it, found by its name). `VIZ` goes to the visualizers and back, `PIC` steps

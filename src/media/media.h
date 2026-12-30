@@ -90,6 +90,9 @@ bool     mediaFindGot(uint32_t id, String &said, bool &ok);
 // A playlist made on the spot: words are several searches for tracks parted by ";", name what the playlist is called. Home Assistant
 // gathers the tracks, starts them as one queue on the chosen player and answers as to a find: mediaFindGot with the same number.
 uint32_t mediaMixAsk(const char *words, const char *name, String &said);
+// One of the playlists made before, again: by its number in the list (1 the newest) or by a part of its name. The same tracks,
+// kept by Home Assistant; the answer comes as to mediaMixAsk.
+uint32_t mediaMixAgain(int n, const char *part, String &said);
 namespace media {
 struct MixView { char name[48]; uint8_t n; uint16_t total; char t[10][64]; };   // the playlist made last, as the page shows it
 const MixView *mixView();          // nullptr: none was made since the start
@@ -140,6 +143,13 @@ bool  tasteSummary(String &said);
 bool  tastePick(char name[64], char id[kFavIdLen], char kind[10]);
 void  tasteClear();
 int   tasteCount();
+// media_mixes.cpp: the playlists made, kept on the panel
+void  mixKeep(uint32_t id, const char *name, const char *words, const MixView &v);
+int   mixCount();
+bool  mixKept(int n, const char *part, uint32_t *id, char name[48], char words[204]);
+bool  mixList(String &said);
+void  mixClear();
+void  mixWeb(JsonArray out);
 bool  hasLocal();
 bool  localId(const char *id);
 void  useLocal();                   // the button RADIO of the page

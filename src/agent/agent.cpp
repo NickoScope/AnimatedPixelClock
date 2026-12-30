@@ -893,7 +893,7 @@ struct PanelWorld : World, Card, Photos, Device {
         json_str(json_get(in, "query"), q);
         uint32_t id = 0;
         bool done = false;
-        job([&] { id = mix ? mediaMixAsk(q.c_str(), more.c_str(), said) : mediaFindAsk(q.c_str(), more.size() ? more.c_str() : "radio playlist", said); });
+        job([&] { id = mix ? (q.size() ? mediaMixAsk(q.c_str(), more.c_str(), said) : mediaMixAgain(v, more.c_str(), said)) : mediaFindAsk(q.c_str(), more.size() ? more.c_str() : "radio playlist", said); });
         ok = id != 0;
         const int most = mix ? 130 : 60;               // six searches and a start take longer than one
         for (int i = 0; ok && !done && i < most; i++) { vTaskDelay(pdMS_TO_TICKS(300)); job([&] { done = mediaFindGot(id, said, ok); }); }
