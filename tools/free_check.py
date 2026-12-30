@@ -18,7 +18,14 @@ requests, nothing changed, no PIN, no music started, no page switched.
 
 A check that stops on a Python module this computer does not have (Pillow,
 numpy, mcp, littlefs-python) is not a failure of the panel: it is counted as
-skipped, and the report names the module to install.
+skipped, and the report names the module to install. Without --python the
+checks run with $PANEL_CHECK_PYTHON, else with ~/.panel-checks-venv/bin/python
+if it is there, else with python3. To make that one:
+
+    python3 -m venv ~/.panel-checks-venv
+    ~/.panel-checks-venv/bin/pip install 'mcp<2' littlefs-python Pillow numpy
+
+(tools/agent/mcp_server.py is written for mcp 1.x: 2.x renamed FastMCP.)
 
 What it leaves out, and says so in the report: anything that needs a running
 twin (tools/sound/twin_test.py, slim_test.py, tools/twin/flasher/check_flasher.py),
@@ -266,6 +273,9 @@ def main():
     ap.add_argument("--list", action="store_true", help="say what would run, run nothing")
     a = ap.parse_args()
 
+    home = pathlib.Path.home() / ".panel-checks-venv/bin/python"
+    python = a.python or os.environ.get("PANEL_CHECK_PYTHON") or (str(home) if home.exists() else None)
+    python = python and os.path.expanduser(python)
     checks = CHECKS
     if a.only:
         want = [w.strip().lower() for w in a.only.split(",") if w.strip()]
@@ -288,7 +298,7 @@ def main():
         print("%-7s %s: %s" % (s.upper(), w, v), flush=True)
 
     with cf.ThreadPoolExecutor(max(1, a.jobs)) as pool:
-        for r in pool.map(lambda c: run_check(c, logs, a.python and os.path.expanduser(a.python)), checks):
+        for r in pool.map(lambda c: run_check(c, logs, python), checks):
             results.append(r)
             print("%-7s %5.0f s  %s" % (r["state"].upper(), r["secs"], r["name"]), flush=True)
 
