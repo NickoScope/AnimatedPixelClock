@@ -124,6 +124,10 @@ size_t      luaStoreFreeBytes();
 // How big an upload may be now: the filesystem's free room less the reserve,
 // never over LUA_USER_SRC_MAX. 0 when the filesystem is full.
 size_t      luaStoreRoomBytes();
+// The same two for a list, where a number up to ten minutes old will do: measuring walks the whole filesystem and holds
+// the loop task for seconds. A change of the store makes the next call measure.
+size_t      luaStoreFreeBytesRecent();
+size_t      luaStoreRoomBytesRecent();
 // After luaStoreWrite refused: was it the size (true) or the filesystem, and
 // the room the upload began with.
 bool        luaStoreUploadTooBig();

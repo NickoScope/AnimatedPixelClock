@@ -2067,12 +2067,17 @@ async def effect_delete(args: DeleteIn) -> str:
     try:
         p = _pick(args.panel)
         a = p["address"]
+        # Looked up first: a delete the panel was slow to answer is sent again, and the second one finds nothing.
+        # That 404 means "done", and only this tells it from a name that was never there.
+        there = any((x.get("name") or "").lower() == args.name.lower()
+                    for x in (P.get(a, "/api/lua").get("uploaded") or {}).get("scripts") or [])
         try:
             P.post(a, "/api/lua", {"delete": args.name})
         except P.PanelError as e:
-            if "404" in str(e):
+            if "404" not in str(e):
+                raise
+            if not there:
                 return f"There is no uploaded script called {args.name!r} on that panel."
-            raise
         return _ok(removed=args.name, uploaded=P.get(a, "/api/lua").get("uploaded"))
     except Exception as e:  # noqa: BLE001
         return _say(e)

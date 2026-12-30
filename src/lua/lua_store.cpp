@@ -51,7 +51,14 @@ void displayName(const char *stem, char *out, size_t cap) {
   out[i] = '\0';
 }
 
+// The free room as last measured, for luaStoreFreeBytesRecent() below.
+const uint32_t kFreeKeepMs = 10UL * 60UL * 1000UL;
+size_t   s_freeKept = 0;
+uint32_t s_freeAtMs = 0;
+bool     s_freeHave = false;
+
 void rescan() {
+  s_freeHave = false;   // the store is changing: the room kept is not the room there is
   // Built aside and published in one critical section, so a reader never sees
   // a list that is half rebuilt. The filesystem walk itself is far too slow to
   // hold a spinlock across.
@@ -149,7 +156,27 @@ void luaStoreInit() {
 }
 
 bool   luaStoreUsable()     { return s_usable; }
-size_t luaStoreFreeBytes()  { return s_usable ? (LittleFS.totalBytes() - LittleFS.usedBytes()) : 0; }
+// usedBytes() walks the whole filesystem: 2.6 s of the loop task on the panel's flash (measured 2026-12-30, GET /api/lua
+// asked twice and took 5.3 s; on the twin the two together outlasted the 15 s watchdog). So the answer is kept: what was
+// measured last serves the list for kFreeKeepMs, and a change of the store (rescan) makes the next reader measure again.
+// Whoever decides by it (an upload) still measures: luaStoreFreeBytes().
+size_t luaStoreFreeBytes() {
+  if (!s_usable) return 0;
+  s_freeKept = LittleFS.totalBytes() - LittleFS.usedBytes();
+  s_freeAtMs = millis();
+  s_freeHave = true;
+  return s_freeKept;
+}
+size_t luaStoreFreeBytesRecent() {
+  if (!s_usable) return 0;
+  if (s_freeHave && millis() - s_freeAtMs < kFreeKeepMs) return s_freeKept;
+  return luaStoreFreeBytes();
+}
+size_t luaStoreRoomBytesRecent() {
+  const size_t free = luaStoreFreeBytesRecent();
+  const size_t room = free > LUA_STORE_FS_RESERVE ? free - LUA_STORE_FS_RESERVE : 0;
+  return room < LUA_USER_SRC_MAX ? room : LUA_USER_SRC_MAX;
+}
 bool     luaStoreUploadTooBig() { return s_upTooBig; }
 uint32_t luaStoreUploadRoom()   { return s_upRoom; }
 
