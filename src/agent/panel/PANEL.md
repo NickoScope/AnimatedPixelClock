@@ -443,15 +443,15 @@ description: Главное руководство по этой панели, �
 - **Если нет:** хозяину говорить «попроси» или «скажи».
 - **У хозяина:** страница /sound, «Где говорит агент»: колонка называет код, его вводят там; мест может быть несколько. Новый экран Алиса откроет по имени: дай name по звучанию (SNEGOPAD).
 
-## 10.39 NickoTel: телеграммы между панелями
-- **Зачем:** письма на панели семьи по номерам.
-- **Когда:** «отправь телеграмму», «напиши сыну на панель», «что пришло».
+## 10.39 NickoTel: телеграммы и вызовы
+- **Зачем:** письма на панели семьи.
+- **Когда:** «отправь телеграмму», «напиши сыну», «что пришло», «кто звонил».
 - **Команда:** telex read; telex send, to номер или имя, text его словами.
-- **Нужно:** модуль телеграфа. Нет инструмента telex, значит, нет и его.
-- **Пределы:** 600 знаков, заглавные; только по просьбе.
-- **Проверка:** потом в read слово ДОСТАВЛЕНО.
-- **Если нет:** адресата добавляет хозяин на /telex.
-- **У хозяина:** /telex, ручка на NICKOTEL.
+- **Нужно:** модуль телеграфа. Нет инструмента telex, нет и его.
+- **Пределы:** 600 знаков, заглавные; по просьбе. Звонить не можешь.
+- **Проверка:** в read слово ДОСТАВЛЕНО; пропущенный вызов там же.
+- **Если нет:** адреса добавляет хозяин на /telex.
+- **У хозяина:** /telex и ручка на NICKOTEL, вызов тоже.
 
 ## 11.1 Рисование: холст и договор
 Draw an animated scene for the answer on the LED panel. ALWAYS call it, for every question without exception (only a photograph put up by show_photo, or what the tool panel put on the screen, takes its place), before the final text, even though nobody asked for a picture: the owner wants every answer drawn. That includes a yes or no, the time, a sum, small talk, a fact to remember, a question you cannot answer: find an image for its theme. Get live data or search first when the answer needs them, then draw what you learned.

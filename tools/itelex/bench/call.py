@@ -113,7 +113,9 @@ with tempfile.TemporaryDirectory() as t:           # the two Senses that are not
     knob(A, "ok"); t = until(lambda: sense.last().get("flags") == 1 | 2 | 4 and sense.last(), 15) or {}
     ok(t and st(A)["mic"], "a click opens the microphone, and the Sense is told at once: flags %s" % t.get("flags"))
     subprocess.run([str(exe), "send", str(T / "short.wav"), t.get("host", ""), str(t.get("port", 0))], capture_output=True, env=dict(os.environ, NK_KEY=t.get("key", ""), NK_CALLER=str(t.get("flags", 0) & 1))); time.sleep(1.5)
-    ok(st(B).get("voice", 0) - was >= 44, "what a Sense sends by the panel's word alone, the called panel hears: %d packets of 50 (a twin's network loses some when it is busy)" % (st(B).get("voice", 0) - was))
+    # This sender counts its packets from nothing again, which a real Sense does not do within a talk; a twin, whose clock
+    # runs behind, may still be playing the words before and takes the first of these for late ones. Hence 40 of 50.
+    ok(st(B).get("voice", 0) - was >= 40, "what a Sense sends by the panel's word alone, the called panel hears: %d packets of 50" % (st(B).get("voice", 0) - was))
     knob(A, "ok"); ok(until(lambda: sense.last().get("flags") == 1 | 4, 15), "a click shuts it again")
     time.sleep(5); ok(len(sense.sets) - nSets >= 4, "and the panel goes on saying so, for a Sense stops without it: %d times" % (len(sense.sets) - nSets))
 ok(st(A)["st"] == "talking" and st(B)["st"] == "talking", "the talk is still on after %s s" % st(A).get("secs"))
