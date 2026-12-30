@@ -91,12 +91,12 @@ with tempfile.TemporaryDirectory() as t:           # the two Senses that are not
         q = subprocess.Popen([str(exe), "send", more[0], a["theirHost"], str(a["theirPort"]), *more[1:]], stdout=subprocess.DEVNULL, env=env_)
         while q.poll() is None: spoke.append('"speech":true' in json.dumps(c(B, path="/api/sound"), separators=(",", ":"))); time.sleep(.4)
         time.sleep(1.5)
-        t = st(B); return t.get("voice", 0), t.get("pictures", 0), t.get("notOpened", 0)
+        t = st(B); return t.get("voiceIn", 0), t.get("pictures", 0), t.get("notOpened", 0)
     spoke = []
     h, p, n = send(env, str(T / "in.wav"), str(T / "pic"))
     ok(any(spoke), "and it goes out by the path of the panel's speech: sounding at %d of %d looks (a twin has no loudspeaker to hear it by)" % (sum(spoke), len(spoke)))
-    ok(h >= 190 and n == 0, "the called panel itself opened a sealed voice: %d packets of 200, %d not opened (what is missing the twin's network lost: pictures come in bursts)" % (h, n))
-    print("     played in their time: %s frames (a twin's clock runs behind the world's, so this is no measure of the sound)" % st(B).get("heard"))
+    ok(h >= 196 and n == 0, "the called panel itself opened a sealed voice: %d packets of 200, %d not opened" % (h, n))
+    print("     in time for their turn %s, played %s (a twin's clock runs behind the world's and its queue of 16 runs over: no measure of the sound)" % (st(B).get("voice"), st(B).get("heard")))
     ok(p >= 36, "and the pictures, whole: %d of 40" % p)
     if face and len(sys.argv) > 1:                   # and on its screen
         time.sleep(2); shot(8796); got = pics[-1].convert("RGB").resize((128, 64)).crop((0, 0, 128, 56)); want = face.crop((0, 0, 128, 56))
@@ -107,15 +107,13 @@ with tempfile.TemporaryDirectory() as t:           # the two Senses that are not
     h3, p3, n3 = send({k: v for k, v in env.items() if k != "NK_KEY"}, str(T / "short.wav")); ok(h3 == h and n3 == 100, "nor one that sends in the clear: %d more, %d not opened" % (h3 - h, n3))
     h4, p4, n4 = send(dict(env, NK_CALLER="0"), str(T / "short.wav")); quiet = not any(spoke[2:]); ok(h4 == h and n4 == 150, "nor the panel's own side's words sent back to it: %d more, %d not opened" % (h4 - h, n4))
     # the whole way: the panel that called tells its Sense where to and the key; a Sense sends; the called panel hears
-    was = st(B).get("voice", 0); nSets = len(sense.sets); t = sense.last()
+    was = st(B).get("voiceIn", 0); nSets = len(sense.sets); t = sense.last()
     ok(t.get("on") == 1 and t.get("flags") == 1 | 4 and (t.get("host"), t.get("port")) == (a["theirHost"], a["theirPort"]), "the panel tells its Sense of the talk, microphone shut: %s" % {k: v for k, v in t.items() if k != "key"})
     ok(t.get("key") == a.get("testKey"), "with the key of this talk")
     knob(A, "ok"); t = until(lambda: sense.last().get("flags") == 1 | 2 | 4 and sense.last(), 15) or {}
     ok(t and st(A)["mic"], "a click opens the microphone, and the Sense is told at once: flags %s" % t.get("flags"))
     subprocess.run([str(exe), "send", str(T / "short.wav"), t.get("host", ""), str(t.get("port", 0))], capture_output=True, env=dict(os.environ, NK_KEY=t.get("key", ""), NK_CALLER=str(t.get("flags", 0) & 1))); time.sleep(1.5)
-    # This sender counts its packets from nothing again, which a real Sense does not do within a talk; a twin, whose clock
-    # runs behind, may still be playing the words before and takes the first of these for late ones. Hence 40 of 50.
-    ok(st(B).get("voice", 0) - was >= 40, "what a Sense sends by the panel's word alone, the called panel hears: %d packets of 50" % (st(B).get("voice", 0) - was))
+    ok(st(B).get("voiceIn", 0) - was >= 48, "what a Sense sends by the panel's word alone, the called panel opens: %d packets of 50" % (st(B).get("voiceIn", 0) - was))
     knob(A, "ok"); ok(until(lambda: sense.last().get("flags") == 1 | 4, 15), "a click shuts it again")
     time.sleep(5); ok(len(sense.sets) - nSets >= 4, "and the panel goes on saying so, for a Sense stops without it: %d times" % (len(sense.sets) - nSets))
 ok(st(A)["st"] == "talking" and st(B)["st"] == "talking", "the talk is still on after %s s" % st(A).get("secs"))

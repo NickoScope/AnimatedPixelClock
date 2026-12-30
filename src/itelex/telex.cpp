@@ -329,7 +329,7 @@ void later(int i, telex::End why) {                          // it did not go: a
 const uint16_t kHearPort = 4211;
 struct Hear {
   std::atomic<bool> run{false}, gone{true};
-  std::atomic<uint32_t> heard{0}, filled{0}, pictures{0}, closed{0}, packets{0}, voiced{0};      // voiced: packets of voice taken; heard: frames played in their time
+  std::atomic<uint32_t> heard{0}, filled{0}, pictures{0}, closed{0}, packets{0}, voiced{0}, voiceIn{0};      // voiceIn: packets of voice opened; voiced: of them in time for their turn; heard: frames played
   uint8_t key[32]; bool sealed = false, fromCaller = false;
   nkcall::VoiceIn voice; nkcall::VideoIn pic;
   std::atomic<bool> hold{false}; std::atomic<uint32_t> jpegSeq{0}; size_t jpegN = 0; uint8_t jpeg[nkcall::kMostJpeg];      // the last whole picture, for the screen
@@ -346,13 +346,15 @@ void hearWork(void *) {
   if (!ok) dbgLogf("[telex] the talk cannot listen: %s\n", !g ? "no key for it" : "no socket");
   uint32_t next = millis();
   while (ok && H->run) {
-    const int n = lwip_recv(fd, pk, sizeof pk, 0);
-    if (n > 0) {
+    // Everything that has come, before the playing: the board keeps six datagrams at the most and drops the seventh.
+    for (int k = 0; k < 10; k++) {
+      const int n = lwip_recv(fd, pk, sizeof pk, k ? MSG_DONTWAIT : 0);
+      if (n <= 0) break;
       H->packets++;
       const size_t m = nkcall::unseal(telexGcm, g, H->key, H->fromCaller, pk, (size_t)n);      // an open packet is not taken: every talk is sealed
       nkcall::Head h;
       if (!m || !nkcall::headGet(pk, m, h)) H->closed++;
-      else if (h.type == nkcall::VOICE && m == nkcall::kHead + nkcall::kVoiceBytes) { if (H->voice.put(h.seq, pk + nkcall::kHead)) H->voiced++; }
+      else if (h.type == nkcall::VOICE && m == nkcall::kHead + nkcall::kVoiceBytes) { H->voiceIn++; if (H->voice.put(h.seq, pk + nkcall::kHead)) H->voiced++; }
       else if (h.type == nkcall::VIDEO) { const uint32_t was = H->pic.shown(); H->pic.put(pk + nkcall::kHead, m - nkcall::kHead); if (H->pic.shown() != was) { H->pictures++; if (!H->hold.exchange(true)) { H->jpegN = H->pic.size(); memcpy(H->jpeg, H->pic.jpeg(), H->jpegN); H->jpegSeq++; H->hold = false; } } }
     }
     for (int i = 0; i < 12 && (int32_t)(millis() - next) >= 0; i++, next += 20) {
@@ -372,7 +374,7 @@ void hearWork(void *) {
 void hearStart(bool weCalled) {
   if (!H) { void *p = heap_caps_malloc(sizeof(Hear), MALLOC_CAP_SPIRAM); if (!p) return; H = new (p) Hear(); }
   if (!H->gone) return;
-  H->heard = H->filled = H->pictures = H->closed = H->packets = H->voiced = 0; H->jpegSeq = 0; s_rgbSeq = 0; s_rgbOk = false; H->voice.reset(); new (&H->pic) nkcall::VideoIn();      // in place: it is 12 KB
+  H->heard = H->filled = H->pictures = H->closed = H->packets = H->voiced = H->voiceIn = 0; H->jpegSeq = 0; s_rgbSeq = 0; s_rgbOk = false; H->voice.reset(); new (&H->pic) nkcall::VideoIn();      // in place: it is 12 KB
   H->sealed = K->mediaKey(H->key); H->fromCaller = !weCalled;      // what comes was sealed by the other side
   H->run = true; H->gone = false;
 #if defined(SOUND_ENABLED)
@@ -1040,7 +1042,7 @@ void state(const char *said = nullptr) {
   tk["st"] = RS[R.st]; tk["note"] = R.noteMs && millis() - R.noteMs < 6000 ? R.note : "";
   if (R.st) { tk["number"] = R.number; tk["name"] = R.name; tk["video"] = R.video; tk["out"] = R.out; tk["mic"] = R.mic; tk["secs"] = (millis() - R.sinceMs) / 1000; }
   if (R.st == R_TALKING && s_live) { const telex::Media &m = K->theirs(); char ip[16]; snprintf(ip, sizeof ip, "%u.%u.%u.%u", m.ip[0], m.ip[1], m.ip[2], m.ip[3]); tk["theirHost"] = ip; tk["theirPort"] = m.port; tk["session"] = m.session;
-    if (H) { tk["heard"] = (uint32_t)H->heard; tk["voice"] = (uint32_t)H->voiced; tk["filled"] = (uint32_t)H->filled; tk["pictures"] = (uint32_t)H->pictures; tk["notOpened"] = (uint32_t)H->closed; }
+    if (H) { tk["heard"] = (uint32_t)H->heard; tk["voice"] = (uint32_t)H->voiced; tk["voiceIn"] = (uint32_t)H->voiceIn; tk["filled"] = (uint32_t)H->filled; tk["pictures"] = (uint32_t)H->pictures; tk["notOpened"] = (uint32_t)H->closed; }
     uint8_t key[32]; const bool sealed = K->mediaKey(key); tk["sealed"] = sealed;      // the key itself goes to the Sense only, never to a page
 #if defined(AGENT_TEST_HOST)
     if (sealed) { char hx[65]; for (int i = 0; i < 32; i++) sprintf(hx + 2 * i, "%02x", key[i]); tk["testKey"] = hx; }      // twins only: for the stand-ins of the Sense
