@@ -956,7 +956,7 @@ bool mediaFindGot(uint32_t id, String &said, bool &ok) {
   else if (id == s_m->mixId) {
     said = String("Плейлист «") + s_m->mix.name + "» составлен и включён через Music Assistant: " + s_m->mix.total + " треков. Первые:";
     for (uint8_t i = 0; i < f.n && i < 6; i++) said += String(" ") + (i + 1) + ". " + f.f[i].name + ";";
-    said += " экран MEDIA показывает его списком (вид list); открой экран: panel show, name MEDIA";
+    said += " экран MEDIA показывает его списком (вид list); открой экран: panel show, name MEDIA. Заиграет сам за несколько секунд, на колонке Алисы до полуминуты: next и play не нужны";
   }
   else {
     said = "Найдено:";
