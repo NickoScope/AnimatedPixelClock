@@ -66,8 +66,13 @@ same number 0.13.3. Give the Sense's firmware a number of its own and try it on 
 The voice the panel hears goes out by the path of its speech (`soundTalkPut` in `src/sound`): it holds back a third of a
 second, which suits a talk where one speaks at a time. On a twin this was seen as "speech sounding", not heard by ear.
 
-**Not there yet:** the pictures the panel takes are whole and counted (`talk.pictures`), not shown; the Sense's module is
-compiled and has never run on a Sense, and sends no pictures. Without a Sense one can listen, not talk: the screen says НЕТ МОДУЛЯ SENSE.
+The other side's picture (a JPEG of 128 x 64) takes the screen of a talk; the knob's two words stay under it.
+
+**Not there yet:** the Sense's module is compiled and has never run on a Sense, and sends no pictures: on the bench they
+come from a stand-in.
+
+**Memory.** A talk costs the chip's own memory twice 4 KB for a while (its task; the signing task). With the module the
+twins stand at 15 KB free, 6.5 KB at the lowest for the largest piece. The signing task waits up to three seconds for room. Without a Sense one can listen, not talk: the screen says НЕТ МОДУЛЯ SENSE.
 
 **The knob on the screen NICKOTEL.** A click enters the box, a turn goes to another telegram, a click opens the row ЯЩИК, ЧИТАТЬ, ОТВЕТ, НОВАЯ, ВЫХОД.
 ОТВЕТ and НОВАЯ send one of the ready phrases; own words are written on `/telex`.

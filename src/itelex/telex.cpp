@@ -16,6 +16,9 @@
 #include "telex_crypto.h"
 #include "telex_page.h"
 #include "../link/call_media.h"
+#if defined(AGENT_ENABLED)
+#include "../agent/photo.h"
+#endif
 #include <atomic>
 #if defined(XIAO_LINK_ENABLED)
 #include "../link/link.h"
@@ -329,7 +332,9 @@ struct Hear {
   std::atomic<uint32_t> heard{0}, filled{0}, pictures{0}, closed{0}, packets{0}, voiced{0};      // voiced: packets of voice taken; heard: frames played in their time
   uint8_t key[32]; bool sealed = false, fromCaller = false;
   nkcall::VoiceIn voice; nkcall::VideoIn pic;
+  std::atomic<bool> hold{false}; std::atomic<uint32_t> jpegSeq{0}; size_t jpegN = 0; uint8_t jpeg[nkcall::kMostJpeg];      // the last whole picture, for the screen
 } *H = nullptr;
+uint8_t *s_rgb = nullptr; uint32_t s_rgbSeq = 0; bool s_rgbOk = false;      // that picture unpacked, 128 x 64, the loop's own
 void hearWork(void *) {
   static uint8_t pk[nkcall::kMostPacket];                    // one talk at a time
   static int16_t pcm[nkcall::kFrame];
@@ -348,7 +353,7 @@ void hearWork(void *) {
       nkcall::Head h;
       if (!m || !nkcall::headGet(pk, m, h)) H->closed++;
       else if (h.type == nkcall::VOICE && m == nkcall::kHead + nkcall::kVoiceBytes) { if (H->voice.put(h.seq, pk + nkcall::kHead)) H->voiced++; }
-      else if (h.type == nkcall::VIDEO) { const uint32_t was = H->pic.shown(); H->pic.put(pk + nkcall::kHead, m - nkcall::kHead); if (H->pic.shown() != was) H->pictures++; }
+      else if (h.type == nkcall::VIDEO) { const uint32_t was = H->pic.shown(); H->pic.put(pk + nkcall::kHead, m - nkcall::kHead); if (H->pic.shown() != was) { H->pictures++; if (!H->hold.exchange(true)) { H->jpegN = H->pic.size(); memcpy(H->jpeg, H->pic.jpeg(), H->jpegN); H->jpegSeq++; H->hold = false; } } }
     }
     for (int i = 0; i < 12 && (int32_t)(millis() - next) >= 0; i++, next += 20) {
       if (!H->voice.take(pcm)) continue;                     // nothing was said in these 20 ms
@@ -360,13 +365,14 @@ void hearWork(void *) {
   }
   if (fd >= 0) lwip_close(fd);
   telexGcmClose(g);
+  dbgLogf("[telex] the talk's task: stack left %u\n", (unsigned)uxTaskGetStackHighWaterMark(nullptr));
   H->gone = true;
   vTaskDelete(nullptr);
 }
 void hearStart(bool weCalled) {
   if (!H) { void *p = heap_caps_malloc(sizeof(Hear), MALLOC_CAP_SPIRAM); if (!p) return; H = new (p) Hear(); }
   if (!H->gone) return;
-  H->heard = H->filled = H->pictures = H->closed = H->packets = H->voiced = 0; H->voice.reset(); new (&H->pic) nkcall::VideoIn();      // in place: it is 12 KB
+  H->heard = H->filled = H->pictures = H->closed = H->packets = H->voiced = 0; H->jpegSeq = 0; s_rgbSeq = 0; s_rgbOk = false; H->voice.reset(); new (&H->pic) nkcall::VideoIn();      // in place: it is 12 KB
   H->sealed = K->mediaKey(H->key); H->fromCaller = !weCalled;      // what comes was sealed by the other side
   H->run = true; H->gone = false;
 #if defined(SOUND_ENABLED)
@@ -817,6 +823,21 @@ int phrases() { int k = callLines(); for (auto &p : C->phrase) k += p[0] != 0; r
 void seen(int i) { if (B[i].st == UNREAD) { B[i].st = READ; keep(i); } }
 
 void center(int y, const char *s, uint16_t c) { display.setTextColor(c); display.setCursor(max(0, (128 - 6 * (int)sysTextLetters(s)) / 2), y); display.print(s); }
+// The other side's picture, when a new one has come whole: a JPEG of the screen's own size, some 5 ms of the loop.
+bool talkPicture() {
+#if defined(AGENT_ENABLED)
+  if (!H || !H->run || !H->jpegSeq) return false;
+  if (H->jpegSeq != s_rgbSeq && !H->hold.exchange(true)) {
+    if (!s_rgb) s_rgb = (uint8_t *)heap_caps_malloc(128 * 64 * 3, MALLOC_CAP_SPIRAM);
+    s_rgbSeq = H->jpegSeq;
+    if (s_rgb && photoUnpack(H->jpeg, H->jpegN, s_rgb, 128, 64)) s_rgbOk = true;      // one that is not a picture of this size leaves the last one
+    H->hold = false;
+  }
+  return s_rgbOk;
+#else
+  return false;
+#endif
+}
 void drawTalk() {                                           // a talk has the screen: who, how it stands, what the knob does
   char t[60];
   snprintf(t, sizeof t, "%u %s", (unsigned)R.number, R.name);
@@ -831,8 +852,18 @@ void drawTalk() {                                           // a talk has the sc
     return hint("ЩЕЛЧОК: ДА   ПОВОРОТ: НЕТ");
   }
   snprintf(t, sizeof t, "%02u:%02u", (unsigned)(s / 60), (unsigned)(s % 60));
-  center(20, t, col(pal::kText));
   const bool noMic = R.mic && !micThere();                  // one can listen without a Sense, not talk
+  if (R.st == R_TALKING && talkPicture()) {                 // the picture has the whole screen; the knob's two words stay under it
+    const uint8_t *p = s_rgb;
+    for (int y = 0; y < 56; y++) for (int x = 0; x < 128; x++, p += 3) display.drawPixel(x, y, display.color565(p[0], p[1], p[2]));
+    display.fillRect(0, 56, 128, 8, 0);
+    small(1, 58, t, noMic ? col(pal::kBad) : R.mic ? col(pal::kGood) : dim());
+    const char *const V[2] = {R.mic ? "СЛУШАТЬ" : "ГОВОРИТЬ", "ОТБОЙ"};
+    int vx = 34;
+    for (int i = 0; i < 2; i++) { const int w = smallW(V[i]) + 5; if (i == s_talkItem) display.fillRect(vx, 57, w, 7, col(pal::kTape)); small(vx + 2, 58, V[i], i == s_talkItem ? 0 : dim()); vx += w + 8; }
+    return;
+  }
+  center(20, t, col(pal::kText));
   center(32, noMic ? "НЕТ МОДУЛЯ SENSE" : R.mic ? "ГОВОРИТЕ" : "СЛУШАЮ", col(noMic ? pal::kBad : R.mic ? pal::kGood : pal::kAccent));
   const char *const W[2] = {R.mic ? "СЛУШАТЬ" : "ГОВОРИТЬ", "ОТБОЙ"};
   int x = 20;

@@ -83,9 +83,19 @@ void work(void *) {
   J.state = ok ? 1 : -1;
   vTaskDelete(nullptr);
 }
+// A task for each piece of work, 4.6 KB of the chip's own memory while it lasts. The stack of the one before is given back
+// a moment after it ends, and until then there may be no room for the next: then the work waits, three seconds at the most.
+bool s_waits = false; uint32_t s_waitMs = 0;
+bool spawn() { return xTaskCreate(work, "telexsig", 4608, nullptr, 1, nullptr) == pdPASS; }
 void start() {
   J.state = 0;
-  if (xTaskCreate(work, "telexsig", 4608, nullptr, 1, nullptr) != pdPASS) { dbgLogf("[telex] no memory for the signing task\n"); J.state = -1; }
+  s_waits = !spawn();
+  if (s_waits) s_waitMs = millis();
+}
+void again() {                                       // from done(): the loop's task, as start() is
+  if (!s_waits) return;
+  if (spawn()) { s_waits = false; dbgLogf("[telex] the signing task waited %u ms for memory\n", (unsigned)(millis() - s_waitMs)); }
+  else if (millis() - s_waitMs > 3000) { s_waits = false; dbgLogf("[telex] no memory for the signing task\n"); J.state = -1; }
 }
 struct Chip : telex::Crypto {
   void ephemeralStart(uint8_t secret[32], uint8_t pub[32]) override { J.kind = 2; J.a = secret; J.o = pub; start(); }
@@ -95,6 +105,7 @@ struct Chip : telex::Crypto {
   void verifyStart(const char *k, size_t kn, const uint8_t *msg, size_t n, const uint8_t *sig, size_t sn) override { J.kind = 0; J.sign = false; J.key = k; J.keyN = kn; J.msg = msg; J.n = n; J.sig = sig; J.sigN = sn; start(); }
   void signStart(const uint8_t *msg, size_t n) override { J.kind = 1; J.sign = true; J.msg = msg; J.n = n; start(); }
   int done(uint8_t *sig, size_t *sn) override {
+    again();
     const int r = J.state;
     if (r == 1 && sig && J.sign) { if (*sn < J.outN) return -1; memcpy(sig, J.out, J.outN); *sn = J.outN; }
     return r;
