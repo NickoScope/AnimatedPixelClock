@@ -554,7 +554,11 @@ class MatrixMedia(hass.Hass):
             return
         value = msg.get("value")
         if cmd in SIMPLE:
-            self._call(cmd, SIMPLE[cmd], eid)
+            # A speaker with Music Assistant's music in it: "play" to the speaker itself left it paused (2026-12-30) - the queue is
+            # Music Assistant's, so its player is told. With the speaker's own music that player is idle, and the speaker is told.
+            ma = self._ma_of(eid)
+            busy = ma and ma != eid and map_state((self.get_state(ma, attribute="all") or {}).get("state")) in ("playing", "paused")
+            self._call(cmd, SIMPLE[cmd], ma if busy else eid)
         elif cmd == "vol":
             if not is_int(value) or not 0 <= value <= 100:
                 return
@@ -636,8 +640,8 @@ class MatrixMedia(hass.Hass):
 
     def _move(self, was, to):
         """The music goes where the hand points: what Music Assistant plays in the player left is carried to the one chosen."""
-        src = self._ma(was)
-        if not src or map_state(src.get("state")) != "playing":
+        src = self._ma_of(was)                        # back from a speaker too: its Music Assistant player is the one left
+        if not src or map_state((self.get_state(src, attribute="all") or {}).get("state")) != "playing":
             return
         if map_state((self.get_state(to, attribute="all") or {}).get("state")) == "playing":
             return                                    # it plays its own: the choice is only whom the page shows
@@ -645,8 +649,8 @@ class MatrixMedia(hass.Hass):
         if not dst:
             self._fail("NOT_MA", "move")              # Music Assistant has no way into that player
             return
-        if dst != was:
-            self._call("move", "music_assistant/transfer_queue", dst, source_player=was, auto_play=True)
+        if dst != src:
+            self._call("move", "music_assistant/transfer_queue", dst, source_player=src, auto_play=True)
 
     def _select(self, player, move=True):
         was = self._followed

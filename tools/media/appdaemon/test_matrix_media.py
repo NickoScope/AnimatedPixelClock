@@ -380,8 +380,12 @@ class App(unittest.TestCase):
         self.assertNotIn("media_player.krasnaia", a._players)
         a.handle(ROOT + "select", ('{"v":1,"player":"%s"}' % red).encode())
         self.assertEqual(a.calls[-1], ("music_assistant/transfer_queue", {"entity_id": "media_player.krasnaia", "source_player": own, "auto_play": True}))
+        a.states[own]["state"] = "idle"; a.states["media_player.krasnaia"]["state"] = "playing"
+        a.handle(ROOT + "select", ('{"v":1,"player":"%s"}' % own).encode())             # and back from the speaker
+        self.assertEqual(a.calls[-1], ("music_assistant/transfer_queue", {"entity_id": own, "source_player": "media_player.krasnaia", "auto_play": True}))
+        a.states["media_player.krasnaia"]["state"] = "idle"
         n = len(a.calls)
-        a.handle(ROOT + "select", ('{"v":1,"player":"%s"}' % kitchen).encode())         # the speaker is not Music Assistant's and the kitchen plays its own
+        a.handle(ROOT + "select", ('{"v":1,"player":"%s"}' % kitchen).encode())         # the kitchen plays its own
         a.states[own]["state"] = "playing"
         a.handle(ROOT + "select", ('{"v":1,"player":"%s"}' % own).encode())
         a.handle(ROOT + "select", ('{"v":1,"player":"%s"}' % kitchen).encode())         # both play: the choice is only whom the page shows
