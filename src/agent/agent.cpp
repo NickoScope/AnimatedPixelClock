@@ -897,7 +897,7 @@ struct PanelWorld : World, Card, Photos, Device {
         ok = id != 0;
         const int most = mix ? 130 : 60;               // six searches and a start take longer than one
         for (int i = 0; ok && !done && i < most; i++) { vTaskDelay(pdMS_TO_TICKS(300)); job([&] { done = mediaFindGot(id, said, ok); }); }
-        if (id && !done) { ok = false; said = String("Music Assistant не ответил за ") + most * 3 / 10 + " секунд"; }
+        if (id && !done) { ok = false; said = mix ? "Music Assistant не ответил за 39 секунд" : "Music Assistant не ответил за 18 секунд"; }
       } else job([&] { ok = mediaAgent(what.c_str(), more.c_str(), v, said); });
       why = said;
     }
