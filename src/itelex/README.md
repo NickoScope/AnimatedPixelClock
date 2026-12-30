@@ -53,15 +53,17 @@ and closes the microphone (one talks at a time), ОТБОЙ rings off. API: `cal
 Who does what in a talk:
 - **The panel listens** (it has the loudspeaker and the screen): UDP 4211, a task of its own while the talk lasts. Each side
   tells the other where to send: its own address, or `mediaHost`, `mediaPort` of `set` when the owner knows better.
-- **Its Sense sends** (it has the microphone and the camera): `xiao/src/call.cpp`. The panel tells it where to and the key
+- **Its Sense sends** (it has the microphone and the camera): `xiao/pending/call.cpp`, not yet in its firmware. The panel tells it where to and the key
   (`lnk::TALK_SET`, every two seconds; without it the Sense stops).
 - **Every call has a secret of its own**, reckoned while the two prove themselves (X25519, signed by both). The packets are
   sealed with a key from it (AES-256-GCM, `src/link/call_media.h`); the panel takes nothing that is open, of another key, or
   its own side's sent back. The key is never shown by the page; a twin's build alone gives it as `testKey`, for the bench.
 
-**Mind before a real panel gets this branch:** the panel's firmware carries the Sense's (`xiao/dist/xiao.img`) and offers it to
-the Sense by itself. Built from this branch, that image has the module `call`, which has never run on a Sense, under the
-same number 0.13.3. Give the Sense's firmware a number of its own and try it on a Sense first.
+**The Sense's firmware in this branch is the released one, untouched** (`xiao/src`, `xiao/dist/xiao.img`, 0.13.3). The
+panel's build makes a new Sense firmware whenever its sources change, and the panel then offers it to its Sense by itself;
+the module of a talk has never run on a Sense, so it waits in `xiao/pending` (how to try it: the README there), and what
+the panel says to it is in `src/link/talk_proto.h`, not in `link_proto.h`. Until the owner has tried it on a Sense, a real
+Sense does not say it can talk, and the screen says НЕТ МОДУЛЯ SENSE to one who opens the microphone.
 
 The voice the panel hears goes out by the path of its speech (`soundTalkPut` in `src/sound`): it holds back a third of a
 second, which suits a talk where one speaks at a time. On a twin this was seen as "speech sounding", not heard by ear.
@@ -73,8 +75,8 @@ The other side's picture (a JPEG of 128 x 64) takes the screen of a talk; the kn
 **The owner's rule** (microphone and camera open by a click of the knob on that panel, by nothing else): the page and the API
 can call, answer and ring off; only the knob opens the microphone, and the camera is to send only while it is open.
 
-**Not there yet:** the Sense's module is compiled and has never run on a Sense, and sends no pictures: on the bench they
-come from a stand-in.
+**Not there yet:** the Sense's module is written, compiled once and parked; it has never run on a Sense and sends no
+pictures: on the bench they come from a stand-in.
 
 **Memory.** A talk costs the chip's own memory twice 4 KB for a while (its task; the signing task). With the module the
 twins stand at 15 KB free, 6.5 KB at the lowest for the largest piece. The signing task waits up to three seconds for room. Without a Sense one can listen, not talk: the screen says НЕТ МОДУЛЯ SENSE.

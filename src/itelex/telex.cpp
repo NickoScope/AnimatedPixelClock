@@ -23,6 +23,7 @@
 #if defined(XIAO_LINK_ENABLED)
 #include "../link/link.h"
 #include "../link/link_proto.h"
+#include "../link/talk_proto.h"
 #include "../link/pipe.h"
 #endif
 #include "../config/config.h"
@@ -395,7 +396,7 @@ bool micThere() {                                            // the microphone i
 #endif
 }
 // The Sense has the microphone: while a talk lasts it is told where the voice goes and the key of this talk, every two
-// seconds and at every change of the microphone's button; without that it stops by itself (xiao/src/call.cpp).
+// seconds and at every change of the microphone's button; without that it stops by itself (xiao/pending/call.cpp).
 void senseTell(bool on) {
 #if defined(XIAO_LINK_ENABLED)
   static uint32_t at = 0; static uint8_t was = 0xFF; static bool told = false;

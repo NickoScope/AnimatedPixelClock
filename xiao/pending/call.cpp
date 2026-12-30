@@ -1,6 +1,7 @@
 // A talk between panels: this Sense sends its microphone to the other panel, by UDP, sealed (../../src/link/call_media.h).
 // The panel agrees the talk on its telex line and tells here where the voice goes and the key of this one talk (lnk::TALK_SET,
 // every two seconds; without it the talk stops). What comes back is heard by the panel itself: it has the loudspeaker.
+// PENDING: this file is not in xiao/src, so it is in no firmware. See README.md beside it.
 // Not here yet: the camera's pictures. When they come: only while the microphone is open (flags 2 and 4 both), for that is
 // what a click of the knob on the panel has allowed, and nothing else may open a camera. Compiled, and never yet run on a Sense (30 December 2026).
 #include <Arduino.h>
@@ -11,6 +12,7 @@
 #include <atomic>
 #include <string>
 #include "call_media.h"
+#include "talk_proto.h"
 #include "home.h"
 #include "module.h"
 #include "panel_wire.h"
