@@ -1637,6 +1637,8 @@ async def effect_write(args: WriteIn) -> str:
 class PreviewIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(pattern=r"^[A-Za-z0-9_]{1,40}$")
+    from_gallery: bool = Field(default=False, description="Take it from gallery/ instead of "
+                               "tools/luasim/scripts/.")
     frames: int = Field(default=40, ge=1, le=600)
     start: str | None = Field(default=None, pattern=r"^\d{1,2}:\d{2}$",
                               description="Clock the simulator starts at, HH:MM.")
@@ -1680,6 +1682,9 @@ def _contact_sheet(raw, out, frames, count, scale):
 
 
 def _run(cmd, cwd, timeout=300):
+    # The helpers need what this server's own Python has (Pillow); the python3 on PATH may not have it.
+    if cmd and cmd[0] == "python3":
+        cmd = [sys.executable] + list(cmd[1:])
     r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout)
     return r.returncode, (r.stdout or "") + (r.stderr or "")
 
