@@ -26,6 +26,16 @@ int main() {
   h.ms = 100; h.type = VIDEO; headPut(pk, h); nonceOf(pk, true, b); CHECK(memcmp(a, b, 12));
   h.type = VOICE; headPut(pk, h); nonceOf(pk, false, b); CHECK(memcmp(a, b, 12));
   n = headPut(pk, {VIDEO, 0, 1, 1, 0}); memset(pk + n, 9, 4 + kPiece); CHECK(seal(sslCipher, nullptr, key, false, pk, n + 4 + kPiece) == kMostPacket);      // the largest still fits
+  Fresh f; f.reset();                                        // nothing said twice
+  CHECK(f.ok(7, 0, VOICE, 0) && f.ok(7, 40, VOICE, 2) && f.ok(7, 20, VOICE, 1));            // overtaken by a little: taken
+  CHECK(!f.ok(7, 20, VOICE, 1) && !f.ok(7, 40, VOICE, 2));                                  // but not twice, though it is fresh
+  CHECK(f.ok(7, 40, VIDEO, 2));                                                             // a picture's piece of the same count and time is another packet
+  CHECK(f.ok(7, 5000, VOICE, 250)); CHECK(!f.ok(7, 40, VOICE, 2) && !f.ok(7, 4000, VOICE, 200));      // words of five seconds ago, sent again in a pause
+  CHECK(f.ok(7, 4600, VOICE, 230));
+  bool all100 = true; for (int i = 0; i < 100; i++) all100 = all100 && f.ok(7, 5020 + 20 * i, VOICE, (uint16_t)(251 + i)); CHECK(all100);
+  bool none = true; for (int i = 75; i < 100; i++) none = none && !f.ok(7, 5020 + 20 * i, VOICE, (uint16_t)(251 + i)); CHECK(none);      // the last half second, again: not one
+  CHECK(f.ok(9, 0, VOICE, 0) && f.ok(9, 20, VOICE, 1)); CHECK(!f.ok(7, 9000, VOICE, 400) && !f.ok(7, 20, VOICE, 1));      // the Sense began anew; its run before is dead
+  CHECK(f.ok(9, 40, VOICE, 2)); f.reset(); CHECK(f.ok(7, 0, VOICE, 0));                     // a new talk forgets (and has another key)
   printf("itelex seal: %d of %d\n", all - bad, all);
   return bad != 0;
 }

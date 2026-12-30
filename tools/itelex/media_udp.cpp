@@ -44,12 +44,14 @@ int main(int argc, char **argv) {
     const std::vector<uint8_t> wav = file(argv[2]), pic = argc > 5 ? file(argv[5]) : std::vector<uint8_t>();
     a.sin_port = htons(atoi(argv[4])); inet_aton(argv[3], &a.sin_addr);
     const int16_t *pcm = (const int16_t *)(wav.data() + 44); const int frames = (int)((wav.size() - 44) / 2 / kFrame);
+    // As a Sense does: one random number for all this run sends. NK_SESSION names it, to send the very same packets twice.
+    const uint32_t session = getenv("NK_SESSION") ? (uint32_t)strtoul(getenv("NK_SESSION"), nullptr, 10) : (uint32_t)std::chrono::steady_clock::now().time_since_epoch().count() ^ (uint32_t)getpid() * 2654435761u;
     Adpcm c; uint16_t seq = 0, vseq = 0, shot = 0; const auto t0 = Clock::now();
     for (int f = 0; f < frames; f++) {
       std::this_thread::sleep_until(t0 + std::chrono::milliseconds(20 * f));
-      size_t n = headPut(pk, {VOICE, TALK, 1, vseq++, (uint32_t)f * 20}); voicePack(c, pcm + f * kFrame, pk + n);
+      size_t n = headPut(pk, {VOICE, TALK, session, vseq++, (uint32_t)f * 20}); voicePack(c, pcm + f * kFrame, pk + n);
       sendto(fd, pk, out(pk, n + kVoiceBytes), 0, (sockaddr *)&a, sizeof a);
-      if (!pic.empty() && f % 5 == 0) { for (int k = 0;; k++) { n = headPut(pk, {VIDEO, TALK, 1, seq++, (uint32_t)f * 20}); const size_t m = videoPiece(pic.data(), pic.size(), shot, k, pk + n); if (!m) break; sendto(fd, pk, out(pk, n + m), 0, (sockaddr *)&a, sizeof a); } shot++; }
+      if (!pic.empty() && f % 5 == 0) { for (int k = 0;; k++) { n = headPut(pk, {VIDEO, TALK, session, seq++, (uint32_t)f * 20}); const size_t m = videoPiece(pic.data(), pic.size(), shot, k, pk + n); if (!m) break; sendto(fd, pk, out(pk, n + m), 0, (sockaddr *)&a, sizeof a); } shot++; }
     }
     printf("sent %d frames of voice, %d pictures\n", frames, shot);
     return 0;
@@ -62,7 +64,7 @@ int main(int argc, char **argv) {
   const auto t0 = Clock::now();
   for (int t = 0; t < ticks; t++) {
     std::this_thread::sleep_until(t0 + std::chrono::milliseconds(20 * t));
-    for (;;) { ssize_t n = recv(fd, pk, sizeof pk, 0); if (n <= 0) break; n = (ssize_t)in(pk, (size_t)n); if (!n) { refused++; continue; } Head h; if (!headGet(pk, (size_t)n, h) || h.session != 1) continue;
+    for (;;) { ssize_t n = recv(fd, pk, sizeof pk, 0); if (n <= 0) break; n = (ssize_t)in(pk, (size_t)n); if (!n) { refused++; continue; } Head h; if (!headGet(pk, (size_t)n, h)) continue;
       if (h.type == VOICE && n == (ssize_t)(kHead + kVoiceBytes)) { if (first < 0) first = t; v.put(h.seq, pk + kHead); } else if (h.type == VIDEO) pic.put(pk + kHead, (size_t)n - kHead); }
     spoken += v.take(&out[(size_t)t * kFrame]);
   }

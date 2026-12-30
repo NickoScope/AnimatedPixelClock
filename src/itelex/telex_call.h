@@ -60,6 +60,9 @@ class Call {
   bool newlyProved() { if (caller_ || judged_ || auth_.state() != Auth::PROVED) return false; judged_ = true; return true; }
   void turnAway() { if (!caller_ && auth_.state() == Auth::PROVED) sayNo_ = true; }
   bool turnedAway() const { return away_; }
+  // The words of a talk on the line (invite, answer, "not in my book") carry eight bytes reckoned from the secret of this call:
+  // one who can put packets into the line between two that have proved themselves cannot forge them.
+  bool seal8(uint8_t type, const uint8_t *d, uint8_t n, uint8_t out[8]);      // false: no secret, nothing to mark with
   bool typing() const { return s_.ascii(); }
   End  end() const { return end_; }                   // the caller's result, when over()
   bool whole() const { return whole_; }               // the called: he rang off himself
@@ -87,7 +90,7 @@ class Call {
   Write w_ = nullptr; void *ctx_ = nullptr;
   char back_[kName + 12];
   enum Phase : uint8_t { OPENING, PROVING, ASKING, ASKED, SENDING, SIGNING, INVITE };
-  Talk talk_ = T_NONE; Media ours_{}, theirs_{}; bool invite_ = false, sayInvite_ = false, sayAnswer_ = false, yes_ = false, quiet_ = false, judged_ = false, sayNo_ = false, away_ = false, rang_ = false, newTalk_ = false, haveEarly_ = false; uint8_t early_[11]; uint32_t talkAt_ = 0, aliveMs_ = 0;
+  Talk talk_ = T_NONE; Media ours_{}, theirs_{}; bool invite_ = false, sayInvite_ = false, sayAnswer_ = false, yes_ = false, quiet_ = false, judged_ = false, sayNo_ = false, away_ = false, rang_ = false, newTalk_ = false, haveEarly_ = false; uint8_t early_[19]; uint32_t talkAt_ = 0, aliveMs_ = 0;
   bool ours() const { return haveAuth_ && !strncmp(s_.peerId(), "nk02", 4); }
   Auth auth_; AuthConf conf_; bool haveAuth_ = false, authOn_ = false;
   int answer(uint32_t now);

@@ -115,6 +115,11 @@ with tempfile.TemporaryDirectory() as t:           # the two Senses that are not
     h2, p2, n2 = send(dict(env, NK_KEY="11" * 32), str(T / "short.wav")); ok(h2 == h and n2 == 50, "one with another key is not heard: %d more frames, %d not opened" % (h2 - h, n2))
     h3, p3, n3 = send({k: v for k, v in env.items() if k != "NK_KEY"}, str(T / "short.wav")); ok(h3 == h and n3 == 100, "nor one that sends in the clear: %d more, %d not opened" % (h3 - h, n3))
     h4, p4, n4 = send(dict(env, NK_CALLER="0"), str(T / "short.wav")); quiet = not any(spoke[2:]); ok(h4 == h and n4 == 150, "nor the panel's own side's words sent back to it: %d more, %d not opened" % (h4 - h, n4))
+    # words said once and sent twice: the very same packets again, as one who listened on the way would send them
+    again = dict(env, NK_SESSION="777"); v0 = st(B).get("voiceIn", 0)
+    send(again, str(T / "short.wav")); v1, s1 = st(B).get("voiceIn", 0), st(B).get("stale", 0)
+    time.sleep(1); send(again, str(T / "short.wav")); v2, s2 = st(B).get("voiceIn", 0), st(B).get("stale", 0)
+    ok(v1 - v0 == 50 and v2 == v1 and s2 - s1 == 50, "the same packets sent a second time are not played again: %d taken the first time, %d the second, %d dropped as old" % (v1 - v0, v2 - v1, s2 - s1))
     # the whole way: the panel that called tells its Sense where to and the key; a Sense sends; the called panel hears
     was = st(B).get("voiceIn", 0); nSets = len(sense.sets); t = sense.last()
     ok(t.get("on") == 1 and t.get("flags") == 1 | 4 and (t.get("host"), t.get("port")) == (a["theirHost"], a["theirPort"]), "the panel tells its Sense of the talk, microphone shut: %s" % {k: v for k, v in t.items() if k != "key"})

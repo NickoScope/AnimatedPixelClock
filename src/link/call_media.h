@@ -111,6 +111,37 @@ inline size_t unseal(Cipher f, void *ctx, const uint8_t key[32], bool fromCaller
   return f(ctx, false, key, nonce, packet, kHead, packet + kHead, n - kHead - kTag, packet + n - kTag) ? n - kTag : 0;
 }
 
+// ---- nothing said twice. The seal says a packet is of this talk; this says it is not an old one sent again.
+// Every sender gives all it sends in one run one random number (session) and a time that only grows (ms). A packet older
+// than the newest by more than kOld is dropped; a sender that began anew (a Sense restarted) has a new number, and its old
+// one is never taken again.
+class Fresh {
+ public:
+  void reset() { have_ = false; nDead_ = 0; at_ = 0; memset(seen_, 0xFF, sizeof seen_); }
+  // What the head of a packet says. False: it has been here, or is too old to tell.
+  bool ok(uint32_t session, uint32_t ms, uint8_t type, uint16_t seq) {
+    for (int i = 0; i < nDead_; i++) if (dead_[i] == session) return false;
+    if (!have_ || session != session_) {
+      if (have_) {                                   // it began anew: the run before is over for good
+        if (nDead_ < kDead) dead_[nDead_++] = session_; else { memmove(dead_, dead_ + 1, sizeof dead_ - sizeof dead_[0]); dead_[kDead - 1] = session_; }
+      }
+      have_ = true; session_ = session; newest_ = ms; memset(seen_, 0xFF, sizeof seen_); at_ = 0;
+    }
+    if (ms + kOld < newest_) return false;
+    // Within kOld a packet may come late, but not twice: the last ones are remembered by type, count and time.
+    const uint64_t key = (uint64_t)type << 48 | (uint64_t)seq << 32 | ms;
+    for (int i = 0; i < kSeen; i++) if (seen_[i] == key) return false;
+    seen_[at_] = key; at_ = (at_ + 1) % kSeen;
+    if (ms > newest_) newest_ = ms;
+    return true;
+  }
+ private:
+  static const uint32_t kOld = 500;                  // ms: more than packets overtake each other by, less than a pause in speech
+  static const int kDead = 4, kSeen = 96;            // of 500 ms: 25 of voice, up to 60 pieces of pictures, one "I am here"
+  bool have_ = false; uint32_t session_ = 0, newest_ = 0, dead_[kDead]; int nDead_ = 0, at_ = 0;
+  uint64_t seen_[kSeen];
+};
+
 // ---- the voice that comes: held back kLate frames, put in order, a gap filled with a fading copy of the last
 class VoiceIn {
  public:

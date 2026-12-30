@@ -166,11 +166,28 @@ int Call::answer(uint32_t now) {
   return parseWho(got_ + b, n_ - b, f) && f.number != number_ ? 2 : 1;
 }
 
+bool Call::seal8(uint8_t type, const uint8_t *d, uint8_t n, uint8_t out[8]) {
+  uint8_t m[4 + 32 + 2 + 16], h[32];
+  memset(out, 0, 8);
+  if (n > 16 || !conf_.crypto || !auth_.secret(m + 4)) return false;
+  memcpy(m, "NKI1", 4); m[36] = type; m[37] = n; memcpy(m + 38, d, n);
+  conf_.crypto->sha256(m, 38 + n, h);
+  memcpy(out, h, 8); memset(m, 0, sizeof m);
+  return true;
+}
 void Call::ext(uint8_t type, const uint8_t *d, uint8_t n) {
   if (type == 0x10 || type == 0x11) return auth_.take(type, d, n);
   // An invitation may overtake the end of our own checking: it waits for it (talking()).
-  if (type == kInvite && n == 11 && !caller_ && talk_ == T_NONE && auth_.state() == Auth::WORKING) { memcpy(early_, d, 11); haveEarly_ = true; return; }
+  if (type == kInvite && n == 19 && !caller_ && talk_ == T_NONE && auth_.state() == Auth::WORKING) { memcpy(early_, d, 19); haveEarly_ = true; return; }
   if (auth_.state() != Auth::PROVED) return;          // nobody else has a say here
+  if (type == kInvite || type == kAnswer || type == kNo) {      // and these only with the mark of this call's secret
+    uint8_t t[8];
+    if (n < 9) return;
+    n -= 8;
+    if (!seal8(type, d, n, t)) return;
+    uint8_t diff = 0; for (int i = 0; i < 8; i++) diff |= t[i] ^ d[n + i];
+    if (diff) return;
+  }
   if (type == kNo && caller_) { if (end_ == NONE) end_ = NOT_ADMITTED; if (talk_ != T_NONE) talk_ = T_OVER; s_.hangup("not admitted"); return; }
   if (away_) return;                                  // one turned away has no more to say
   if (type == kInvite && n == 11 && !caller_ && talk_ == T_NONE) {
@@ -190,16 +207,18 @@ void Call::answer(bool yes, const Media *ours, bool quiet) {
 }
 // What a talk needs of the line: the words that wait to go, a sign of life, the end.
 void Call::talking(uint32_t now) {
-  if (haveEarly_ && auth_.state() != Auth::WORKING) { haveEarly_ = false; ext(kInvite, early_, 11); }
+  if (haveEarly_ && auth_.state() != Auth::WORKING) { haveEarly_ = false; ext(kInvite, early_, 19); }
   if (newTalk_) { newTalk_ = false; talkAt_ = aliveMs_ = now; }
   if (rang_) { rang_ = false; at_ = now; }
   if (sayInvite_) {
-    uint8_t p[11]; p[0] = ours_.video ? 2 : 1; memcpy(p + 1, &ours_.session, 4); memcpy(p + 5, ours_.ip, 4); p[9] = (uint8_t)ours_.port; p[10] = (uint8_t)(ours_.port >> 8);
+    uint8_t p[19]; p[0] = ours_.video ? 2 : 1; memcpy(p + 1, &ours_.session, 4); memcpy(p + 5, ours_.ip, 4); p[9] = (uint8_t)ours_.port; p[10] = (uint8_t)(ours_.port >> 8);
+    seal8(kInvite, p, 11, p + 11);
     if (s_.sendExt(kInvite, p, sizeof p)) { sayInvite_ = false; at_ = aliveMs_ = now; }
   }
-  if (sayNo_) { const uint8_t one = 1; if (s_.sendExt(kNo, &one, 1)) { sayNo_ = false; away_ = true; if (talk_ != T_NONE) talk_ = T_OVER; s_.hangup("not admitted"); } }
+  if (sayNo_) { uint8_t one[9] = {1}; seal8(kNo, one, 1, one + 1); if (s_.sendExt(kNo, one, sizeof one)) { sayNo_ = false; away_ = true; if (talk_ != T_NONE) talk_ = T_OVER; s_.hangup("not admitted"); } }
   if (sayAnswer_) {
-    uint8_t p[7] = {(uint8_t)(yes_ ? 1 : quiet_ ? 2 : 0)}; memcpy(p + 1, ours_.ip, 4); p[5] = (uint8_t)ours_.port; p[6] = (uint8_t)(ours_.port >> 8);
+    uint8_t p[15] = {(uint8_t)(yes_ ? 1 : quiet_ ? 2 : 0)}; memcpy(p + 1, ours_.ip, 4); p[5] = (uint8_t)ours_.port; p[6] = (uint8_t)(ours_.port >> 8);
+    seal8(kAnswer, p, 7, p + 7);
     if (s_.sendExt(kAnswer, p, sizeof p)) { sayAnswer_ = false; if (!yes_) s_.hangup("refused"); }
   }
   if (talk_ == T_RINGING && now - at_ > kRingMs) answer(false, nullptr);      // nobody came to the panel
