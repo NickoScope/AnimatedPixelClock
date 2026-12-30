@@ -20,6 +20,7 @@
 #if defined(XIAO_LINK_ENABLED)
 #include "../link/link.h"
 #include "../link/link_proto.h"
+#include "../link/pipe.h"
 #endif
 #include "../config/config.h"
 #include "../config/settings.h"
@@ -366,9 +367,30 @@ void hearStart(bool weCalled) {
 void hearStop() { if (H && H->run) { H->run = false; memset(H->key, 0, sizeof H->key); dbgLogf("[telex] the talk took %u packets of voice and played %u frames, %u pictures; %u packets, %u not opened\n", (unsigned)H->voiced, (unsigned)H->heard, (unsigned)H->pictures, (unsigned)H->packets, (unsigned)H->closed); } }
 bool micThere() {                                            // the microphone is the Sense's
 #if defined(XIAO_LINK_ENABLED)
-  return linkCan(lnk::CAN_MIC);
+  return linkCan(lnk::CAN_MIC) && linkCan(lnk::CAN_TALK);      // and a Sense new enough to talk
 #else
   return false;
+#endif
+}
+// The Sense has the microphone: while a talk lasts it is told where the voice goes and the key of this talk, every two
+// seconds and at every change of the microphone's button; without that it stops by itself (xiao/src/call.cpp).
+void senseTell(bool on) {
+#if defined(XIAO_LINK_ENABLED)
+  static uint32_t at = 0; static uint8_t was = 0xFF; static bool told = false;
+  if (!on && !told) return;
+  lnk::TalkSet s = {};
+  if (on) {
+    const telex::Media &m = K->theirs();
+    s.on = 1; s.flags = (uint8_t)((R.out ? 1 : 0) | (R.mic ? 2 : 0) | (R.video ? 4 : 0)); memcpy(s.ip, m.ip, 4); s.port = m.port;
+    if (!linkCan(lnk::CAN_TALK) || !K->mediaKey(s.key)) return;
+    if (told && s.flags == was && millis() - at < lnk::kOrderMs) { memset(&s, 0, sizeof s); return; }
+    if (!told) { lnk::Net n = {}; if (homeNet(n)) linkSay(lnk::NET, &n, sizeof n); memset(&n, 0, sizeof n); }      // the home's Wi-Fi, for its RAM only
+  }
+  at = millis(); was = s.flags; told = on;
+  linkSay(lnk::TALK_SET, &s, sizeof s);
+  memset(&s, 0, sizeof s);
+#else
+  (void)on;
 #endif
 }
 telex::Media mediaOurs() {                                   // where the other side is to send: here, unless the owner set another place
@@ -388,7 +410,7 @@ void talkOver() {                                            // the line of a ta
   else if (R.st == R_INCOMING) { strlcpy(R.note, "ПРОПУЩЕННЫЙ ВЫЗОВ", sizeof R.note); keepNote(R.number, R.name, "ПРОПУЩЕННЫЙ ВЫЗОВ"); }
   else strlcpy(R.note, "РАЗГОВОР ОКОНЧЕН", sizeof R.note);
   s_refused = false;
-  hearStop();
+  hearStop(); senseTell(false);
   dbgLogf("[telex] a talk with %u is over: %s\n", (unsigned)R.number, R.note);
   R.st = R_NONE; R.mic = false; R.noteMs = millis() | 1;
 }
@@ -407,6 +429,7 @@ void talkWatch() {                                           // every pass while
     if (quiet || night) K->answer(false, nullptr, night);   // the one who calls by night reads why
   }
   if (t == telex::T_TALKING && R.st != R_TALKING) { R.st = R_TALKING; R.sinceMs = millis(); R.mic = false; s_talkItem = 0; hearStart(R.out); }
+  if (R.st == R_TALKING && t == telex::T_TALKING) senseTell(true);
 #if defined(SOUND_ENABLED)
   if (R.st == R_INCOMING && (!R.ringMs || millis() - R.ringMs > 3500)) { R.ringMs = millis() | 1; String why; soundSignal("welcome", SOUND_SCREEN, why); }
 #endif

@@ -69,11 +69,12 @@ enum Type : uint8_t {
   PIPE_DATA = 29, // PipeAt, then up to kPiece bytes for the server
   PIPE_ASK = 30,  // PipeAt: the server's bytes from there on, please. Up to three at once
   LIGHT_MUSIC = 31, // 32 bands of what the panel plays, 0..255, some 25 times a second while the strip shows an effect that hears
+  TALK_SET = 32,  // TalkSet: a talk between panels (call_media.h): where the microphone goes and its key. A state: said again every kOrderMs, or it stops
   LIGHT_ENV = 23,  // LightEnv: what the strip may follow: the picture on the screen, the hour, the air
 };
 const uint32_t kOrderMs = 2000, kOrderLostMs = 7000;
 inline size_t maxOf(uint8_t type) { return type == FW_DATA || type == PIECE || type == RADIO_PIECE || type == RADIO_SET || type == RADIO || type == PIPE_PIECE || type == PIPE_DATA ? kMaxData : kMaxSmall; }
-enum Can : uint16_t { CAN_KNOB = 1, CAN_CAMERA = 2, CAN_MIC = 4, CAN_RADAR = 8, CAN_UPDATE = 16, CAN_LEDS = 32, CAN_RADIO = 64, CAN_FAST = 128, CAN_FETCH = 256, CAN_PIPE = 512 };      // FETCH: a RADIO_SET with on = 2
+enum Can : uint16_t { CAN_KNOB = 1, CAN_CAMERA = 2, CAN_MIC = 4, CAN_RADAR = 8, CAN_UPDATE = 16, CAN_LEDS = 32, CAN_RADIO = 64, CAN_FAST = 128, CAN_FETCH = 256, CAN_PIPE = 512, CAN_TALK = 1024 };      // FETCH: a RADIO_SET with on = 2
 
 #pragma pack(push, 1)
 struct Hello   { uint8_t proto; uint16_t can; uint32_t upS; uint16_t rttUs; uint16_t bad; char fw[16]; uint8_t build[8]; };   // build: the first bytes of its ELF's SHA-256
@@ -104,6 +105,8 @@ struct Fast     { uint32_t baud; };
 struct RadioAsk { uint8_t id; uint32_t at; };
 struct RadioSay { uint8_t id, is, codec, text; uint16_t kbps; uint32_t from, to; };      // the bytes it has: from..to; codec: ns32_radio::Codec
 struct Net      { char ssid[33], pass[65]; };
+// flags: 1 this side called (it seals as the caller), 2 the microphone is open, 4 pictures too. key: of this one talk; kept in RAM while it lasts.
+struct TalkSet  { uint8_t on, flags; uint8_t ip[4]; uint16_t port; uint8_t key[32]; };
 struct FwOffer { uint32_t size; uint8_t sha256[32]; };
 struct FwAsk   { uint32_t at; };
 struct FwEnd   { uint8_t ok; char why[40]; };

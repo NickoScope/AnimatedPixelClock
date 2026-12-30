@@ -38,6 +38,7 @@ audiodsp::Frame *s_frame = nullptr;
 int16_t *s_hop = nullptr;                                   // stereo, as the analysis takes it
 int16_t *volatile s_tape = nullptr;                         // the film's sound goes here
 volatile size_t s_tapeN = 0, s_tapeMost = 0;
+volatile bool s_ring = false;                               // the tape goes round: a talk (call.cpp)
 void *ps(size_t n) { return heap_caps_malloc(n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT); }
 
 bool open() {
@@ -108,7 +109,7 @@ void work(void *) {
       float o = 0;
       for (int k = 0; k < 24; k++) o += fir[k] * tail[(tailAt + k) % 24];
       const int16_t s = (int16_t)constrain(o, -32767.0f, 32767.0f);
-      if (s_tape && s_tapeN < s_tapeMost) { s_tape[s_tapeN] = s; s_tapeN = s_tapeN + 1; }
+      if (s_tape && (s_ring || s_tapeN < s_tapeMost)) { s_tape[s_ring ? s_tapeN % s_tapeMost : s_tapeN] = s; s_tapeN = s_tapeN + 1; }
       if (s_rec) {
         if (!wav) {
           wavOf = 44 + (size_t)s_recS * 16000 * 2;
@@ -142,7 +143,9 @@ void work(void *) {
 }
 }  // namespace
 
-void soundTape(int16_t *to, size_t samples) { s_tapeN = 0; s_tapeMost = samples; s_tape = to; }
+void soundTape(int16_t *to, size_t samples) { s_ring = false; s_tapeN = 0; s_tapeMost = samples; s_tape = to; }
+bool soundRing(int16_t *to, size_t samples) { if (s_tape) return false; s_tapeN = 0; s_tapeMost = samples; s_ring = true; s_tape = to; return true; }
+size_t soundRingAt() { return s_tapeN; }
 size_t soundTapeStop() {
   s_tape = nullptr;
   delay(30);                                 // a turn of the task that still saw it is over

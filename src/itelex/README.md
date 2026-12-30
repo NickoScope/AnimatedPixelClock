@@ -47,12 +47,21 @@ such panels show each other their certificates before the text and prove that th
 **A talk** (a voice, and a picture if both have one) is agreed on the same line, only between two that have proved themselves,
 and never by a stranger's level. НОВАЯ, an addressee, then ПОЗВОНИТЬ or ВИДЕОЗВОНОК. The called panel brings the screen by
 itself and rings: a click answers, a turn refuses, forty seconds without either is a missed call, kept as a telegram. By night
-nothing rings and no screen changes: it is a missed call at once. In a talk a click opens and closes the microphone (one talks
-at a time), ОТБОЙ rings off. The two panels tell each other where their Sense modules listen (`mediaHost`, `mediaPort` of `set`);
-the sound and the pictures go between those, `src/link/call_media.h`. Every call has a secret of its own, reckoned while the two
-prove themselves (X25519, signed by both); the packets are sealed with a key from it (AES-256-GCM). The key is never shown
-by the page; a twin's build alone gives it as `testKey`, for the stand-ins of the bench. **Not there yet:** the Sense's own module for it and the
-order to it; until then a talk is the agreement only, and the screen says НЕТ МОДУЛЯ SENSE when no address is set.
+nothing rings and no screen changes: it is a missed call at once, and the caller reads НЕ БЕСПОКОИТЬ. In a talk a click opens
+and closes the microphone (one talks at a time), ОТБОЙ rings off. API: `call {to, video}`, `answer {yes}`, `hangup`.
+
+Who does what in a talk:
+- **The panel listens** (it has the loudspeaker and the screen): UDP 4211, a task of its own while the talk lasts. Each side
+  tells the other where to send: its own address, or `mediaHost`, `mediaPort` of `set` when the owner knows better.
+- **Its Sense sends** (it has the microphone and the camera): `xiao/src/call.cpp`. The panel tells it where to and the key
+  (`lnk::TALK_SET`, every two seconds; without it the Sense stops).
+- **Every call has a secret of its own**, reckoned while the two prove themselves (X25519, signed by both). The packets are
+  sealed with a key from it (AES-256-GCM, `src/link/call_media.h`); the panel takes nothing that is open, of another key, or
+  its own side's sent back. The key is never shown by the page; a twin's build alone gives it as `testKey`, for the bench.
+
+**Not there yet:** what the panel hears goes nowhere (it is opened, put in order and counted: `talk.voice`, `heard`,
+`pictures`), not into the loudspeaker and not onto the screen; the Sense's module is compiled and has never run on a Sense, and
+sends no pictures. Without a Sense one can listen, not talk: the screen says НЕТ МОДУЛЯ SENSE.
 
 **The knob on the screen NICKOTEL.** A click enters the box, a turn goes to another telegram, a click opens the row ЯЩИК, ЧИТАТЬ, ОТВЕТ, НОВАЯ, ВЫХОД.
 ОТВЕТ and НОВАЯ send one of the ready phrases; own words are written on `/telex`.
