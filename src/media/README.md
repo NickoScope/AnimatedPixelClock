@@ -125,23 +125,31 @@ past `dur` (radio: a red LIVE), volume bar, a hint. Screens:
 | STALE | the last state at 45 % brightness, progress frozen, red STALE tag, `NO UPDATE FOR 7 MIN` |
 
 **Knob.** Outside the page it browses pages as before. On the page a click
-brings a row of controls to the bottom rows: PREV, PLAY or PAUSE, NEXT, VOL, FM,
-VIZ, PLAYER, OUT; a turn walks it and a click does what is lit. **VOL**, **FM** and
-**PLAYER** take the turn until the next click. VOL: 2 % a detent, with the
-volume band for 1.6 s after each change. FM (only for a player of Music
-Assistant, and only with favourites): the radio favourites on a dial, the one
-under the pointer starts once the knob rests 1.2 s (`SENT` or `NOT SENT` after).
-PLAYER: RADIO, the panel's own, first (FM is then the owner's stations, PREV and
-NEXT step through them, PLAY stops or starts; no broker needed, nothing of it is
-sent out), then the players that answer now, the followed one with a green mark; the
-click takes the one shown. When the followed player is gone, the first click
-brings PLAYER at once. VIZ goes to the visualizers: a turn
-changes them, a click comes back; they move to the panel's own sound. PREV and
-NEXT: one command per 350 ms. The 30 s idle
-timeout, the carousel and the portal also leave, committing a pending station.
+brings a row of controls to the bottom rows: PREV, PLAY or PAUSE, NEXT, the
+volume, SOURCES, VIZ, PIC, PLAYER, out; a turn walks it and a click does what is
+lit. The volume, SOURCES and PLAYER take the turn until the next click. Volume:
+2 % a detent. SOURCES: one list (`sources()`, at most 32) of the panel's own
+stations and, when the player Home Assistant follows is Music Assistant's, of
+its radio favourites; the head says which the pointer is on. The one under the
+pointer starts once the knob rests 1.2 s: a station on the panel's own radio,
+which needs no broker and sends nothing out, a favourite on the Music Assistant player chosen in
+PLAYER, else on the panel itself as Music Assistant has it, the radio giving way. With the radio on, PREV and NEXT step through its stations.
+VIZ goes to the visualizers: a turn changes them, a click comes back; they move
+to the panel's own sound. PIC: the next look. PLAYER: the players that answer
+now, the followed one with a green mark; the click takes the one shown. PREV
+and NEXT: one command per 350 ms. The 30 s idle timeout, the carousel and the
+portal also leave, committing a pending station.
 
-**Text.** The fonts are ASCII (Picopixel and the built-in 5x7). Every string
-from Home Assistant is transliterated before it is drawn:
+**Looks** (`media_song.h`, `{"look":...}`, NVS `media/look`): `player`, `cover`,
+`record`, `tape`, `words`. The cover, 46 x 46, and the words come from Home
+Assistant (`tools/ha/panel_oracle/songs.py` in the knowledge base) as an answer
+to `media/ask`, only while the page is shown; without them the record and the
+tape turn with a plain sticker and the names stand beside. The words follow the
+player's position; a radio's from the moment its title came.
+
+**Text.** Both fonts have Latin and Cyrillic; a letter they have not is
+transliterated (`words()` in media_page.cpp, `translit()` in the model; the
+host render still puts all of it in ASCII):
 
 - Cyrillic per **ICAO Doc 9303, Eighth Edition 2021, Part 3, Section 6.B**
   (read from icao.int on 2026-09-14): Ж ZH, Х KH, Ц TS, Ч CH, Ш SH, Щ SHCH,

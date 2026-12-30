@@ -80,9 +80,20 @@ int  mediaWebPost(JsonObjectConst in, const char **why);
 // ---- shared by media_ha.cpp and media_page.cpp
 namespace media {
 bool  ready();                      // the model has its memory; false: every accessor below is off limits
-// The panel's own radio is a player of the list too, the first one: its state, its stations in place of the favourites and
+// The panel's own radio is a player for the portal's list; on the page its stations are in SOURCES: its state, its stations in place of the favourites and
 // its commands never leave the panel, so it needs neither the broker nor Home Assistant.
+// What can be listened to, in one list: the panel's own stations, then Music Assistant's radio favourites when the player
+// Home Assistant follows is one of Music Assistant's.
+static const uint8_t kMaxSources = 32;
+struct Source  { char id[kFavIdLen]; char name[kNameLen]; bool local; };
+struct Sources { uint8_t n; Source s[kMaxSources]; };
+const Sources &sources();
+bool  sendSource(const char *id);   // a station: the panel's radio takes over; a favourite: the player of the home gets it
+const char *ownPlayer();            // the panel itself as Music Assistant has it, among the players of the home; "" = not there
 bool  isLocal();                    // it is the one on the screen
+bool  hasLocal();
+bool  localId(const char *id);
+void  useLocal();                   // the button RADIO of the page
 const char *localStation();         // the id of the station that plays or would, as favs() has it; "" = none
 const NowPlaying &now();
 const Players    &players();
@@ -92,6 +103,7 @@ long  ageS();                       // seconds since that ts, -1 without a clock
 const char *selected();             // the portal's choice, "" = none yet
 const char *deviceId();             // six hex digits, "" before the MAC is known
 bool  bridgeOnline();               // the app's retained "ha" topic says online
+bool  bridgeReach();                // the broker is there: a question can go
 bool  haveBridge();                 // it has said anything at all
 uint32_t newTrackMs();              // millis() the track key last changed, 0 = never
 // Commands for the player on screen (the one Home Assistant follows, else the
