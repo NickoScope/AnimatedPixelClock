@@ -132,8 +132,8 @@ lit. The volume, SOURCES and PLAYER take the turn until the next click. Volume:
 stations and, when the player Home Assistant follows is Music Assistant's, of
 its radio favourites; the head says which the pointer is on. The one under the
 pointer starts once the knob rests 1.2 s: a station on the panel's own radio,
-which needs no broker and sends nothing out, a favourite on that player, the
-radio giving way. With the radio on, PREV and NEXT step through its stations.
+which needs no broker and sends nothing out, a favourite on the Music Assistant player chosen in
+PLAYER, else on the panel itself as Music Assistant has it, the radio giving way. With the radio on, PREV and NEXT step through its stations.
 VIZ goes to the visualizers: a turn changes them, a click comes back; they move
 to the panel's own sound. PIC: the next look. PLAYER: the players that answer
 now, the followed one with a green mark; the click takes the one shown. PREV

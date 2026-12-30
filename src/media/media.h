@@ -89,6 +89,7 @@ struct Source  { char id[kFavIdLen]; char name[kNameLen]; bool local; };
 struct Sources { uint8_t n; Source s[kMaxSources]; };
 const Sources &sources();
 bool  sendSource(const char *id);   // a station: the panel's radio takes over; a favourite: the player of the home gets it
+const char *ownPlayer();            // the panel itself as Music Assistant has it, among the players of the home; "" = not there
 bool  isLocal();                    // it is the one on the screen
 bool  hasLocal();
 bool  localId(const char *id);

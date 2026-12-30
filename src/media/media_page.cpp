@@ -225,7 +225,7 @@ static int16_t pickIndex(const uint8_t *list, uint8_t n) {
 
 static void enterPicker() {
   s_mode = MODE_PLAYER;
-  copyUtf8(s_pickId, sizeof(s_pickId), media::now().player);
+  copyUtf8(s_pickId, sizeof(s_pickId), isLocal() ? ownPlayer() : media::now().player);      // from the radio: the panel itself first, not whoever heads the list
 }
 
 #if defined(HOME_ENABLED) && defined(AGENT_ENABLED)

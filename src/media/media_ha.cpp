@@ -456,14 +456,35 @@ bool sendFav(const char *favId) {
   return publishCmd(b, cmdFav(b, sizeof(b), target(), favId), "play_fav");
 }
 
+// The panel itself as Music Assistant has it, among the players of the home: "" when it is not there.
+const char *ownPlayer() {
+#if defined(SOUND_ENABLED)
+  if (!s_m) return "";
+  const String name = soundPlayerName();
+  for (uint8_t i = 0; i < s_m->pl.n; i++)
+    if (name.length() && !strcmp(s_m->pl.p[i].name, name.c_str()) && s_m->pl.p[i].st != ST_UNAVAILABLE) return s_m->pl.p[i].id;
+#endif
+  return "";
+}
+
 bool sendSource(const char *id) {
   if (!s_m) return false;
   if (!strncmp(id, "station:", 8)) { useLocal(); return localFav(id); }
+  // On the Music Assistant player the owner chose in PLAYER; with the radio on, or another kind of player there, on the
+  // panel's own: what is chosen at the panel is heard at the panel (it went to the player of another room, 2026-12-30).
   const NowPlaying &h = s_m->np;
-  if (!h.have || !h.player[0]) return false;
-  if (isLocal()) { localCmd("pause"); setSelected(h.player); }      // the radio gives way to the player of the home
+  const bool there = !isLocal() && h.have && !strcmp(h.src, "MA") && h.st != ST_UNAVAILABLE;
+  char to[kPlayerIdLen];
+  copyUtf8(to, sizeof(to), there ? h.player : ownPlayer());
+  if (!to[0]) return false;
+  if (isLocal()) localCmd("pause");
   char b[224];
-  return publishCmd(b, cmdFav(b, sizeof(b), h.player, id), "play_fav");
+  if (!there) {                                    // the choice first, by the same road: the app refuses a command for a player it does not follow
+    setSelected(to);
+    const int n = snprintf(b, sizeof(b), "{\"v\":1,\"cmd\":\"select\",\"player\":\"%s\"}", to);
+    if (!mqttBusPublish(s_tCmd, b, false) || n <= 0) return false;
+  }
+  return publishCmd(b, cmdFav(b, sizeof(b), to, id), "play_fav");
 }
 
 static void sourcesTick() {
@@ -481,7 +502,7 @@ static void sourcesTick() {
   };
   if (hasLocal()) add(s_m->fvLoc, true);
   const NowPlaying &h = s_m->np;
-  if (bridgeReach() && s_bridgeOnline && h.have && !strcmp(h.src, "MA") && h.st != ST_UNAVAILABLE) add(s_m->fv, false);
+  if (bridgeReach() && s_bridgeOnline && (ownPlayer()[0] || (h.have && !strcmp(h.src, "MA") && h.st != ST_UNAVAILABLE))) add(s_m->fv, false);
 }
 
 bool sendVolStep(int step) {
