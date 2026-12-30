@@ -1,4 +1,7 @@
 // See telex_auth.h.
+// Not a part of a firmware built without the module: only a build with ITELEX_ENABLED has the library these need.
+// The tests on a computer (tools/itelex) build them as they are.
+#if !defined(ARDUINO) || defined(ITELEX_ENABLED)
 #include "telex_auth.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -223,3 +226,4 @@ void Auth::poll(itx::Session &s, uint32_t now) {
   }
 }
 }  // namespace telex
+#endif

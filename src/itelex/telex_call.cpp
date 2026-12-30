@@ -1,4 +1,7 @@
 // See telex_call.h.
+// Not a part of a firmware built without the module: only a build with ITELEX_ENABLED has the library these need.
+// The tests on a computer (tools/itelex) build them as they are.
+#if !defined(ARDUINO) || defined(ITELEX_ENABLED)
 #include "telex_call.h"
 #include <stdio.h>
 
@@ -263,3 +266,4 @@ void Call::poll(uint32_t now) {
   s_.poll(now);
 }
 }  // namespace telex
+#endif

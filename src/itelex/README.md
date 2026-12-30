@@ -90,6 +90,10 @@ twins stand at 15 KB free, 6.5 KB at the lowest for the largest piece. The signi
 **Keys.** A panel's key is RSA-2048; a subscriber may as well hold a P-256 key (a telephone's Secure Enclave): `ca.py
 device-key DIR --p256` for a twin. Tried: host cases, and two twins, one of each kind, telegrams and a talk.
 
+**Without the module** (any env that does not say `ITELEX_ENABLED`) nothing of `src/itelex` is compiled and the library is not
+asked for: `pio run -e matrix-waveshare-rgb-agent` must build, and did on 30 December 2026 after two files that were
+compiled always had been fenced in. The module costs 74 KB of flash and 5.4 KB of static RAM.
+
 **The stack.** `Call` and `Auth` are 10 KB and live in PSRAM; nothing of them may be copied onto a stack. The build says so
 itself (`-Wstack-usage=2048`): a warning that names `src/itelex` is a fault. One such took a twin down on 30 December 2026.
 

@@ -1,7 +1,7 @@
 #pragma once
 // The chip's side of telex_auth.h: mbedTLS on the panel. The private work runs in a task of its own, a second at the most.
-#include "telex_auth.h"
 #if defined(ITELEX_ENABLED)
+#include "telex_auth.h"
 telex::Crypto *telexCrypto();
 // The panel's own key, PEM, kept by the caller. For now a key in a file, and only a test build takes one: a real panel
 // is to make its key inside its chip (NickoScope-Telex docs/SUBSCRIBERS.md, stage Г).
