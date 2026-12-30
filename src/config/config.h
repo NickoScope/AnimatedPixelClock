@@ -14,7 +14,7 @@
 #include "../util/psram_state.h"
 
 // ========== Version ==========
-#define FIRMWARE_VERSION "2.41.2"
+#define FIRMWARE_VERSION "2.42.0"
 
 // ========== Constants ==========
 

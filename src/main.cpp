@@ -400,12 +400,21 @@ int getOptimalRefreshRate() {
 
 static IRAM_ATTR void onAllocFailed(size_t size, uint32_t caps, const char *function_name);
 
+#ifndef SMALL_STAYS_INSIDE
+#define SMALL_STAYS_INSIDE 256   // bytes; platformio.ini may say otherwise
+#endif
 void setup() {
   blackBoxBegin();
 #if defined(BOARD_HAS_PSRAM)
   tlsUsePsram();   // before anything opens TLS - see network/tls_psram.cpp
 #endif
   Serial.begin(115200);
+#if defined(BOARD_HAS_PSRAM)
+  // Every malloc under 4096 B came from the inner memory (the core sets CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL so), and with music
+  // through the Sense 792 B of it were left (2026-12-30). From here on only the really small stay inside; a block the outer
+  // memory cannot give still comes from the inner one. Drivers that must be inside ask for it by name and are not touched.
+  heap_caps_malloc_extmem_enable(SMALL_STAYS_INSIDE);
+#endif
   heap_caps_register_failed_alloc_callback(onAllocFailed);   // internal heap diagnostics: see loopMark()
   netReserveTake();
   dbgLogBegin();   // restores the remote log's switch from NVS; off costs nothing   // while the heap is still whole: net_reserve.h says why

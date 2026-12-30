@@ -806,6 +806,13 @@ has been tried (2026-09-23, branch feat/frame-in-psram): it frees 64 KB, but a
 frame copied while the panel scans it tore 1-2 % of frames, measured on the
 panel. Double buffering never tears.
 
+**Small blocks go outside too, since 2.42.0.** The Arduino core tells the allocator to keep every `malloc` under 4096 B
+in internal RAM (`CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL`). `setup()` lowers that to `SMALL_STAYS_INSIDE` = 256 B with
+`heap_caps_malloc_extmem_enable()`: strings, containers, handlers and buffers of 256 B and more come from PSRAM, and from
+internal RAM only when PSRAM cannot give them. Measured on the twin: 24.2 KB -> 35.5 KB free at rest, the low mark 16.7 KB
+-> 28.4 KB. Anything that must be inside (a DMA buffer, a driver's object an interrupt reads while the flash cache is off)
+has to ask for `MALLOC_CAP_INTERNAL` by name, as the IDF's own drivers do - a plain `malloc` no longer promises it.
+
 **What sits in internal RAM, 2.5.6, Waveshare build.** The frames (128 KB), the
 ESP-IDF, Wi-Fi and lwIP statics, our own statics (`.dram0.bss` + `.dram0.data`
 = 81,840 B in total, see `tools/ram_budget.json`), every task stack, and the heap.
