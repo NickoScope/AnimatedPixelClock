@@ -6,6 +6,7 @@
 // between subscribers that have proved themselves; then the two Sense modules send each other packets of this kind:
 //
 //   'N' 'K'  type  flags  session(4)  seq(2)  ms(4)  payload        all numbers low byte first
+//   seq counts the packets of its type: the voice has a count of its own, the picture another.
 //
 //   VOICE   20 ms of the microphone, 16 kHz mono, IMA ADPCM: the coder's state (3 bytes, 1 spare), then 160 bytes.
 //           Each packet stands alone: a lost one costs 20 ms and nothing after it.
