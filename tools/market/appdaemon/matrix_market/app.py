@@ -356,6 +356,10 @@ class MatrixMarket(hass.Hass):
         self.log("market: %s: %d payloads, largest %d B, as of %s, in %.1f s"
                  % (reason, len(sizes), max(sizes.values()) if sizes else 0, snap.asof, time.time() - t0))
 
+    def _today(self) -> dt.date:
+        """The day the data are judged stale against. Of its own, so that a test can stand on the day of its samples."""
+        return dt.date.today()
+
     def status_payload(self) -> dict:
         s = self._settings
         asof = self._ctx.data.get("asof")
@@ -369,7 +373,7 @@ class MatrixMarket(hass.Hass):
                 pass
         if asof is None:
             out["state"], out["err"] = "error", out.get("err") or "no data"
-        elif M.weekdays_after(asof, dt.date.today()) > int(s["stale.history_days"]):
+        elif M.weekdays_after(asof, self._today()) > int(s["stale.history_days"]):
             out["state"] = "stale"
         elif out.get("err"):
             out["state"] = "ok"          # a rate-limited fetch with a good store is still ok, the err says why

@@ -20,6 +20,7 @@ extern const char *const kLookNames[LOOK_COUNT];
 uint8_t look();                       // kept in NVS
 void    setLook(uint8_t n);
 void    songShown();                  // the page is being drawn now
+void    songWanted();                 // a Lua screen asks for the song now: the words and the cover are fetched for it too
 void    songTick();                   // from mediaLoop()
 void    songPart(const uint8_t *p, uint16_t n);
 const uint16_t *songArt();            // null: none

@@ -589,7 +589,7 @@ static void luaTick() {
   if (vol >= 0) setVolume(vol);
   if (play[0]) sendSource(play);
 }
-void luaNow(LuaNow *out) { std::lock_guard<std::mutex> g(s_luaLock); *out = s_luaNow; }
+void luaNow(LuaNow *out) { songWanted(); std::lock_guard<std::mutex> g(s_luaLock); *out = s_luaNow; }
 bool luaLine(int i, char *text, size_t cap, float *at) {
   int32_t ms = 0;
   if (!songLineCopy(i - 1, text, cap, &ms)) return false;

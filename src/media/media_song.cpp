@@ -44,6 +44,8 @@ uint8_t look() {
 }
 void setLook(uint8_t n) { look(); s_look = n % LOOK_COUNT; s_lookMs = millis() | 1; }
 void songShown() { s_shownMs = millis() | 1; }
+static volatile uint32_t s_wantMs = 0;
+void songWanted() { s_wantMs = millis() | 1; }        // a Lua screen reads the song: any task
 
 const uint16_t *songArt() { return s_song && s_art ? s_song->art : nullptr; }
 int songLines() { return s_lines; }
@@ -84,7 +86,9 @@ void songTick() {
   }
   // A radio that is not titled yet shows the station's name in the title's place: nothing to look for.
   if (!key || n.st == ST_OFF || n.st == ST_UNAVAILABLE || n.kind == K_TTS || (isLocal() && !n.artist[0])) return;
-  if (look() == LOOK_PLAYER || !s_shownMs || t - s_shownMs > 1500 || t - s_keyMs < 700) return;
+  const uint32_t want = s_wantMs;
+  const bool page = look() != LOOK_PLAYER && s_shownMs && t - s_shownMs <= 1500, screen = want && t - want <= 1500;
+  if ((!page && !screen) || t - s_keyMs < 700) return;
   if (s_done || s_asks >= 2 || (s_asks && t - s_askMs < 25000) || !bridgeReach()) return;
   if (!s_song) s_song = (Song *)heap_caps_calloc(1, sizeof(Song), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   if (!s_song) return;
