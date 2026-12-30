@@ -68,7 +68,7 @@ local K = {
   "r7LJLJ",
   "r7LJ>J",
 }
-local REST, DIM = SHAPE[" "], 0.5        -- resting hands at half brightness: at 0.22 they vanished on the LEDs
+local REST = SHAPE[" "]
 local function kshape(digit, row, cx)
   local i = row * 2 + cx + 1
   return SHAPE[K[digit]:sub(i, i)]
@@ -163,8 +163,9 @@ function draw()
       local turn = dc ~= dp and 4.0 or 0.0                                -- a digit that changes goes a whole turn round
       local a1 = kp[1] + e * ((kc[1] - kp[1] + 8.0) % 4.0 + turn)         -- one hand anticlockwise,
       local a2 = kp[2] - e * ((kp[2] - kc[2] + 8.0) % 4.0 + turn)         -- the other clockwise
-      -- a clock that is no part of its digit rests with its hands dim, so the digit stands alone
-      local v = (kp == REST and DIM or 1.0) + ((kc == REST and DIM or 1.0) - (kp == REST and DIM or 1.0)) * e
+      -- a clock that is no part of its digit rests, both hands down-left. Its hands are as bright as any:
+      -- these are mechanical clocks, and a clock's hands do not fade
+      local v = 1.0
 
       if show then
         local s1, s2
@@ -182,7 +183,6 @@ function draw()
         local k = smooth(0.0, 1.0, clamp01((st - wave) / 2.4)) * (1.0 - smooth(0.0, 1.0, clamp01((st - lasts - wave) / 2.4)))
         a1 = a1 + (s1 - a1) * k
         a2 = a2 + (s2 - a2) * k
-        v = v + (1.0 - v) * k
       end
 
       local x, y = X0 + col * CELL, Y0 + row * CELL
