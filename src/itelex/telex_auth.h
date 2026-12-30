@@ -16,7 +16,7 @@ namespace telex {
 enum Level : uint8_t { L_NONE = 0, L_STRANGERS, L_FRIENDS, L_FAMILY };
 const size_t kCertMost = 1300, kSigMost = 512;
 struct Who { uint32_t serial, number, from, until; uint8_t level; char name[40]; };
-struct PeerState { bool has; uint32_t counter; uint8_t chain[8], prev[8]; };
+struct PeerState { bool has; uint32_t counter, serial; uint8_t chain[8], prev[8]; };      // serial: of the certificate it was shown with
 
 // What the board gives. A start begins work that may take a second, elsewhere; done() says how it ended.
 struct Crypto {

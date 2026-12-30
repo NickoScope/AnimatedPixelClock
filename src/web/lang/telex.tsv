@@ -68,7 +68,7 @@ This panel:	Эта панель:
 , valid until	, действует до
 No certificate: subscribers do not check each other.	Сертификата нет: абоненты не проверяют друг друга.
 There may be a copy of subscriber	Возможна копия абонента
-I have looked into it, begin anew	Разобрался, начать заново
+I have looked into it	Разобрался, снять отметку
 There may be a copy of this subscriber.	Возможна копия этого абонента.
 The sender is not proved by a certificate.	Отправитель не подтверждён сертификатом.
 COULD NOT PROVE ITSELF	НЕ ПОДТВЕРДИЛ СЕБЯ
@@ -84,4 +84,4 @@ only a test build takes a key from a file	ключ из файла берет т
 this is not a list of revoked ones	это не список отзыва
 the list is not signed by this root	список подписан не этим корнем
 the panel's list is not older than this	на панели список не старее этого
-The memory of this number begins anew	Память об этом номере начата заново
+The mark is taken off	Отметка снята

@@ -12,6 +12,10 @@ with tempfile.TemporaryDirectory() as t:
     subprocess.run(["c++", "-std=gnu++11", "-O1", "-g", "-Wall", "-Wextra", "-fsanitize=address,undefined", "-fno-sanitize-recover", f"-I{lib}", f"-I{R/'src/itelex'}",
                     str(R / "tools/itelex/call_test.cpp"), str(R / "src/itelex/telex_call.cpp"), str(R / "src/itelex/telex_auth.cpp"), *map(str, sorted(lib.glob("itx_*.cpp"))), "-o", str(exe)], check=True)
     rc = subprocess.run([str(exe)]).returncode
+    # a voice and a picture between two Sense modules: src/link/call_media.h
+    exe3 = pathlib.Path(t, "m")
+    subprocess.run(["c++", "-std=gnu++11", "-O1", "-g", "-Wall", "-Wextra", "-fsanitize=address,undefined", "-fno-sanitize-recover", f"-I{R/'src/link'}", str(R / "tools/itelex/media_test.cpp"), "-o", str(exe3)], check=True)
+    rc = rc or subprocess.run([str(exe3)]).returncode
     # certificates: keys and papers from the owner's own tool, OpenSSL in the chip's place
     ca = lib.parent / "tools/ca/ca.py"; ssl = pathlib.Path("/opt/homebrew/opt/openssl@3")
     if not ca.exists() or not ssl.exists(): print("certificates not tried: no tools/ca/ca.py in the library, or no OpenSSL"); sys.exit(rc)
@@ -21,6 +25,7 @@ with tempfile.TemporaryDirectory() as t:
     issue = lambda d, name, number, level, pub, out: run("--dir", k / d, "issue", "--number", number, "--name", name, "--level", level, "--pub", k / pub / "device.pub", "--out", k / out)
     issue("ca", "КУХНЯ", 10101, "family", "a", "a.nkc"); issue("ca", "СЫН", 10201, "family", "b", "b.nkc"); issue("ca", "ГОСТЬ", 10901, "strangers", "s", "s.nkc")
     issue("other", "СЫН", 10201, "family", "x", "forged.nkc")
+    run("device-key", k / "n"); issue("ca", "СЫН", 10201, "family", "n", "b2.nkc"); (k / "b2.key").write_bytes((k / "n" / "device.key").read_bytes())
     for who, key in (("a", "a"), ("b", "b"), ("s", "s"), ("forged", "x"), ("thief", "x")): (k / (who + ".key")).write_bytes((k / key / "device.key").read_bytes())
     (k / "thief.nkc").write_bytes((k / "b.nkc").read_bytes())
     for d in ("ca", "other"): (k / ("root.pub" if d == "ca" else "other.pub")).write_bytes((k / d / "root.pub").read_bytes())

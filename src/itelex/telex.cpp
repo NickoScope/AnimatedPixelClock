@@ -204,13 +204,13 @@ struct Peers : telex::Memory {
     const JsonObjectConst o = d[key];
     memset(&s, 0, sizeof s);
     if (o.isNull() || strlen(o["chain"] | "") != 16 || strlen(o["prev"] | "") != 16) return false;
-    s.has = true; s.counter = o["c"] | 0u; unhex(o["chain"], s.chain); unhex(o["prev"], s.prev);
+    s.has = true; s.counter = o["c"] | 0u; s.serial = o["s"] | 0u; unhex(o["chain"], s.chain); unhex(o["prev"], s.prev);
     return true;
   }
   void save(uint32_t number, const telex::PeerState &s) override {
     JsonDocument d(psramJson()); all(d);
     char key[12], a[17], b[17]; snprintf(key, sizeof key, "%u", (unsigned)number); hex(s.chain, a); hex(s.prev, b);
-    JsonObject o = d[key].to<JsonObject>(); o["c"] = s.counter; o["chain"] = a; o["prev"] = b;
+    JsonObject o = d[key].to<JsonObject>(); o["c"] = s.counter; o["s"] = s.serial; o["chain"] = a; o["prev"] = b;
     put(kPeers, d);
   }
   void forget(uint32_t number) { JsonDocument d(psramJson()); all(d); char key[12]; snprintf(key, sizeof key, "%u", (unsigned)number); d.remove(key); put(kPeers, d); }
@@ -227,6 +227,9 @@ const telex::AuthConf *papers() {
   c.today = t ? (uint32_t)((l.tm_year + 1900) * 10000 + (l.tm_mon + 1) * 100 + l.tm_mday) : 0;
   return &c;
 }
+// Two panels have shown one certificate, and which of them is the copy nobody can tell: until the owner has looked into it
+// (trust), neither is taken for what the paper says.
+bool suspect(uint32_t number) { for (int i = 0; i < A->nAlerts; i++) if (A->alert[i].number == number) return true; return false; }
 void alarm(uint32_t number) {                              // a copy of a panel may be about
   int at = -1;
   for (int i = 0; i < A->nAlerts; i++) if (A->alert[i].number == number) at = i;
@@ -302,8 +305,9 @@ void outDone() {
   const telex::End e = K->end();
   dbgLogf("[telex] to %u: %s, %u B not sent, %d in flight, %u ms\n", (unsigned)B[i].number, W[e], (unsigned)K->left(), K->inFlight(), (unsigned)(millis() - s_sinceMs));
   const telex::Who *p = K->proved();
-  B[i].lvl = p ? p->level : 0; B[i].alert = K->alert(); B[i].note[0] = 0;
-  if (B[i].alert) alarm(B[i].number);
+  B[i].lvl = p ? p->level : 0; B[i].note[0] = 0;
+  if (K->alert()) alarm(B[i].number);
+  B[i].alert = p && suspect(B[i].number);
   if (e == telex::UNPROVED) { B[i].st = FAILED; snprintf(B[i].note, sizeof B[i].note, "НЕ ПОДТВЕРДИЛ СЕБЯ"); dbgLogf("[telex] %s\n", K->unproved()); keep(i); }      // nothing was sent to it, and calling again changes nothing
   else if (e == telex::DELIVERED) { B[i].st = SENT; keep(i); }
   else if (e == telex::NO_RECEIPT) { B[i].st = NO_RECEIPT; keep(i); }        // it is there, letter by letter; only nobody signed
@@ -316,7 +320,9 @@ void inDone() {
   if (!text || !telex::takeApart(K->got(), K->gotN(), f, text, kText)) return;       // rang and said nothing
   const telex::Who *p = K->proved();
   if (p) { f.number = p->number; strlcpy(f.name, p->name, sizeof f.name); }      // the paper, not what he typed
-  if (A->on && (!p || p->level <= telex::L_STRANGERS || K->alert())) {           // not one of ours, proved: a short word, and not many a day
+  if (p && K->alert()) alarm(p->number);
+  const bool copy = p && suspect(p->number);
+  if (A->on && (!p || p->level <= telex::L_STRANGERS || copy)) {           // not one of ours, proved: a short word, and not many a day
     static uint32_t day = 0; static int count = 0;
     const uint32_t today = millis() / 86400000UL + wall() / 86400;
     if (today != day) { day = today; count = 0; }
@@ -336,8 +342,7 @@ void inDone() {
   const Entry *e = f.number ? entry(f.number) : nullptr;
   if (!again) { g.id = s_next++; g.tries = 0; }
   g.when = wall(); g.number = f.number; g.st = UNREAD; g.cut = !K->whole() && !K->typing();
-  g.lvl = p ? p->level : 0; g.alert = K->alert(); g.note[0] = 0;
-  if (g.alert) alarm(f.number);
+  g.lvl = p ? p->level : 0; g.alert = copy; g.note[0] = 0;
   strlcpy(g.name, e ? e->name : f.name[0] ? f.name : s_peer.c_str(), sizeof g.name);
   strlcpy(g.text, text, sizeof g.text);
   keep(at);
@@ -916,10 +921,10 @@ void post() {
   }
   if (op == "papers") return opPapers(d);
   if (op == "revoked") return opRevoked(d);
-  if (op == "trust") {                                      // the owner has looked into it: the memory of this number begins anew
-    s_peers.forget(number);
+  if (op == "trust") {                                      // the owner has looked into it. The memory stays: the cure for a copy is a new certificate
+
     for (int i = 0; i < A->nAlerts; i++) if (A->alert[i].number == number) { memmove(A->alert + i, A->alert + i + 1, sizeof A->alert[0] * (A->nAlerts - i - 1)); A->nAlerts--; i--; }
-    return keepAuth() ? state("Память об этом номере начата заново") : refuse(500, kNotKept);
+    return keepAuth() ? state("Отметка снята") : refuse(500, kNotKept);
   }
   if (op == "set") return opSet(d, number, isNumber);
   if (op == "book") return opBook(d, number, isNumber);

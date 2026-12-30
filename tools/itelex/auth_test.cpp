@@ -69,6 +69,12 @@ int main(int, char **argv) {
     Side a2("a", root), b2("b", root), copy2("a", root); call(a2, &b2, 10201); copy2.mem = a2.mem; copy2.counter = a2.counter;
     r = call(copy2, &b2, 10201); CHECK(r.bProved && !r.bAlert);                                               // nobody can tell yet
     r = call(a2, &b2, 10201); CHECK(r.bProved && r.bAlert);                                                   // now there are two
+    // the cure: the old certificate is revoked, the panel gets a new one, with a new key. No alarm, and the copy is out
+    Side b3("b", root), a3("a", root), copy3("b", root); call(b3, &a3, 10101, true, true, "10201 СЫН"); copy3.mem = b3.mem; copy3.counter = b3.counter; call(b3, &a3, 10101, true, true, "10201 СЫН");
+    r = call(copy3, &a3, 10101, true, true, "10201 СЫН"); CHECK(r.bAlert);
+    Side renewed("b2", root); renewed.mem = b3.mem; renewed.counter = b3.counter; a3.revoked[0] = 2; a3.nRev = 1;
+    r = call(renewed, &a3, 10101, true, true, "10201 СЫН"); CHECK(r.end == DELIVERED && r.bProved && !r.bAlert && !r.aAlert);
+    r = call(copy3, &a3, 10101, true, true, "10201 СЫН"); CHECK(r.end == UNPROVED && !r.bProved);
     // a panel wiped clean, or a key taken out of the chip: no memory of a number that remembers it
     Side fresh("a", root); fresh.counter = 100; r = call(fresh, &b, 10201); CHECK(r.bProved && r.bAlert); }
   { Side a("a", root), f("forged", root); Result r = call(a, &f, 10201); CHECK(r.end == UNPROVED && !r.aProved); CHECK(r.text.empty()); }       // signed by another root: nothing is sent to it

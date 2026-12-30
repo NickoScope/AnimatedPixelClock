@@ -113,7 +113,8 @@ void Auth::take(uint8_t type, const uint8_t *d, uint8_t n) {
 void Auth::finish() {                                  // both have proved themselves: does the memory fit
   const auto same = [](const uint8_t *a, const uint8_t *b) { return !memcmp(a, b, 8); };
   static const uint8_t none[8] = {0};
-  if (mem_.has) {
+  // A new certificate in place of a revoked one begins with a clean page: its memory is not the old one's.
+  if (mem_.has && mem_.serial == who_.serial) {
     const bool knows = same(peerChain_, mem_.chain) || same(peerChain_, mem_.prev) || (memcmp(peerPrev_, none, 8) && same(peerPrev_, mem_.chain));
     if (peerCounter_ <= mem_.counter || !knows) alert_ = true;
   }
@@ -122,7 +123,8 @@ void Auth::finish() {                                  // both have proved thems
     memcpy(both, caller_ ? nonce_ : peerNonce_, 16); memcpy(both + 16, caller_ ? peerNonce_ : nonce_, 16);
     c_.crypto->sha256(both, 32, h);
     PeerState s = mem_;
-    if (s.has) memcpy(s.prev, s.chain, 8); else memset(s.prev, 0, 8);
+    if (s.has && s.serial == who_.serial) memcpy(s.prev, s.chain, 8); else memset(s.prev, 0, 8);
+    s.serial = who_.serial;
     memcpy(s.chain, h, 8); s.counter = peerCounter_; s.has = true;
     c_.memory->save(who_.number, s);
   }

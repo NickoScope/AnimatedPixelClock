@@ -54,7 +54,7 @@ say('line',!j.on?'Станция выключена.':j.listens?'Станция 
 $('fSend').hidden=!j.book.length;$('noBook').hidden=!!j.book.length;
 const u=j.auth,LV={family:'семья',friends:'друзья',strangers:'чужие'};$('lKey').hidden=!u.test;
 say('auS',u.on?'Эта панель: '+u.number+' '+u.name+', уровень: '+LV[u.level]+', действует до '+u.until:'Сертификата нет: абоненты не проверяют друг друга.');
-$('alerts').replaceChildren(...u.alerts.map(a=>{const d=el('div','bk');d.append(el('span','err','Возможна копия абонента '+a.number),btn('Разобрался, начать заново',()=>go({op:'trust',number:a.number})));return d}));
+$('alerts').replaceChildren(...u.alerts.map(a=>{const d=el('div','bk');d.append(el('span','err','Возможна копия абонента '+a.number),btn('Разобрался, снять отметку',()=>go({op:'trust',number:a.number})));return d}));
 const key=JSON.stringify([j.book,j.box,u.on]);if(key==was)return;was=key;
 const t=$('to').value;$('to').replaceChildren(...j.book.map(b=>new Option(b.number+' '+b.name,b.number)));if(t&&j.book.some(b=>b.number==t))$('to').value=t;
 $('book').replaceChildren(...j.book.map(b=>{const d=el('div','bk');d.append(el('span','',b.number+' '+b.name+' · '+b.host+':'+b.port),btn('Убрать',()=>{if(confirm(tr('Убрать адрес из книги?')))go({op:'forget',number:b.number})}));return d}));
