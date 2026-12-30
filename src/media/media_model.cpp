@@ -136,7 +136,8 @@ const char *stateFrom(JsonObjectConst in, NowPlaying *out) {
   memset(&n, 0, sizeof(n));
   if (const char *e = header(in, &n.ts)) return e;
 
-  const char *player, *name, *st, *kind, *title, *artist, *album, *src, *err;
+  const char *player, *name, *st, *kind, *title, *artist, *album, *src, *err, *cid;
+  if (!optStr(in["cid"], &cid)) cid = "";
   if (!optStr(in["player"], &player) || (player[0] && !validPlayerId(player))) return "player";
   if (!optStr(in["name"], &name)) return "name";
   if (!optStr(in["st"], &st)) return "st";
@@ -174,6 +175,7 @@ const char *stateFrom(JsonObjectConst in, NowPlaying *out) {
   copyUtf8(n.title, sizeof(n.title), title);
   copyUtf8(n.artist, sizeof(n.artist), artist);
   copyUtf8(n.album, sizeof(n.album), album);
+  if (cid[0] && validFavId(cid)) copyUtf8(n.cid, sizeof(n.cid), cid);
   n.st   = (uint8_t)si;
   n.kind = (uint8_t)ki;
   n.have = true;

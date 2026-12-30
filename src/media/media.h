@@ -80,6 +80,10 @@ int  mediaWebPost(JsonObjectConst in, const char **why);
 // ---- the agent (src/agent/agent.cpp, tool sound, action media); on the loop task
 // what: "" all of it in words; "player", "source", "look" with a part of a name; toggle play pause next prev; "volume" with value.
 bool mediaAgent(const char *what, const char *name, int value, String &said);
+// Music Assistant's whole catalogue, by words. Ask: the number of the question, 0 with said the reason. Got: true once the answer
+// has come, said the list by numbers and ok whether anything was found. what "start", value n then plays the n-th of it.
+uint32_t mediaFindAsk(const char *words, const char *kinds, String &said);
+bool     mediaFindGot(uint32_t id, String &said, bool &ok);
 
 // ---- shared by media_ha.cpp and media_page.cpp
 namespace media {
@@ -95,6 +99,18 @@ const Sources &sources();
 bool  sendSource(const char *id);   // a station: the panel's radio takes over; a favourite: the player of the home gets it
 const char *ownPlayer();            // the panel itself as Music Assistant has it, among the players of the home; "" = not there
 bool  isLocal();                    // it is the one on the screen
+const NowPlaying &homeNow();        // the player Home Assistant follows, whatever the page shows
+const Favs &homeFavs();
+bool  sendUri(const char *uri, const char *kind, const char *name);   // anything of Music Assistant's, on its player (sendSource's rule)
+bool  sendStation(const char *name);                                  // the panel's own station of that name
+// media_taste.cpp: what the owner listens to and when
+void  tasteStarted(const char *name, const char *id, const char *kind, const char *player);
+void  tasteAsked(const char *words);
+void  tasteTick();
+bool  tasteSummary(String &said);
+bool  tastePick(char name[64], char id[kFavIdLen], char kind[10]);
+void  tasteClear();
+int   tasteCount();
 bool  hasLocal();
 bool  localId(const char *id);
 void  useLocal();                   // the button RADIO of the page

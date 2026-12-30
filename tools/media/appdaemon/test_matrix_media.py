@@ -215,6 +215,7 @@ class App(unittest.TestCase):
         self.assertEqual((st["player"], st["st"], st["kind"], st["src"], st["vol"], st["dur"], st["pos"]),
                          ("media_player.nickoscope32_audio_s3", "playing", "music", "MA", 50, 241, 56))
         self.assertEqual(st["pos_at"], NOW - 30)
+        self.assertEqual(st["cid"], "spotify--sRNf2Spf://track/52vHgE4QfUoEyn8h3IqT7T")
         self.assertLessEqual(abs(st["ts"] - NOW), 5)
         pl, retain, _ = last(a, "players")
         self.assertTrue(retain)
@@ -362,6 +363,39 @@ class App(unittest.TestCase):
         a.handle(ROOT + "select", b'{"v":1,"player":"media_player.tv"}')
         self.assertEqual(a._followed, "media_player.yandex_station_m0p")
         a.terminate()
+
+    def test_find_and_play(self):
+        a = self.app
+        p = "media_player.nickoscope32_audio_s3"
+        a.results["music_assistant/search"] = {"success": True, "result": {"response": {
+            "artists": [], "albums": [{"name": "Kind of Blue", "uri": "spotify://album/1", "artists": [{"name": "Miles Davis"}]}], "tracks": [],
+            "radio": [{"name": "R%d " % i + "я" * 80, "uri": "radiobrowser://radio/%d" % i} for i in range(8)] + [{"name": "bad", "uri": "a b"}],
+            "playlists": [{"name": "Jazzy Dinner", "uri": "spotify--x://playlist/37i"}, {"name": "POOL", "uri": "library://playlist/16"}]}}}
+        cmd(a, cmd="find", id=77, q=" dinner jazz ", types=["radio", "playlist", "album", "video"])
+        service, data = a.calls[-1]
+        self.assertEqual((service, data), ("music_assistant/search", {"config_entry_id": "01KSTJEYV7QZEMM7CMJEWXVEHP", "name": "dinner jazz",
+                                                                       "media_type": ["radio", "playlist", "album"], "limit": 6, "return_response": True}))
+        got, retain, raw = last(a, "found")
+        self.assertFalse(retain)
+        self.assertLessEqual(len(raw), mm.PAYLOAD_MAX)
+        self.assertEqual((got["id"], got["err"], [x["t"] for x in got["list"][:5]]), (77, "", ["radio", "playlist", "album", "radio", "playlist"]))
+        self.assertEqual(got["list"][2], {"t": "album", "n": "Miles Davis - Kind of Blue", "u": "spotify://album/1"})
+        self.assertTrue(all(len(x["n"].encode()) <= mm.FOUND_NAME_BYTES and " " not in x["u"] for x in got["list"]))
+        n = count(a, "found")
+        cmd(a, cmd="find", id="7", q="x"); cmd(a, cmd="find", id=7, q=""); cmd(a, cmd="find", id=7, q="x" * 121)
+        self.assertEqual(count(a, "found"), n, "a malformed question gets no answer")
+        a.results["music_assistant/search"] = RuntimeError("boom " + SECRET)
+        cmd(a, cmd="find", id=78, q="x")
+        self.assertEqual((last(a, "found")[0]["err"], last(a, "found")[0]["list"]), ("CALL_FAILED", []))
+        self.assertFalse(any(SECRET in m for _, m in a.logs))
+        cmd(a, cmd="play_uri", player=p, id="spotify--x://playlist/37i", type="playlist")
+        self.assertEqual(a.calls[-1], ("music_assistant/play_media", {"entity_id": p, "media_id": "spotify--x://playlist/37i", "media_type": "playlist"}))
+        before = len(a.calls)
+        cmd(a, cmd="play_uri", player=p, id="spotify--x://playlist/37i", type="video"); cmd(a, cmd="play_uri", player=p, id="a b", type="radio")
+        self.assertEqual(len(a.calls), before)
+        cmd(a, cmd="select", player="media_player.yandex_station_u00c533009fayb")
+        cmd(a, cmd="play_uri", player="media_player.yandex_station_u00c533009fayb", id="library://playlist/16", type="playlist")
+        self.assertEqual(a._err, "NOT_MA")
 
     def test_queue_hands_over(self):
         a = self.app

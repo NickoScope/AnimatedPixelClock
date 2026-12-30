@@ -12,7 +12,11 @@ and takes
 
   <base>/<device>/media/select    retained, from the panel: {"v":1,"player":"media_player.x"}
   <base>/<device>/media/cmd       from the panel: toggle play pause next prev vol vol_step mute
-                                  select play_fav
+                                  select play_fav find play_uri
+
+and answers a find, not retained, with
+
+  <base>/<device>/media/found     {"v":1,"id":n,"list":[{"t":"radio","n":name,"u":uri}],"err":""}
 
 The contract, field by field, is src/media/README.md in the firmware.
 
@@ -55,6 +59,10 @@ PAYLOAD_MAX = 1900        # the panel's bus buffer is 2048 B with the topic and 
 CMD_MAX = 512
 MAX_PLAYERS = 8
 MAX_FAVS = 16
+MAX_FOUND = 10
+FOUND_NAME_BYTES = 60
+# What Music Assistant can look for, and the key of each kind in its answer.
+KINDS = {"radio": "radio", "playlist": "playlists", "album": "albums", "artist": "artists", "track": "tracks"}
 
 # Byte bounds for UTF-8 strings, one under the panel's buffers (src/media/media_model.h).
 NAME_BYTES, TITLE_BYTES, ARTIST_BYTES, ALBUM_BYTES = 47, 127, 95, 95
@@ -156,6 +164,8 @@ def compose_state(entity_id, state_obj, overrides, err=""):
         "st": st,
         "kind": kind_of(a),
     }
+    if st != "unavailable" and valid_fav(a.get("media_content_id")):
+        p["cid"] = a["media_content_id"]      # what it is in Music Assistant: the panel's journal of listening names it by this
     if st != "unavailable":
         for key, attr, limit in (("title", "media_title", TITLE_BYTES), ("artist", "media_artist", ARTIST_BYTES),
                                  ("album", "media_album_name", ALBUM_BYTES)):
@@ -242,6 +252,40 @@ def response_items(result):
     return None
 
 
+def response_dict(result):
+    """search's answer from what AppDaemon's call_service returned, or None: the same shapes as response_items."""
+    if not isinstance(result, dict) or result.get("success") is False:
+        return None
+    for path in (("result", "response"), ("response",), ()):
+        node = result
+        for key in path:
+            node = node.get(key) if isinstance(node, dict) else None
+        if isinstance(node, dict) and any(isinstance(node.get(k), list) for k in KINDS.values()):
+            return node
+    return None
+
+
+def found_from(answer, kinds):
+    """At most MAX_FOUND of what was found, the kinds in turn so that none crowds the others out."""
+    rows = []
+    for kind in kinds:
+        row = []
+        for it in answer.get(KINDS[kind]) or []:
+            if isinstance(it, dict) and valid_fav(it.get("uri")):
+                name = it.get("name") or it["uri"]
+                artists = it.get("artists") if kind in ("album", "track") else None
+                if isinstance(artists, list) and artists and isinstance(artists[0], dict) and artists[0].get("name"):
+                    name = "%s - %s" % (artists[0]["name"], name)
+                row.append({"t": kind, "n": clip(name, FOUND_NAME_BYTES), "u": it["uri"]})
+        rows.append(row)
+    out = []
+    while any(rows) and len(out) < MAX_FOUND:
+        for row in rows:
+            if row and len(out) < MAX_FOUND:
+                out.append(row.pop(0))
+    return out
+
+
 def favs_from(items):
     out, seen = [], set()
     for it in items:
@@ -265,7 +309,7 @@ class MatrixMedia(hass.Hass):
         if not DEVICE_RE.fullmatch(device):
             raise ValueError("matrix_media: device must be the panel's six lower-case hex digits")
         root = "%s/%s/media/" % (a.get("topic_base", "nickoscope_matrix"), device)
-        self._t = {leaf: root + leaf for leaf in ("state", "players", "favs", "ha", "select", "cmd")}
+        self._t = {leaf: root + leaf for leaf in ("state", "players", "favs", "ha", "select", "cmd", "found")}
 
         players = [p for p in (a.get("players") or []) if valid_player(p)]
         if len(players) != len(a.get("players") or []):
@@ -491,6 +535,9 @@ class MatrixMedia(hass.Hass):
         if cmd == "select":
             self._select(msg.get("player"))
             return
+        if cmd == "find":
+            self._find(msg)
+            return
         player = msg.get("player")
         eid = self._followed
         if player is not None and player != eid:
@@ -528,8 +575,40 @@ class MatrixMedia(hass.Hass):
                 self._fail("NOT_MA", cmd)   # play_media of Music Assistant targets its own players only
                 return
             self._call(cmd, "music_assistant/play_media", eid, media_id=fav, media_type="radio")
+        elif cmd == "play_uri":
+            uri, kind = msg.get("id"), msg.get("type")
+            if not valid_fav(uri) or kind not in KINDS:
+                return
+            if "mass_player_type" not in (self.get_state(eid, attribute="all") or {}).get("attributes", {}):
+                self._fail("NOT_MA", cmd)
+                return
+            self._call(cmd, "music_assistant/play_media", eid, media_id=uri, media_type=kind)
         else:
             self.log("media: unknown command ignored", level="DEBUG")
+
+    def _find(self, msg):
+        """Music Assistant's whole catalogue, by words. The answer names the question by its id; nothing of it is kept."""
+        ident, words, kinds = msg.get("id"), msg.get("q"), msg.get("types")
+        if not is_int(ident) or not isinstance(words, str) or not words.strip() or len(words) > 120:
+            return
+        kinds = [k for k in kinds if k in KINDS] if isinstance(kinds, list) else []
+        kinds = kinds or ["radio", "playlist"]
+        out = {"v": SCHEMA, "id": ident, "list": [], "err": ""}
+        if not self._entry:
+            out["err"] = "NO_MA"
+        else:
+            try:
+                result = self.call_service("music_assistant/search", config_entry_id=self._entry, name=words.strip(),
+                                           media_type=kinds, limit=6, return_response=True)
+                answer = response_dict(result)
+                if answer is None:
+                    out["err"] = "CALL_FAILED"
+                else:
+                    out["list"] = found_from(answer, kinds)
+            except Exception as e:
+                self.log("media: %s searching Music Assistant" % type(e).__name__, level="WARNING")
+                out["err"] = "CALL_FAILED"
+        self._publish("found", fit_list(out), retain=False)
 
     def _select(self, player):
         with self._lock:

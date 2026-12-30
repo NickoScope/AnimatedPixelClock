@@ -630,7 +630,11 @@ no bridge the record and the tape turn with a plain sticker.
 
 The panel's agent has the same remote as `sound`, action `media` (`what`:
 `player`, `source`, `look`, the five commands, `volume`; nothing: all of it in
-words). Players of Music Assistant and speakers with Alice are found by the
+words; since 2.40.0 `find` with `query`, the whole catalogue of Music Assistant
+by words through the app's `find` and `media/found`, and `start` with the number
+of what was found: music by mood is the agent choosing the words. `taste` is the
+journal `src/media/media_taste.cpp` keeps of what played and when, `auto` plays
+the habit of this hour; `taste` with `name` `clear` wipes it). Players of Music Assistant and speakers with Alice are found by the
 AppDaemon app by itself (`auto: true`, `tools/media/appdaemon`).
 
 A Lua screen does not reach this page's player, its words or its cover yet:

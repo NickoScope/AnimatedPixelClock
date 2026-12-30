@@ -225,10 +225,10 @@ description: Главное руководство по этой панели, �
 
 ## 10.16 Music Assistant
 - **Зачем:** панель как плеер NickoScope-Matrix для всей домашней музыки.
-- **Когда:** «пауза», «следующая», когда играет Music Assistant.
-- **Команда:** sound pause, resume, next, prev, volume: свой плеер панели. Плееры дома, и колонки с Алисой: sound media. Без what: что играет, плееры, источники, вид. what player или source, name часть имени; what toggle, play, pause, next, prev; what volume, value; what look, name cover, record, tape, words, player. Экран: panel show, name MEDIA; там ряд кнопок под ручку: SOURCES, VIZ, PIC, PLAYER.
+- **Когда:** «пауза», «следующая»; музыка по настроению («ужин», «вечеринка», «сосредоточиться»): подбери слова, find, start.
+- **Команда:** sound pause, resume, next, prev, volume: свой плеер панели. Плееры дома, и колонки с Алисой: sound media. Без what: что играет, плееры, источники, вид. what player или source, name часть имени; what toggle, play, pause, next, prev; what volume, value; what look, name cover, record, tape, words, player. Каталог: what find, query слова по-английски, name виды (radio playlist album artist track); what start, value номер. «Включи музыку»: what auto; журнал вкусов: what taste. Экран: panel show, name MEDIA.
 - **Нужно:** сервер Music Assistant в домашней сети.
-- **Пределы:** выбрать в нём альбом ты не можешь; источники: станции панели и радио из его избранного. Слова и обложку ищет Home Assistant, у радио время строк примерное. Играет тот, кого включили последним: станция ставит его на паузу, и наоборот.
+- **Пределы:** find даёт до 10 названий; что не играет, решает Music Assistant. Слова и обложку ищет Home Assistant, у радио время строк примерное. Играет тот, кого включили последним: станция ставит его на паузу, и наоборот.
 - **Проверка:** «звук» в «подключено» называет источник.
 - **Если нет:** предложи станцию или музыку с карты.
 - **У хозяина:** Music Assistant, Home Assistant.

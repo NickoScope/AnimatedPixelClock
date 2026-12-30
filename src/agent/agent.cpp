@@ -887,7 +887,16 @@ struct PanelWorld : World, Card, Photos, Device {
     else if (!strcmp(op, "media")) {                   // the remote of the MEDIA page: the players of the home, the sources, the look
       take("what"); json_str(json_get(in, "name"), more);
       const int v = json_int(json_get(in, "value"), -1);
-      job([&] { ok = mediaAgent(what.c_str(), more.c_str(), v, said); });
+      if (!strcmp(what.c_str(), "find")) {             // the answer comes from Home Assistant: waited for here, not on the loop
+        Buf q(pool);
+        json_str(json_get(in, "query"), q);
+        uint32_t id = 0;
+        bool done = false;
+        job([&] { id = mediaFindAsk(q.c_str(), more.size() ? more.c_str() : "radio playlist", said); });
+        ok = id != 0;
+        for (int i = 0; ok && !done && i < 60; i++) { vTaskDelay(pdMS_TO_TICKS(300)); job([&] { done = mediaFindGot(id, said, ok); }); }
+        if (id && !done) { ok = false; said = "Music Assistant не ответил за 18 секунд"; }
+      } else job([&] { ok = mediaAgent(what.c_str(), more.c_str(), v, said); });
       why = said;
     }
 #endif
