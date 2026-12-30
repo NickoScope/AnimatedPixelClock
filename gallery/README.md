@@ -503,6 +503,14 @@ One press of the knob or the remote's OK plays a bonus spin, and the time comes 
 
 ---
 
+## CLOCK OF CLOCKS
+
+![Clock Of Clocks](preview/clock_of_clocks.png)
+
+A wall of small clocks, 17 across and 6 down, each with two hands. The hands turn together until they draw the time in large digits; the column in the middle is the colon, two bars that take a quarter turn every second. Twice a minute the wall leaves the time: at 45 seconds it draws a picture, one of 14, and at 15 seconds either words that run across or a figure that moves, so no two minutes running are the same. The day of the week and the date are written under the wall, in Russian. It came from the kinetic clock of the NickoScope Apple TV app, written again for the panel.
+
+---
+
 ## Adding one
 
 The loop, and only the last step needs a panel:

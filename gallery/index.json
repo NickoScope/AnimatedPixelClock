@@ -28,6 +28,14 @@
       "preview": "preview/cannes.png"
     },
     {
+      "stem": "clock_of_clocks",
+      "name": "CLOCK_OF_CLOCKS",
+      "file": "clock_of_clocks.lua",
+      "line": "a wall of small clocks whose hands draw the time, and twice a minute something else",
+      "bytes": 17219,
+      "preview": "preview/clock_of_clocks.png"
+    },
+    {
       "stem": "flip_dot_clock",
       "name": "FLIP_DOT_CLOCK",
       "file": "flip_dot_clock.lua",
