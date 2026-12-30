@@ -18,6 +18,7 @@ int  telexHz();
 void telexRender();
 bool telexClick(bool entered);              // the knob inside; returns whether it stays entered
 void telexTurn(int8_t d);
+bool telexCalls();                          // a talk rings, is asked for or goes on: its screen comes by itself
 bool telexBusy();                           // a telegram is being written on the screen: the carousel waits
 bool telexSend(const char *to, const char *text, String &said);      // to: a number, or a part of a name of the book
 void telexWords(const char *what, String &out);                      // for the agent: the book and the last telegrams; what: "all" for more

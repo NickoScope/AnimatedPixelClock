@@ -84,3 +84,8 @@ this is not a list of revoked ones	это не список отзыва
 the list is not signed by this root	список подписан не этим корнем
 the panel's list is not older than this	на панели список не старее этого
 The mark is taken off	Отметка снята
+a call needs a certificate	звонить можно только с сертификатом
+a talk is going on already	разговор уже идет
+Calling	Вызываю
+nobody is calling	никто не звонит
+there is no talk	разговора нет

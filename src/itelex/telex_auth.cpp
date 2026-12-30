@@ -85,11 +85,11 @@ void Auth::say(uint8_t kind, const uint8_t *p, size_t n) {
 
 void Auth::hello() {                                   // the certificate, then what belongs to this call
   if (caller_) c_.memory->load(dialled_, mem_); else c_.memory->load(who_.number, mem_);
-  char t[sizeof out_], h[33], a[17], b[17];
+  char h[33], a[17], b[17], *t = (char *)out_;       // written where it goes from: not a second copy on the stack
   hex(nonce_, 16, h); hex(mem_.chain, 8, a); hex(mem_.prev, 8, b);
-  const int n = snprintf(t, sizeof t, "%s%snonce=%s\ncounter=%u\nchain=%s\nprev=%s\n", c_.cert, c_.cert[strlen(c_.cert) - 1] == '\n' ? "" : "\n", h, (unsigned)c_.counter, mem_.has ? a : "", mem_.has ? b : "");
-  if (n <= 0 || (size_t)n >= sizeof t) return fail("too long");
-  say(kHello, (const uint8_t *)t, (size_t)n);
+  const int n = snprintf(t, sizeof out_, "%s%snonce=%s\ncounter=%u\nchain=%s\nprev=%s\n", c_.cert, c_.cert[strlen(c_.cert) - 1] == '\n' ? "" : "\n", h, (unsigned)c_.counter, mem_.has ? a : "", mem_.has ? b : "");
+  if (n <= 0 || (size_t)n >= sizeof out_) return fail("too long");
+  outN_ = (size_t)n; outAt_ = 0; outKind_ = kHello;
 }
 
 // What a side signs: both random numbers, both telex numbers, its counter and its memory. mine: ours; else what the peer must have signed.

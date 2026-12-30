@@ -44,10 +44,21 @@ such panels show each other their certificates before the text and prove that th
   Without a key a panel behaves as before.
 - Signing runs in a task of its own, 0.4 s on a twin; checking takes 15-35 ms.
 
+**A talk** (a voice, and a picture if both have one) is agreed on the same line, only between two that have proved themselves,
+and never by a stranger's level. НОВАЯ, an addressee, then ПОЗВОНИТЬ or ВИДЕОЗВОНОК. The called panel brings the screen by
+itself and rings: a click answers, a turn refuses, forty seconds without either is a missed call, kept as a telegram. By night
+nothing rings and no screen changes: it is a missed call at once. In a talk a click opens and closes the microphone (one talks
+at a time), ОТБОЙ rings off. The two panels tell each other where their Sense modules listen (`mediaHost`, `mediaPort` of `set`);
+the sound and the pictures go between those, `src/link/call_media.h`. **Not there yet:** the Sense's own module for it and the
+order to it; until then a talk is the agreement only, and the screen says НЕТ МОДУЛЯ SENSE when no address is set.
+
 **The knob on the screen NICKOTEL.** A click enters the box, a turn goes to another telegram, a click opens the row ЯЩИК, ЧИТАТЬ, ОТВЕТ, НОВАЯ, ВЫХОД.
 ОТВЕТ and НОВАЯ send one of the ready phrases; own words are written on `/telex`.
 
 **API.** `GET /api/telex`; `POST` with `op`: `set {number, name, on}`, `book {number, name, host, port}`, `forget {number}`,
-`phrases {list}`, `send {to, text}`, `read|again|remove {id}`, `papers {root, cert, key}`, `revoked {list}`, `trust {number}`; these three take the agent's `pin`.
+`phrases {list}`, `send {to, text}`, `read|again|remove {id}`, `papers {root, cert, key}`, `revoked {list}`, `trust {number}`; these three take the agent's `pin`. A talk: `call {to, video}`, `answer {yes}`, `hangup`.
 
-**Checks:** `tools/itelex/check_itelex.py`, two stations in one program, and 21 cases of certificates with OpenSSL in the chip's place; `tools/itelex/twins.py A B`, two running panels.
+**The stack.** `Call` and `Auth` are 10 KB and live in PSRAM; nothing of them may be copied onto a stack. The build says so
+itself (`-Wstack-usage=2048`): a warning that names `src/itelex` is a fault. One such took a twin down on 30 December 2026.
+
+**Checks:** `tools/itelex/check_itelex.py`, two stations in one program, and 21 cases of certificates with OpenSSL in the chip's place; `tools/itelex/twins.py A B`, two running panels; `tools/itelex/bench/call.py`, a talk between them with two stand-ins for the Sense.

@@ -86,5 +86,29 @@ int main(int, char **argv) {
   { Side s("s", root), b("b", root); Result r = call(s, &b, 10201); CHECK(r.end == DELIVERED && r.levelOfA == L_STRANGERS); }                    // a stranger's level is said
   { Side a("a", root), b("b", root); Result r = call(a, &b, 10201, false); CHECK(r.end == DELIVERED && !r.aProved && !r.bProved && r.text == "ПРИВЕТ"); }      // an old station of ours: as before
   { Side a("a", root), b("b", root); Result r = call(a, &b, 10201, true, false); CHECK(r.end == DELIVERED && !r.bProved && r.text == "ПРИВЕТ"); }
+  // ---- a talk: invite, ring, answer, the end
+  for (int scene = 0; scene < 6; scene++) {
+    Side a(scene == 3 ? "s" : "a", root), b("b", root); Call *x = new Call, *y = new Call; Pipe ab, ba; uint32_t now = 1000;
+    AuthConf ca = a.conf(), cb = b.conf(); const Media mine = {{10, 0, 0, 1}, 4000, 0xABCD1234, true}, his = {{10, 0, 0, 2}, 4002, 0, false};
+    x->start(true, 10201, scene == 3 ? "10901 ГОСТЬ" : "10101 КУХНЯ", nullptr, put, &ab, now, scene == 4 ? nullptr : &ca, &mine); y->start(false, 0, "10201 СЫН", nullptr, put, &ba, now, &cb);
+    bool rang = false, bothTalked = false; uint32_t rangAt = 0;
+    for (int i = 0; i < 9000 && !(x->over() && y->over()); i++) {
+      now += 10;
+      std::string t = ab.q.substr(0, 40); ab.q.erase(0, t.size()); if (t.size()) y->feed((const uint8_t *)t.data(), t.size(), now);
+      t = ba.q.substr(0, 40); ba.q.erase(0, t.size()); if (t.size()) x->feed((const uint8_t *)t.data(), t.size(), now);
+      x->poll(now); y->poll(now);
+      if (y->talk() == T_RINGING && !rang) { rang = true; rangAt = now; CHECK(y->theirs().video && y->theirs().port == 4000 && y->theirs().session == 0xABCD1234 && y->theirs().ip[3] == 1); }
+      if (rang && now - rangAt == 3000 && scene == 0) y->answer(true, &his);
+      if (rang && now - rangAt == (scene == 1 ? 3000u : 0u) && (scene == 1 || scene == 5)) y->answer(false, nullptr);      // scene 5: refused in the same moment
+      if (x->talk() == T_TALKING && y->talk() == T_TALKING && !bothTalked) { bothTalked = true; CHECK(x->theirs().port == 4002 && x->theirs().ip[3] == 2 && x->theirs().session == 0xABCD1234); }
+      if (bothTalked && x->talkedMs(now) == 20000) x->drop();                   // twenty seconds of talk, with signs of life, then A rings off
+    }
+    if (scene == 0) { CHECK(rang && bothTalked && x->end() == TALKED && y->talk() == T_OVER && x->talk() == T_OVER); CHECK(y->gotN() == 0); }
+    if (scene == 1 || scene == 5) { CHECK(rang && !bothTalked && x->end() == REFUSED); }
+    if (scene == 2) { CHECK(rang && !bothTalked && (x->end() == REFUSED || x->end() == NO_ANSWER) && now - rangAt >= 40000 && now - rangAt < 47000); }      // nobody came: it stops ringing by itself
+    if (scene == 3) { CHECK(!rang && x->end() == REFUSED); }                    // a stranger may write, not call
+    if (scene == 4) { CHECK(!rang && x->end() == UNPROVED); }                   // one without papers cannot call at all
+    delete x; delete y;
+  }
   printf("itelex auth: %d of %d\n", all - bad, all); return bad != 0;
 }

@@ -48,7 +48,7 @@ const uint32_t kWaitS[kTries] = {5, 15, 60, 300, 900, 1800};
 enum St : uint8_t { FREE = 0, UNREAD, READ, QUEUED, CALLING, SENT, NO_RECEIPT, FAILED };        // the two after FREE came, the rest go
 struct Tg { uint32_t id, when, number; char name[kName]; uint8_t st, tries, lvl; bool cut, alert; char note[40]; char text[kText]; };      // lvl: telex::Level of the other side, proved; note: why it failed
 struct Entry { uint32_t number; char name[kName]; char host[16]; uint16_t port; };
-struct Conf { bool on; uint32_t number; char name[kName]; uint16_t port; Entry book[kBook]; int n; char phrase[kPhrases][64]; };
+struct Conf { bool on; uint32_t number; char name[kName]; uint16_t port; Entry book[kBook]; int n; char phrase[kPhrases][64]; char mediaHost[16]; uint16_t mediaPort; };      // media: where our Sense takes a voice and pictures
 Conf *C = nullptr;
 Tg *B = nullptr;                                            // PSRAM, all of it
 telex::Call *K = nullptr;
@@ -58,6 +58,11 @@ bool s_connecting = false, s_live = false;
 uint32_t s_sinceMs = 0, s_closeMs = 0, s_lastMs = 0;
 uint32_t s_dueMs[kBox];                                     // when to call again
 String s_peer;
+// ---- a talk: a voice and a picture instead of a telegram (telex_call.h). One at a time, on the same line.
+enum Ring : uint8_t { R_NONE = 0, R_CALLING, R_INCOMING, R_TALKING };
+struct { uint8_t st; bool out, video, mic; uint32_t number, sinceMs, ringMs, noteMs; char name[kName], note[28]; } R;
+uint32_t s_callTo = 0; bool s_callVideo = false, s_talkOut = false;      // a call the owner asked for; the line carries one of ours
+int s_talkItem = 0;
 uint32_t s_drawnMs = 0;                                    // the screen TELEX was drawn then: what it shows needs no banner
 bool onScreen() { return s_drawnMs && millis() - s_drawnMs < 700; }
 const char *const kDir = "/telex", *const kConf = "/telex/conf.json", *const kTmp = "/telex/tmp";
@@ -105,7 +110,7 @@ bool keep(int i) {
 }
 bool keepConf() {
   JsonDocument d(psramJson());
-  d["on"] = C->on; d["number"] = C->number; d["name"] = C->name; d["port"] = C->port;
+  d["on"] = C->on; d["number"] = C->number; d["name"] = C->name; d["port"] = C->port; d["mediaHost"] = C->mediaHost; d["mediaPort"] = C->mediaPort;
   JsonArray b = d["book"].to<JsonArray>(), p = d["phrases"].to<JsonArray>();
   for (int i = 0; i < C->n; i++) {
     JsonObject o = b.add<JsonObject>();
@@ -124,6 +129,7 @@ void readConf() {
   if (!f || deserializeJson(d, f)) return;
   C->on = d["on"] | false; C->number = d["number"] | 0u; C->port = d["port"] | kPort;
   strlcpy(C->name, d["name"] | "", sizeof C->name);
+  strlcpy(C->mediaHost, d["mediaHost"] | "", sizeof C->mediaHost); C->mediaPort = d["mediaPort"] | 0;
   for (JsonObjectConst o : d["book"].as<JsonArrayConst>()) {
     if (C->n >= kBook) break;
     Entry &e = C->book[C->n++];
@@ -305,7 +311,44 @@ void later(int i, telex::End why) {                          // it did not go: a
   else { t.st = QUEUED; s_dueMs[i] = millis() + kWaitS[t.tries - 1] * 1000 + esp_random() % 4000; }      // two that call each other at once do not go on so
   keep(i);
 }
+telex::Media mediaOurs() {
+  telex::Media m = {};
+  IPAddress ip;
+  if (ip.fromString(C->mediaHost)) for (int i = 0; i < 4; i++) m.ip[i] = ip[i];
+  m.port = C->mediaPort; m.session = esp_random(); m.video = s_callVideo;
+  return m;
+}
+void keepNote(uint32_t number, const char *name, const char *text);
+void talkOver() {                                            // the line of a talk has closed: what is left of it
+  static const char *const W[] = {"", "", "", "ОТВЕТИЛ ДРУГОЙ НОМЕР", "ЗАНЯТО", "НЕТ СВЯЗИ", "НЕ ПОДТВЕРДИЛ СЕБЯ", "ОТКАЗ", "НЕТ ОТВЕТА", "РАЗГОВОР ОКОНЧЕН"};
+  const bool out = s_talkOut; s_talkOut = false;
+  if (out) { strlcpy(R.note, W[K->end() <= telex::TALKED ? K->end() : 5], sizeof R.note); if (!R.note[0]) strlcpy(R.note, "НЕТ СВЯЗИ", sizeof R.note); }
+  else if (R.st == R_INCOMING) { strlcpy(R.note, "ПРОПУЩЕННЫЙ ВЫЗОВ", sizeof R.note); keepNote(R.number, R.name, "ПРОПУЩЕННЫЙ ВЫЗОВ"); }
+  else strlcpy(R.note, "РАЗГОВОР ОКОНЧЕН", sizeof R.note);
+  dbgLogf("[telex] a talk with %u is over: %s\n", (unsigned)R.number, R.note);
+  R.st = R_NONE; R.mic = false; R.noteMs = millis() | 1;
+}
+void talkWatch() {                                           // every pass while the line is open
+  const telex::Talk t = K->talk();
+  if (t == telex::T_RINGING && R.st == R_NONE) {
+    const telex::Who *p = K->proved();
+    R.st = R_INCOMING; R.out = false; R.video = K->theirs().video; R.number = p ? p->number : 0; R.sinceMs = millis(); R.ringMs = 0; R.note[0] = 0;
+    const Entry *e = p ? entry(p->number) : nullptr;
+    strlcpy(R.name, e ? e->name : p ? p->name : "", sizeof R.name);
+    dbgLogf("[telex] %u calls\n", (unsigned)R.number);
+    bool quiet = suspect(R.number);
+#if defined(NIGHT_CLOCK_ENABLED)
+    quiet = quiet || nightHolds();                           // by night nothing rings and no screen changes: it is a missed call
+#endif
+    if (quiet) K->answer(false, nullptr);
+  }
+  if (t == telex::T_TALKING && R.st != R_TALKING) { R.st = R_TALKING; R.sinceMs = millis(); R.mic = false; s_talkItem = 0; }
+#if defined(SOUND_ENABLED)
+  if (R.st == R_INCOMING && (!R.ringMs || millis() - R.ringMs > 3500)) { R.ringMs = millis() | 1; String why; soundSignal("welcome", SOUND_SCREEN, why); }
+#endif
+}
 void outDone() {
+  if (s_talkOut) return talkOver();
   static const char *const W[] = {"", "delivered", "no receipt", "another number answered", "busy", "line lost", "could not prove itself"};
   const int i = s_out; s_out = -1;
   if (i < 0 || B[i].st != CALLING) return;
@@ -321,6 +364,7 @@ void outDone() {
   else later(i, e);
 }
 void inDone() {
+  if (K->talk() != telex::T_NONE) return talkOver();
   static char *text = nullptr;
   if (!text) text = (char *)heap_caps_malloc(kText, MALLOC_CAP_SPIRAM);
   telex::From f;
@@ -365,6 +409,29 @@ void inDone() {
   String why; soundSignal("message", SOUND_SCREEN, why);
 #endif
 }
+void keepNote(uint32_t number, const char *name, const char *text) {
+  const int at = place();
+  if (at < 0) return;
+  Tg &g = B[at];
+  memset(&g, 0, sizeof g);
+  g.id = s_next++; g.when = wall(); g.number = number; g.st = UNREAD; g.lvl = telex::L_FAMILY;
+  strlcpy(g.name, name, sizeof g.name); strlcpy(g.text, text, sizeof g.text);
+  keep(at);
+}
+void dialTalk() {
+  const Entry *e = entry(s_callTo);
+  sockaddr_in a = {}; a.sin_family = AF_INET;
+  R.st = R_CALLING; R.out = true; R.video = s_callVideo; R.number = s_callTo; R.sinceMs = millis(); R.note[0] = 0; R.mic = false;
+  strlcpy(R.name, e ? e->name : "", sizeof R.name);
+  s_fd = e && inet_aton(e->host, &a.sin_addr) ? ::socket(AF_INET, SOCK_STREAM, 0) : -1;
+  if (s_fd < 0) { s_fd = -1; s_callTo = 0; R.st = R_NONE; strlcpy(R.note, "НЕТ СВЯЗИ", sizeof R.note); R.noteMs = millis() | 1; return; }
+  a.sin_port = htons(e->port);
+  int one = 1; setsockopt(s_fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof one);
+  noWaiting(s_fd);
+  s_out = -1; s_talkOut = true; s_sinceMs = millis();
+  if (!::connect(s_fd, (sockaddr *)&a, sizeof a) || errno == EINPROGRESS) { s_connecting = true; return; }
+  hang(); s_talkOut = false; s_callTo = 0; R.st = R_NONE; strlcpy(R.note, "НЕТ СВЯЗИ", sizeof R.note); R.noteMs = millis() | 1;
+}
 void answerCall() {
   sockaddr_in a = {}; socklen_t l = sizeof a;
   const int fd = ::accept(s_listen, (sockaddr *)&a, &l);
@@ -402,6 +469,10 @@ void connected() {
   const int r = ::select(s_fd + 1, nullptr, &w, nullptr, &none);
   int err = 0; socklen_t l = sizeof err;
   if (r > 0) getsockopt(s_fd, SOL_SOCKET, SO_ERROR, &err, &l);
+  if (s_talkOut && (r < 0 || err || (!r && millis() - s_sinceMs > kConnectMs))) {
+    hang(); s_talkOut = false; s_callTo = 0; R.st = R_NONE; strlcpy(R.note, "НЕ ОТВЕЧАЕТ", sizeof R.note); R.noteMs = millis() | 1;
+    return;
+  }
   if (r < 0 || err || (!r && millis() - s_sinceMs > kConnectMs)) {
     const int i = s_out;
     hang(); s_out = -1;
@@ -411,6 +482,7 @@ void connected() {
   if (!r) return;
   s_connecting = false; s_live = true;
   char b[kName + 12]; back(b, sizeof b);
+  if (s_talkOut) { const telex::Media m = mediaOurs(); const uint32_t to = s_callTo; s_callTo = 0; return K->start(true, to, b, nullptr, wire, nullptr, millis(), papers(), &m); }
   K->start(true, B[s_out].number, b, B[s_out].text, wire, nullptr, millis(), papers());
 }
 void talk() {
@@ -423,6 +495,7 @@ void talk() {
     break;
   }
   K->poll(millis());
+  talkWatch();
   if (gone && !K->over()) K->lineGone();
   if (!K->over()) return;
   K->flush();
@@ -432,6 +505,7 @@ void talk() {
 }
 void offLine() {                                             // no network, or switched off
   unlisten();
+  s_callTo = 0;
   if (s_connecting) { const int i = s_out; hang(); s_out = -1; if (i >= 0) { B[i].st = QUEUED; s_dueMs[i] = millis() + 3000; } }
   else if (s_live) { K->lineGone(); talk(); if (s_fd >= 0) hang(); }
 }
@@ -463,6 +537,7 @@ void telexLoop() {
   if (s_connecting) return connected();
   if (s_live) return talk();
   if (millis() - s_lastMs < 400) return;                    // a breath between two calls: somebody else may want the line
+  if (s_callTo) return dialTalk();                          // a talk before the telegrams that wait
   int at = -1;
   for (int i = 0; i < kBox; i++)
     if (B[i].st == QUEUED && (int32_t)(millis() - s_dueMs[i]) >= 0 && (at < 0 || B[i].id < B[at].id)) at = i;
@@ -631,10 +706,37 @@ const char *bookName(int i) {
   snprintf(b, sizeof b, "%u %s", (unsigned)C->book[i].number, C->book[i].name);
   return b;
 }
-const char *phraseName(int i) { int k = 0; for (auto &p : C->phrase) if (p[0] && k++ == i) return p; return "НАЗАД"; }
-int phrases() { int k = 0; for (auto &p : C->phrase) k += p[0] != 0; return k; }
+// The words to choose for an addressee: with papers on the panel the first two lines are a call and a call with a picture.
+int callLines() { return A && A->on ? 2 : 0; }
+const char *phraseName(int i) {
+  if (i < callLines()) return i ? "ВИДЕОЗВОНОК" : "ПОЗВОНИТЬ";
+  i -= callLines();
+  int k = 0; for (auto &p : C->phrase) if (p[0] && k++ == i) return p; return "НАЗАД"; }
+int phrases() { int k = callLines(); for (auto &p : C->phrase) k += p[0] != 0; return k; }
 void seen(int i) { if (B[i].st == UNREAD) { B[i].st = READ; keep(i); } }
 
+void center(int y, const char *s, uint16_t c) { display.setTextColor(c); display.setCursor(max(0, (128 - 6 * (int)sysTextLetters(s)) / 2), y); display.print(s); }
+void drawTalk() {                                           // a talk has the screen: who, how it stands, what the knob does
+  char t[60];
+  snprintf(t, sizeof t, "%u %s", (unsigned)R.number, R.name);
+  smallCut(1, 9, t, 126, col(pal::kName));
+  display.drawFastHLine(0, 15, 128, col(pal::kRule));
+  if (R.st == R_NONE) { center(28, R.note, col(pal::kAccent)); return; }
+  const uint32_t s = (millis() - R.sinceMs) / 1000;
+  if (R.st == R_CALLING) { center(22, "ВЫЗЫВАЮ", col(pal::kWait)); snprintf(t, sizeof t, "%u С", (unsigned)s); center(34, t, dim()); return hint("ЩЕЛЧОК: ОТМЕНА"); }
+  if (R.st == R_INCOMING) {
+    if ((millis() / 400) & 1) center(20, R.video ? "ВИДЕОВЫЗОВ" : "ВЫЗОВ", col(pal::kGood));
+    center(34, "ОТВЕТИТЬ?", col(pal::kText));
+    return hint("ЩЕЛЧОК: ДА   ПОВОРОТ: НЕТ");
+  }
+  snprintf(t, sizeof t, "%02u:%02u", (unsigned)(s / 60), (unsigned)(s % 60));
+  center(20, t, col(pal::kText));
+  center(32, !C->mediaPort ? "НЕТ МОДУЛЯ SENSE" : R.mic ? "ГОВОРИТЕ" : "СЛУШАЮ", col(!C->mediaPort ? pal::kBad : R.mic ? pal::kGood : pal::kAccent));
+  const char *const W[2] = {R.mic ? "СЛУШАТЬ" : "ГОВОРИТЬ", "ОТБОЙ"};
+  int x = 20;
+  for (int i = 0; i < 2; i++) { const int w = smallW(W[i]) + 5; if (i == s_talkItem) display.fillRect(x, 57, w, 7, col(pal::kTape)); small(x + 2, 58, W[i], i == s_talkItem ? 0 : dim()); x += w + 14; }
+}
+bool talkShown() { return R.st != R_NONE || (R.noteMs && millis() - R.noteMs < 6000); }
 void coming() {                                             // letter by letter; the sender's line goes above as soon as it is whole
   static char *clean = nullptr;
   if (!clean) clean = (char *)heap_caps_malloc(kText + 64, MALLOC_CAP_SPIRAM);
@@ -661,8 +763,9 @@ void coming() {                                             // letter by letter;
 }  // namespace
 
 bool telexVisited() { return C && C->on && C->number; }
-bool telexBusy() { return s_live && K && (K->caller() || K->gotN() > 0); }
-int telexHz() { return s_live ? 20 : 8; }
+bool telexBusy() { return (s_live && K && (K->caller() || K->gotN() > 0)) || R.st != R_NONE; }
+bool telexCalls() { return R.st != R_NONE || s_callTo != 0; }
+int telexHz() { return s_live || R.st != R_NONE ? 20 : 8; }
 void telexRender() {
   display.setTextSize(1); display.setTextWrap(false);
   if (!C) return;
@@ -671,6 +774,7 @@ void telexRender() {
   char t[60];
   snprintf(t, sizeof t, "NICKOTEL %u", (unsigned)C->number);
   head(t);
+  if (talkShown()) return drawTalk();
   if (s_mode == WHO) return list("КОМУ ТЕЛЕГРАММА", bookName, C->n + 1, s_who);
   if (s_mode == WORDS) {
     char w[80];
@@ -711,6 +815,9 @@ void telexRender() {
 }
 bool telexClick(bool entered) {
   if (!C) return false;
+  if (R.st == R_INCOMING) { const telex::Media m = mediaOurs(); K->answer(true, &m); return true; }
+  if (R.st == R_CALLING) { s_callTo = 0; if (s_live) K->drop(); else if (s_connecting) { hang(); s_talkOut = false; R.st = R_NONE; } return true; }
+  if (R.st == R_TALKING) { if (s_talkItem) K->drop(); else R.mic = !R.mic; return true; }
   uint8_t o[kBox];
   const int n = sorted(o);
   if (!entered || s_mode == REST) {
@@ -728,6 +835,7 @@ bool telexClick(bool entered) {
       return true;
     case WORDS: {
       if (s_phrase >= phrases()) { s_mode = n ? BAR : REST; return n > 0; }
+      if (s_phrase < callLines()) { s_callTo = s_to; s_callVideo = s_phrase == 1; s_mode = BOX; return true; }
       String said;
       char to[12];
       snprintf(to, sizeof to, "%u", (unsigned)s_to);
@@ -751,6 +859,9 @@ bool telexClick(bool entered) {
 }
 void telexTurn(int8_t d) {
   if (!C || !d) return;
+  if (R.st == R_INCOMING) { K->answer(false, nullptr); return; }
+  if (R.st == R_TALKING) { s_talkItem ^= 1; return; }
+  if (R.st == R_CALLING) return;
   uint8_t o[kBox];
   const int n = sorted(o), v = d > 0 ? 1 : -1;
   switch (s_mode) {
@@ -791,6 +902,12 @@ void state(const char *said = nullptr) {
     o["number"] = C->book[i].number; o["name"] = C->book[i].name; o["host"] = C->book[i].host; o["port"] = C->book[i].port;
   }
   for (auto &x : C->phrase) p.add(x);
+  JsonObject tk = d["talk"].to<JsonObject>();
+  static const char *const RS[] = {"none", "calling", "incoming", "talking"};
+  tk["st"] = RS[R.st]; tk["note"] = R.noteMs && millis() - R.noteMs < 6000 ? R.note : "";
+  if (R.st) { tk["number"] = R.number; tk["name"] = R.name; tk["video"] = R.video; tk["out"] = R.out; tk["mic"] = R.mic; tk["secs"] = (millis() - R.sinceMs) / 1000; }
+  if (R.st == R_TALKING && s_live) { const telex::Media &m = K->theirs(); char ip[16]; snprintf(ip, sizeof ip, "%u.%u.%u.%u", m.ip[0], m.ip[1], m.ip[2], m.ip[3]); tk["theirHost"] = ip; tk["theirPort"] = m.port; tk["session"] = m.session; }
+  d["mediaHost"] = C->mediaHost; d["mediaPort"] = C->mediaPort;
   JsonObject au = d["auth"].to<JsonObject>();
   au["on"] = A->on; au["root"] = A->root != nullptr; au["key"] = A->key != nullptr; au["revokedVersion"] = A->version; au["revoked"] = A->nRevoked; au["counter"] = A->counter;
 #if defined(AGENT_TEST_HOST)
@@ -815,6 +932,7 @@ bool oneLine(const char *s, char *o, size_t n) {
   for (char *c = o; *c; c++) if (*c == '\n') *c = ' ';
   return o[0] != 0;
 }
+const char *const kNeedAddress = "адрес: четыре числа через точку, например 192.168.1.20";
 const char *const kNeedNumber = "номер: от 3 до 9 цифр", *const kNotKept = "не записалось", *const kNoSuch = "такого адресата нет в книге";
 void opSet(JsonDocument &d, uint32_t number, bool isNumber) {
   char name[kName];
@@ -825,6 +943,7 @@ void opSet(JsonDocument &d, uint32_t number, bool isNumber) {
   }
   if (isNumber) C->number = number;
   if (d["on"].is<bool>()) C->on = d["on"];
+  if (d["mediaHost"].is<const char *>()) { IPAddress ip; const char *h = d["mediaHost"]; if (*h && !ip.fromString(h)) return refuse(400, kNeedAddress); strlcpy(C->mediaHost, h, sizeof C->mediaHost); C->mediaPort = d["mediaPort"] | 0; }
   if (C->on && (!C->number || !C->name[0])) { C->on = false; return refuse(400, "сначала номер и имя"); }
   keepConf() ? state("Сохранено") : refuse(500, kNotKept);
 }
@@ -835,7 +954,7 @@ void opBook(JsonDocument &d, uint32_t number, bool isNumber) {
   if (!isNumber) return refuse(400, kNeedNumber);
   if (number == C->number) return refuse(400, "это номер этой панели");
   if (!oneLine(d["name"] | "", name, 24)) return refuse(400, "нужно имя");
-  if (!ip.fromString(d["host"] | "")) return refuse(400, "адрес: четыре числа через точку, например 192.168.1.20");
+  if (!ip.fromString(d["host"] | "")) return refuse(400, kNeedAddress);
   if (port < 1 || port > 65535) return refuse(400, "порт: от 1 до 65535");
   Entry *e = entry(number);
   if (!e) { if (C->n >= kBook) return refuse(409, "книга полна, 16 адресов"); e = &C->book[C->n++]; }
@@ -938,6 +1057,25 @@ void post() {
     for (int i = 0; i < A->nAlerts; i++) if (A->alert[i].number == number) { memmove(A->alert + i, A->alert + i + 1, sizeof A->alert[0] * (A->nAlerts - i - 1)); A->nAlerts--; i--; }
     return keepAuth() ? state("Отметка снята") : refuse(500, kNotKept);
   }
+  if (op == "call") {
+    if (!A->on) return refuse(409, "звонить можно только с сертификатом");
+    if (!entry(d["to"] | 0u)) return refuse(404, kNoSuch);
+    if (R.st != R_NONE || s_callTo) return refuse(409, "разговор уже идет");
+    s_callTo = d["to"] | 0u; s_callVideo = d["video"] | false;
+    return state("Вызываю");
+  }
+  if (op == "answer") {
+    if (R.st != R_INCOMING) return refuse(409, "никто не звонит");
+    const telex::Media m = mediaOurs();
+    K->answer(d["yes"] | false, &m);
+    return state();
+  }
+  if (op == "hangup") {
+    if (R.st == R_NONE && !s_callTo) return refuse(409, "разговора нет");
+    s_callTo = 0;
+    if (s_live) K->drop();
+    return state();
+  }
   if (op == "set") return opSet(d, number, isNumber);
   if (op == "book") return opBook(d, number, isNumber);
   if (op == "forget") return opForget(number);
@@ -948,7 +1086,7 @@ void post() {
     return keepConf() ? state("Сохранено") : refuse(500, kNotKept);
   }
   if (op == "read" || op == "again" || op == "remove") return opTelegram(op, d["id"] | 0u);
-  refuse(400, "one of set, book, forget, phrases, send, read, again, remove, papers, revoked, trust");
+  refuse(400, "one of set, book, forget, phrases, send, read, again, remove, papers, revoked, trust, call, answer, hangup");
 }
 }  // namespace
 void telexWebBegin() {

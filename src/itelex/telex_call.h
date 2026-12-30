@@ -19,8 +19,12 @@
 namespace telex {
 const size_t kText = 1200, kName = 40, kOut = kText + kName + 24;               // bytes of a telegram; of a name
 const int    kShowPerS = 30;                          // letters a second on the screen
-enum End : uint8_t { NONE = 0, DELIVERED, NO_RECEIPT, OTHER, BUSY, LOST, UNPROVED };      // the caller's. OTHER: another number has answered; UNPROVED: one of ours that could not prove it
+enum End : uint8_t { NONE = 0, DELIVERED, NO_RECEIPT, OTHER, BUSY, LOST, UNPROVED, REFUSED, NO_ANSWER, TALKED };      // the caller's. OTHER: another number has answered; UNPROVED: one of ours that could not prove it
 struct From { uint32_t number; char name[kName]; };
+// A talk instead of a telegram: a voice, and a picture if both have one. It is agreed on this line, between two that have proved
+// themselves; the sound and the pictures then go between their Sense modules (src/link/call_media.h), at these addresses.
+struct Media { uint8_t ip[4]; uint16_t port; uint32_t session; bool video; };
+enum Talk : uint8_t { T_NONE = 0, T_INVITING, T_RINGING, T_TALKING, T_OVER };
 
 // "10101 КУХНЯ": a number of 3 to 9 figures, then a name or nothing.
 bool parseWho(const char *line, size_t n, From &out);
@@ -36,7 +40,12 @@ class Call {
  public:
   typedef size_t (*Write)(void *ctx, const uint8_t *d, size_t n);
   // auth: our certificate and what goes with it, or nullptr: then nobody is asked to prove anything, as with any telex
-  void start(bool caller, uint32_t number, const char *answerback, const char *text, Write w, void *ctx, uint32_t now, const AuthConf *auth = nullptr);
+  // invite: not a telegram but a talk; ours is where our Sense listens (text is not looked at then)
+  void start(bool caller, uint32_t number, const char *answerback, const char *text, Write w, void *ctx, uint32_t now, const AuthConf *auth = nullptr, const Media *invite = nullptr);
+  Talk talk() const { return talk_; }
+  const Media &theirs() const { return theirs_; }
+  void answer(bool yes, const Media *ours);           // who is called, while it rings
+  uint32_t talkedMs(uint32_t now) const { return talk_ == T_TALKING ? now - talkAt_ : 0; }
   void feed(const uint8_t *d, size_t n, uint32_t now) { s_.feed(d, n, now); }
   void poll(uint32_t now);
   void lineGone() { s_.transportClosed(); }
@@ -60,14 +69,17 @@ class Call {
  private:
   static size_t tWrite(void *c, const uint8_t *d, size_t n) { Call *t = (Call *)c; return t->w_(t->ctx_, d, n); }
   static void tOpen(void *c, bool) { ((Call *)c)->open_ = true; }
-  static void tExt(void *c, uint8_t type, const uint8_t *d, uint8_t n) { ((Call *)c)->auth_.take(type, d, n); }
+  static void tExt(void *c, uint8_t type, const uint8_t *d, uint8_t n) { ((Call *)c)->ext(type, d, n); }
+  void ext(uint8_t type, const uint8_t *d, uint8_t n);
+  void talking(uint32_t now);
   static void tChar(void *c, uint32_t cp);
   static void tEnd(void *c, const char *why);
   void finish(End e);
   itx::Session s_;
   Write w_ = nullptr; void *ctx_ = nullptr;
   char back_[kName + 12];
-  enum Phase : uint8_t { OPENING, PROVING, ASKING, ASKED, SENDING, SIGNING };
+  enum Phase : uint8_t { OPENING, PROVING, ASKING, ASKED, SENDING, SIGNING, INVITE };
+  Talk talk_ = T_NONE; Media ours_{}, theirs_{}; bool invite_ = false, sayInvite_ = false, sayAnswer_ = false, yes_ = false, rang_ = false, newTalk_ = false, haveEarly_ = false; uint8_t early_[11]; uint32_t talkAt_ = 0, aliveMs_ = 0;
   bool ours() const { return haveAuth_ && !strncmp(s_.peerId(), "nk02", 4); }
   Auth auth_; AuthConf conf_; bool haveAuth_ = false, authOn_ = false;
   int answer(uint32_t now);
