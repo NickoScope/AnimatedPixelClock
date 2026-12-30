@@ -60,7 +60,7 @@ uint32_t s_dueMs[kBox];                                     // when to call agai
 String s_peer;
 // ---- a talk: a voice and a picture instead of a telegram (telex_call.h). One at a time, on the same line.
 enum Ring : uint8_t { R_NONE = 0, R_CALLING, R_INCOMING, R_TALKING };
-struct { uint8_t st; bool out, video, mic; uint32_t number, sinceMs, ringMs, noteMs; char name[kName], note[28]; } R;
+struct { uint8_t st; bool out, video, mic; uint32_t number, sinceMs, ringMs, noteMs; char name[kName], note[48]; } R;      // note: the longest of them is 20 Russian letters
 uint32_t s_callTo = 0; bool s_callVideo = false, s_talkOut = false;      // a call the owner asked for; the line carries one of ours
 int s_talkItem = 0;
 uint32_t s_drawnMs = 0;                                    // the screen TELEX was drawn then: what it shows needs no banner
