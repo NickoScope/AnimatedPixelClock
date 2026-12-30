@@ -199,7 +199,7 @@ static int best(uint8_t slot, bool other, const Entry *out[], int most) {
     int pick = -1;
     for (int i = 0; i < kEntries; i++) {
       const Entry &e = B->e[i];
-      if (!e.name[0] || used[i] || (other ? e.slot == slot : e.slot != slot) || score(e) <= 0) continue;
+      if (!e.name[0] || used[i] || (other ? e.slot == slot : e.slot != slot) || !(e.plays || e.skips)) continue;      // the skipped ones too: the agent should know
       if (pick < 0 || score(e) > score(B->e[pick])) pick = i;
     }
     if (pick < 0) break;
