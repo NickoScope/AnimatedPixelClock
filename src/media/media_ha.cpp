@@ -185,8 +185,10 @@ bool stale() {
 
 // The player on screen gets the commands; before Home Assistant has named one,
 // the portal's choice.
+// The player a command is for. Right after a choice the state on the screen is still the one left: a turn of the knob then went
+// to it (2026-12-30). The choice once sent, the app follows the new one, and the command is its.
 static const char *target() {
-  if (isLocal()) return s_sel;
+  if (isLocal() || (s_sel[0] && !s_selToSend)) return s_sel;
   if (s_m && s_m->np.have && s_m->np.player[0]) return s_m->np.player;
   return s_sel;
 }
@@ -503,7 +505,7 @@ const char *ownPlayer() {
 // 2026-12-30). The choice is sent first, by the same road: the app refuses a command for a player it does not follow.
 static bool maPlayer(char to[kPlayerIdLen]) {
   const NowPlaying &h = s_m->np;
-  const bool there = !isLocal() && h.have && !strcmp(h.src, "MA") && h.st != ST_UNAVAILABLE;
+  const bool there = !isLocal() && h.have && (!strcmp(h.src, "MA") || !strcmp(h.src, "YA")) && h.st != ST_UNAVAILABLE;   // a speaker of Alice: Music Assistant plays into it too
   copyUtf8(to, kPlayerIdLen, there ? h.player : ownPlayer());
   if (!to[0]) return false;
   if (isLocal()) localCmd("pause");
@@ -541,7 +543,7 @@ bool sendStation(const char *name) {
 }
 
 static std::mutex s_luaLock;       // the copies a Lua screen reads from its own task, and what it asks for
-static LuaNow     s_luaNow;
+static LuaNow    *s_luaNow = nullptr;   // beside the model, in the outer memory: 404 bytes of the inner one were its (2.41.0)
 static char       s_luaCmd[8] = "", s_luaPlay[kFavIdLen] = "";
 static int        s_luaVol = -1;
 
@@ -561,7 +563,7 @@ static void sourcesTick() {
   };
   if (hasLocal()) add(s_m->fvLoc, true);
   const NowPlaying &h = s_m->np;
-  if (bridgeReach() && s_bridgeOnline && (ownPlayer()[0] || (h.have && !strcmp(h.src, "MA") && h.st != ST_UNAVAILABLE))) add(s_m->fv, false);
+  if (bridgeReach() && s_bridgeOnline && (ownPlayer()[0] || (h.have && (!strcmp(h.src, "MA") || !strcmp(h.src, "YA")) && h.st != ST_UNAVAILABLE))) add(s_m->fv, false);
 }
 
 // For a Lua screen: a copy of what plays five times a second, and its commands carried out here, on the loop task.
@@ -574,7 +576,8 @@ static void luaTick() {
   {
     std::lock_guard<std::mutex> g(s_luaLock);
     const NowPlaying &n = now();
-    LuaNow &o = s_luaNow;
+    if (!s_luaNow) return;
+    LuaNow &o = *s_luaNow;
     o.have = n.have && n.player[0]; o.st = n.st; o.kind = n.kind; o.look = look(); o.vol = volumeShown();
     o.length = (float)n.dur; o.at = o.have ? songMs() / 1000.f : 0;
     o.lines = songLines(); o.rough = songRough(); o.art = songArt() != nullptr;
@@ -590,7 +593,7 @@ static void luaTick() {
   if (vol >= 0) setVolume(vol);
   if (play[0]) sendSource(play);
 }
-void luaNow(LuaNow *out) { songWanted(); std::lock_guard<std::mutex> g(s_luaLock); *out = s_luaNow; }
+void luaNow(LuaNow *out) { songWanted(); std::lock_guard<std::mutex> g(s_luaLock); if (s_luaNow) *out = *s_luaNow; else memset((void *)out, 0, sizeof(*out)); }
 bool luaLine(int i, char *text, size_t cap, float *at) {
   int32_t ms = 0;
   if (!songLineCopy(i - 1, text, cap, &ms)) return false;
@@ -642,6 +645,7 @@ void nudgeVolume(int delta) {
 
 int volumeShown() {
   if (s_volTarget >= 0) return s_volTarget;
+  if (!isLocal() && s_m && s_m->np.have && strcmp(s_m->np.player, s_sel)) return -1;   // the one left: its loudness is not the chosen one's, steps until that is known
   return (s_m && now().have) ? now().vol : -1;
 }
 
@@ -682,6 +686,7 @@ void mediaBegin() {
   using namespace media;
   s_m = static_cast<Model *>(heap_caps_calloc(1, sizeof(Model), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
   if (!s_m) s_m = static_cast<Model *>(heap_caps_calloc(1, sizeof(Model), MALLOC_CAP_8BIT));
+  if (!s_luaNow) s_luaNow = static_cast<LuaNow *>(heap_caps_calloc(1, sizeof(LuaNow), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
   if (!s_m) Serial.printf("[media] no memory for the model (%u B): the page says so\n", (unsigned)sizeof(Model));
   loadSelection();
   ensureTopics();

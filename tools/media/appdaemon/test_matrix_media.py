@@ -364,6 +364,30 @@ class App(unittest.TestCase):
         self.assertEqual(a._followed, "media_player.yandex_station_m0p")
         a.terminate()
 
+    def test_the_music_follows_the_choice(self):
+        def st(state, name, ma=False):
+            return {"state": state, "attributes": {"friendly_name": name, **({"mass_player_type": "player"} if ma else {})}}
+        own, red, kitchen = "media_player.nickoscope_matrix", "media_player.yandex_station_red", "media_player.nickoscope32_audio_s3"
+        a = make(auto=True, players=[kitchen])
+        a.states.update({own: st("playing", "NickoScope-Matrix", True), red: st("idle", "Красная")})
+        a.handle(ROOT + "select", ('{"v":1,"player":"%s"}' % own).encode(), True)       # the broker's memory at the start: nothing moves
+        self.assertEqual((a._followed, [c for c in a.calls if "transfer" in c[0]]), (own, []))
+        a.handle(ROOT + "select", ('{"v":1,"player":"%s"}' % red).encode())             # no way for Music Assistant into it: said so
+        self.assertEqual((a._followed, a._err, [c for c in a.calls if "transfer" in c[0]]), (red, "NOT_MA", []))
+        a.handle(ROOT + "select", ('{"v":1,"player":"%s"}' % own).encode())
+        a.states["media_player.krasnaia"] = st("idle", "Красная", True)                 # Music Assistant made its player of the speaker
+        a._publish_players()
+        self.assertNotIn("media_player.krasnaia", a._players)
+        a.handle(ROOT + "select", ('{"v":1,"player":"%s"}' % red).encode())
+        self.assertEqual(a.calls[-1], ("music_assistant/transfer_queue", {"entity_id": "media_player.krasnaia", "source_player": own, "auto_play": True}))
+        n = len(a.calls)
+        a.handle(ROOT + "select", ('{"v":1,"player":"%s"}' % kitchen).encode())         # the speaker is not Music Assistant's and the kitchen plays its own
+        a.states[own]["state"] = "playing"
+        a.handle(ROOT + "select", ('{"v":1,"player":"%s"}' % own).encode())
+        a.handle(ROOT + "select", ('{"v":1,"player":"%s"}' % kitchen).encode())         # both play: the choice is only whom the page shows
+        self.assertEqual(len(a.calls), n)
+        a.terminate()
+
     def test_find_and_play(self):
         a = self.app
         p = "media_player.nickoscope32_audio_s3"

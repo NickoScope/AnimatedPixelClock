@@ -2,7 +2,7 @@
 """The panel's player against a real SlimProto server (pip install aioslimproto): slim_test.py dir_with_files
     slim_test.py DIR http://127.0.0.1:8081 COMPUTER   the same with a twin: it is told where the server is, and is let go afterwards
 A track, a second one straight after it, pause and on, volume, stop. The files: a.flac a.mp3 a.wav, any length over 6 s."""
-import asyncio, json, pathlib, urllib.request, subprocess, sys, functools, http.server, threading
+import asyncio, json, os, pathlib, urllib.request, subprocess, sys, functools, http.server, threading
 from aioslimproto import SlimServer
 from aioslimproto.models import EventType
 D = pathlib.Path(sys.argv[1]); HERE = pathlib.Path(__file__).resolve().parent
@@ -34,7 +34,7 @@ async def main():
         return False
     await c.play_url(u + "a.flac", "audio/flac", stream_threshold=64); ok(await until(lambda: c.state.value == "playing"), "FLAC plays"); await asyncio.sleep(2.2); e = c.elapsed_seconds; ok((.8 if TWIN else 1.4) < e < 3.4, f"position {e:.1f} s")
     await c.play_url(u + "a.mp3", "audio/mpeg", enqueue=True); await c.volume_set(60)
-    await c.pause(); ok(await until(lambda: c.state.value == "paused"), "paused"); a = c.elapsed_seconds; await asyncio.sleep(1.2); ok(abs(c.elapsed_seconds - a) < .3, "stands still"); await c.play(); ok(await until(lambda: c.state.value == "playing"), "goes on")
+    await c.pause(); ok(await until(lambda: c.state.value == "paused"), "paused"); a = c.elapsed_seconds; await asyncio.sleep(1.2); d = c.elapsed_seconds - a; ok(abs(d) < .3, f"stands still ({d:+.2f} s)"); await c.play(); ok(await until(lambda: c.state.value == "playing"), "goes on")
     ok(await until(lambda: c.current_url.endswith("a.mp3") and c.state.value == "playing", 14), "the next track by itself, MP3"); await asyncio.sleep(1.5)
     await c.stop(); ok(await until(lambda: c.state.value == "stopped"), "stopped"); await asyncio.sleep(.5)
     await c.play_url(u + "a.wav", "audio/wav;rate=44100;bitrate=16;channels=2", stream_threshold=64); ok(await until(lambda: c.state.value == "playing"), "PCM plays"); ok(await until(lambda: c.state.value == "stopped", 14), "and ends by itself")
@@ -42,6 +42,16 @@ async def main():
     await c.play_url(u + "a.mp3", "audio/mpeg", stream_threshold=64); await until(lambda: c.state.value == "playing" and c.elapsed_seconds > .5)
     await c.pause(); await asyncio.sleep(.5); a = c.elapsed_seconds; await asyncio.sleep(9 * slow); await c.play()
     ok(await until(lambda: a + .3 < c.elapsed_seconds < a + 3, 3), "goes on after a long pause, from the same place")
+    # a very long one (LONG=seconds, over two minutes of the panel's time): the task and the amplifier have gone, the track has not
+    if os.environ.get("LONG") and TWIN:
+        await c.pause(); await asyncio.sleep(.5); a = c.elapsed_seconds
+        gone = False
+        for _ in range(int(os.environ["LONG"]) // 5):
+            await asyncio.sleep(5)
+            try: gone = gone or json.loads(await asyncio.to_thread(lambda: urllib.request.urlopen(TWIN + "/api/sound", timeout=20).read()))["state"]["load"] == 0
+            except OSError: pass
+        ok(gone, "a very long pause: the sound task has gone"); await c.play()
+        ok(await until(lambda: a + .3 < c.elapsed_seconds < a + 4, 6), "and it goes on from the same place")
     # held back: as Music Assistant 2.11.3 does it. The player says that enough has come, only then the server lets it go.
     await c.stop(); await until(lambda: c.state.value == "stopped"); ev.clear()
     await c.play_url(u + "a.mp3", "audio/mpeg", stream_threshold=64, autostart=False)

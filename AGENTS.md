@@ -617,8 +617,11 @@ first is `media_player.panel_radio`, the panel's own radio, never sent out),
 On the page a click brings a row of controls: previous, play or pause, next,
 volume, `SOURCES`, `VIZ`, `PIC`, `PLAYER`, out. `SOURCES` is one list of the
 panel's stations and Music Assistant's radio favourites: a station plays on the
-panel's radio, a favourite on the Music Assistant player chosen in `PLAYER`,
-else on the panel itself. `VIZ` goes to the visualizers and back, `PIC` steps
+panel's radio, a favourite on the Music Assistant player or the speaker of Alice chosen in
+`PLAYER`, else on the panel itself. Choosing a player carries what Music
+Assistant plays in the one left to the one chosen (`music_assistant.transfer_queue`,
+done by the bridge; a speaker of Alice is reached through the Music Assistant
+player its provider `hass_players` made of it, found by its name). `VIZ` goes to the visualizers and back, `PIC` steps
 the look. `/api/ir/do?fn=ok|cw|ccw` works the same row from a script.
 
 The cover (46 x 46) and the timed words of the song are not fetched by the

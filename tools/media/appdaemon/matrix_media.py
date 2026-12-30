@@ -382,7 +382,7 @@ class MatrixMedia(hass.Hass):
         # from the worker - this is paho's thread, and reading the favourites
         # waits on Home Assistant.
         try:
-            self._inbox.put_nowait((None, b""))
+            self._inbox.put_nowait((None, b"", False))
         except queue.Full:
             self.log("media: command queue full, the resync waits for the keepalive", level="WARNING")
 
@@ -400,21 +400,21 @@ class MatrixMedia(hass.Hass):
         if len(msg.payload) > CMD_MAX:
             return
         try:
-            self._inbox.put_nowait((msg.topic, bytes(msg.payload)))
+            self._inbox.put_nowait((msg.topic, bytes(msg.payload), bool(getattr(msg, "retain", False))))
         except queue.Full:
             self.log("media: command queue full, one dropped", level="WARNING")
 
     def _work(self):
         while not self._stop.is_set():
             try:
-                topic, raw = self._inbox.get(timeout=1)
+                topic, raw, kept = self._inbox.get(timeout=1)
             except queue.Empty:
                 continue
             try:
                 if topic is None:
                     self._resync()
                 else:
-                    self.handle(topic, raw)
+                    self.handle(topic, raw, kept)
             except Exception as e:   # the type only: a message could quote a payload
                 self.log("media: %s handling %s" % (type(e).__name__, topic.rsplit("/", 1)[-1] if topic else "the resync"),
                          level="WARNING")
@@ -434,7 +434,12 @@ class MatrixMedia(hass.Hass):
             return map_state((every.get(e) or {}).get("state")) != "unavailable"
         def ours(e):
             return e.startswith("media_player.yandex_station") or "mass_player_type" in ((every.get(e) or {}).get("attributes") or {})
-        found = [e for e in sorted(every) if valid_player(e) and e not in self._listed and ours(e) and here(e)]
+        def name(e):
+            return ((every.get(e) or {}).get("attributes") or {}).get("friendly_name")
+        speakers = {name(e) for e in every if e.startswith("media_player.yandex_station") and here(e)}
+        def shadow(e):                                # Music Assistant's own player of a speaker that is here itself: one line, not two
+            return not e.startswith("media_player.yandex_station") and name(e) in speakers
+        found = [e for e in sorted(every) if valid_player(e) and e not in self._listed and ours(e) and here(e) and not shadow(e)]
         lst = [e for e in self._listed if here(e)] + found
         lst += [e for e in self._listed if e not in lst]
         lst = lst[:MAX_PLAYERS]
@@ -518,7 +523,7 @@ class MatrixMedia(hass.Hass):
             self._publish_favs()
 
     # ── the panel to Home Assistant ──────────────────────────────────────────
-    def handle(self, topic, raw):
+    def handle(self, topic, raw, kept=False):
         try:
             msg = json.loads(raw.decode("utf-8"))
         except (UnicodeDecodeError, ValueError):
@@ -527,7 +532,7 @@ class MatrixMedia(hass.Hass):
         if not isinstance(msg, dict) or msg.get("v") != SCHEMA:
             return
         if topic == self._t["select"]:
-            self._select(msg.get("player"))
+            self._select(msg.get("player"), move=not kept)      # a kept one is the broker's memory, not a hand at the knob
             return
         if topic != self._t["cmd"]:
             return
@@ -571,18 +576,20 @@ class MatrixMedia(hass.Hass):
             if not valid_fav(fav) or not any(f["id"] == fav for f in (self._favs or [])):
                 self._fail("NOT_A_FAV", cmd)
                 return
-            if "mass_player_type" not in (self.get_state(eid, attribute="all") or {}).get("attributes", {}):
-                self._fail("NOT_MA", cmd)   # play_media of Music Assistant targets its own players only
+            ma = self._ma_of(eid)           # play_media of Music Assistant targets its own players only: a speaker's is found by its name
+            if not ma:
+                self._fail("NOT_MA", cmd)
                 return
-            self._call(cmd, "music_assistant/play_media", eid, media_id=fav, media_type="radio")
+            self._call(cmd, "music_assistant/play_media", ma, media_id=fav, media_type="radio")
         elif cmd == "play_uri":
             uri, kind = msg.get("id"), msg.get("type")
             if not valid_fav(uri) or kind not in KINDS:
                 return
-            if "mass_player_type" not in (self.get_state(eid, attribute="all") or {}).get("attributes", {}):
+            ma = self._ma_of(eid)
+            if not ma:
                 self._fail("NOT_MA", cmd)
                 return
-            self._call(cmd, "music_assistant/play_media", eid, media_id=uri, media_type=kind)
+            self._call(cmd, "music_assistant/play_media", ma, media_id=uri, media_type=kind)
         else:
             self.log("media: unknown command ignored", level="DEBUG")
 
@@ -610,7 +617,39 @@ class MatrixMedia(hass.Hass):
                 out["err"] = "CALL_FAILED"
         self._publish("found", fit_list(out), retain=False)
 
-    def _select(self, player):
+    def _ma(self, eid):
+        s = self.get_state(eid, attribute="all") or {}
+        return s if "mass_player_type" in (s.get("attributes") or {}) else None
+
+    def _ma_of(self, eid):
+        """The Music Assistant player that sounds in this one: itself, or the one Music Assistant made of it and named alike."""
+        if self._ma(eid):
+            return eid
+        name = ((self.get_state(eid, attribute="all") or {}).get("attributes") or {}).get("friendly_name")
+        if not name:
+            return None
+        for e, st in sorted((self.get_state("media_player") or {}).items()):
+            a = (st or {}).get("attributes") or {}
+            if e != eid and "mass_player_type" in a and a.get("friendly_name") == name and map_state(st.get("state")) != "unavailable":
+                return e
+        return None
+
+    def _move(self, was, to):
+        """The music goes where the hand points: what Music Assistant plays in the player left is carried to the one chosen."""
+        src = self._ma(was)
+        if not src or map_state(src.get("state")) != "playing":
+            return
+        if map_state((self.get_state(to, attribute="all") or {}).get("state")) == "playing":
+            return                                    # it plays its own: the choice is only whom the page shows
+        dst = self._ma_of(to)
+        if not dst:
+            self._fail("NOT_MA", "move")              # Music Assistant has no way into that player
+            return
+        if dst != was:
+            self._call("move", "music_assistant/transfer_queue", dst, source_player=was, auto_play=True)
+
+    def _select(self, player, move=True):
+        was = self._followed
         with self._lock:
             self._find_players()
         if not valid_player(player) or player not in self._players:
@@ -625,6 +664,8 @@ class MatrixMedia(hass.Hass):
                 self._err = ""
         if changed:
             self.log("media: following %s" % player)
+            if move and valid_player(was):
+                self._move(was, player)
         self._publish_players()
         self._publish_state(force=changed)
 
