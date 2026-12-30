@@ -2,6 +2,9 @@
 // lua_fx.cpp - one Lua effect in one persistent lua_State. See lua_fx.h.
 // ============================================================
 #include "lua_fx.h"
+#if defined(MEDIAPLAYER_ENABLED)
+#include "../media/media.h"
+#endif
 
 #if defined(LUA_EFFECTS_ENABLED) || !defined(ARDUINO)
 
@@ -157,6 +160,9 @@ int libsProtected(lua_State *L) {
 #endif
 #if defined(SKY_ENABLED)
   skyLuaOpen(L);                         // `sky`: the aircraft around Cannes (src/sky)
+#endif
+#if defined(MEDIAPLAYER_ENABLED)
+  mediaLuaOpen(L, c->canvas);            // `media`: the player of the MEDIA page, the words of its song, its cover (src/media/media_lua.cpp)
 #endif
 #if defined(XIAO_LINK_ENABLED)
   roomRadarLuaOpen(L);                   // `radar`: who is in the room, and the week of it (src/link/room_radar.h)

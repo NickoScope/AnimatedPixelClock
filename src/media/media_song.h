@@ -9,6 +9,7 @@
 //   media/song   HA -> panel, in parts, not retained: "M1", kind, flags, id u32, total u16, at u16, bytes
 //                kind A: RGB565, little endian (flag 1: a station's sign, no cover); L: "<tenths>\t<line>\n" (flag 1: the
 //                times are a guess); N: the end (flag 1 no picture, 2 no words)
+#include <stddef.h>
 #include <stdint.h>
 
 namespace media {
@@ -28,5 +29,7 @@ int32_t songLineMs(int i);
 int32_t songMs();                     // where the song is now; a radio's from the moment its title came
 bool    songRough();                  // the times are a guess, or the start is
 const char *songState();              // for the portal: idle asked got none
+bool    songLineCopy(int i, char *text, size_t cap, int32_t *ms);   // any task
+bool    songArtCopy(uint16_t *px);                                  // any task
 bool    sendAsk(uint32_t id, const char *artist, const char *title, uint32_t dur, bool radio);   // media_ha.cpp
 }  // namespace media

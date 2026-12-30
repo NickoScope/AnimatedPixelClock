@@ -14,6 +14,7 @@
 #include <Preferences.h>
 #include <WiFi.h>
 #include <esp_heap_caps.h>
+#include <mutex>
 #include <string.h>
 #include <time.h>
 
@@ -538,10 +539,16 @@ bool sendStation(const char *name) {
   return false;
 }
 
+static std::mutex s_luaLock;       // the copies a Lua screen reads from its own task, and what it asks for
+static LuaNow     s_luaNow;
+static char       s_luaCmd[8] = "", s_luaPlay[kFavIdLen] = "";
+static int        s_luaVol = -1;
+
 static void sourcesTick() {
   static uint32_t last = 0;
   if (!s_m || millis() - last < 300) return;
   last = millis();
+  std::lock_guard<std::mutex> g(s_luaLock);
   Sources &o = s_m->src;
   o.n = 0;
   auto add = [&o](const Favs &f, bool local) {
@@ -554,6 +561,57 @@ static void sourcesTick() {
   if (hasLocal()) add(s_m->fvLoc, true);
   const NowPlaying &h = s_m->np;
   if (bridgeReach() && s_bridgeOnline && (ownPlayer()[0] || (h.have && !strcmp(h.src, "MA") && h.st != ST_UNAVAILABLE))) add(s_m->fv, false);
+}
+
+// For a Lua screen: a copy of what plays five times a second, and its commands carried out here, on the loop task.
+static void luaTick() {
+  static uint32_t last = 0;
+  if (!s_m || millis() - last < 200) return;
+  last = millis();
+  char cmd[8], play[kFavIdLen];
+  int vol;
+  {
+    std::lock_guard<std::mutex> g(s_luaLock);
+    const NowPlaying &n = now();
+    LuaNow &o = s_luaNow;
+    o.have = n.have && n.player[0]; o.st = n.st; o.kind = n.kind; o.look = look(); o.vol = volumeShown();
+    o.length = (float)n.dur; o.at = o.have ? songMs() / 1000.f : 0;
+    o.lines = songLines(); o.rough = songRough(); o.art = songArt() != nullptr;
+    o.line = 0;
+    const int32_t t = songMs();
+    while (o.line < o.lines && songLineMs(o.line) <= t) o.line++;
+    copyUtf8(o.name, sizeof(o.name), isLocal() ? "RADIO" : n.name); copyUtf8(o.src, sizeof(o.src), n.src);
+    copyUtf8(o.title, sizeof(o.title), n.title); copyUtf8(o.artist, sizeof(o.artist), n.artist); copyUtf8(o.album, sizeof(o.album), n.album);
+    memcpy(cmd, s_luaCmd, sizeof(cmd)); memcpy(play, s_luaPlay, sizeof(play)); vol = s_luaVol;
+    s_luaCmd[0] = s_luaPlay[0] = 0; s_luaVol = -1;
+  }
+  if (cmd[0]) sendSimple(cmd);
+  if (vol >= 0) setVolume(vol);
+  if (play[0]) sendSource(play);
+}
+void luaNow(LuaNow *out) { std::lock_guard<std::mutex> g(s_luaLock); *out = s_luaNow; }
+bool luaLine(int i, char *text, size_t cap, float *at) {
+  int32_t ms = 0;
+  if (!songLineCopy(i - 1, text, cap, &ms)) return false;
+  *at = ms / 1000.f;
+  return true;
+}
+bool luaArt(uint16_t *px) { return songArtCopy(px); }
+int luaSources() { std::lock_guard<std::mutex> g(s_luaLock); return s_m ? s_m->src.n : 0; }
+bool luaSource(int i, char *name, size_t cap, bool *local) {
+  std::lock_guard<std::mutex> g(s_luaLock);
+  if (!s_m || i < 1 || i > s_m->src.n) return false;
+  copyUtf8(name, cap, s_m->src.s[i - 1].name);
+  *local = s_m->src.s[i - 1].local;
+  return true;
+}
+bool luaCmd(const char *what) { std::lock_guard<std::mutex> g(s_luaLock); strlcpy(s_luaCmd, what, sizeof(s_luaCmd)); return s_m != nullptr; }
+bool luaVolume(int v) { std::lock_guard<std::mutex> g(s_luaLock); s_luaVol = v; return s_m != nullptr; }
+bool luaPlay(int i) {
+  std::lock_guard<std::mutex> g(s_luaLock);
+  if (!s_m || i < 1 || i > s_m->src.n) return false;
+  copyUtf8(s_luaPlay, sizeof(s_luaPlay), s_m->src.s[i - 1].id);
+  return true;
 }
 
 bool sendVolStep(int step) {
@@ -638,6 +696,7 @@ void mediaLoop() {
   sourcesTick();
   songTick();
   tasteTick();
+  luaTick();
   pageTick();
 }
 
@@ -660,6 +719,13 @@ void mediaStatusJson(JsonObject out) {
   out["volPending"] = s_volTarget;
   out["look"] = kLookNames[look()];
   out["taste"] = tasteCount();
+  if (s_m) {
+    const Found &fd = s_m->found;
+    JsonObject jf = out["found"].to<JsonObject>();
+    jf["id"] = fd.id; jf["have"] = fd.have; jf["err"] = (const char *)fd.err;
+    JsonArray l = jf["list"].to<JsonArray>();
+    for (uint8_t i = 0; fd.have && i < fd.n; i++) { JsonObject x = l.add<JsonObject>(); x["t"] = (const char *)fd.f[i].kind; x["n"] = (const char *)fd.f[i].name; }
+  }
   JsonObject sg = out["song"].to<JsonObject>();
   sg["state"] = songState(); sg["art"] = songArt() != nullptr; sg["lines"] = songLines(); sg["rough"] = songRough();
   out["refused"]    = s_refused;
@@ -726,7 +792,7 @@ void mediaStatusJson(JsonObject out) {
 
 int mediaWebPost(JsonObjectConst in, const char **why) {
   using namespace media;
-  static const char *const kKeys[] = {"select", "cmd", "vol", "vol_step", "mute", "play_fav", "look"};
+  static const char *const kKeys[] = {"select", "cmd", "vol", "vol_step", "mute", "play_fav", "look", "find", "start"};
   int present = 0;
   for (JsonPairConst kv : in) {
     bool known = false;
@@ -734,7 +800,7 @@ int mediaWebPost(JsonObjectConst in, const char **why) {
     if (!known) { *why = "unknown key: send one of select, cmd, vol, vol_step, mute, play_fav"; return 400; }
     present++;
   }
-  if (present != 1) { *why = "send exactly one of select, cmd, vol, vol_step, mute, play_fav, look"; return 400; }
+  if (present != 1) { *why = "send exactly one of select, cmd, vol, vol_step, mute, play_fav, look, find, start"; return 400; }
   if (!s_m) { *why = "the media player has no memory on this panel"; return 503; }
 
   JsonVariantConst v = in["select"];
@@ -749,6 +815,18 @@ int mediaWebPost(JsonObjectConst in, const char **why) {
     return 200;
   }
 
+  if (!(v = in["find"]).isNull()) {                 // the catalogue of Music Assistant: the answer comes to GET, in "found"
+    String said;
+    static String why2;
+    if (!v.is<const char *>() || !mediaFindAsk(v.as<const char *>(), "radio playlist", said)) { why2 = said.length() ? said : String("find: the words to look for"); *why = why2.c_str(); return 409; }
+    return 200;
+  }
+  if (!(v = in["start"]).isNull()) {
+    String said;
+    static String why2;
+    if (!mediaAgent("start", "", v.is<long>() ? (int)v.as<long>() : 0, said)) { why2 = said; *why = why2.c_str(); return 409; }
+    return 200;
+  }
   if (!(v = in["look"]).isNull()) {
     for (uint8_t i = 0; i < LOOK_COUNT; i++)
       if (v.is<const char *>() && !strcmp(v.as<const char *>(), kLookNames[i])) { setLook(i); return 200; }

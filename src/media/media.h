@@ -57,6 +57,9 @@
 #define MEDIA_OVERLAY_MS   1600   // the volume band stays this long after a change (docs/17 6)
 #endif
 
+struct lua_State;
+struct LuaPxCanvas;
+void    mediaLuaOpen(lua_State *L, LuaPxCanvas *canvas);   // binds the global `media` of a Lua screen (media_lua.cpp)
 void    mediaBegin();       // setup(), after mqttBusBegin(): NVS, handler, subscription
 void    mediaLoop();        // loop(): selection out, coalesced volume, the tune timer, NVS
 void    mediaRender();      // one frame; the caller has cleared the screen
@@ -84,6 +87,25 @@ bool mediaAgent(const char *what, const char *name, int value, String &said);
 // has come, said the list by numbers and ok whether anything was found. what "start", value n then plays the n-th of it.
 uint32_t mediaFindAsk(const char *words, const char *kinds, String &said);
 bool     mediaFindGot(uint32_t id, String &said, bool &ok);
+
+// ---- for a Lua screen, which draws in a task of its own (media_lua.cpp): copies, and commands left for the loop task
+namespace media {
+struct LuaNow {
+  bool have, rough, art;
+  uint8_t st, kind, look;
+  int vol, lines, line;
+  float at, length;
+  char name[kNameLen], src[kSrcLen], title[kTitleLen], artist[kArtistLen], album[kAlbumLen];
+};
+void luaNow(LuaNow *out);
+bool luaLine(int i, char *text, size_t cap, float *at);     // 1..
+bool luaArt(uint16_t *px);                                  // 46 x 46, RGB565
+int  luaSources();
+bool luaSource(int i, char *name, size_t cap, bool *local); // 1..
+bool luaCmd(const char *what);
+bool luaVolume(int v);
+bool luaPlay(int i);
+}  // namespace media
 
 // ---- shared by media_ha.cpp and media_page.cpp
 namespace media {

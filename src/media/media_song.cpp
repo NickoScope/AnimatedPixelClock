@@ -6,6 +6,7 @@
 #include <Arduino.h>
 #include <Preferences.h>
 #include <esp_heap_caps.h>
+#include <mutex>
 #include <string.h>
 #include <sys/time.h>
 #include "media_song.h"
@@ -26,6 +27,8 @@ static uint8_t  s_asks = 0, s_look = 255, s_lookSaved = 255;
 static uint16_t s_artGot = 0, s_textGot = 0;
 static int      s_lines = 0;
 static bool     s_art = false, s_rough = false, s_done = false;
+
+static std::mutex s_songLock;      // what a Lua screen copies from its own task: the words and the cover
 
 static uint32_t hash(uint32_t h, const char *s) { for (; *s; s++) h = (h ^ (uint8_t)*s) * 16777619u; return (h ^ 31) * 16777619u; }
 
@@ -63,7 +66,7 @@ int32_t songMs() {
   return (int32_t)(ms > (int64_t)n.dur * 1000 ? (int64_t)n.dur * 1000 : ms);
 }
 
-static void forget() { s_art = false; s_lines = 0; s_artGot = s_textGot = 0; s_rough = s_done = false; s_asks = 0; }
+static void forget() { std::lock_guard<std::mutex> g(s_songLock); s_art = false; s_lines = 0; s_artGot = s_textGot = 0; s_rough = s_done = false; s_asks = 0; }
 
 void songTick() {
   const uint32_t t = millis();
@@ -106,11 +109,26 @@ static void takeWords(uint16_t total) {
   }
 }
 
+bool songLineCopy(int i, char *text, size_t cap, int32_t *ms) {
+  std::lock_guard<std::mutex> g(s_songLock);
+  if (!s_song || i < 0 || i >= s_lines) return false;
+  strlcpy(text, s_song->text + s_song->at[i], cap);
+  *ms = s_song->ms[i];
+  return true;
+}
+bool songArtCopy(uint16_t *px) {
+  std::lock_guard<std::mutex> g(s_songLock);
+  if (!s_song || !s_art) return false;
+  memcpy(px, s_song->art, sizeof(s_song->art));
+  return true;
+}
+
 void songPart(const uint8_t *p, uint16_t n) {
   if (n < 12 || p[0] != 'M' || p[1] != '1' || !s_song) return;
   uint32_t id; uint16_t total, at;
   memcpy(&id, p + 4, 4); memcpy(&total, p + 8, 2); memcpy(&at, p + 10, 2);
   if (id != s_id || s_done) return;                       // about a song that is over
+  std::lock_guard<std::mutex> g(s_songLock);
   const uint16_t len = n - 12;
   if (p[2] == 'N') { s_done = true; return; }
   if ((uint32_t)at + len > total) return;
