@@ -45,7 +45,8 @@ uint8_t look() {
 void setLook(uint8_t n) { look(); s_look = n % LOOK_COUNT; s_lookMs = millis() | 1; }
 void songShown() { s_shownMs = millis() | 1; }
 static volatile uint32_t s_wantMs = 0;
-void songWanted() { s_wantMs = millis() | 1; }        // a Lua screen reads the song: any task
+void songWanted() { s_wantMs = millis() | 1; }
+long songWantedAgoMs() { const uint32_t w = s_wantMs; return w ? (long)(millis() - w) : -1; }        // a Lua screen reads the song: any task
 
 const uint16_t *songArt() { return s_song && s_art ? s_song->art : nullptr; }
 int songLines() { return s_lines; }

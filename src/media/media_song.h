@@ -29,6 +29,7 @@ const char *songLine(int i);          // to its own NUL
 int32_t songLineMs(int i);
 int32_t songMs();                     // where the song is now; a radio's from the moment its title came
 bool    songRough();                  // the times are a guess, or the start is
+long    songWantedAgoMs();            // -1: no Lua screen has asked; for the portal
 const char *songState();              // for the portal: idle asked got none
 bool    songLineCopy(int i, char *text, size_t cap, int32_t *ms);   // any task
 bool    songArtCopy(uint16_t *px);                                  // any task

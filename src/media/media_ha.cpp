@@ -727,7 +727,7 @@ void mediaStatusJson(JsonObject out) {
     for (uint8_t i = 0; fd.have && i < fd.n; i++) { JsonObject x = l.add<JsonObject>(); x["t"] = (const char *)fd.f[i].kind; x["n"] = (const char *)fd.f[i].name; }
   }
   JsonObject sg = out["song"].to<JsonObject>();
-  sg["state"] = songState(); sg["art"] = songArt() != nullptr; sg["lines"] = songLines(); sg["rough"] = songRough();
+  sg["state"] = songState(); sg["art"] = songArt() != nullptr; sg["lines"] = songLines(); sg["rough"] = songRough(); sg["screenAgoMs"] = songWantedAgoMs();
   out["refused"]    = s_refused;
   out["lastRefusal"] = (const char *)s_refusal;
   out["jsonPeak"]   = (uint32_t)s_jsonPeak;

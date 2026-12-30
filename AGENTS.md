@@ -637,8 +637,15 @@ journal `src/media/media_taste.cpp` keeps of what played and when, `auto` plays
 the habit of this hour; `taste` with `name` `clear` wipes it). Players of Music Assistant and speakers with Alice are found by the
 AppDaemon app by itself (`auto: true`, `tools/media/appdaemon`).
 
-A Lua screen does not reach this page's player, its words or its cover yet:
-`snd.song()` and `snd.radio()` see only what the panel itself plays.
+A Lua screen reaches all of it since 2.41.0 through the global `media`
+(`src/media/media_lua.cpp`): `media.now()` (the player, the title, the place in
+the song, how many lines of words, which is sung now, whether there is a cover),
+`media.line(i)`, `media.art(x, y [, size])`, `media.sources()`,
+`media.source(i)`, and with a hand at the knob `media.cmd()`, `media.volume()`,
+`media.play(i)`. Reading `media.now()` makes the panel fetch the words and the
+cover as the page does. Not on a computer: guard with `if media then`. Example:
+`docs/sdk_examples/media_now.lua`. `/api/media` also takes `{"find":"words"}`
+and `{"start":n}` and shows `found`: the catalogue without the agent.
 
 ### Everything else
 

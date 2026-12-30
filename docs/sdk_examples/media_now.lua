@@ -49,7 +49,7 @@ function draw()
   local r, g, b = 0, 190, 220
   if m.kind == "radio" then r, g, b = 255, 96, 0 end
   px.rect(0, 0, 128, 7, r, g, b, true)
-  px.text(2, 1, fit(m.src .. "  " .. m.player:upper(), 100, "pico"), 0, 0, 0, "pico")
+  px.text(2, 1, m.src .. "  " .. m.state:upper(), 0, 0, 0, "pico")      -- the small font has capitals only: no names in it
   px.text(left, 10, fit(m.title, 128 - left, "5x7"), 255, 255, 255, "5x7")
   px.text(left, 20, fit(m.artist, 128 - left, "5x7"), 120, 200, 255, "5x7")
 
