@@ -55,7 +55,7 @@ const char *levelWord(uint8_t level);
 class Auth {
  public:
   enum St : uint8_t { IDLE, WORKING, PROVED, FAILED };
-  void reset() { st_ = IDLE; alert_ = false; why_ = ""; }      // in place: this object is 6 KB, and no copy of it may stand on a stack
+  void reset() { st_ = IDLE; alert_ = false; why_ = ""; haveSecret_ = false; memset(secret_, 0, sizeof secret_); }      // the secret of a call ends with it;      // in place: this object is 6 KB, and no copy of it may stand on a stack
   void begin(bool caller, uint32_t dialled, const AuthConf &c, uint32_t now);
   void take(uint8_t type, const uint8_t *d, uint8_t n);
   void poll(itx::Session &s, uint32_t now);

@@ -74,7 +74,8 @@ enum Ring : uint8_t { R_NONE = 0, R_CALLING, R_INCOMING, R_TALKING };
 struct { uint8_t st; bool out, video, mic; uint32_t number, sinceMs, ringMs, noteMs; char name[kName], note[48]; } R;      // note: the longest of them is 20 Russian letters
 uint32_t s_callTo = 0; bool s_callVideo = false, s_talkOut = false;      // a call the owner asked for; the line carries one of ours
 int s_talkItem = 0;
-bool s_refused = false;                                       // this panel said no itself: that is not a missed call
+bool s_refused = false, s_hush = false;                       // s_hush: a call answered no without asking anybody (night, a suspect): no screen, no ring, no note on the screen
+void talkDrop(const char *note);                                       // this panel said no itself: that is not a missed call
 uint32_t s_drawnMs = 0;                                    // the screen TELEX was drawn then: what it shows needs no banner
 bool onScreen() { return s_drawnMs && millis() - s_drawnMs < 700; }
 const char *const kDir = "/telex", *const kConf = "/telex/conf.json", *const kTmp = "/telex/tmp";
@@ -381,7 +382,12 @@ void hearStart(bool weCalled) {
 #if defined(SOUND_ENABLED)
   { String why; if (!soundTalkOpen(why)) dbgLogf("[telex] the talk will not sound: %s\n", why.c_str()); }
 #endif
-  if (xTaskCreate(hearWork, "nkhear", 3072, nullptr, 3, nullptr)      /* it used 1.4 KB on twins */ != pdPASS) { H->run = false; H->gone = true; dbgLogf("[telex] no memory for the talk's task\n"); }
+  if (xTaskCreate(hearWork, "nkhear", 3072, nullptr, 3, nullptr)      /* it used 1.4 KB on twins */ != pdPASS) {
+    H->run = false; H->gone = true; dbgLogf("[telex] no memory for the talk's task\n");
+#if defined(SOUND_ENABLED)
+    soundTalkClose();                                        // or the voice's place in the sound stays taken
+#endif
+  }
 }
 void hearStop() {
 #if defined(SOUND_ENABLED)
@@ -435,7 +441,11 @@ void talkOver() {                                            // the line of a ta
   s_refused = false;
   hearStop(); senseTell(false);
   dbgLogf("[telex] a talk with %u is over: %s\n", (unsigned)R.number, R.note);
-  R.st = R_NONE; R.mic = false; R.noteMs = millis() | 1;
+  R.st = R_NONE; R.mic = false; R.noteMs = s_hush ? 0 : millis() | 1; s_hush = false;      // a hushed call leaves its telegram, not a word on the screen
+}
+void talkDrop(const char *note) {                            // a call that never had a line of its own
+  s_callTo = 0; s_talkOut = false; s_hush = false; R.st = R_NONE; R.mic = false;
+  strlcpy(R.note, note, sizeof R.note); R.noteMs = note[0] ? millis() | 1 : 0;
 }
 void talkWatch() {                                           // every pass while the line is open
   const telex::Talk t = K->talk();
@@ -449,12 +459,12 @@ void talkWatch() {                                           // every pass while
 #if defined(NIGHT_CLOCK_ENABLED)
     night = !quiet && nightHolds();                          // by night nothing rings and no screen changes: it is a missed call
 #endif
-    if (quiet || night) K->answer(false, nullptr, night);   // the one who calls by night reads why
+    if (quiet || night) { s_hush = true; K->answer(false, nullptr, night); }   // the one who calls by night reads why
   }
   if (t == telex::T_TALKING && R.st != R_TALKING) { R.st = R_TALKING; R.sinceMs = millis(); R.mic = false; s_talkItem = 0; hearStart(R.out); }
   if (R.st == R_TALKING && t == telex::T_TALKING) senseTell(true);
 #if defined(SOUND_ENABLED)
-  if (R.st == R_INCOMING && (!R.ringMs || millis() - R.ringMs > 3500)) { R.ringMs = millis() | 1; String why; soundSignal("welcome", SOUND_SCREEN, why); }
+  if (R.st == R_INCOMING && !s_hush && (!R.ringMs || millis() - R.ringMs > 3500)) { R.ringMs = millis() | 1; String why; soundSignal("welcome", SOUND_SCREEN, why); }
 #endif
 }
 void outDone() {
@@ -615,7 +625,7 @@ void talk() {
 }
 void offLine() {                                             // no network, or switched off
   unlisten();
-  s_callTo = 0;
+  if (s_callTo || (R.st == R_CALLING && !s_live)) talkDrop("НЕТ СВЯЗИ");      // a call that was only being made ends here, or it would hold the screen for ever
   if (s_connecting) { const int i = s_out; hang(); s_out = -1; if (i >= 0) { B[i].st = QUEUED; s_dueMs[i] = millis() + 3000; } }
   else if (s_live) { K->lineGone(); talk(); if (s_fd >= 0) hang(); }
 }
@@ -641,7 +651,7 @@ void telexLoop() {
     if (tried && millis() - tried < 5000) return;
     tried = millis() | 1;
     listenNow();
-    if (s_listen < 0) return;
+    if (s_listen < 0) { if (s_callTo) talkDrop("НЕТ СВЯЗИ"); return; }      // no line to call by
   }
   answerCall();
   if (s_connecting) return connected();
@@ -900,7 +910,7 @@ void coming() {                                             // letter by letter;
 
 bool telexVisited() { return C && C->on && C->number; }
 bool telexBusy() { return (s_live && K && (K->caller() || K->gotN() > 0)) || R.st != R_NONE; }
-bool telexCalls() { return R.st != R_NONE || s_callTo != 0; }
+bool telexCalls() { return (R.st != R_NONE && !s_hush) || s_callTo != 0; }
 int telexHz() { return s_live || R.st != R_NONE ? 20 : 8; }
 void telexRender() {
   display.setTextSize(1); display.setTextWrap(false);
@@ -952,7 +962,7 @@ void telexRender() {
 bool telexClick(bool entered) {
   if (!C) return false;
   if (R.st == R_INCOMING) { const telex::Media m = mediaOurs(); K->answer(true, &m); return true; }
-  if (R.st == R_CALLING) { s_callTo = 0; if (s_live) K->drop(); else if (s_connecting) { hang(); s_talkOut = false; R.st = R_NONE; } return true; }
+  if (R.st == R_CALLING || s_callTo) { if (s_live) { s_callTo = 0; K->drop(); } else { if (s_connecting && s_talkOut) hang(); talkDrop(""); } return true; }
   if (R.st == R_TALKING) { if (s_talkItem) K->drop(); else R.mic = !R.mic; return true; }
   uint8_t o[kBox];
   const int n = sorted(o);
@@ -1214,8 +1224,7 @@ void post() {
   }
   if (op == "hangup") {
     if (R.st == R_NONE && !s_callTo) return refuse(409, "разговора нет");
-    s_callTo = 0;
-    if (s_live) K->drop();
+    if (s_live) { s_callTo = 0; K->drop(); } else { if (s_connecting && s_talkOut) hang(); talkDrop(""); }
     return state();
   }
   if (op == "set") return opSet(d, number, isNumber);

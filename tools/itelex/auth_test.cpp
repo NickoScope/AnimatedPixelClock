@@ -96,6 +96,11 @@ int main(int, char **argv) {
   { Side s("s", root), b("b", root); Result r = call(s, &b, 10201); CHECK(r.end == DELIVERED && r.levelOfA == L_STRANGERS); }                    // a stranger's level is said
   { Side a("a", root), b("b", root); Result r = call(a, &b, 10201, false); CHECK(r.end == DELIVERED && !r.aProved && !r.bProved && r.text == "ПРИВЕТ"); }      // an old station of ours: as before
   { Side a("a", root), b("b", root); Result r = call(a, &b, 10201, true, false); CHECK(r.end == DELIVERED && !r.bProved && r.text == "ПРИВЕТ"); }
+  // ---- what is not a certificate must not bring the panel down: lines after the signature are nobody's word
+  { Who w; const char *key, *sig; size_t kn, body, sn;
+    const char *bad1 = "NKC1\nserial=1\nnumber=10201\nfrom=20260101\nuntil=20300101\nkey=QUJD\nsig=QUJD\nname=X\nlevel=family\n";
+    const char *bad2 = "NKC1\nserial=1\nnumber=10201\nname=X\nfrom=20260101\nuntil=20300101\nkey=QUJD\nsig=QUJD\nlevel=family\n";
+    CHECK(!certParse(bad1, strlen(bad1), w, key, kn, body, sig, sn)); CHECK(!certParse(bad2, strlen(bad2), w, key, kn, body, sig, sn)); }
   // ---- a subscriber whose key is P-256 (a telephone's Secure Enclave), its certificate signed by the same root
   { Side a("a", root), e("e", root);
     Result r = call(a, &e, 10601); CHECK(r.end == DELIVERED && r.aProved && r.bProved && !r.aAlert && !r.bAlert && r.text == "ПРИВЕТ");

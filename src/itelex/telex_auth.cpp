@@ -60,11 +60,12 @@ bool certParse(const char *t, size_t n, Who &w, const char *&key, size_t &keyN, 
   if (!sig || !key || !name || !level || sig < key) return false;
   body = (size_t)(sig - 4 - t);
   w.serial = number(t, body, "serial"); w.number = number(t, body, "number"); w.from = number(t, body, "from"); w.until = number(t, body, "until");
-  name = field(t, body, "name", l);
-  if (!w.serial || w.number < 100 || !w.from || !w.until || l >= sizeof w.name) return false;
+  name = field(t, body, "name", l);                    // inside what is signed, not after it: a line behind the signature is nobody's word
+  if (!name || !w.serial || w.number < 100 || !w.from || !w.until || l >= sizeof w.name) return false;
   memcpy(w.name, name, l); w.name[l] = 0;
-  char lv[12] = "";
+  char lv[12] = ""; size_t l2 = 0;
   level = field(t, body, "level", l);
+  if (!level || !field(t, body, "key", l2)) return false;
   if (l < sizeof lv) { memcpy(lv, level, l); lv[l] = 0; }
   w.level = levelOf(lv);
   return w.level != L_NONE;
@@ -73,7 +74,7 @@ bool certParse(const char *t, size_t n, Who &w, const char *&key, size_t &keyN, 
 void Auth::begin(bool caller, uint32_t dialled, const AuthConf &c, uint32_t now) {
   c_ = c; caller_ = caller; dialled_ = dialled; t0_ = now;
   st_ = WORKING; step_ = KEY_START;
-  alert_ = haveHello_ = haveProof_ = busy_ = haveSecret_ = false; why_ = "";
+  alert_ = haveHello_ = haveProof_ = busy_ = haveSecret_ = false; why_ = ""; memset(secret_, 0, sizeof secret_);
   outN_ = outAt_ = inN_ = helloN_ = proofN_ = sigN_ = 0;
   memset(&who_, 0, sizeof who_); memset(&mem_, 0, sizeof mem_);
   const char *k, *s; size_t kn, b, sn;

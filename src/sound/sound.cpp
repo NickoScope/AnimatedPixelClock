@@ -1410,8 +1410,8 @@ bool soundTalkOpen(String &why) {
   s->refs += 2;                                      // the audio task's, and the talk's own; the first is s_say's
   { std::lock_guard<std::mutex> g(s_lock); letGo(s_say); s_say = s; s_talk = s; }
   if (post({VOICE, s, 0, 0, {}})) return true;
-  { std::lock_guard<std::mutex> g(s_lock); s_talk = nullptr; }
-  drop(s); drop(s);                                  // the two nobody took; s_say's goes with the next speech
+  { std::lock_guard<std::mutex> g(s_lock); s_talk = nullptr; if (s_say == s) letGo(s_say); }      // or a voice that never ends would hold the speech's place
+  drop(s); drop(s);                                  // the two nobody took
   why = "звук занят";
   return false;
 }
