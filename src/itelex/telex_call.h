@@ -19,7 +19,7 @@
 namespace telex {
 const size_t kText = 1200, kName = 40, kOut = kText + kName + 24;               // bytes of a telegram; of a name
 const int    kShowPerS = 30;                          // letters a second on the screen
-enum End : uint8_t { NONE = 0, DELIVERED, NO_RECEIPT, OTHER, BUSY, LOST, UNPROVED, REFUSED, NO_ANSWER, TALKED };      // the caller's. OTHER: another number has answered; UNPROVED: one of ours that could not prove it
+enum End : uint8_t { NONE = 0, DELIVERED, NO_RECEIPT, OTHER, BUSY, LOST, UNPROVED, REFUSED, NO_ANSWER, TALKED, QUIET };      // the caller's. OTHER: another number has answered; UNPROVED: one of ours that could not prove it
 struct From { uint32_t number; char name[kName]; };
 // A talk instead of a telegram: a voice, and a picture if both have one. It is agreed on this line, between two that have proved
 // themselves; the sound and the pictures then go between their Sense modules (src/link/call_media.h), at these addresses.
@@ -44,7 +44,7 @@ class Call {
   void start(bool caller, uint32_t number, const char *answerback, const char *text, Write w, void *ctx, uint32_t now, const AuthConf *auth = nullptr, const Media *invite = nullptr);
   Talk talk() const { return talk_; }
   const Media &theirs() const { return theirs_; }
-  void answer(bool yes, const Media *ours);           // who is called, while it rings
+  void answer(bool yes, const Media *ours, bool quiet = false);      // quiet: no, and nobody was asked: it is night there (the caller reads QUIET)           // who is called, while it rings
   uint32_t talkedMs(uint32_t now) const { return talk_ == T_TALKING ? now - talkAt_ : 0; }
   void feed(const uint8_t *d, size_t n, uint32_t now) { s_.feed(d, n, now); }
   void poll(uint32_t now);
@@ -81,7 +81,7 @@ class Call {
   Write w_ = nullptr; void *ctx_ = nullptr;
   char back_[kName + 12];
   enum Phase : uint8_t { OPENING, PROVING, ASKING, ASKED, SENDING, SIGNING, INVITE };
-  Talk talk_ = T_NONE; Media ours_{}, theirs_{}; bool invite_ = false, sayInvite_ = false, sayAnswer_ = false, yes_ = false, rang_ = false, newTalk_ = false, haveEarly_ = false; uint8_t early_[11]; uint32_t talkAt_ = 0, aliveMs_ = 0;
+  Talk talk_ = T_NONE; Media ours_{}, theirs_{}; bool invite_ = false, sayInvite_ = false, sayAnswer_ = false, yes_ = false, quiet_ = false, rang_ = false, newTalk_ = false, haveEarly_ = false; uint8_t early_[11]; uint32_t talkAt_ = 0, aliveMs_ = 0;
   bool ours() const { return haveAuth_ && !strncmp(s_.peerId(), "nk02", 4); }
   Auth auth_; AuthConf conf_; bool haveAuth_ = false, authOn_ = false;
   int answer(uint32_t now);

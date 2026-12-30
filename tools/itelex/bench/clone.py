@@ -19,9 +19,9 @@ for p in (8181,8281,8381):
     t=time.time()
     while time.time()-t<240:
         d=c(p,tries=3)
-        if 'auth' in d and d.get('listens'): break
+        if 'auth' in d and d.get('listens') and d.get('proof')==2: break      # proof: a twin that started anew may have gone back to an older build
         time.sleep(4)
-    print(p,'version',info(p).get('version'),'ready' if 'auth' in d else 'NOT READY','papers',d.get('auth',{}).get('on'),flush=True)
+    print(p,'version',info(p).get('version'),'ready' if 'auth' in d and d.get('proof')==2 else 'NOT READY (an older build runs)','papers',d.get('auth',{}).get('on'),flush=True)
 for p,w in ((8181,'a'),(8281,'b'),(8381,'b')):
     if not c(p)['auth']['on']:
         r=c(p,{'op':'papers','pin':PIN,'root':open(CA+'ca/root.pub').read().strip(),'cert':open(CA+w+'.nkc').read(),'key':open(CA+w+'/device.key').read()}); print(p,'papers:',r.get('said') or r.get('error'),flush=True)

@@ -106,7 +106,7 @@ size_t tidy(char *s) {
 
 void Call::start(bool caller, uint32_t number, const char *answerback, const char *text, Write w, void *ctx, uint32_t now, const AuthConf *auth, const Media *invite) {
   haveAuth_ = auth && auth->cert && auth->root; authOn_ = false; auth_.reset();
-  talk_ = T_NONE; haveEarly_ = rang_ = newTalk_ = false; invite_ = caller && invite; sayInvite_ = sayAnswer_ = yes_ = false; memset(&theirs_, 0, sizeof theirs_);
+  talk_ = T_NONE; haveEarly_ = rang_ = newTalk_ = false; invite_ = caller && invite; sayInvite_ = sayAnswer_ = yes_ = quiet_ = false; memset(&theirs_, 0, sizeof theirs_);
   if (invite) ours_ = *invite;
   if (haveAuth_) conf_ = *auth;
   w_ = w; ctx_ = ctx; caller_ = caller; number_ = number;
@@ -173,14 +173,14 @@ void Call::ext(uint8_t type, const uint8_t *d, uint8_t n) {
     if (auth_.peer().level < L_FRIENDS || auth_.alert()) { yes_ = false; sayAnswer_ = true; talk_ = T_OVER; }       // a stranger may write, not call
     else { talk_ = T_RINGING; rang_ = true; }
   } else if (type == kAnswer && n == 7 && caller_ && invite_ && (talk_ == T_INVITING || talk_ == T_NONE)) {      // a refusal may come at once
-    if (!d[0]) { end_ = REFUSED; s_.hangup("refused"); talk_ = T_OVER; return; }
+    if (d[0] != 1) { end_ = d[0] == 2 ? QUIET : REFUSED; s_.hangup("refused"); talk_ = T_OVER; return; }
     memcpy(theirs_.ip, d + 1, 4); theirs_.port = (uint16_t)(d[5] | d[6] << 8); theirs_.session = ours_.session; theirs_.video = ours_.video;
     talk_ = T_TALKING; newTalk_ = true;
   }
 }
-void Call::answer(bool yes, const Media *ours) {
+void Call::answer(bool yes, const Media *ours, bool quiet) {
   if (talk_ != T_RINGING) return;
-  yes_ = yes && ours; sayAnswer_ = true;
+  yes_ = yes && ours; quiet_ = !yes_ && quiet; sayAnswer_ = true;
   if (yes_) { ours_ = *ours; talk_ = T_TALKING; newTalk_ = true; } else talk_ = T_OVER;
 }
 // What a talk needs of the line: the words that wait to go, a sign of life, the end.
@@ -193,7 +193,7 @@ void Call::talking(uint32_t now) {
     if (s_.sendExt(kInvite, p, sizeof p)) { sayInvite_ = false; at_ = aliveMs_ = now; }
   }
   if (sayAnswer_) {
-    uint8_t p[7] = {(uint8_t)yes_}; memcpy(p + 1, ours_.ip, 4); p[5] = (uint8_t)ours_.port; p[6] = (uint8_t)(ours_.port >> 8);
+    uint8_t p[7] = {(uint8_t)(yes_ ? 1 : quiet_ ? 2 : 0)}; memcpy(p + 1, ours_.ip, 4); p[5] = (uint8_t)ours_.port; p[6] = (uint8_t)(ours_.port >> 8);
     if (s_.sendExt(kAnswer, p, sizeof p)) { sayAnswer_ = false; if (!yes_) s_.hangup("refused"); }
   }
   if (talk_ == T_RINGING && now - at_ > kRingMs) answer(false, nullptr);      // nobody came to the panel

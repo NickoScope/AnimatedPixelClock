@@ -28,8 +28,10 @@ struct Crypto {
   virtual void verifyStart(const char *keyB64, size_t keyN, const uint8_t *msg, size_t n, const uint8_t *sig, size_t sigN) = 0;
   virtual void signStart(const uint8_t *msg, size_t n) = 0;                 // with the panel's own key
   virtual int  done(uint8_t *sig, size_t *sigN) = 0;                        // 0 still working, 1 yes, -1 no
-  virtual bool ephemeral(uint8_t pub[32]) = 0;                              // a key for one call (X25519, RFC 7748); the secret half stays inside
-  virtual bool agree(const uint8_t theirs[32], uint8_t out[32]) = 0;        // with the last ephemeral(): what both sides get the same
+  // A key for one call (X25519, RFC 7748): its secret half and the half to show. Then what both sides get the same from
+  // our secret half and their shown one. Both end in done(), like the rest; the buffers are the caller's and must stay.
+  virtual void ephemeralStart(uint8_t secret[32], uint8_t pub[32]) = 0;
+  virtual void agreeStart(const uint8_t secret[32], const uint8_t theirs[32], uint8_t out[32]) = 0;
   virtual ~Crypto() {}
 };
 struct Memory {                                                             // of the calls with each number
@@ -63,7 +65,7 @@ class Auth {
   const char *why() const { return why_; }
   bool secret(uint8_t out[32]) const { if (st_ != PROVED || !haveSecret_) return false; memcpy(out, secret_, 32); return true; }      // of this call only
  private:
-  enum Step : uint8_t { HELLO_OUT, HELLO_IN, CERT, HELLO_BACK, SIGN, PROOF_OUT, PROOF_IN, PROOF, END };
+  enum Step : uint8_t { KEY_START, KEY, AGREE, HELLO_OUT, HELLO_IN, CERT, HELLO_BACK, SIGN, PROOF_OUT, PROOF_IN, PROOF, END };
   void fail(const char *why) { st_ = FAILED; why_ = why; }
   void say(uint8_t kind, const uint8_t *p, size_t n);
   void hello();
@@ -76,7 +78,7 @@ class Auth {
   uint32_t dialled_ = 0, t0_ = 0, peerCounter_ = 0;
   Who who_{}, me_{};
   PeerState mem_{};
-  uint8_t nonce_[16], peerNonce_[16], peerChain_[8], peerPrev_[8], eph_[32], peerEph_[32], secret_[32];
+  uint8_t nonce_[16], peerNonce_[16], peerChain_[8], peerPrev_[8], eph_[32], ephSecret_[32], peerEph_[32], secret_[32], z_[68];
   const char *peerKey_ = nullptr; size_t peerKeyN_ = 0;
   uint8_t out_[kCertMost + 240]; size_t outN_ = 0, outAt_ = 0; uint8_t outKind_ = 0;
   uint8_t in_[kCertMost + 240]; size_t inN_ = 0;

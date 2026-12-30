@@ -30,12 +30,15 @@ struct Ssl : Crypto {
     EVP_MD_CTX_free(c);
   }
   int done(uint8_t *s, size_t *sn) override { if (r == 1 && s) { memcpy(s, sig, n); *sn = n; } return r; }
-  EVP_PKEY *eph = nullptr;
-  bool ephemeral(uint8_t pub[32]) override { EVP_PKEY_free(eph); eph = EVP_PKEY_Q_keygen(nullptr, nullptr, "X25519"); size_t k = 32; return eph && EVP_PKEY_get_raw_public_key(eph, pub, &k) == 1; }
-  bool agree(const uint8_t theirs[32], uint8_t out[32]) override {
-    EVP_PKEY *p = EVP_PKEY_new_raw_public_key(EVP_PKEY_X25519, nullptr, theirs, 32); EVP_PKEY_CTX *c = EVP_PKEY_CTX_new(eph, nullptr); size_t k = 32;
-    const bool ok = p && c && EVP_PKEY_derive_init(c) == 1 && EVP_PKEY_derive_set_peer(c, p) == 1 && EVP_PKEY_derive(c, out, &k) == 1;
-    EVP_PKEY_CTX_free(c); EVP_PKEY_free(p); return ok;
+  void ephemeralStart(uint8_t secret[32], uint8_t pub[32]) override {
+    EVP_PKEY *e = EVP_PKEY_Q_keygen(nullptr, nullptr, "X25519"); size_t k = 32, m = 32;
+    r = e && EVP_PKEY_get_raw_private_key(e, secret, &k) == 1 && EVP_PKEY_get_raw_public_key(e, pub, &m) == 1 ? 1 : -1; EVP_PKEY_free(e);
+  }
+  void agreeStart(const uint8_t secret[32], const uint8_t theirs[32], uint8_t out[32]) override {
+    EVP_PKEY *e = EVP_PKEY_new_raw_private_key(EVP_PKEY_X25519, nullptr, secret, 32), *p = EVP_PKEY_new_raw_public_key(EVP_PKEY_X25519, nullptr, theirs, 32);
+    EVP_PKEY_CTX *c = EVP_PKEY_CTX_new(e, nullptr); size_t k = 32;
+    r = e && p && c && EVP_PKEY_derive_init(c) == 1 && EVP_PKEY_derive_set_peer(c, p) == 1 && EVP_PKEY_derive(c, out, &k) == 1 ? 1 : -1;
+    EVP_PKEY_CTX_free(c); EVP_PKEY_free(p); EVP_PKEY_free(e);
   }
 };
 struct Mem : Memory { std::map<uint32_t, PeerState> m; bool load(uint32_t n, PeerState &s) override { if (!m.count(n)) { s = PeerState(); return false; } s = m[n]; return true; } void save(uint32_t n, const PeerState &s) override { m[n] = s; } };
@@ -94,7 +97,7 @@ int main(int, char **argv) {
   { Side a("a", root), b("b", root); Result r = call(a, &b, 10201, false); CHECK(r.end == DELIVERED && !r.aProved && !r.bProved && r.text == "ПРИВЕТ"); }      // an old station of ours: as before
   { Side a("a", root), b("b", root); Result r = call(a, &b, 10201, true, false); CHECK(r.end == DELIVERED && !r.bProved && r.text == "ПРИВЕТ"); }
   // ---- a talk: invite, ring, answer, the end
-  for (int scene = 0; scene < 6; scene++) {
+  for (int scene = 0; scene < 7; scene++) {
     Side a(scene == 3 ? "s" : "a", root), b("b", root); Call *x = new Call, *y = new Call; Pipe ab, ba; uint32_t now = 1000;
     AuthConf ca = a.conf(), cb = b.conf(); const Media mine = {{10, 0, 0, 1}, 4000, 0xABCD1234, true}, his = {{10, 0, 0, 2}, 4002, 0, false};
     x->start(true, 10201, scene == 3 ? "10901 ГОСТЬ" : "10101 КУХНЯ", nullptr, put, &ab, now, scene == 4 ? nullptr : &ca, &mine); y->start(false, 0, "10201 СЫН", nullptr, put, &ba, now, &cb);
@@ -106,7 +109,7 @@ int main(int, char **argv) {
       x->poll(now); y->poll(now);
       if (y->talk() == T_RINGING && !rang) { rang = true; rangAt = now; CHECK(y->theirs().video && y->theirs().port == 4000 && y->theirs().session == 0xABCD1234 && y->theirs().ip[3] == 1); }
       if (rang && now - rangAt == 3000 && scene == 0) y->answer(true, &his);
-      if (rang && now - rangAt == (scene == 1 ? 3000u : 0u) && (scene == 1 || scene == 5)) y->answer(false, nullptr);      // scene 5: refused in the same moment
+      if (rang && now - rangAt == (scene == 1 ? 3000u : 0u) && (scene == 1 || scene >= 5)) y->answer(false, nullptr, scene == 6);      // scene 5: refused in the same moment
       if (x->talk() == T_TALKING && y->talk() == T_TALKING && !bothTalked) { bothTalked = true; CHECK(x->theirs().port == 4002 && x->theirs().ip[3] == 2 && x->theirs().session == 0xABCD1234); 
         uint8_t k1[32], k2[32]; static uint8_t before[32];                      // one key on both sides, another one for every call
         CHECK(x->mediaKey(k1) && y->mediaKey(k2) && !memcmp(k1, k2, 32)); CHECK(memcmp(k1, before, 32)); memcpy(before, k1, 32); }
@@ -115,6 +118,7 @@ int main(int, char **argv) {
     if (scene == 0) { CHECK(rang && bothTalked && x->end() == TALKED && y->talk() == T_OVER && x->talk() == T_OVER); CHECK(y->gotN() == 0); }
     if (scene == 1 || scene == 5) { CHECK(rang && !bothTalked && x->end() == REFUSED); }
     if (scene == 2) { CHECK(rang && !bothTalked && (x->end() == REFUSED || x->end() == NO_ANSWER) && now - rangAt >= 40000 && now - rangAt < 47000); }      // nobody came: it stops ringing by itself
+    if (scene == 6) { CHECK(rang && !bothTalked && x->end() == QUIET); }      // it is night there: said so, not as a refusal
     if (scene == 3) { CHECK(!rang && x->end() == REFUSED); }                    // a stranger may write, not call
     if (scene == 4) { CHECK(!rang && x->end() == UNPROVED); }                   // one without papers cannot call at all
     delete x; delete y;

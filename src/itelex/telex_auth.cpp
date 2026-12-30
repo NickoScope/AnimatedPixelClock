@@ -69,14 +69,13 @@ bool certParse(const char *t, size_t n, Who &w, const char *&key, size_t &keyN, 
 
 void Auth::begin(bool caller, uint32_t dialled, const AuthConf &c, uint32_t now) {
   c_ = c; caller_ = caller; dialled_ = dialled; t0_ = now;
-  st_ = WORKING; step_ = caller ? HELLO_OUT : HELLO_IN;
+  st_ = WORKING; step_ = KEY_START;
   alert_ = haveHello_ = haveProof_ = busy_ = haveSecret_ = false; why_ = "";
   outN_ = outAt_ = inN_ = helloN_ = proofN_ = sigN_ = 0;
   memset(&who_, 0, sizeof who_); memset(&mem_, 0, sizeof mem_);
   const char *k, *s; size_t kn, b, sn;
   if (!c.cert || !c.root || !c.crypto || !c.memory || !certParse(c.cert, strlen(c.cert), me_, k, kn, b, s, sn)) return fail("no certificate here");
   c_.crypto->random(nonce_, sizeof nonce_);
-  if (!c_.crypto->ephemeral(eph_)) return fail("no key for this call");
 }
 
 void Auth::say(uint8_t kind, const uint8_t *p, size_t n) {
@@ -130,13 +129,10 @@ void Auth::finish() {                                  // both have proved thems
     memcpy(s.chain, h, 8); s.counter = peerCounter_; s.has = true;
     c_.memory->save(who_.number, s);
   }
-  uint8_t z[32 + 4 + 32];                              // the secret of this call: from the two keys, tied to the two random numbers
-  memcpy(z, "NKS1", 4);
-  if (c_.crypto->agree(peerEph_, z + 4)) {
-    memcpy(z + 36, caller_ ? nonce_ : peerNonce_, 16); memcpy(z + 52, caller_ ? peerNonce_ : nonce_, 16);
-    c_.crypto->sha256(z, sizeof z, secret_); haveSecret_ = true;
-  }
-  memset(z, 0, sizeof z);
+  memcpy(z_, "NKS1", 4);                               // the secret of this call: from the two keys (z_ + 4, by now), tied to the two random numbers
+  memcpy(z_ + 36, caller_ ? nonce_ : peerNonce_, 16); memcpy(z_ + 52, caller_ ? peerNonce_ : nonce_, 16);
+  c_.crypto->sha256(z_, sizeof z_, secret_); haveSecret_ = true;
+  memset(z_, 0, sizeof z_); memset(ephSecret_, 0, sizeof ephSecret_);
   st_ = PROVED; step_ = END;
 }
 
@@ -152,6 +148,16 @@ void Auth::poll(itx::Session &s, uint32_t now) {
   if (outN_ && outAt_ >= outN_) { if (!s.sendExt(kEnd, &outKind_, 1)) return; outN_ = outAt_ = 0; }
   if (outN_) return;
   switch (step_) {
+    case KEY_START:
+      if (!c_.crypto->done(nullptr, nullptr)) break;      // the work of a call that broke off a moment ago is not over: it writes into these same buffers
+      c_.crypto->ephemeralStart(ephSecret_, eph_); step_ = KEY;
+      break;
+    case KEY: {
+      const int r = c_.crypto->done(nullptr, nullptr);
+      if (r < 0) return fail("no key for this call");
+      if (r) step_ = caller_ ? HELLO_OUT : HELLO_IN;
+      break;
+    }
     case HELLO_OUT: hello(); step_ = HELLO_IN; break;
     case HELLO_IN: {
       if (!haveHello_) break;
@@ -204,6 +210,12 @@ void Auth::poll(itx::Session &s, uint32_t now) {
     case PROOF: {
       const int r = c_.crypto->done(nullptr, nullptr);
       if (r < 0) return fail("it does not hold the key of its certificate");
+      if (r) { c_.crypto->agreeStart(ephSecret_, peerEph_, z_ + 4); step_ = AGREE; }
+      break;
+    }
+    case AGREE: {
+      const int r = c_.crypto->done(nullptr, nullptr);
+      if (r < 0) return fail("no secret for this call");
       if (r) finish();
       break;
     }

@@ -8,6 +8,7 @@
 #include <mbedtls/base64.h>
 #include <mbedtls/ecdh.h>
 #include <mbedtls/ecp.h>
+#include <mbedtls/gcm.h>
 #include <mbedtls/pk.h>
 #include <mbedtls/sha256.h>
 #include "../debug/dbg_log.h"
@@ -28,36 +29,7 @@ bool verify(const char *b64, size_t bn, const uint8_t *msg, size_t n, const uint
   heap_caps_free(der);
   return ok;
 }
-struct Job {
-  std::atomic<int> state{1};                         // 0 working, 1 yes, -1 no; nothing asked yet reads as done
-  bool sign = false;
-  const char *key = nullptr; size_t keyN = 0;
-  const uint8_t *msg = nullptr, *sig = nullptr; size_t n = 0, sigN = 0;
-  uint8_t out[telex::kSigMost]; size_t outN = 0;
-} J;
-void work(void *) {
-  const uint32_t t0 = millis();
-  bool ok = false;
-  if (!J.sign) ok = verify(J.key, J.keyN, J.msg, J.n, J.sig, J.sigN);
-  else if (s_pem) {
-    mbedtls_pk_context pk;
-    mbedtls_pk_init(&pk);
-    uint8_t h[32];
-    sha(J.msg, J.n, h);
-    J.outN = 0;
-    ok = !mbedtls_pk_parse_key(&pk, (const uint8_t *)s_pem, strlen(s_pem) + 1, nullptr, 0) && !mbedtls_pk_sign(&pk, MBEDTLS_MD_SHA256, h, 32, J.out, &J.outN, rng, nullptr);
-    mbedtls_pk_free(&pk);
-  }
-  dbgLogf("[telex] %s: %s, %u ms, stack left %u\n", J.sign ? "signed" : "checked", ok ? "yes" : "no", (unsigned)(millis() - t0), (unsigned)uxTaskGetStackHighWaterMark(nullptr));
-  J.state = ok ? 1 : -1;
-  vTaskDelete(nullptr);
-}
-void start() {
-  J.state = 0;
-  if (xTaskCreate(work, "telexsig", 4608, nullptr, 1, nullptr) != pdPASS) { dbgLogf("[telex] no memory for the signing task\n"); J.state = -1; }
-}
-// A key for one call: X25519 (RFC 7748). The numbers travel low byte first; the secret half lives in s_eph until the next call.
-uint8_t s_eph[32];
+// A key for one call: X25519 (RFC 7748). The numbers travel low byte first.
 bool x25519(const uint8_t *scalar, const uint8_t *theirs, uint8_t out[32]) {      // theirs null: the public half of scalar
   mbedtls_ecp_group g; mbedtls_ecp_point q, r; mbedtls_mpi d, z;
   mbedtls_ecp_group_init(&g); mbedtls_ecp_point_init(&q); mbedtls_ecp_point_init(&r); mbedtls_mpi_init(&d); mbedtls_mpi_init(&z);
@@ -78,25 +50,50 @@ bool asRfc7748() {                                   // section 6.1 of it: Alice
   a[0] &= 248; a[31] &= 127; a[31] |= 64;
   return x25519(a, nullptr, got) && !memcmp(got, A, 32) && x25519(a, B, got) && !memcmp(got, K, 32);
 }
-struct Chip : telex::Crypto {
-  bool ephemeral(uint8_t pub[32]) override {
+struct Job {
+  std::atomic<int> state{1};                         // 0 working, 1 yes, -1 no; nothing asked yet reads as done
+  bool sign = false;
+  uint8_t kind = 0;                                  // 0 verify, 1 sign, 2 a key for a call, 3 the secret of a call
+  uint8_t *a = nullptr, *o = nullptr; const uint8_t *b = nullptr;
+  const char *key = nullptr; size_t keyN = 0;
+  const uint8_t *msg = nullptr, *sig = nullptr; size_t n = 0, sigN = 0;
+  uint8_t out[telex::kSigMost]; size_t outN = 0;
+} J;
+void work(void *) {
+  const uint32_t t0 = millis();
+  bool ok = false;
+  static const uint8_t none[32] = {0};
+  if (J.kind == 2) {
     static int8_t right = 0;                         // once after a start: does this board reckon as the standard says
     if (!right) { right = asRfc7748() ? 1 : -1; dbgLogf("[telex] X25519 as RFC 7748 says: %s\n", right > 0 ? "yes" : "NO"); }
-    if (right < 0) return false;
-    const uint32_t t0 = millis();
-    esp_fill_random(s_eph, 32); s_eph[0] &= 248; s_eph[31] &= 127; s_eph[31] |= 64;
-    const bool ok = x25519(s_eph, nullptr, pub);
-    dbgLogf("[telex] a key for this call: %s, %u ms\n", ok ? "yes" : "no", (unsigned)(millis() - t0));
-    return ok;
+    esp_fill_random(J.a, 32); J.a[0] &= 248; J.a[31] &= 127; J.a[31] |= 64;
+    ok = right > 0 && x25519(J.a, nullptr, J.o);
+  } else if (J.kind == 3) ok = x25519(J.a, J.b, J.o) && memcmp(J.o, none, 32);      // all zeros: a key chosen to give everybody the same secret
+  else if (!J.sign) ok = verify(J.key, J.keyN, J.msg, J.n, J.sig, J.sigN);
+  else if (s_pem) {
+    mbedtls_pk_context pk;
+    mbedtls_pk_init(&pk);
+    uint8_t h[32];
+    sha(J.msg, J.n, h);
+    J.outN = 0;
+    ok = !mbedtls_pk_parse_key(&pk, (const uint8_t *)s_pem, strlen(s_pem) + 1, nullptr, 0) && !mbedtls_pk_sign(&pk, MBEDTLS_MD_SHA256, h, 32, J.out, &J.outN, rng, nullptr);
+    mbedtls_pk_free(&pk);
   }
-  bool agree(const uint8_t theirs[32], uint8_t out[32]) override {
-    static const uint8_t none[32] = {0};
-    return x25519(s_eph, theirs, out) && memcmp(out, none, 32);                   // all zeros: a key chosen to give everybody the same secret
-  }
+  dbgLogf("[telex] %s: %s, %u ms, stack left %u\n", J.kind == 2 ? "a key for this call" : J.kind == 3 ? "the secret of this call" : J.sign ? "signed" : "checked", ok ? "yes" : "no", (unsigned)(millis() - t0), (unsigned)uxTaskGetStackHighWaterMark(nullptr));
+  J.state = ok ? 1 : -1;
+  vTaskDelete(nullptr);
+}
+void start() {
+  J.state = 0;
+  if (xTaskCreate(work, "telexsig", 4608, nullptr, 1, nullptr) != pdPASS) { dbgLogf("[telex] no memory for the signing task\n"); J.state = -1; }
+}
+struct Chip : telex::Crypto {
+  void ephemeralStart(uint8_t secret[32], uint8_t pub[32]) override { J.kind = 2; J.a = secret; J.o = pub; start(); }
+  void agreeStart(const uint8_t secret[32], const uint8_t theirs[32], uint8_t out[32]) override { J.kind = 3; J.a = (uint8_t *)secret; J.b = theirs; J.o = out; start(); }
   void random(uint8_t *to, size_t n) override { esp_fill_random(to, n); }
   void sha256(const uint8_t *p, size_t n, uint8_t out[32]) override { sha(p, n, out); }
-  void verifyStart(const char *k, size_t kn, const uint8_t *msg, size_t n, const uint8_t *sig, size_t sn) override { J.sign = false; J.key = k; J.keyN = kn; J.msg = msg; J.n = n; J.sig = sig; J.sigN = sn; start(); }
-  void signStart(const uint8_t *msg, size_t n) override { J.sign = true; J.msg = msg; J.n = n; start(); }
+  void verifyStart(const char *k, size_t kn, const uint8_t *msg, size_t n, const uint8_t *sig, size_t sn) override { J.kind = 0; J.sign = false; J.key = k; J.keyN = kn; J.msg = msg; J.n = n; J.sig = sig; J.sigN = sn; start(); }
+  void signStart(const uint8_t *msg, size_t n) override { J.kind = 1; J.sign = true; J.msg = msg; J.n = n; start(); }
   int done(uint8_t *sig, size_t *sn) override {
     const int r = J.state;
     if (r == 1 && sig && J.sign) { if (*sn < J.outN) return -1; memcpy(sig, J.out, J.outN); *sn = J.outN; }
@@ -106,6 +103,20 @@ struct Chip : telex::Crypto {
 }  // namespace
 telex::Crypto *telexCrypto() { return &s_chip; }
 void telexCryptoKey(const char *pem) { s_pem = pem; }
+void *telexGcmOpen(const uint8_t key[32]) {
+  mbedtls_gcm_context *g = (mbedtls_gcm_context *)malloc(sizeof(mbedtls_gcm_context));
+  if (!g) return nullptr;
+  mbedtls_gcm_init(g);
+  if (mbedtls_gcm_setkey(g, MBEDTLS_CIPHER_ID_AES, key, 256)) { mbedtls_gcm_free(g); free(g); return nullptr; }
+  return g;
+}
+void telexGcmClose(void *ctx) { if (ctx) { mbedtls_gcm_free((mbedtls_gcm_context *)ctx); free(ctx); } }
+bool telexGcm(void *ctx, bool seal, const uint8_t *, const uint8_t nonce[12], const uint8_t *aad, size_t aadN, uint8_t *data, size_t n, uint8_t tag[16]) {
+  mbedtls_gcm_context *g = (mbedtls_gcm_context *)ctx;
+  if (!g) return false;
+  if (seal) return !mbedtls_gcm_crypt_and_tag(g, MBEDTLS_GCM_ENCRYPT, n, nonce, 12, aad, aadN, data, data, 16, tag);
+  return !mbedtls_gcm_auth_decrypt(g, n, nonce, 12, aad, aadN, tag, 16, data, data);
+}
 bool telexVerifyNow(const char *k, const uint8_t *msg, size_t n, const uint8_t *sig, size_t sn) { return verify(k, strlen(k), msg, n, sig, sn); }
 bool telexKeyPublic(const char *pem, char *b64, size_t cap) {
   mbedtls_pk_context pk;

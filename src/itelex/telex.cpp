@@ -15,6 +15,12 @@
 #include "telex_call.h"
 #include "telex_crypto.h"
 #include "telex_page.h"
+#include "../link/call_media.h"
+#include <atomic>
+#if defined(XIAO_LINK_ENABLED)
+#include "../link/link.h"
+#include "../link/link_proto.h"
+#endif
 #include "../config/config.h"
 #include "../config/settings.h"
 #include "../debug/dbg_log.h"
@@ -312,22 +318,77 @@ void later(int i, telex::End why) {                          // it did not go: a
   else { t.st = QUEUED; s_dueMs[i] = millis() + kWaitS[t.tries - 1] * 1000 + esp_random() % 4000; }      // two that call each other at once do not go on so
   keep(i);
 }
-telex::Media mediaOurs() {
+// ---- what comes in a talk: the other side's voice and pictures, by UDP, sealed. Here the panel itself listens (it has the
+// loudspeaker and the screen); its Sense sends (it has the microphone and the camera). A task of its own, while a talk lasts:
+// the loop is too uneven for sound. Not yet: the loudspeaker and the picture on the screen; the task counts what it could play.
+const uint16_t kHearPort = 4211;
+struct Hear {
+  std::atomic<bool> run{false}, gone{true};
+  std::atomic<uint32_t> heard{0}, filled{0}, pictures{0}, closed{0}, packets{0}, voiced{0};      // voiced: packets of voice taken; heard: frames played in their time
+  uint8_t key[32]; bool sealed = false, fromCaller = false;
+  nkcall::VoiceIn voice; nkcall::VideoIn pic;
+} *H = nullptr;
+void hearWork(void *) {
+  static uint8_t pk[nkcall::kMostPacket];                    // one talk at a time
+  static int16_t pcm[nkcall::kFrame];
+  void *g = H->sealed ? telexGcmOpen(H->key) : nullptr;
+  const int fd = lwip_socket(AF_INET, SOCK_DGRAM, 0);
+  sockaddr_in a = {}; a.sin_family = AF_INET; a.sin_port = htons(kHearPort); a.sin_addr.s_addr = htonl(INADDR_ANY);
+  timeval tv = {0, 10000};
+  bool ok = fd >= 0 && g && !lwip_bind(fd, (sockaddr *)&a, sizeof a) && !lwip_setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
+  if (!ok) dbgLogf("[telex] the talk cannot listen: %s\n", !g ? "no key for it" : "no socket");
+  uint32_t next = millis();
+  while (ok && H->run) {
+    const int n = lwip_recv(fd, pk, sizeof pk, 0);
+    if (n > 0) {
+      H->packets++;
+      const size_t m = nkcall::unseal(telexGcm, g, H->key, H->fromCaller, pk, (size_t)n);      // an open packet is not taken: every talk is sealed
+      nkcall::Head h;
+      if (!m || !nkcall::headGet(pk, m, h)) H->closed++;
+      else if (h.type == nkcall::VOICE && m == nkcall::kHead + nkcall::kVoiceBytes) { if (H->voice.put(h.seq, pk + nkcall::kHead)) H->voiced++; }
+      else if (h.type == nkcall::VIDEO) { const uint32_t was = H->pic.shown(); H->pic.put(pk + nkcall::kHead, m - nkcall::kHead); if (H->pic.shown() != was) H->pictures++; }
+    }
+    for (int i = 0; i < 12 && (int32_t)(millis() - next) >= 0; i++, next += 20) { if (H->voice.take(pcm)) H->heard++; H->filled = H->voice.lost(); }      // to the loudspeaker, when it has a way in
+  }
+  if (fd >= 0) lwip_close(fd);
+  telexGcmClose(g);
+  H->gone = true;
+  vTaskDelete(nullptr);
+}
+void hearStart(bool weCalled) {
+  if (!H) { void *p = heap_caps_malloc(sizeof(Hear), MALLOC_CAP_SPIRAM); if (!p) return; H = new (p) Hear(); }
+  if (!H->gone) return;
+  H->heard = H->filled = H->pictures = H->closed = H->packets = H->voiced = 0; H->voice.reset(); new (&H->pic) nkcall::VideoIn();      // in place: it is 12 KB
+  H->sealed = K->mediaKey(H->key); H->fromCaller = !weCalled;      // what comes was sealed by the other side
+  H->run = true; H->gone = false;
+  if (xTaskCreate(hearWork, "nkhear", 4096, nullptr, 3, nullptr) != pdPASS) { H->run = false; H->gone = true; dbgLogf("[telex] no memory for the talk's task\n"); }
+}
+void hearStop() { if (H && H->run) { H->run = false; memset(H->key, 0, sizeof H->key); dbgLogf("[telex] the talk took %u packets of voice and played %u frames, %u pictures; %u packets, %u not opened\n", (unsigned)H->voiced, (unsigned)H->heard, (unsigned)H->pictures, (unsigned)H->packets, (unsigned)H->closed); } }
+bool micThere() {                                            // the microphone is the Sense's
+#if defined(XIAO_LINK_ENABLED)
+  return linkCan(lnk::CAN_MIC);
+#else
+  return false;
+#endif
+}
+telex::Media mediaOurs() {                                   // where the other side is to send: here, unless the owner set another place
   telex::Media m = {};
   IPAddress ip;
-  if (ip.fromString(C->mediaHost)) for (int i = 0; i < 4; i++) m.ip[i] = ip[i];
-  m.port = C->mediaPort; m.session = esp_random(); m.video = s_callVideo;
+  if (!ip.fromString(C->mediaHost)) ip = WiFi.localIP();
+  for (int i = 0; i < 4; i++) m.ip[i] = ip[i];
+  m.port = C->mediaPort ? C->mediaPort : kHearPort; m.session = esp_random(); m.video = s_callVideo;
   return m;
 }
 void keepNote(uint32_t number, const char *name, const char *text);
 void talkOver() {                                            // the line of a talk has closed: what is left of it
-  static const char *const W[] = {"", "", "", "ОТВЕТИЛ ДРУГОЙ НОМЕР", "ЗАНЯТО", "НЕТ СВЯЗИ", "НЕ ПОДТВЕРДИЛ СЕБЯ", "ОТКАЗ", "НЕТ ОТВЕТА", "РАЗГОВОР ОКОНЧЕН"};
+  static const char *const W[] = {"", "", "", "ОТВЕТИЛ ДРУГОЙ НОМЕР", "ЗАНЯТО", "НЕТ СВЯЗИ", "НЕ ПОДТВЕРДИЛ СЕБЯ", "ОТКАЗ", "НЕТ ОТВЕТА", "РАЗГОВОР ОКОНЧЕН", "НЕ БЕСПОКОИТЬ"};
   const bool out = s_talkOut; s_talkOut = false;
-  if (out) { strlcpy(R.note, W[K->end() <= telex::TALKED ? K->end() : 5], sizeof R.note); if (!R.note[0]) strlcpy(R.note, "НЕТ СВЯЗИ", sizeof R.note); }
+  if (out) { strlcpy(R.note, W[K->end() <= telex::QUIET ? K->end() : 5], sizeof R.note); if (!R.note[0]) strlcpy(R.note, "НЕТ СВЯЗИ", sizeof R.note); }
   else if (R.st == R_INCOMING && s_refused) strlcpy(R.note, "ОТКАЗ", sizeof R.note);
   else if (R.st == R_INCOMING) { strlcpy(R.note, "ПРОПУЩЕННЫЙ ВЫЗОВ", sizeof R.note); keepNote(R.number, R.name, "ПРОПУЩЕННЫЙ ВЫЗОВ"); }
   else strlcpy(R.note, "РАЗГОВОР ОКОНЧЕН", sizeof R.note);
   s_refused = false;
+  hearStop();
   dbgLogf("[telex] a talk with %u is over: %s\n", (unsigned)R.number, R.note);
   R.st = R_NONE; R.mic = false; R.noteMs = millis() | 1;
 }
@@ -339,13 +400,13 @@ void talkWatch() {                                           // every pass while
     const Entry *e = p ? entry(p->number) : nullptr;
     strlcpy(R.name, e ? e->name : p ? p->name : "", sizeof R.name);
     dbgLogf("[telex] %u calls\n", (unsigned)R.number);
-    bool quiet = suspect(R.number);
+    bool quiet = suspect(R.number), night = false;
 #if defined(NIGHT_CLOCK_ENABLED)
-    quiet = quiet || nightHolds();                           // by night nothing rings and no screen changes: it is a missed call
+    night = !quiet && nightHolds();                          // by night nothing rings and no screen changes: it is a missed call
 #endif
-    if (quiet) K->answer(false, nullptr);
+    if (quiet || night) K->answer(false, nullptr, night);   // the one who calls by night reads why
   }
-  if (t == telex::T_TALKING && R.st != R_TALKING) { R.st = R_TALKING; R.sinceMs = millis(); R.mic = false; s_talkItem = 0; }
+  if (t == telex::T_TALKING && R.st != R_TALKING) { R.st = R_TALKING; R.sinceMs = millis(); R.mic = false; s_talkItem = 0; hearStart(R.out); }
 #if defined(SOUND_ENABLED)
   if (R.st == R_INCOMING && (!R.ringMs || millis() - R.ringMs > 3500)) { R.ringMs = millis() | 1; String why; soundSignal("welcome", SOUND_SCREEN, why); }
 #endif
@@ -734,7 +795,8 @@ void drawTalk() {                                           // a talk has the sc
   }
   snprintf(t, sizeof t, "%02u:%02u", (unsigned)(s / 60), (unsigned)(s % 60));
   center(20, t, col(pal::kText));
-  center(32, !C->mediaPort ? "НЕТ МОДУЛЯ SENSE" : R.mic ? "ГОВОРИТЕ" : "СЛУШАЮ", col(!C->mediaPort ? pal::kBad : R.mic ? pal::kGood : pal::kAccent));
+  const bool noMic = R.mic && !micThere();                  // one can listen without a Sense, not talk
+  center(32, noMic ? "НЕТ МОДУЛЯ SENSE" : R.mic ? "ГОВОРИТЕ" : "СЛУШАЮ", col(noMic ? pal::kBad : R.mic ? pal::kGood : pal::kAccent));
   const char *const W[2] = {R.mic ? "СЛУШАТЬ" : "ГОВОРИТЬ", "ОТБОЙ"};
   int x = 20;
   for (int i = 0; i < 2; i++) { const int w = smallW(W[i]) + 5; if (i == s_talkItem) display.fillRect(x, 57, w, 7, col(pal::kTape)); small(x + 2, 58, W[i], i == s_talkItem ? 0 : dim()); x += w + 14; }
@@ -910,12 +972,13 @@ void state(const char *said = nullptr) {
   tk["st"] = RS[R.st]; tk["note"] = R.noteMs && millis() - R.noteMs < 6000 ? R.note : "";
   if (R.st) { tk["number"] = R.number; tk["name"] = R.name; tk["video"] = R.video; tk["out"] = R.out; tk["mic"] = R.mic; tk["secs"] = (millis() - R.sinceMs) / 1000; }
   if (R.st == R_TALKING && s_live) { const telex::Media &m = K->theirs(); char ip[16]; snprintf(ip, sizeof ip, "%u.%u.%u.%u", m.ip[0], m.ip[1], m.ip[2], m.ip[3]); tk["theirHost"] = ip; tk["theirPort"] = m.port; tk["session"] = m.session;
+    if (H) { tk["heard"] = (uint32_t)H->heard; tk["voice"] = (uint32_t)H->voiced; tk["filled"] = (uint32_t)H->filled; tk["pictures"] = (uint32_t)H->pictures; tk["notOpened"] = (uint32_t)H->closed; }
     uint8_t key[32]; const bool sealed = K->mediaKey(key); tk["sealed"] = sealed;      // the key itself goes to the Sense only, never to a page
 #if defined(AGENT_TEST_HOST)
     if (sealed) { char hx[65]; for (int i = 0; i < 32; i++) sprintf(hx + 2 * i, "%02x", key[i]); tk["testKey"] = hx; }      // twins only: for the stand-ins of the Sense
 #endif
     memset(key, 0, sizeof key); }
-  d["mediaHost"] = C->mediaHost; d["mediaPort"] = C->mediaPort;
+  d["mediaHost"] = C->mediaHost; d["mediaPort"] = C->mediaPort; d["proof"] = 2;      // proof: the handshake this build speaks (NKP2: with a key for every call)
   JsonObject au = d["auth"].to<JsonObject>();
   au["on"] = A->on; au["root"] = A->root != nullptr; au["key"] = A->key != nullptr; au["revokedVersion"] = A->version; au["revoked"] = A->nRevoked; au["counter"] = A->counter;
 #if defined(AGENT_TEST_HOST)
