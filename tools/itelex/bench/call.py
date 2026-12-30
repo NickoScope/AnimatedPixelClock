@@ -18,6 +18,37 @@ def until(f, s):
         time.sleep(1)
 def st(p): return c(p)["talk"]
 def knob(p, what): U.urlopen("http://127.0.0.1:%d/api/ir/do?fn=%s" % (p, what), timeout=10).read()
+# A Sense that is not there, on the first twin's wire (/api/link/test of a test build): it says it has a microphone and can
+# talk, and keeps what the panel tells it of a talk (lnk::TALK_SET): where the voice goes, and the key.
+import threading
+sys.path.insert(0, str(R / "tools/link"))
+class Sense(threading.Thread):
+    def __init__(self, port):
+        super().__init__(daemon=True); self.port, self.sets, self.on = port, [], True; self.start()
+    def run(self):
+        def crc(b, c=0xFFFF):
+            for x in b:
+                c ^= x << 8
+                for _ in range(8): c = ((c << 1) ^ 0x1021) & 0xFFFF if c & 0x8000 else (c << 1) & 0xFFFF
+            return c
+        def pack(t, d): h = bytes([t, 0]) + struct.pack("<H", len(d)) + d; return b"\xA7\x5C" + h + struct.pack("<H", crc(h))
+        def part(i, name, note=""): return pack(6, struct.pack("<BB12s40s", i, 1, name.encode(), note.encode()))
+        build = (R / "xiao/dist/xiao.img").read_bytes()[48:56]; t0 = time.time(); said = 0
+        while self.on:
+            out = b""
+            if time.time() - said > 1:
+                said = time.time()
+                out = pack(1, struct.pack("<BHIHH", 1, 0x04 | 0x10 | 0x400, int(said - t0) + 5, 1000, 0) + b"fake".ljust(16, b"\0") + build) + part(1, "sound", "off") + part(2, "call", "off")
+            try: b = bytes.fromhex(U.urlopen(U.Request("http://127.0.0.1:%d/api/link/test" % self.port, data=("hex=" + out.hex()).encode()), timeout=20).read().decode())
+            except (OSError, ValueError): time.sleep(1); continue
+            while (i := b.find(b"\xA7\x5C")) >= 0 and len(b) >= i + 8:
+                n = struct.unpack("<H", b[i + 4:i + 6])[0]
+                if b[i + 2] == 32 and n == 40:
+                    on, flags, ip, port, key = struct.unpack("<BB4sH32s", b[i + 6:i + 46])
+                    self.sets.append(dict(on=on, flags=flags, host=".".join(map(str, ip)), port=port, key=key.hex()))
+                b = b[i + 8 + n:]
+            time.sleep(.25)
+    def last(self): return self.sets[-1] if self.sets else {}
 pics = []
 def shot(ws):
     if len(sys.argv) < 2: return
@@ -29,6 +60,7 @@ for p, n in ((A, 10201), (B, 10101)): c(p, {"op": "trust", "number": n, "pin": P
 # a twin sits behind its engine: what is sent to this computer's 4231 / 4232 comes to the panel's own port of a talk (tw.sh)
 c(A, {"op": "set", "mediaHost": "127.0.0.1", "mediaPort": 4231}); c(B, {"op": "set", "mediaHost": "127.0.0.1", "mediaPort": 4232})
 # 1. a call with a picture, answered by a click
+sense = Sense(A); time.sleep(6)
 r = c(A, {"op": "call", "to": 10201, "video": True}); ok(r.get("success"), "asked for a call: %s" % (r.get("said") or r.get("error")))
 ok(until(lambda: st(B)["st"] == "incoming", 60), "the other panel rings: %s" % st(B)); shot(8796); shot(8795)
 ok(c(B, path="/api/panel")["now"]["name"] == "NICKOTEL", "and its screen came by itself")
@@ -57,8 +89,19 @@ with tempfile.TemporaryDirectory() as t:           # the two Senses that are not
     h2, p2, n2 = send(dict(env, NK_KEY="11" * 32), str(T / "short.wav")); ok(h2 == h and n2 == 50, "one with another key is not heard: %d more frames, %d not opened" % (h2 - h, n2))
     h3, p3, n3 = send({k: v for k, v in env.items() if k != "NK_KEY"}, str(T / "short.wav")); ok(h3 == h and n3 == 100, "nor one that sends in the clear: %d more, %d not opened" % (h3 - h, n3))
     h4, p4, n4 = send(dict(env, NK_CALLER="0"), str(T / "short.wav")); ok(h4 == h and n4 == 150, "nor the panel's own side's words sent back to it: %d more, %d not opened" % (h4 - h, n4))
+    # the whole way: the panel that called tells its Sense where to and the key; a Sense sends; the called panel hears
+    was = st(B).get("voice", 0); nSets = len(sense.sets); t = sense.last()
+    ok(t.get("on") == 1 and t.get("flags") == 1 | 4 and (t.get("host"), t.get("port")) == (a["theirHost"], a["theirPort"]), "the panel tells its Sense of the talk, microphone shut: %s" % {k: v for k, v in t.items() if k != "key"})
+    ok(t.get("key") == a.get("testKey"), "with the key of this talk")
+    knob(A, "ok"); t = until(lambda: sense.last().get("flags") == 1 | 2 | 4 and sense.last(), 15) or {}
+    ok(t and st(A)["mic"], "a click opens the microphone, and the Sense is told at once: flags %s" % t.get("flags"))
+    subprocess.run([str(exe), "send", str(T / "short.wav"), t.get("host", ""), str(t.get("port", 0))], capture_output=True, env=dict(os.environ, NK_KEY=t.get("key", ""), NK_CALLER=str(t.get("flags", 0) & 1))); time.sleep(1.5)
+    ok(st(B).get("voice", 0) - was >= 48, "what a Sense sends by the panel's word alone, the called panel hears: %d packets of 50" % (st(B).get("voice", 0) - was))
+    knob(A, "ok"); ok(until(lambda: sense.last().get("flags") == 1 | 4, 15), "a click shuts it again")
+    time.sleep(5); ok(len(sense.sets) - nSets >= 4, "and the panel goes on saying so, for a Sense stops without it: %d times" % (len(sense.sets) - nSets))
 ok(st(A)["st"] == "talking" and st(B)["st"] == "talking", "the talk is still on after %s s" % st(A).get("secs"))
 c(A, {"op": "hangup"}); ok(until(lambda: st(A)["st"] == "none" and st(B)["st"] == "none", 30), "rung off: %s / %s" % (st(A).get("note"), st(B).get("note")))
+ok(until(lambda: sense.last().get("on") == 0 and not int(sense.last().get("key", "1"), 16), 15), "at the end the Sense is told to stop, and the key is gone from the wire")
 time.sleep(8)
 # 2. a call refused by a turn of the knob
 c(B, {"op": "call", "to": 10101}); ok(until(lambda: st(A)["st"] == "incoming", 60), "the other way: the first panel rings")

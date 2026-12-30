@@ -59,6 +59,10 @@ Who does what in a talk:
   sealed with a key from it (AES-256-GCM, `src/link/call_media.h`); the panel takes nothing that is open, of another key, or
   its own side's sent back. The key is never shown by the page; a twin's build alone gives it as `testKey`, for the bench.
 
+**Mind before a real panel gets this branch:** the panel's firmware carries the Sense's (`xiao/dist/xiao.img`) and offers it to
+the Sense by itself. Built from this branch, that image has the module `call`, which has never run on a Sense, under the
+same number 0.13.3. Give the Sense's firmware a number of its own and try it on a Sense first.
+
 **Not there yet:** what the panel hears goes nowhere (it is opened, put in order and counted: `talk.voice`, `heard`,
 `pictures`), not into the loudspeaker and not onto the screen; the Sense's module is compiled and has never run on a Sense, and
 sends no pictures. Without a Sense one can listen, not talk: the screen says НЕТ МОДУЛЯ SENSE.
