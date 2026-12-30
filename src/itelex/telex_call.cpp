@@ -4,6 +4,7 @@
 
 namespace telex {
 namespace {
+const uint32_t kVersionMs = 4000;      // so long the caller waits for the other's Version
 const uint32_t kPauseMs = 1200;        // an answerback is over when the line has been still for so long
 const uint32_t kReceiptMs = 10000;     // so long for the answer to WHO ARE YOU
 const uint32_t kStuckMs = 25000;       // nothing has been shown at the other end for so long
@@ -101,7 +102,9 @@ size_t tidy(char *s) {
   return k;
 }
 
-void Call::start(bool caller, uint32_t number, const char *answerback, const char *text, Write w, void *ctx, uint32_t now) {
+void Call::start(bool caller, uint32_t number, const char *answerback, const char *text, Write w, void *ctx, uint32_t now, const AuthConf *auth) {
+  haveAuth_ = auth && auth->cert && auth->root; authOn_ = false; auth_ = Auth();
+  if (haveAuth_) conf_ = *auth;
   w_ = w; ctx_ = ctx; caller_ = caller; number_ = number;
   open_ = whole_ = false; end_ = NONE; phase_ = OPENING;
   n_ = shownAt_ = outAt_ = 0; got_[0] = 0; was_ = 0; seen_ = 0; heard_ = now;
@@ -111,9 +114,10 @@ void Call::start(bool caller, uint32_t number, const char *answerback, const cha
   if (outN_ >= sizeof out_) outN_ = sizeof out_ - 1;
   itx::SessionConfig c;
   c.answerback = back_;
+  c.swId = haveAuth_ ? "nk02" : "nk01";             // nk02: it can prove who it is
   c.asciiIdleTimeoutMs = kTypingMs;
   itx::SessionHandlers h;
-  h.ctx = this; h.write = tWrite; h.onConnected = tOpen; h.onChar = tChar; h.onEnd = tEnd;
+  h.ctx = this; h.write = tWrite; h.onConnected = tOpen; h.onChar = tChar; h.onEnd = tEnd; h.onExt = tExt;
   s_.begin(caller ? itx::Session::Role::Caller : itx::Session::Role::Called, false, "", c, h, now);
   s_.setAutoPrinted(caller);
 }
@@ -155,7 +159,9 @@ int Call::answer(uint32_t now) {
 
 void Call::poll(uint32_t now) {
   if (over()) return;
+  if (authOn_) auth_.poll(s_, now);
   if (!caller_) {
+    if (!authOn_ && open_ && !s_.ascii() && ours()) { auth_.begin(false, 0, conf_, now); authOn_ = true; }
     // the screen's pace; what stands there is what the caller hears of
     while (shownAt_ < n_ && now - showMs_ >= 1000 / kShowPerS) {
       showMs_ += 1000 / kShowPerS;
@@ -167,8 +173,18 @@ void Call::poll(uint32_t now) {
     if (s_.inFlight() != was_) { was_ = s_.inFlight(); moveMs_ = now; }
     const bool drained = s_.sendQueueEmpty() && !s_.inFlight();
     switch (phase_) {
-      case OPENING:                                   // who is there?
-        if (open_ && s_.sendWru()) { phase_ = ASKED; at_ = heard_ = now; n_ = seen_ = 0; got_[0] = 0; }
+      case OPENING:                                   // one of ours that can prove it says so in its Version, at once
+        if (!open_) { if (now - t0_ > kStuckMs) finish(LOST); break; }
+        if (haveAuth_ && !s_.peerId()[0] && now - t0_ < kVersionMs) break;
+        if (ours()) { auth_.begin(true, number_, conf_, now); authOn_ = true; phase_ = PROVING; }
+        else phase_ = ASKING;
+        break;
+      case PROVING:
+        if (auth_.state() == Auth::PROVED) phase_ = ASKING;
+        else if (auth_.state() == Auth::FAILED) finish(!strcmp(auth_.why(), "another number") ? OTHER : UNPROVED);
+        break;
+      case ASKING:                                    // who is there?
+        if (s_.sendWru()) { phase_ = ASKED; at_ = heard_ = now; n_ = seen_ = 0; got_[0] = 0; }
         else if (now - t0_ > kStuckMs) finish(LOST);
         break;
       case ASKED: {

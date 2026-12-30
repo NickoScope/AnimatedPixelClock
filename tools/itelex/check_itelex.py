@@ -4,11 +4,27 @@
   python3 tools/itelex/check_itelex.py [folder of NickoScope-Telex]      default: the one PlatformIO has fetched, or ../NickoScope-Telex"""
 import pathlib, subprocess, sys, tempfile
 R = pathlib.Path(__file__).resolve().parents[2]
-L = [pathlib.Path(a) for a in sys.argv[1:]] + sorted(R.glob(".pio/libdeps/*/NickoScope-Telex")) + [R.parent / "NickoScope-Telex"]
+L = [pathlib.Path(a) for a in sys.argv[1:]] + [R.parent / "NickoScope-Telex"] + sorted(R.glob(".pio/libdeps/*/NickoScope-Telex"))      # the working copy beside this one first
 lib = next((p / "src" for p in L if (p / "src/itx_session.h").exists()), None)
 if not lib: sys.exit("check_itelex: NickoScope-Telex is not here")
 with tempfile.TemporaryDirectory() as t:
     exe = pathlib.Path(t, "t")
     subprocess.run(["c++", "-std=gnu++11", "-O1", "-g", "-Wall", "-Wextra", "-fsanitize=address,undefined", "-fno-sanitize-recover", f"-I{lib}", f"-I{R/'src/itelex'}",
-                    str(R / "tools/itelex/call_test.cpp"), str(R / "src/itelex/telex_call.cpp"), *map(str, sorted(lib.glob("itx_*.cpp"))), "-o", str(exe)], check=True)
-    sys.exit(subprocess.run([str(exe)]).returncode)
+                    str(R / "tools/itelex/call_test.cpp"), str(R / "src/itelex/telex_call.cpp"), str(R / "src/itelex/telex_auth.cpp"), *map(str, sorted(lib.glob("itx_*.cpp"))), "-o", str(exe)], check=True)
+    rc = subprocess.run([str(exe)]).returncode
+    # certificates: keys and papers from the owner's own tool, OpenSSL in the chip's place
+    ca = lib.parent / "tools/ca/ca.py"; ssl = pathlib.Path("/opt/homebrew/opt/openssl@3")
+    if not ca.exists() or not ssl.exists(): print("certificates not tried: no tools/ca/ca.py in the library, or no OpenSSL"); sys.exit(rc)
+    k = pathlib.Path(t, "k"); run = lambda *a: subprocess.run([sys.executable, str(ca), *map(str, a)], check=True, capture_output=True)
+    run("--dir", k / "ca", "init"); run("--dir", k / "other", "init")
+    for who in ("a", "b", "s", "x"): run("device-key", k / who)
+    issue = lambda d, name, number, level, pub, out: run("--dir", k / d, "issue", "--number", number, "--name", name, "--level", level, "--pub", k / pub / "device.pub", "--out", k / out)
+    issue("ca", "КУХНЯ", 10101, "family", "a", "a.nkc"); issue("ca", "СЫН", 10201, "family", "b", "b.nkc"); issue("ca", "ГОСТЬ", 10901, "strangers", "s", "s.nkc")
+    issue("other", "СЫН", 10201, "family", "x", "forged.nkc")
+    for who, key in (("a", "a"), ("b", "b"), ("s", "s"), ("forged", "x"), ("thief", "x")): (k / (who + ".key")).write_bytes((k / key / "device.key").read_bytes())
+    (k / "thief.nkc").write_bytes((k / "b.nkc").read_bytes())
+    for d in ("ca", "other"): (k / ("root.pub" if d == "ca" else "other.pub")).write_bytes((k / d / "root.pub").read_bytes())
+    exe2 = pathlib.Path(t, "a")
+    subprocess.run(["c++", "-std=gnu++11", "-O1", "-g", "-Wall", "-Wextra", "-Wno-deprecated-declarations", "-fsanitize=address,undefined", "-fno-sanitize-recover", f"-I{lib}", f"-I{R/'src/itelex'}", f"-I{ssl/'include'}",
+                    str(R / "tools/itelex/auth_test.cpp"), str(R / "src/itelex/telex_call.cpp"), str(R / "src/itelex/telex_auth.cpp"), *map(str, sorted(lib.glob("itx_*.cpp"))), f"-L{ssl/'lib'}", "-lcrypto", "-o", str(exe2)], check=True)
+    sys.exit(rc or subprocess.run([str(exe2), str(k)]).returncode)

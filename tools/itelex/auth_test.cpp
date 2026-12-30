@@ -1,0 +1,84 @@
+// Certificates between two stations in memory, with OpenSSL standing in for the chip. check_itelex.py makes the keys and runs it.
+#include "telex_call.h"
+#include <openssl/evp.h>
+#include <openssl/pem.h>
+#include <openssl/rand.h>
+#include <openssl/sha.h>
+#include <openssl/x509.h>
+#include <map>
+#include <stdio.h>
+#include <string>
+using namespace telex;
+static int bad = 0, all = 0;
+#define CHECK(c) do { all++; if (!(c)) { bad++; printf("FAIL %d: %s\n", __LINE__, #c); } } while (0)
+static std::string dir;
+static std::string file(const std::string &n) { std::string s; FILE *f = fopen((dir + "/" + n).c_str(), "rb"); if (!f) { printf("no %s\n", n.c_str()); exit(2); } char b[4096]; size_t k; while ((k = fread(b, 1, sizeof b, f))) s.append(b, k); fclose(f); while (!s.empty() && s.back() == '\n' && n.find(".nkc") == std::string::npos) s.pop_back(); return s; }
+struct Ssl : Crypto {
+  EVP_PKEY *key = nullptr; int r = -1; uint8_t sig[512]; size_t n = 0;
+  explicit Ssl(const std::string &pem) { FILE *f = fopen((dir + "/" + pem).c_str(), "r"); key = PEM_read_PrivateKey(f, nullptr, nullptr, nullptr); fclose(f); }
+  void random(uint8_t *to, size_t k) override { RAND_bytes(to, (int)k); }
+  void sha256(const uint8_t *p, size_t k, uint8_t out[32]) override { SHA256(p, k, out); }
+  void verifyStart(const char *b64, size_t bn, const uint8_t *msg, size_t k, const uint8_t *s, size_t sn) override {
+    uint8_t der[800]; const size_t dn = b64dec(b64, bn, der, sizeof der); const uint8_t *p = der;
+    EVP_PKEY *pub = dn ? d2i_PUBKEY(nullptr, &p, (long)dn) : nullptr; EVP_MD_CTX *c = EVP_MD_CTX_new();
+    r = pub && EVP_DigestVerifyInit(c, nullptr, EVP_sha256(), nullptr, pub) == 1 && EVP_DigestVerify(c, s, sn, msg, k) == 1 ? 1 : -1;
+    EVP_MD_CTX_free(c); EVP_PKEY_free(pub);
+  }
+  void signStart(const uint8_t *msg, size_t k) override {
+    EVP_MD_CTX *c = EVP_MD_CTX_new(); n = sizeof sig;
+    r = EVP_DigestSignInit(c, nullptr, EVP_sha256(), nullptr, key) == 1 && EVP_DigestSign(c, sig, &n, msg, k) == 1 ? 1 : -1;
+    EVP_MD_CTX_free(c);
+  }
+  int done(uint8_t *s, size_t *sn) override { if (r == 1 && s) { memcpy(s, sig, n); *sn = n; } return r; }
+};
+struct Mem : Memory { std::map<uint32_t, PeerState> m; bool load(uint32_t n, PeerState &s) override { if (!m.count(n)) { s = PeerState(); return false; } s = m[n]; return true; } void save(uint32_t n, const PeerState &s) override { m[n] = s; } };
+struct Side { std::string cert, root; Ssl ssl; Mem mem; uint32_t counter = 0, revoked[2] = {0, 0}; int nRev = 0; uint32_t today = 20270101;
+  Side(const char *who, const std::string &r) : cert(file(std::string(who) + ".nkc")), root(r), ssl(std::string(who) + ".key") {}
+  AuthConf conf() { AuthConf c; c.cert = cert.c_str(); c.root = root.c_str(); c.crypto = &ssl; c.memory = &mem; c.counter = ++counter; c.today = today; c.revoked = revoked; c.nRevoked = nRev; return c; } };
+struct Pipe { std::string q; };
+static size_t put(void *c, const uint8_t *d, size_t n) { ((Pipe *)c)->q.append((const char *)d, n); return n; }
+struct Result { End end; bool aProved, bProved, bAlert, aAlert; uint8_t levelOfA; std::string why, text; };
+static Result call(Side &a, Side *b, uint32_t dialled, bool bAuth = true, bool aAuth = true, const char *from = "10101 КУХНЯ") {
+  char back[24]; snprintf(back, sizeof back, "%u АБОНЕНТ", (unsigned)dialled);
+  Call *x = new Call, *y = new Call; Pipe ab, ba; uint32_t now = 1000;
+  AuthConf ca = a.conf(), cb = b ? b->conf() : AuthConf();
+  x->start(true, dialled, from, "ПРИВЕТ", put, &ab, now, aAuth ? &ca : nullptr); y->start(false, 0, back, nullptr, put, &ba, now, b && bAuth ? &cb : nullptr);
+  for (int i = 0; i < 20000 && !(x->over() && y->over()); i++) {
+    now += 10;
+    std::string t = ab.q.substr(0, 40); ab.q.erase(0, t.size()); if (t.size()) y->feed((const uint8_t *)t.data(), t.size(), now);
+    t = ba.q.substr(0, 40); ba.q.erase(0, t.size()); if (t.size()) x->feed((const uint8_t *)t.data(), t.size(), now);
+    x->poll(now); y->poll(now);
+  }
+  From f; char o[kText]; takeApart(y->got(), y->gotN(), f, o, sizeof o);
+  Result r = {x->end(), x->proved() != nullptr, y->proved() != nullptr, y->alert(), x->alert(), (uint8_t)(y->proved() ? y->proved()->level : 0), x->unproved(), o};
+  delete x; delete y; return r;
+}
+int main(int, char **argv) {
+  dir = argv[1];
+  const std::string root = file("root.pub"), wrong = file("other.pub");
+  { Side a("a", root), b("b", root);
+    Result r = call(a, &b, 10201); CHECK(r.end == DELIVERED && r.aProved && r.bProved && !r.bAlert && !r.aAlert); CHECK(r.levelOfA == L_FAMILY); CHECK(r.text == "ПРИВЕТ");
+    r = call(a, &b, 10201); CHECK(r.end == DELIVERED && r.bProved && !r.bAlert && !r.aAlert);                 // again: the memory fits
+    r = call(b, &a, 10101, true, true, "10201 СЫН"); CHECK(r.end == DELIVERED && r.bProved && !r.bAlert && !r.aAlert);                 // and the other way
+    // a copy of A, made now: the same certificate, key, memory and counter
+    Side copy("a", root); copy.mem = a.mem; copy.counter = a.counter;
+    r = call(a, &b, 10201); CHECK(r.bProved && !r.bAlert);                                                    // the true one goes on
+    r = call(copy, &b, 10201); CHECK(r.bProved && r.bAlert);                                                  // the copy shows itself to B
+    r = call(a, &b, 10201); CHECK(r.bProved && !r.bAlert);                                                    // and has not locked the true one out
+    // the copy calls first, the true one after it
+    Side a2("a", root), b2("b", root), copy2("a", root); call(a2, &b2, 10201); copy2.mem = a2.mem; copy2.counter = a2.counter;
+    r = call(copy2, &b2, 10201); CHECK(r.bProved && !r.bAlert);                                               // nobody can tell yet
+    r = call(a2, &b2, 10201); CHECK(r.bProved && r.bAlert);                                                   // now there are two
+    // a panel wiped clean, or a key taken out of the chip: no memory of a number that remembers it
+    Side fresh("a", root); fresh.counter = 100; r = call(fresh, &b, 10201); CHECK(r.bProved && r.bAlert); }
+  { Side a("a", root), f("forged", root); Result r = call(a, &f, 10201); CHECK(r.end == UNPROVED && !r.aProved); CHECK(r.text.empty()); }       // signed by another root: nothing is sent to it
+  { Side a("a", root), t("thief", root); Result r = call(a, &t, 10201); CHECK(r.end == UNPROVED && r.text.empty()); if (r.end != UNPROVED) printf("[%s]\n", r.why.c_str()); }    // B's certificate without B's key
+  { Side a("a", root), s("s", root); Result r = call(a, &s, 10201); CHECK(r.end == OTHER && r.text.empty()); }                                   // the certificate says another number
+  { Side a("a", root), b("b", root); a.revoked[0] = 2; a.nRev = 1; Result r = call(a, &b, 10201); CHECK(r.end == UNPROVED); }                    // B's serial is revoked
+  { Side a("a", root), b("b", root); a.today = 20290101; Result r = call(a, &b, 10201); CHECK(r.end == UNPROVED); }                              // out of date
+  { Side a("a", root), b("b", wrong); Result r = call(a, &b, 10201); CHECK(r.end == UNPROVED && !r.bProved && r.text.empty()); }                                           // B trusts another root: neither proves itself to the other, nothing is sent
+  { Side s("s", root), b("b", root); Result r = call(s, &b, 10201); CHECK(r.end == DELIVERED && r.levelOfA == L_STRANGERS); }                    // a stranger's level is said
+  { Side a("a", root), b("b", root); Result r = call(a, &b, 10201, false); CHECK(r.end == DELIVERED && !r.aProved && !r.bProved && r.text == "ПРИВЕТ"); }      // an old station of ours: as before
+  { Side a("a", root), b("b", root); Result r = call(a, &b, 10201, true, false); CHECK(r.end == DELIVERED && !r.bProved && r.text == "ПРИВЕТ"); }
+  printf("itelex auth: %d of %d\n", all - bad, all); return bad != 0;
+}
