@@ -10,9 +10,10 @@ other builds as before.
 | `telex.cpp` | the sockets, the box, the screen TELEX, `/telex` and `/api/telex` |
 | `telex.html` | the page; `telex_page.h` is made of it by `tools/claude_agent/gen_embed.py` |
 
-**A call.** The panel dials the address its book has for a number, TCP port 134. The called side asks WHO ARE YOU, the caller answers
-with its number and name, then sends the text. The called side counts back what stands on its screen (30 letters a second), so the
-caller knows how much has been shown. At the end the caller asks WHO ARE YOU; the right number in the answer is the receipt.
+**A call**, in the order the family's other stations keep (the 3615 TELEX service for the Minitel, `station.py`). The panel dials
+the address its book has for a number, TCP port 134, and asks WHO ARE YOU. Another number in the answer: it rings off and sends
+nothing. Then its own number and name, and the text. The called side counts back what stands on its screen (30 letters a second).
+At the end the caller asks WHO ARE YOU again; the same number in the answer is the receipt.
 
 | Word | Means |
 |---|---|

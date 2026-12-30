@@ -2,21 +2,21 @@
 // ============================================================
 // telex_call.h - one telegram over one call, either way. No socket and no Arduino here: tools/itelex/check_itelex.py
 // ============================================================
-// Who calls:                                      Who is called:
-//   dials, both say their Version                   asks WHO ARE YOU at once
-//   answers with its number and name                the first line, a number and a name, is the sender
-//   sends the text                                  shows it letter by letter; the count of the shown goes back
-//   all of it shown there: WHO ARE YOU?             answers with its number and name
-//   that is the receipt: DELIVERED, rings off       keeps the telegram
-// The words on the line are i-Telex (NickoScope-Telex, itx_session.h): a teleprinter of that network or a Minitel may be at the
-// other end too. A plain text caller, a phone, just types; its first line is taken for a sender only if it is one.
+// The order of a call is the telex operators', as the family's other stations keep it (NickoScope-Telex, station.py):
+//   who calls: WHO ARE YOU? - the other's number and name; another number: he rings off and sends nothing
+//              his own number and name, then the text
+//              all of it shown there: WHO ARE YOU? - the same number again is the receipt: DELIVERED
+//   who is called: answers the questions; the first line that came, a number and a name, is the sender;
+//              shows the text letter by letter and counts back what stands on the screen
+// The words on the line are i-Telex (itx_session.h): a teleprinter of that network or a Minitel may be at the other end too.
+// A plain text caller, a phone, just types; its first line is taken for a sender only if it is one.
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
 #include <itx_session.h>
 
 namespace telex {
-const size_t kText = 1200, kName = 40;               // bytes of a telegram; of a name
+const size_t kText = 1200, kName = 40, kOut = kText + kName + 24;               // bytes of a telegram; of a name
 const int    kShowPerS = 30;                          // letters a second on the screen
 enum End : uint8_t { NONE = 0, DELIVERED, NO_RECEIPT, OTHER, BUSY, LOST };      // the caller's: OTHER: another number has answered
 struct From { uint32_t number; char name[kName]; };
@@ -55,19 +55,21 @@ class Call {
  private:
   static size_t tWrite(void *c, const uint8_t *d, size_t n) { Call *t = (Call *)c; return t->w_(t->ctx_, d, n); }
   static void tOpen(void *c, bool) { ((Call *)c)->open_ = true; }
-  static void tWru(void *c) { ((Call *)c)->asked_ = true; }
   static void tChar(void *c, uint32_t cp);
   static void tEnd(void *c, const char *why);
   void finish(End e);
   itx::Session s_;
   Write w_ = nullptr; void *ctx_ = nullptr;
   char back_[kName + 12];
-  char out_[kText + 8]; size_t outN_ = 0, outAt_ = 0;
+  enum Phase : uint8_t { OPENING, ASKED, SENDING, SIGNING };
+  int answer(uint32_t now);
+  char out_[kOut]; size_t outN_ = 0, outAt_ = 0;
   char got_[kText + kName + 16]; size_t n_ = 0, shownAt_ = 0;
   uint32_t number_ = 0, t0_ = 0, at_ = 0, showMs_ = 0, moveMs_ = 0;
   uint8_t was_ = 0;
   size_t seen_ = 0; uint32_t heard_ = 0;
-  bool caller_ = false, open_ = false, asked_ = false, wru_ = false, whole_ = false;
+  bool caller_ = false, open_ = false, whole_ = false;
+  uint8_t phase_ = OPENING;
   End end_ = NONE;
 };
 }  // namespace telex

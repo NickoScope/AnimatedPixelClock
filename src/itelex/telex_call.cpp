@@ -4,8 +4,8 @@
 
 namespace telex {
 namespace {
-const uint32_t kGreetMs = 5000;        // so long the caller waits to be asked who he is
-const uint32_t kReceiptMs = 12000;     // and for the answer to his own question
+const uint32_t kPauseMs = 1200;        // an answerback is over when the line has been still for so long
+const uint32_t kReceiptMs = 10000;     // so long for the answer to WHO ARE YOU
 const uint32_t kStuckMs = 25000;       // nothing has been shown at the other end for so long
 const uint32_t kTypingMs = 120000;     // a person at a phone, thinking
 bool figure(char c) { return c >= '0' && c <= '9'; }
@@ -103,24 +103,24 @@ size_t tidy(char *s) {
 
 void Call::start(bool caller, uint32_t number, const char *answerback, const char *text, Write w, void *ctx, uint32_t now) {
   w_ = w; ctx_ = ctx; caller_ = caller; number_ = number;
-  open_ = asked_ = wru_ = whole_ = false; end_ = NONE;
+  open_ = whole_ = false; end_ = NONE; phase_ = OPENING;
   n_ = shownAt_ = outAt_ = 0; got_[0] = 0; was_ = 0; seen_ = 0; heard_ = now;
   t0_ = at_ = showMs_ = moveMs_ = now;
   snprintf(back_, sizeof back_, "%s", answerback ? answerback : "");
-  outN_ = caller ? (size_t)snprintf(out_, sizeof out_, "\r\n%s\r\n", text ? text : "") : 0;
+  outN_ = caller ? (size_t)snprintf(out_, sizeof out_, "\r\n%s\r\n%s\r\n", back_, text ? text : "") : 0;
   if (outN_ >= sizeof out_) outN_ = sizeof out_ - 1;
   itx::SessionConfig c;
   c.answerback = back_;
   c.asciiIdleTimeoutMs = kTypingMs;
   itx::SessionHandlers h;
-  h.ctx = this; h.write = tWrite; h.onConnected = tOpen; h.onChar = tChar; h.onWru = tWru; h.onEnd = tEnd;
+  h.ctx = this; h.write = tWrite; h.onConnected = tOpen; h.onChar = tChar; h.onEnd = tEnd;
   s_.begin(caller ? itx::Session::Role::Caller : itx::Session::Role::Called, false, "", c, h, now);
   s_.setAutoPrinted(caller);
 }
 
 void Call::tChar(void *c, uint32_t cp) {
   Call *t = (Call *)c;
-  if (t->caller_ && !t->wru_) return;                 // before our question it is chatter
+  if (t->caller_ && t->phase_ != ASKED && t->phase_ != SIGNING) return;       // only the answers to our two questions
   if (cp == 8 || cp == 0x7F) return;
   char u[4];
   const size_t m = itx::utf8Put(cp == 7 ? 0x20 : cp, u);
@@ -131,7 +131,7 @@ void Call::tChar(void *c, uint32_t cp) {
 void Call::tEnd(void *c, const char *why) {
   Call *t = (Call *)c;
   t->whole_ = !strcmp(why, "end");
-  if (t->caller_ && t->end_ == NONE) t->end_ = !strcmp(why, "rejected") ? BUSY : t->wru_ ? NO_RECEIPT : LOST;
+  if (t->caller_ && t->end_ == NONE) t->end_ = !strcmp(why, "rejected") ? BUSY : t->phase_ == SIGNING ? NO_RECEIPT : LOST;
   t->shownAt_ = t->n_;
 }
 
@@ -143,10 +143,19 @@ uint8_t Call::percent() const {
   return (uint8_t)(left >= outN_ ? 0 : (outN_ - left) * 100 / outN_);
 }
 
+// What came after a question: 0 nothing yet or still coming; 1 the number asked for, or no number at all; 2 another number.
+int Call::answer(uint32_t now) {
+  if (n_ != seen_) { seen_ = n_; heard_ = now; }
+  size_t b = 0;
+  while (b < n_ && (got_[b] == '\r' || got_[b] == '\n' || got_[b] == ' ')) b++;
+  if (n_ <= b || now - heard_ < kPauseMs) return 0;   // an answerback ends with a pause of the line
+  From f;
+  return parseWho(got_ + b, n_ - b, f) && f.number != number_ ? 2 : 1;
+}
+
 void Call::poll(uint32_t now) {
   if (over()) return;
   if (!caller_) {
-    if (open_ && !wru_ && !s_.ascii()) wru_ = s_.sendWru();
     // the screen's pace; what stands there is what the caller hears of
     while (shownAt_ < n_ && now - showMs_ >= 1000 / kShowPerS) {
       showMs_ += 1000 / kShowPerS;
@@ -156,23 +165,34 @@ void Call::poll(uint32_t now) {
     if (shownAt_ >= n_) { showMs_ = now; s_.printed(255); }           // also for what was not kept
   } else if (end_ == NONE) {
     if (s_.inFlight() != was_) { was_ = s_.inFlight(); moveMs_ = now; }
-    if (outAt_ < outN_) {
-      if (asked_ || now - t0_ > kGreetMs) {
-        const size_t took = s_.send(out_ + outAt_, outN_ - outAt_);
-        if (took) { outAt_ += took; moveMs_ = now; }
+    const bool drained = s_.sendQueueEmpty() && !s_.inFlight();
+    switch (phase_) {
+      case OPENING:                                   // who is there?
+        if (open_ && s_.sendWru()) { phase_ = ASKED; at_ = heard_ = now; n_ = seen_ = 0; got_[0] = 0; }
+        else if (now - t0_ > kStuckMs) finish(LOST);
+        break;
+      case ASKED: {
+        const int a = answer(now);
+        if (a == 2) finish(OTHER);                    // the operator's rule: not to the wrong machine
+        else if (a == 1 || now - at_ > kReceiptMs) phase_ = SENDING;      // silent: it may still take the text, unsigned
+        break;
       }
-      if (now - moveMs_ > kStuckMs) finish(LOST);
-    } else if (!wru_) {
-      if (s_.sendQueueEmpty() && !s_.inFlight()) { n_ = 0; got_[0] = 0; wru_ = s_.sendWru(); at_ = now; if (!wru_) finish(NO_RECEIPT); }
-      else if (now - moveMs_ > kStuckMs) finish(LOST);
-    } else {
-      size_t b = 0;
-      while (b < n_ && (got_[b] == '\r' || got_[b] == '\n' || got_[b] == ' ')) b++;
-      From f;
-      // after a pause of the line, not at the first letters: the name comes after the number
-      if (n_ != seen_) { seen_ = n_; heard_ = now; }
-      if (n_ > b && now - heard_ > 900) finish(parseWho(got_ + b, n_ - b, f) && f.number == number_ ? DELIVERED : parseWho(got_ + b, n_ - b, f) ? OTHER : DELIVERED);
-      else if (now - at_ > kReceiptMs) finish(NO_RECEIPT);
+      case SENDING:
+        if (outAt_ < outN_) {
+          const size_t took = s_.send(out_ + outAt_, outN_ - outAt_);
+          if (took) { outAt_ += took; moveMs_ = now; }
+        } else if (drained) {                         // all of it stands there: sign, please
+          n_ = seen_ = 0; got_[0] = 0; at_ = heard_ = now;
+          if (s_.sendWru()) phase_ = SIGNING; else finish(NO_RECEIPT);
+        }
+        if (phase_ == SENDING && now - moveMs_ > kStuckMs) finish(LOST);
+        break;
+      case SIGNING: {
+        const int a = answer(now);
+        if (a) finish(a == 1 ? DELIVERED : OTHER);
+        else if (now - at_ > kReceiptMs) finish(NO_RECEIPT);
+        break;
+      }
     }
   }
   s_.poll(now);
