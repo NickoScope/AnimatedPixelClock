@@ -805,7 +805,7 @@ static const char *ctrlPageName(uint8_t page) {
   if (page == PAGE_VIZ) return "VISUALIZER";
 #endif
 #if defined(ITELEX_ENABLED)
-  if (page == PAGE_TELEX) return "TELEX";
+  if (page == PAGE_TELEX) return "NICKOTEL";        // the owner's name for it, 30 December 2026
 #endif
 #if defined(XIAO_LINK_ENABLED)
   if (page == PAGE_CAMERA) return "CAMERA";

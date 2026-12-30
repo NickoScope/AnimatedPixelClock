@@ -3,7 +3,7 @@
 
 // telex.html
 static const char kTelexPage[] = R"LIT(<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0a0616">
-<title>Телеграф</title><style>
+<title>NickoTel</title><style>
 :root{color-scheme:dark;--ink:#efe9ff;--dim:#a99cc9;--line:#3b2a68;--card:#150c2ccc;--gold:#ffc26b}
 *{box-sizing:border-box}body{margin:0;min-height:100vh;color:var(--ink);font:16px/1.5 system-ui,sans-serif;background:radial-gradient(90vw 50vh at 50% 0,#2c1560 0,#120828 55%,#0a0616 100%) no-repeat #0a0616}
 main{max-width:720px;margin:0 auto;padding:18px 16px 48px}h1{font-size:24px;color:var(--gold);margin:14px 0 2px}h2{font-size:16px;margin:0 0 8px}p{margin:0 0 10px}.dim{color:var(--dim);font-size:14px}.err{color:#ff9db0;font-size:14px}
@@ -19,8 +19,8 @@ label.c{display:flex;gap:9px;align-items:center;color:var(--ink)}#yaml{font:13px
 .tg{border-top:1px solid var(--line);padding:12px 0}.tg:first-child{border:0}.tg pre{font:15px/1.5 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0;color:#ffecc8}.tg.new pre{border-left:3px solid var(--gold);padding-left:10px}
 .st{float:right;font-size:14px;color:var(--dim)}.st.ok{color:#7fe0a0}.st.bad{color:#ff9db0}.st.wait{color:var(--gold)}.bk{display:flex;gap:10px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding:8px 0}#text{font-family:ui-monospace,monospace;min-height:110px}
 </style><script src="/lang.js"></script></head><body><main>
-<nav aria-label="Разделы"><a href="/agent">Агент</a><a href="/tasks">Дела</a><a href="/links">Связи</a><a href="/sound">Звук</a><a href="/transit">Смены</a><a href="/home">Дом</a><a href="/sense">Sense</a><a href="/sd">SD card</a><a href="/">Портал</a><a href="/telex" aria-current="page">Телеграф</a></nav>
-<h1>Телеграф</h1><p class="dim">Телеграммы между панелями. У каждой свой номер, а квитанция приходит, когда весь текст уже показан на той стороне.</p>
+<nav aria-label="Разделы"><a href="/agent">Агент</a><a href="/tasks">Дела</a><a href="/links">Связи</a><a href="/sound">Звук</a><a href="/transit">Смены</a><a href="/home">Дом</a><a href="/sense">Sense</a><a href="/sd">SD card</a><a href="/">Портал</a><a href="/telex" aria-current="page">NickoTel</a></nav>
+<h1>NickoTel</h1><p class="dim">Связь семьи: телеграммы между панелями. У каждой свой номер, а квитанция приходит, когда весь текст уже показан на той стороне.</p>
 <p role="status" aria-live="polite"><span id="said" class="dim"></span><span id="err" class="err"></span></p>
 
 <section><h2>Написать</h2><form id="fSend"><label>Кому<select id="to" required></select></label>
@@ -40,7 +40,7 @@ label.c{display:flex;gap:9px;align-items:center;color:var(--ink)}#yaml{font:13px
 <label id="lKey" style="margin-top:12px" hidden>Ключ панели, только для виртуальной<textarea id="pKey" spellcheck="false"></textarea></label><div class="row"><button>Сохранить</button></div></form>
 <form id="fRev"><label style="margin-top:12px">Список отозванных<textarea id="pRev" spellcheck="false"></textarea></label><div class="row"><button>Загрузить</button></div></form></section>
 
-<section><h2>Готовые фразы</h2><p class="dim">Их выбирают ручкой на экране TELEX. По одной в строке, до восьми.</p><form id="fPh"><label>Фразы<textarea id="ph"></textarea></label><div class="row"><button>Сохранить</button></div></form></section>
+<section><h2>Готовые фразы</h2><p class="dim">Их выбирают ручкой на экране NICKOTEL. По одной в строке, до восьми.</p><form id="fPh"><label>Фразы<textarea id="ph"></textarea></label><div class="row"><button>Сохранить</button></div></form></section>
 </main><script>
 const $=i=>document.getElementById(i),say=(i,t)=>{$(i).textContent=t||''};let D=null,words=0,was='';
 async function call(b){const r=await fetch('/api/telex',b?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}:{});let j={};try{j=await r.json()}catch(e){}if(!r.ok||j.success===false)throw Error(j.error||'Панель не ответила');return j}

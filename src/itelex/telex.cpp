@@ -15,6 +15,8 @@
 #include "telex_call.h"
 #include "telex_crypto.h"
 #include "telex_page.h"
+#include "../config/config.h"
+#include "../config/settings.h"
 #include "../debug/dbg_log.h"
 #include "../display/display.h"
 #include "../fonts/picopixel_fb.h"
@@ -53,6 +55,8 @@ bool s_connecting = false, s_live = false;
 uint32_t s_sinceMs = 0, s_closeMs = 0, s_lastMs = 0;
 uint32_t s_dueMs[kBox];                                     // when to call again
 String s_peer;
+uint32_t s_drawnMs = 0;                                    // the screen TELEX was drawn then: what it shows needs no banner
+bool onScreen() { return s_drawnMs && millis() - s_drawnMs < 700; }
 const char *const kDir = "/telex", *const kConf = "/telex/conf.json", *const kTmp = "/telex/tmp";
 // ---- certificates (telex_auth.h): the papers are files of their own, the owner brings them on the page
 const char *const kCert = "/telex/cert.nkc", *const kRoot = "/telex/root.pub", *const kKey = "/telex/device.key", *const kRevoked = "/telex/revoked.nkr",
@@ -241,7 +245,7 @@ void alarm(uint32_t number) {                              // a copy of a panel 
   if (nightHolds()) return;
 #endif
   char line[80]; snprintf(line, sizeof line, "ВНИМАНИЕ: ВОЗМОЖНА КОПИЯ АБОНЕНТА %u", (unsigned)number);
-  notifySet(line, pal::rgb565(pal::kBad.panel), (int8_t)notifyIconIdByName("bell"), 15000, 1);
+  notifySet(line, pal::rgb565(pal::kBad.panel), (int8_t)notifyIconIdByName("bell"), 15000, settings.notifyPosition);
 }
 // A place for a new one. A telegram nobody has read, or that still has to go, is never thrown out.
 int place() {
@@ -353,7 +357,7 @@ void inDone() {
   char line[120];
   if (f.number) snprintf(line, sizeof line, "ТЕЛЕГРАММА ОТ %u %s", (unsigned)f.number, g.name);
   else snprintf(line, sizeof line, "ТЕЛЕГРАММА С ТЕЛЕФОНА");
-  notifySet(line, pal::rgb565(pal::kName.panel), (int8_t)notifyIconIdByName("mail"), 9000, 1);
+  if (!onScreen()) notifySet(line, pal::rgb565(pal::kName.panel), (int8_t)notifyIconIdByName("mail"), 9000, settings.notifyPosition);
 #if defined(SOUND_ENABLED)
   String why; soundSignal("message", SOUND_SCREEN, why);
 #endif
@@ -659,9 +663,10 @@ int telexHz() { return s_live ? 20 : 8; }
 void telexRender() {
   display.setTextSize(1); display.setTextWrap(false);
   if (!C) return;
+  s_drawnMs = millis() | 1;
   if (s_mode != REST && !panelEnteredPage()) s_mode = REST;                  // the knob went away: half a minute, or another page
   char t[60];
-  snprintf(t, sizeof t, "ТЕЛЕКС %u", (unsigned)C->number);
+  snprintf(t, sizeof t, "NICKOTEL %u", (unsigned)C->number);
   head(t);
   if (s_mode == WHO) return list("КОМУ ТЕЛЕГРАММА", bookName, C->n + 1, s_who);
   if (s_mode == WORDS) {

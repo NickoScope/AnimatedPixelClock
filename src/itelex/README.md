@@ -1,4 +1,4 @@
-# itelex: telegrams between panels
+# itelex: NickoTel, telegrams between panels
 
 A module of its own, put in by `-DITELEX_ENABLED` and one library, [NickoScope-Telex](https://github.com/NickoScope/NickoScope-Telex)
 (private; the plan is its `docs/PANEL-LINK.md`). The environments `matrix-waveshare-rgb-agent-telex` and `-telex-fake` have it; every
@@ -44,7 +44,7 @@ such panels show each other their certificates before the text and prove that th
   Without a key a panel behaves as before.
 - Signing runs in a task of its own, 0.4 s on a twin; checking takes 15-35 ms.
 
-**The knob on TELEX.** A click enters the box, a turn goes to another telegram, a click opens the row ЯЩИК, ЧИТАТЬ, ОТВЕТ, НОВАЯ, ВЫХОД.
+**The knob on the screen NICKOTEL.** A click enters the box, a turn goes to another telegram, a click opens the row ЯЩИК, ЧИТАТЬ, ОТВЕТ, НОВАЯ, ВЫХОД.
 ОТВЕТ and НОВАЯ send one of the ready phrases; own words are written on `/telex`.
 
 **API.** `GET /api/telex`; `POST` with `op`: `set {number, name, on}`, `book {number, name, host, port}`, `forget {number}`,

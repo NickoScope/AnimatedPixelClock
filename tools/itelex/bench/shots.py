@@ -5,7 +5,7 @@ from grab import frames,picture
 from PIL import Image
 web,ws,steps,out=sys.argv[1],int(sys.argv[2]),sys.argv[3],sys.argv[4]
 def g(p,d=None): return json.loads(U.urlopen(U.Request('http://127.0.0.1:%s%s'%(web,p),None if d is None else json.dumps(d).encode(),{'Content-Type':'application/json'}),timeout=10).read().decode(errors='replace'),strict=False)
-pg=[p['i'] for p in g('/api/panel')['pages'] if p['name']=='TELEX'][0]; g('/api/panel',{'show':{'page':pg}}); time.sleep(2.5)
+pg=[p['i'] for p in g('/api/panel')['pages'] if p['name']=='NICKOTEL'][0]; g('/api/panel',{'show':{'page':pg}}); time.sleep(2.5)
 pics=[]
 def shot(): f=list(frames(port=ws,seconds=.5)); pics.append(picture(f[-1]))
 shot()

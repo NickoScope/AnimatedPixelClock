@@ -434,7 +434,7 @@ static const ToolDef TOOLS[] = {
       "\"notes\":{\"type\":\"string\"},\"save\":{\"type\":\"string\"},\"name\":{\"type\":\"string\"},\"loop\":{\"type\":\"boolean\"},\"text\":{\"type\":\"string\"},\"on\":{\"type\":\"boolean\"}},"
       "\"required\":[\"action\"],\"additionalProperties\":false}", 8, true, t_sound, false, false, Risk::Read, nullptr, false },
 #if defined(ITELEX_ENABLED)
-    { "telex", "Телеграф: короткие телеграммы на другие панели семьи по их номерам. Поле action:\n"
+    { "telex", "NickoTel, связь семьи: короткие телеграммы на другие панели по их номерам. Экран зовётся NICKOTEL. Поле action:\n"
       "read: номер этой панели, книга адресов и последние телеграммы; all true: больше.\n"
       "send: отправить text, до 600 знаков, адресату to: номер или имя из книги. Только по прямой просьбе хозяина и его словами, от себя ничего не добавляй. "
       "Ответ «принято к отправке» ещё не доставка: дошла ли, видно потом в read, слово ДОСТАВЛЕНО.\n"
