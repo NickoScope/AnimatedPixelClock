@@ -48,6 +48,7 @@ struct Side { std::string cert, root; Ssl ssl; Mem mem; uint32_t counter = 0, re
 struct Pipe { std::string q; };
 static size_t put(void *c, const uint8_t *d, size_t n) { ((Pipe *)c)->q.append((const char *)d, n); return n; }
 struct Result { End end; bool aProved, bProved, bAlert, aAlert; uint8_t levelOfA; std::string why, text; };
+static bool g_turnAway = false;      // the called has not this caller in its book
 static Result call(Side &a, Side *b, uint32_t dialled, bool bAuth = true, bool aAuth = true, const char *from = "10101 КУХНЯ") {
   char back[24]; snprintf(back, sizeof back, "%u АБОНЕНТ", (unsigned)dialled);
   Call *x = new Call, *y = new Call; Pipe ab, ba; uint32_t now = 1000;
@@ -58,6 +59,7 @@ static Result call(Side &a, Side *b, uint32_t dialled, bool bAuth = true, bool a
     std::string t = ab.q.substr(0, 40); ab.q.erase(0, t.size()); if (t.size()) y->feed((const uint8_t *)t.data(), t.size(), now);
     t = ba.q.substr(0, 40); ba.q.erase(0, t.size()); if (t.size()) x->feed((const uint8_t *)t.data(), t.size(), now);
     x->poll(now); y->poll(now);
+    if (y->newlyProved() && g_turnAway) y->turnAway();
   }
   From f; char o[kText]; takeApart(y->got(), y->gotN(), f, o, sizeof o);
   Result r = {x->end(), x->proved() != nullptr, y->proved() != nullptr, y->alert(), x->alert(), (uint8_t)(y->proved() ? y->proved()->level : 0), x->unproved(), o};
@@ -96,6 +98,10 @@ int main(int, char **argv) {
   { Side s("s", root), b("b", root); Result r = call(s, &b, 10201); CHECK(r.end == DELIVERED && r.levelOfA == L_STRANGERS); }                    // a stranger's level is said
   { Side a("a", root), b("b", root); Result r = call(a, &b, 10201, false); CHECK(r.end == DELIVERED && !r.aProved && !r.bProved && r.text == "ПРИВЕТ"); }      // an old station of ours: as before
   { Side a("a", root), b("b", root); Result r = call(a, &b, 10201, true, false); CHECK(r.end == DELIVERED && !r.bProved && r.text == "ПРИВЕТ"); }
+  // ---- the table of levels: one who is not in the called's book is turned away, told so, and nothing of it is kept
+  { Side s("s", root), b("b", root); g_turnAway = true; Result r = call(s, &b, 10201); g_turnAway = false;
+    CHECK(r.end == NOT_ADMITTED && r.aProved && r.bProved); CHECK(r.text.empty());
+    r = call(s, &b, 10201); CHECK(r.end == DELIVERED && r.text == "ПРИВЕТ"); }                                  // put into the book, it is read
   // ---- what is not a certificate must not bring the panel down: lines after the signature are nobody's word
   { Who w; const char *key, *sig; size_t kn, body, sn;
     const char *bad1 = "NKC1\nserial=1\nnumber=10201\nfrom=20260101\nuntil=20300101\nkey=QUJD\nsig=QUJD\nname=X\nlevel=family\n";

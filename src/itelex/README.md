@@ -87,6 +87,11 @@ twins stand at 15 KB free, 6.5 KB at the lowest for the largest piece. The signi
 **API.** `GET /api/telex`; `POST` with `op`: `set {number, name, on}`, `book {number, name, host, port}`, `forget {number}`,
 `phrases {list}`, `send {to, text}`, `read|again|remove {id}`, `papers {root, cert, key}`, `revoked {list}`, `trust {number}`; these three take the agent's `pin`. A talk: `call {to, video}`, `answer {yes}`, `hangup`.
 
+**Levels** (the owner's table, accepted on 30 December 2026; the library's docs/SUBSCRIBERS.md, 3). Family writes and calls
+everybody. Friends and strangers reach only a panel that has them in its book: the called says so (packet 0x15) as soon as
+the caller has proved itself, keeps nothing, and the caller ends НЕТ В ЕГО КНИГЕ and does not try again. Strangers and the
+unproved: 200 letters, ten telegrams a day, no calls.
+
 **Keys.** A panel's key is RSA-2048; a subscriber may as well hold a P-256 key (a telephone's Secure Enclave): `ca.py
 device-key DIR --p256` for a twin. Tried: host cases, and two twins, one of each kind, telegrams and a talk.
 

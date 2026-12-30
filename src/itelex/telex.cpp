@@ -432,9 +432,9 @@ telex::Media mediaOurs() {                                   // where the other 
 }
 void keepNote(uint32_t number, const char *name, const char *text);
 void talkOver() {                                            // the line of a talk has closed: what is left of it
-  static const char *const W[] = {"", "", "", "ОТВЕТИЛ ДРУГОЙ НОМЕР", "ЗАНЯТО", "НЕТ СВЯЗИ", "НЕ ПОДТВЕРДИЛ СЕБЯ", "ОТКАЗ", "НЕТ ОТВЕТА", "РАЗГОВОР ОКОНЧЕН", "НЕ БЕСПОКОИТЬ"};
+  static const char *const W[] = {"", "", "", "ОТВЕТИЛ ДРУГОЙ НОМЕР", "ЗАНЯТО", "НЕТ СВЯЗИ", "НЕ ПОДТВЕРДИЛ СЕБЯ", "ОТКАЗ", "НЕТ ОТВЕТА", "РАЗГОВОР ОКОНЧЕН", "НЕ БЕСПОКОИТЬ", "НЕТ В ЕГО КНИГЕ"};
   const bool out = s_talkOut; s_talkOut = false;
-  if (out) { strlcpy(R.note, W[K->end() <= telex::QUIET ? K->end() : 5], sizeof R.note); if (!R.note[0]) strlcpy(R.note, "НЕТ СВЯЗИ", sizeof R.note); }
+  if (out) { strlcpy(R.note, W[K->end() <= telex::NOT_ADMITTED ? K->end() : 5], sizeof R.note); if (!R.note[0]) strlcpy(R.note, "НЕТ СВЯЗИ", sizeof R.note); }
   else if (R.st == R_INCOMING && s_refused) strlcpy(R.note, "ОТКАЗ", sizeof R.note);
   else if (R.st == R_INCOMING) { strlcpy(R.note, "ПРОПУЩЕННЫЙ ВЫЗОВ", sizeof R.note); keepNote(R.number, R.name, "ПРОПУЩЕННЫЙ ВЫЗОВ"); }
   else strlcpy(R.note, "РАЗГОВОР ОКОНЧЕН", sizeof R.note);
@@ -469,7 +469,7 @@ void talkWatch() {                                           // every pass while
 }
 void outDone() {
   if (s_talkOut) return talkOver();
-  static const char *const W[] = {"", "delivered", "no receipt", "another number answered", "busy", "line lost", "could not prove itself"};
+  static const char *const W[] = {"", "delivered", "no receipt", "another number answered", "busy", "line lost", "could not prove itself", "refused", "no answer", "talked", "do not disturb", "not in its book"};      // one for every telex::End
   const int i = s_out; s_out = -1;
   if (i < 0 || B[i].st != CALLING) return;
   const telex::End e = K->end();
@@ -478,7 +478,8 @@ void outDone() {
   B[i].lvl = p ? p->level : 0; B[i].note[0] = 0;
   if (K->alert()) alarm(B[i].number);
   B[i].alert = p && suspect(B[i].number);
-  if (e == telex::UNPROVED) { B[i].st = FAILED; snprintf(B[i].note, sizeof B[i].note, "НЕ ПОДТВЕРДИЛ СЕБЯ"); dbgLogf("[telex] %s\n", K->unproved()); keep(i); }      // nothing was sent to it, and calling again changes nothing
+  if (e == telex::NOT_ADMITTED) { B[i].st = FAILED; snprintf(B[i].note, sizeof B[i].note, "НЕТ В ЕГО КНИГЕ"); keep(i); }      // not to be tried again: the other side decides whom it reads
+  else if (e == telex::UNPROVED) { B[i].st = FAILED; snprintf(B[i].note, sizeof B[i].note, "НЕ ПОДТВЕРДИЛ СЕБЯ"); dbgLogf("[telex] %s\n", K->unproved()); keep(i); }      // nothing was sent to it, and calling again changes nothing
   else if (e == telex::DELIVERED) { B[i].st = SENT; keep(i); }
   else if (e == telex::NO_RECEIPT) { B[i].st = NO_RECEIPT; keep(i); }        // it is there, letter by letter; only nobody signed
   else later(i, e);
@@ -488,6 +489,7 @@ void inDone() {
   static char *text = nullptr;
   if (!text) text = (char *)heap_caps_malloc(kText, MALLOC_CAP_SPIRAM);
   telex::From f;
+  if (K->turnedAway()) return;                              // nothing of one who was turned away is kept
   if (!text || !telex::takeApart(K->got(), K->gotN(), f, text, kText)) return;       // rang and said nothing
   const telex::Who *p = K->proved();
   if (p) { f.number = p->number; strlcpy(f.name, p->name, sizeof f.name); }      // the paper, not what he typed
@@ -615,6 +617,10 @@ void talk() {
     break;
   }
   K->poll(millis());
+  if (K->newlyProved()) {                                   // the table of levels: friends and strangers reach only those who have them in their book
+    const telex::Who *p = K->proved();
+    if (p && p->level < telex::L_FAMILY && !entry(p->number)) { dbgLogf("[telex] %u is not in the book here: turned away\n", (unsigned)p->number); K->turnAway(); }
+  }
   talkWatch();
   if (gone && !K->over()) K->lineGone();
   if (!K->over()) return;

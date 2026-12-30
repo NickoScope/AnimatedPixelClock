@@ -8,7 +8,7 @@
 namespace telex {
 namespace {
 const uint32_t kRingMs = 40000;        // so long a panel rings
-const uint8_t kInvite = 0x12, kAnswer = 0x13, kAlive = 0x14;
+const uint8_t kInvite = 0x12, kAnswer = 0x13, kAlive = 0x14, kNo = 0x15;      // kNo: "you are not in my book", from the called
 const uint32_t kVersionMs = 4000;      // so long the caller waits for the other's Version
 const uint32_t kPauseMs = 1200;        // an answerback is over when the line has been still for so long
 const uint32_t kReceiptMs = 10000;     // so long for the answer to WHO ARE YOU
@@ -109,7 +109,7 @@ size_t tidy(char *s) {
 
 void Call::start(bool caller, uint32_t number, const char *answerback, const char *text, Write w, void *ctx, uint32_t now, const AuthConf *auth, const Media *invite) {
   haveAuth_ = auth && auth->cert && auth->root; authOn_ = false; auth_.reset();
-  talk_ = T_NONE; haveEarly_ = rang_ = newTalk_ = false; invite_ = caller && invite; sayInvite_ = sayAnswer_ = yes_ = quiet_ = false; memset(&theirs_, 0, sizeof theirs_);
+  talk_ = T_NONE; haveEarly_ = rang_ = newTalk_ = false; invite_ = caller && invite; sayInvite_ = sayAnswer_ = yes_ = quiet_ = judged_ = sayNo_ = away_ = false; memset(&theirs_, 0, sizeof theirs_);
   if (invite) ours_ = *invite;
   if (haveAuth_) conf_ = *auth;
   w_ = w; ctx_ = ctx; caller_ = caller; number_ = number;
@@ -171,6 +171,8 @@ void Call::ext(uint8_t type, const uint8_t *d, uint8_t n) {
   // An invitation may overtake the end of our own checking: it waits for it (talking()).
   if (type == kInvite && n == 11 && !caller_ && talk_ == T_NONE && auth_.state() == Auth::WORKING) { memcpy(early_, d, 11); haveEarly_ = true; return; }
   if (auth_.state() != Auth::PROVED) return;          // nobody else has a say here
+  if (type == kNo && caller_) { if (end_ == NONE) end_ = NOT_ADMITTED; if (talk_ != T_NONE) talk_ = T_OVER; s_.hangup("not admitted"); return; }
+  if (away_) return;                                  // one turned away has no more to say
   if (type == kInvite && n == 11 && !caller_ && talk_ == T_NONE) {
     theirs_.video = d[0] == 2; memcpy(&theirs_.session, d + 1, 4); memcpy(theirs_.ip, d + 5, 4); theirs_.port = (uint16_t)(d[9] | d[10] << 8);
     if (auth_.peer().level < L_FRIENDS || auth_.alert()) { yes_ = false; sayAnswer_ = true; talk_ = T_OVER; }       // a stranger may write, not call
@@ -195,6 +197,7 @@ void Call::talking(uint32_t now) {
     uint8_t p[11]; p[0] = ours_.video ? 2 : 1; memcpy(p + 1, &ours_.session, 4); memcpy(p + 5, ours_.ip, 4); p[9] = (uint8_t)ours_.port; p[10] = (uint8_t)(ours_.port >> 8);
     if (s_.sendExt(kInvite, p, sizeof p)) { sayInvite_ = false; at_ = aliveMs_ = now; }
   }
+  if (sayNo_) { const uint8_t one = 1; if (s_.sendExt(kNo, &one, 1)) { sayNo_ = false; away_ = true; if (talk_ != T_NONE) talk_ = T_OVER; s_.hangup("not admitted"); } }
   if (sayAnswer_) {
     uint8_t p[7] = {(uint8_t)(yes_ ? 1 : quiet_ ? 2 : 0)}; memcpy(p + 1, ours_.ip, 4); p[5] = (uint8_t)ours_.port; p[6] = (uint8_t)(ours_.port >> 8);
     if (s_.sendExt(kAnswer, p, sizeof p)) { sayAnswer_ = false; if (!yes_) s_.hangup("refused"); }

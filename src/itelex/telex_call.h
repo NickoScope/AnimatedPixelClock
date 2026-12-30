@@ -19,7 +19,7 @@
 namespace telex {
 const size_t kText = 1200, kName = 40, kOut = kText + kName + 24;               // bytes of a telegram; of a name
 const int    kShowPerS = 30;                          // letters a second on the screen
-enum End : uint8_t { NONE = 0, DELIVERED, NO_RECEIPT, OTHER, BUSY, LOST, UNPROVED, REFUSED, NO_ANSWER, TALKED, QUIET };      // the caller's. OTHER: another number has answered; UNPROVED: one of ours that could not prove it
+enum End : uint8_t { NONE = 0, DELIVERED, NO_RECEIPT, OTHER, BUSY, LOST, UNPROVED, REFUSED, NO_ANSWER, TALKED, QUIET, NOT_ADMITTED };      // the caller's. OTHER: another number has answered; UNPROVED: one of ours that could not prove it
 struct From { uint32_t number; char name[kName]; };
 // A talk instead of a telegram: a voice, and a picture if both have one. It is agreed on this line, between two that have proved
 // themselves; the sound and the pictures then go between their Sense modules (src/link/call_media.h), at these addresses.
@@ -54,6 +54,12 @@ class Call {
   bool over() const { return s_.state() == itx::Session::State::Closed; }
   bool unsent() const { return s_.outputPending(); }
   bool caller() const { return caller_; }
+  // The owner's table of levels (docs/SUBSCRIBERS.md of the library, 3): family writes and calls everybody; friends and strangers
+  // only those who have them in their book. The called asks once, when the caller has proved itself, and may turn it away:
+  // the caller then ends with NOT_ADMITTED and does not try again.
+  bool newlyProved() { if (caller_ || judged_ || auth_.state() != Auth::PROVED) return false; judged_ = true; return true; }
+  void turnAway() { if (!caller_ && auth_.state() == Auth::PROVED) sayNo_ = true; }
+  bool turnedAway() const { return away_; }
   bool typing() const { return s_.ascii(); }
   End  end() const { return end_; }                   // the caller's result, when over()
   bool whole() const { return whole_; }               // the called: he rang off himself
@@ -81,7 +87,7 @@ class Call {
   Write w_ = nullptr; void *ctx_ = nullptr;
   char back_[kName + 12];
   enum Phase : uint8_t { OPENING, PROVING, ASKING, ASKED, SENDING, SIGNING, INVITE };
-  Talk talk_ = T_NONE; Media ours_{}, theirs_{}; bool invite_ = false, sayInvite_ = false, sayAnswer_ = false, yes_ = false, quiet_ = false, rang_ = false, newTalk_ = false, haveEarly_ = false; uint8_t early_[11]; uint32_t talkAt_ = 0, aliveMs_ = 0;
+  Talk talk_ = T_NONE; Media ours_{}, theirs_{}; bool invite_ = false, sayInvite_ = false, sayAnswer_ = false, yes_ = false, quiet_ = false, judged_ = false, sayNo_ = false, away_ = false, rang_ = false, newTalk_ = false, haveEarly_ = false; uint8_t early_[11]; uint32_t talkAt_ = 0, aliveMs_ = 0;
   bool ours() const { return haveAuth_ && !strncmp(s_.peerId(), "nk02", 4); }
   Auth auth_; AuthConf conf_; bool haveAuth_ = false, authOn_ = false;
   int answer(uint32_t now);
