@@ -77,6 +77,9 @@ struct Found {                 // the last answer to a find
 
 struct Model {
   Found      found;
+  MixView    mix;              // the playlist made last; n 0 = none
+  uint32_t   mixId;            // the question whose answer is a playlist
+  char       mixName[48];
   Sources    src;
   NowPlaying npLoc;            // the panel's own radio, and the lists the page sees
   Players    plAll;
@@ -233,6 +236,13 @@ static void onMessage(const char *topic, const uint8_t *payload, uint16_t len) {
       copyUtf8(o.f[o.n++].uri, sizeof(o.f[0].uri), u);
     }
     o.have = true;
+    if (o.id == s_m->mixId && o.n) {                  // a playlist was made and started: the page shows it
+      MixView &m = s_m->mix;
+      copyUtf8(m.name, sizeof(m.name), s_m->mixName);
+      m.n = o.n; m.total = doc["n"] | (int)o.n;
+      for (uint8_t i = 0; i < o.n; i++) copyUtf8(m.t[i], sizeof(m.t[0]), o.f[i].name);
+      setLook(LOOK_LIST);
+    }
     return;
   }
   if (!strcmp(leaf, "ha")) {
@@ -798,7 +808,7 @@ void mediaStatusJson(JsonObject out) {
 
 int mediaWebPost(JsonObjectConst in, const char **why) {
   using namespace media;
-  static const char *const kKeys[] = {"select", "cmd", "vol", "vol_step", "mute", "play_fav", "look", "find", "start"};
+  static const char *const kKeys[] = {"select", "cmd", "vol", "vol_step", "mute", "play_fav", "look", "find", "start", "mix", "name"};
   int present = 0;
   for (JsonPairConst kv : in) {
     bool known = false;
@@ -806,7 +816,8 @@ int mediaWebPost(JsonObjectConst in, const char **why) {
     if (!known) { *why = "unknown key: send one of select, cmd, vol, vol_step, mute, play_fav"; return 400; }
     present++;
   }
-  if (present != 1) { *why = "send exactly one of select, cmd, vol, vol_step, mute, play_fav, look, find, start"; return 400; }
+  if (!in["name"].isNull() && !in["mix"].isNull()) present--;          // the two go together
+  if (present != 1) { *why = "send exactly one of select, cmd, vol, vol_step, mute, play_fav, look, find, start, mix (with name)"; return 400; }
   if (!s_m) { *why = "the media player has no memory on this panel"; return 503; }
 
   JsonVariantConst v = in["select"];
@@ -827,6 +838,12 @@ int mediaWebPost(JsonObjectConst in, const char **why) {
     if (!v.is<const char *>() || !mediaFindAsk(v.as<const char *>(), "radio playlist", said)) { why2 = said.length() ? said : String("find: the words to look for"); *why = why2.c_str(); return 409; }
     return 200;
   }
+  if (!(v = in["mix"]).isNull()) {                  // a playlist made on the spot; "name" beside it is what it is called
+    String said;
+    static String why2;
+    if (!v.is<const char *>() || !mediaMixAsk(v.as<const char *>(), in["name"] | "", said)) { why2 = said.length() ? said : String("mix: track searches parted by ;"); *why = why2.c_str(); return 409; }
+    return 200;
+  }
   if (!(v = in["start"]).isNull()) {
     String said;
     static String why2;
@@ -836,7 +853,7 @@ int mediaWebPost(JsonObjectConst in, const char **why) {
   if (!(v = in["look"]).isNull()) {
     for (uint8_t i = 0; i < LOOK_COUNT; i++)
       if (v.is<const char *>() && !strcmp(v.as<const char *>(), kLookNames[i])) { setLook(i); return 200; }
-    *why = "look must be player, cover, record, tape or words"; return 400;
+    *why = "look must be player, cover, record, tape, words or list"; return 400;
   }
 
   // Everything else is a command: it has to be able to go now.
@@ -907,6 +924,27 @@ uint32_t mediaFindAsk(const char *words, const char *kinds, String &said) {
   return id;
 }
 
+uint32_t mediaMixAsk(const char *words, const char *name, String &said) {
+  using namespace media;
+  if (!s_m || !bridgeReach() || !s_bridgeOnline) { said = "Home Assistant не на связи: каталог Music Assistant недоступен"; return 0; }
+  if (!*words || strlen(words) > 200) { said = "query: несколько поисков треков через точку с запятой, до 200 знаков"; return 0; }
+  char to[kPlayerIdLen];
+  if (!maPlayer(to)) { said = "плеера Music Assistant на связи нет"; return 0; }
+  JsonDocument d(&s_alloc);
+  static uint32_t last = 0;
+  const uint32_t id = last = (last + 1) | (millis() << 8) | 1;
+  d["v"] = 1; d["cmd"] = "mix"; d["id"] = id; d["q"] = words;
+  char body[320];
+  const size_t n = serializeJson(d, body, sizeof(body));
+  s_m->found.id = id; s_m->found.have = false; s_m->found.n = 0;
+  s_m->mixId = id;
+  copyUtf8(s_m->mixName, sizeof(s_m->mixName), *name ? name : words);
+  tasteAsked(words);
+  if (!n || n >= sizeof(body) - 1 || !mqttBusPublish(s_tCmd, body, false)) { said = "вопрос не отправлен"; return 0; }
+  return id;
+}
+const media::MixView *media::mixView() { return s_m && s_m->mix.n ? &s_m->mix : nullptr; }
+
 bool mediaFindGot(uint32_t id, String &said, bool &ok) {
   using namespace media;
   if (!s_m) return false;
@@ -915,6 +953,11 @@ bool mediaFindGot(uint32_t id, String &said, bool &ok) {
   ok = f.n > 0;
   if (f.err[0]) said = String("Music Assistant не ответил на поиск (") + f.err + ")";
   else if (!f.n) said = "ничего не найдено: другие слова, лучше по-английски, или другой вид (name: radio, playlist, album, artist, track)";
+  else if (id == s_m->mixId) {
+    said = String("Плейлист «") + s_m->mix.name + "» составлен и включён через Music Assistant: " + s_m->mix.total + " треков. Первые:";
+    for (uint8_t i = 0; i < f.n && i < 6; i++) said += String(" ") + (i + 1) + ". " + f.f[i].name + ";";
+    said += " экран MEDIA показывает его списком (вид list); открой экран: panel show, name MEDIA";
+  }
   else {
     said = "Найдено:";
     for (uint8_t i = 0; i < f.n; i++) said += String(" ") + (i + 1) + ". [" + f.f[i].kind + "] " + f.f[i].name + ";";
@@ -925,7 +968,7 @@ bool mediaFindGot(uint32_t id, String &said, bool &ok) {
 
 bool mediaAgent(const char *what, const char *name, int value, String &said) {
   using namespace media;
-  static const char *const kLooksRu[LOOK_COUNT] = {"обычный", "обложка", "пластинка", "кассета", "слова"};
+  static const char *const kLooksRu[LOOK_COUNT] = {"обычный", "обложка", "пластинка", "кассета", "слова", "плейлист"};
   static const char *const kStRu[ST_COUNT] = {"нет на связи", "выключен", "молчит", "пауза", "играет"};
   if (!s_m) { said = "плееру не хватило памяти"; return false; }
   localTick(true);

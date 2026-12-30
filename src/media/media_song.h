@@ -14,7 +14,7 @@
 
 namespace media {
 static const int kArtW = 46;
-enum Look : uint8_t { LOOK_PLAYER = 0, LOOK_COVER, LOOK_RECORD, LOOK_TAPE, LOOK_WORDS, LOOK_COUNT };
+enum Look : uint8_t { LOOK_PLAYER = 0, LOOK_COVER, LOOK_RECORD, LOOK_TAPE, LOOK_WORDS, LOOK_LIST, LOOK_COUNT };
 extern const char *const kLookNames[LOOK_COUNT];
 
 uint8_t look();                       // kept in NVS

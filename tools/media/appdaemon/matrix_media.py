@@ -60,6 +60,7 @@ CMD_MAX = 512
 MAX_PLAYERS = 8
 MAX_FAVS = 16
 MAX_FOUND = 10
+MIX_PHRASES, MIX_EACH, MIX_MOST, MIX_WORDS = 6, 8, 24, 200      # a playlist made on the spot: searches, finds of each, tracks, bytes of words
 FOUND_NAME_BYTES = 60
 # What Music Assistant can look for, and the key of each kind in its answer.
 KINDS = {"radio": "radio", "playlist": "playlists", "album": "albums", "artist": "artists", "track": "tracks"}
@@ -283,6 +284,38 @@ def found_from(answer, kinds):
         for row in rows:
             if row and len(out) < MAX_FOUND:
                 out.append(row.pop(0))
+    return out
+
+
+def mix_tracks(answer):
+    """The tracks of one search, named "artist - title"."""
+    out = []
+    for it in answer.get("tracks") or []:
+        if isinstance(it, dict) and valid_fav(it.get("uri")):
+            name = it.get("name") or it["uri"]
+            artists = it.get("artists")
+            if isinstance(artists, list) and artists and isinstance(artists[0], dict) and artists[0].get("name"):
+                name = "%s - %s" % (artists[0]["name"], name)
+            out.append({"n": clip(name, FOUND_NAME_BYTES), "u": it["uri"]})
+    return out
+
+
+def mix_from(rows):
+    """One queue of several searches: the finds in turn, none twice by its address or its name, MIX_MOST at the most."""
+    out, seen = [], set()
+    rows = [list(r) for r in rows]
+    while any(rows) and len(out) < MIX_MOST:
+        for row in rows:
+            while row:
+                it = row.pop(0)
+                key = it["n"].lower()
+                if it["u"] in seen or key in seen:
+                    continue
+                seen.update((it["u"], key))
+                out.append(it)
+                break
+            if len(out) >= MIX_MOST:
+                break
     return out
 
 
@@ -543,6 +576,9 @@ class MatrixMedia(hass.Hass):
         if cmd == "find":
             self._find(msg)
             return
+        if cmd == "mix":
+            self._mix(msg)
+            return
         player = msg.get("player")
         eid = self._followed
         if player is not None and player != eid:
@@ -596,6 +632,41 @@ class MatrixMedia(hass.Hass):
             self._call(cmd, "music_assistant/play_media", ma, media_id=uri, media_type=kind)
         else:
             self.log("media: unknown command ignored", level="DEBUG")
+
+    def _mix(self, msg):
+        """A playlist made on the spot: several searches for tracks, their finds taken in turn, the whole queue started on the
+        followed player. The answer names the question by its id and tells the first of what was chosen."""
+        ident, words = msg.get("id"), msg.get("q")
+        if not is_int(ident) or not isinstance(words, str) or not words.strip() or len(words) > MIX_WORDS:
+            return
+        out = {"v": SCHEMA, "id": ident, "list": [], "err": ""}
+        phrases = [w.strip() for w in words.split(";") if w.strip()][:MIX_PHRASES]
+        ma = self._ma_of(self._followed)
+        if not self._entry:
+            out["err"] = "NO_MA"
+        elif not ma or map_state((self.get_state(ma, attribute="all") or {}).get("state")) == "unavailable":
+            out["err"] = "NOT_MA"
+        else:
+            rows, failed = [], 0
+            for phrase in phrases:
+                try:
+                    answer = response_dict(self.call_service("music_assistant/search", config_entry_id=self._entry, name=phrase,
+                                                             media_type=["track"], limit=MIX_EACH, return_response=True))
+                except Exception as e:
+                    self.log("media: %s searching Music Assistant" % type(e).__name__, level="WARNING")
+                    answer = None
+                if answer is None:
+                    failed += 1
+                    continue
+                rows.append([{"t": "track", "n": f["n"], "u": f["u"]} for f in mix_tracks(answer)])
+            chosen = mix_from(rows)
+            if not chosen:
+                out["err"] = "CALL_FAILED" if failed == len(phrases) else ""
+            else:
+                self._call("mix", "music_assistant/play_media", ma, media_id=[c["u"] for c in chosen], media_type="track", enqueue="replace")
+                out["list"] = chosen[:MAX_FOUND]
+                out["n"] = len(chosen)
+        self._publish("found", fit_list(out), retain=False)
 
     def _find(self, msg):
         """Music Assistant's whole catalogue, by words. The answer names the question by its id; nothing of it is kept."""

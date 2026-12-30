@@ -618,7 +618,10 @@ On the page a click brings a row of controls: previous, play or pause, next,
 volume, `SOURCES`, `VIZ`, `PIC`, `PLAYER`, out. `SOURCES` is one list of the
 panel's stations and Music Assistant's radio favourites: a station plays on the
 panel's radio, a favourite on the Music Assistant player or the speaker of Alice chosen in
-`PLAYER`, else on the panel itself. Choosing a player carries what Music
+`PLAYER`, else on the panel itself. The agent makes a playlist of its own (`sound media`, `what: mix`, `name`, `query` of
+several track searches parted by `;`): the bridge's `mix` searches each, takes the finds in turn (24 at the most, none twice),
+starts them as one queue (`music_assistant.play_media`, `enqueue: replace`) and answers on `found` with the first ten and `n`;
+the page shows it as the look `list`. Choosing a player carries what Music
 Assistant plays in the one left to the one chosen (`music_assistant.transfer_queue`,
 done by the bridge; a speaker of Alice is reached through the Music Assistant
 player its provider `hass_players` made of it, found by its name). `VIZ` goes to the visualizers and back, `PIC` steps

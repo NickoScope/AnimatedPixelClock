@@ -87,6 +87,13 @@ bool mediaAgent(const char *what, const char *name, int value, String &said);
 // has come, said the list by numbers and ok whether anything was found. what "start", value n then plays the n-th of it.
 uint32_t mediaFindAsk(const char *words, const char *kinds, String &said);
 bool     mediaFindGot(uint32_t id, String &said, bool &ok);
+// A playlist made on the spot: words are several searches for tracks parted by ";", name what the playlist is called. Home Assistant
+// gathers the tracks, starts them as one queue on the chosen player and answers as to a find: mediaFindGot with the same number.
+uint32_t mediaMixAsk(const char *words, const char *name, String &said);
+namespace media {
+struct MixView { char name[48]; uint8_t n; uint16_t total; char t[10][64]; };   // the playlist made last, as the page shows it
+const MixView *mixView();          // nullptr: none was made since the start
+}
 
 // ---- for a Lua screen, which draws in a task of its own (media_lua.cpp): copies, and commands left for the loop task
 namespace media {

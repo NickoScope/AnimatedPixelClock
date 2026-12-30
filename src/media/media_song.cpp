@@ -12,7 +12,7 @@
 #include "media_song.h"
 
 namespace media {
-const char *const kLookNames[LOOK_COUNT] = {"player", "cover", "record", "tape", "words"};
+const char *const kLookNames[LOOK_COUNT] = {"player", "cover", "record", "tape", "words", "list"};
 
 static const int kText = 9000, kLines = 400;
 struct Song {

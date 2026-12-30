@@ -392,6 +392,33 @@ class App(unittest.TestCase):
         self.assertEqual(len(a.calls), n)
         a.terminate()
 
+    def test_a_playlist_made_on_the_spot(self):
+        a = self.app
+        p = "media_player.nickoscope32_audio_s3"
+        def tracks(tag, n):
+            return {"success": True, "result": {"response": {"tracks": [{"name": "%s %d" % (tag, i), "uri": "spotify://track/%s%d" % (tag, i), "artists": [{"name": "A"}]} for i in range(n)]}}}
+        answers = [tracks("bossa", 8), tracks("samba", 3), tracks("bossa", 2)]
+        calls = []
+        def search(service, **data):
+            a.calls.append((service, data))
+            if service == "music_assistant/search":
+                calls.append(data["name"]); return answers[len(calls) - 1]
+            return {"success": True, "result": {}}
+        a.call_service = search
+        cmd(a, cmd="mix", id=7, q="bossa nova; jazz samba ;; getz")
+        self.assertEqual(calls, ["bossa nova", "jazz samba", "getz"])
+        service, data = a.calls[-1]
+        self.assertEqual((service, data["entity_id"], data["media_type"], data["enqueue"]), ("music_assistant/play_media", p, "track", "replace"))
+        self.assertEqual(data["media_id"][:4], ["spotify://track/bossa0", "spotify://track/samba0", "spotify://track/bossa1", "spotify://track/bossa2"])
+        self.assertEqual(len(data["media_id"]), 11)                      # eight and three: the third search brought nothing new
+        f = last(a, "found")[0]
+        self.assertEqual((f["id"], f["n"], f["err"], f["list"][0]["n"], len(f["list"])), (7, 11, "", "A - bossa 0", 10))
+        answers[:] = [tracks("x", 0)]; calls.clear(); n = len(a.calls)
+        cmd(a, cmd="mix", id=8, q="nothing at all")
+        self.assertEqual((last(a, "found")[0]["list"], [c[0] for c in a.calls[n:]]), ([], ["music_assistant/search"]))
+        cmd(a, cmd="mix", id=9, q="x" * 201)
+        self.assertEqual(last(a, "found")[0]["id"], 8)
+
     def test_find_and_play(self):
         a = self.app
         p = "media_player.nickoscope32_audio_s3"
