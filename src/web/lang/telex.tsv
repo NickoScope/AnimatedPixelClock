@@ -55,3 +55,33 @@ The telegram is deleted	Телеграмма удалена
 nothing to repeat	повторять нечего
 The telegram is taken to be sent	Телеграмма принята к отправке
 Name	Имя
+Certificate	Сертификат
+The root's key	Ключ корня
+This panel's certificate	Сертификат этой панели
+The panel's key, for a virtual one only	Ключ панели, только для виртуальной
+The list of revoked ones	Список отозванных
+family	семья
+friends	друзья
+strangers	чужие
+This panel:	Эта панель:
+, level:	, уровень:
+, valid until	, действует до
+No certificate: subscribers do not check each other.	Сертификата нет: абоненты не проверяют друг друга.
+There may be a copy of subscriber	Возможна копия абонента
+I have looked into it, begin anew	Разобрался, начать заново
+There may be a copy of this subscriber.	Возможна копия этого абонента.
+The sender is not proved by a certificate.	Отправитель не подтверждён сертификатом.
+COULD NOT PROVE ITSELF	НЕ ПОДТВЕРДИЛ СЕБЯ
+a call is on, a little later	идет звонок, чуть позже
+the root's key is one line of base64	ключ корня: одна строка base64
+first the root's key	сначала ключ корня
+this is not a certificate	это не сертификат
+the certificate is not signed by this root	сертификат подписан не этим корнем
+the certificate is for another number	сертификат выдан на другой номер
+first the certificate	сначала сертификат
+the key is not of this certificate	ключ не от этого сертификата
+only a test build takes a key from a file	ключ из файла берет только пробная сборка
+this is not a list of revoked ones	это не список отзыва
+the list is not signed by this root	список подписан не этим корнем
+the panel's list is not older than this	на панели список не старее этого
+The memory of this number begins anew	Память об этом номере начата заново

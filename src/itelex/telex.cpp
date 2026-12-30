@@ -13,6 +13,7 @@
 #include <time.h>
 #include <itx_palette.h>
 #include "telex_call.h"
+#include "telex_crypto.h"
 #include "telex_page.h"
 #include "../debug/dbg_log.h"
 #include "../display/display.h"
@@ -40,7 +41,7 @@ const uint16_t kPort = 134;
 const uint32_t kConnectMs = 6000, kLingerMs = 700;
 const uint32_t kWaitS[kTries] = {5, 15, 60, 300, 900, 1800};
 enum St : uint8_t { FREE = 0, UNREAD, READ, QUEUED, CALLING, SENT, NO_RECEIPT, FAILED };        // the two after FREE came, the rest go
-struct Tg { uint32_t id, when, number; char name[kName]; uint8_t st, tries; bool cut; char text[kText]; };
+struct Tg { uint32_t id, when, number; char name[kName]; uint8_t st, tries, lvl; bool cut, alert; char note[40]; char text[kText]; };      // lvl: telex::Level of the other side, proved; note: why it failed
 struct Entry { uint32_t number; char name[kName]; char host[16]; uint16_t port; };
 struct Conf { bool on; uint32_t number; char name[kName]; uint16_t port; Entry book[kBook]; int n; char phrase[kPhrases][64]; };
 Conf *C = nullptr;
@@ -53,6 +54,12 @@ uint32_t s_sinceMs = 0, s_closeMs = 0, s_lastMs = 0;
 uint32_t s_dueMs[kBox];                                     // when to call again
 String s_peer;
 const char *const kDir = "/telex", *const kConf = "/telex/conf.json", *const kTmp = "/telex/tmp";
+// ---- certificates (telex_auth.h): the papers are files of their own, the owner brings them on the page
+const char *const kCert = "/telex/cert.nkc", *const kRoot = "/telex/root.pub", *const kKey = "/telex/device.key", *const kRevoked = "/telex/revoked.nkr",
+           *const kPeers = "/telex/peers.json", *const kAuth = "/telex/auth.json";
+const int kAlerts = 8, kRevokedMost = 64, kLowLetters = 200, kLowADay = 10;
+struct Papers { char *cert, *root, *key; telex::Who me; bool on; uint32_t counter, revoked[kRevokedMost], version; int nRevoked; struct { uint32_t number, when; } alert[kAlerts]; int nAlerts; };
+Papers *A = nullptr;
 
 bool mine(const Tg &t) { return t.st >= QUEUED; }
 const char *stWord(uint8_t s) {
@@ -84,7 +91,7 @@ bool keep(int i) {
   JsonDocument d(psramJson());
   const Tg &t = B[i];
   d["id"] = t.id; d["when"] = t.when; d["number"] = t.number; d["name"] = t.name;
-  d["st"] = t.st; d["tries"] = t.tries; d["cut"] = t.cut; d["text"] = t.text;
+  d["st"] = t.st; d["tries"] = t.tries; d["cut"] = t.cut; d["text"] = t.text; d["lvl"] = t.lvl; d["alert"] = t.alert; d["note"] = t.note;
   const bool ok = put(fileOf(i), d);
   if (!ok) dbgLogf("[telex] telegram %u not written\n", (unsigned)t.id);
   return ok;
@@ -130,10 +137,108 @@ void readBox() {
     t.id = d["id"] | 0u; t.when = d["when"] | 0u; t.number = d["number"] | 0u;
     t.tries = d["tries"] | 0; t.cut = d["cut"] | false; t.st = d["st"] | 0;
     strlcpy(t.name, d["name"] | "", sizeof t.name); strlcpy(t.text, d["text"] | "", sizeof t.text);
+    t.lvl = d["lvl"] | 0; t.alert = d["alert"] | false; strlcpy(t.note, d["note"] | "", sizeof t.note);
     if (t.st > FAILED || !t.id) { t.st = FREE; continue; }
     if (t.st == CALLING) t.st = QUEUED;                      // the panel went out in the middle of it
     if (t.id >= s_next) s_next = t.id + 1;
   }
+}
+char *readText(const char *path, size_t most = 4000) {
+  if (!LittleFS.exists(path)) return nullptr;
+  File f = LittleFS.open(path, "r");
+  const size_t n = f ? f.size() : 0;
+  if (!n || n > most) return nullptr;
+  char *b = (char *)heap_caps_malloc(n + 1, MALLOC_CAP_SPIRAM);
+  if (b) b[f.readBytes(b, n)] = 0;
+  return b;
+}
+bool writeText(const char *path, const char *text) {
+  File f = LittleFS.open(kTmp, "w", true);
+  if (!f) return false;
+  const bool ok = f.print(text) == strlen(text);
+  f.close();
+  return ok && LittleFS.rename(kTmp, path);
+}
+bool keepAuth() {
+  JsonDocument d(psramJson());
+  d["counter"] = A->counter;
+  JsonArray a = d["alerts"].to<JsonArray>();
+  for (int i = 0; i < A->nAlerts; i++) { JsonObject o = a.add<JsonObject>(); o["number"] = A->alert[i].number; o["when"] = A->alert[i].when; }
+  return put(kAuth, d);
+}
+// The list of revoked serials, as text: its fields. False: not one.
+bool revokedParse(const char *t, uint32_t &version, uint32_t *list, int &n, size_t &body, const char *&sig, size_t &sigN) {
+  const char *s = strstr(t, "\nsig=");
+  if (strncmp(t, "NKR1\n", 5) || !s) return false;
+  body = (size_t)(s + 1 - t); sig = s + 5; sigN = strcspn(sig, "\n");
+  const char *v = strstr(t, "\nversion="), *r = strstr(t, "\nrevoked=");
+  if (!v || !r || v > s || r > s) return false;
+  version = strtoul(v + 9, nullptr, 10); n = 0;
+  for (const char *c = r + 9; *c && *c != '\n' && n < kRevokedMost;) { char *e; const uint32_t x = strtoul(c, &e, 10); if (e == c) break; list[n++] = x; c = *e == ',' ? e + 1 : e; }
+  return version > 0;
+}
+void readAuth() {
+  for (char **x : {&A->cert, &A->root, &A->key}) { if (*x) heap_caps_free(*x); *x = nullptr; }
+  A->cert = readText(kCert); A->root = readText(kRoot); A->key = readText(kKey);
+  if (A->root) A->root[strcspn(A->root, "\r\n")] = 0;
+  const char *k, *sg; size_t kn, b, sn;
+  A->on = A->cert && A->root && A->key && telex::certParse(A->cert, strlen(A->cert), A->me, k, kn, b, sg, sn);
+  telexCryptoKey(A->on ? A->key : nullptr);
+  A->nRevoked = 0; A->version = 0;
+  if (char *r = readText(kRevoked)) { if (!revokedParse(r, A->version, A->revoked, A->nRevoked, b, sg, sn)) A->nRevoked = 0; heap_caps_free(r); }
+  File f = LittleFS.exists(kAuth) ? LittleFS.open(kAuth, "r") : File();
+  JsonDocument d(psramJson());
+  if (f && !deserializeJson(d, f)) {
+    A->counter = d["counter"] | 0u; A->nAlerts = 0;
+    for (JsonObjectConst o : d["alerts"].as<JsonArrayConst>()) if (A->nAlerts < kAlerts) { A->alert[A->nAlerts].number = o["number"] | 0u; A->alert[A->nAlerts++].when = o["when"] | 0u; }
+  }
+}
+// What is remembered of the calls with each number: a small file, read and written whole.
+struct Peers : telex::Memory {
+  static void hex(const uint8_t *p, char *o) { for (int i = 0; i < 8; i++) sprintf(o + 2 * i, "%02x", p[i]); }
+  static void unhex(const char *s, uint8_t *o) { for (int i = 0; i < 8; i++) { char b[3] = {s[2 * i], s[2 * i + 1], 0}; o[i] = (uint8_t)strtoul(b, nullptr, 16); } }
+  static void all(JsonDocument &d) { File f = LittleFS.exists(kPeers) ? LittleFS.open(kPeers, "r") : File(); if (!f || deserializeJson(d, f)) d.to<JsonObject>(); }
+  bool load(uint32_t number, telex::PeerState &s) override {
+    JsonDocument d(psramJson()); all(d);
+    char key[12]; snprintf(key, sizeof key, "%u", (unsigned)number);
+    const JsonObjectConst o = d[key];
+    memset(&s, 0, sizeof s);
+    if (o.isNull() || strlen(o["chain"] | "") != 16 || strlen(o["prev"] | "") != 16) return false;
+    s.has = true; s.counter = o["c"] | 0u; unhex(o["chain"], s.chain); unhex(o["prev"], s.prev);
+    return true;
+  }
+  void save(uint32_t number, const telex::PeerState &s) override {
+    JsonDocument d(psramJson()); all(d);
+    char key[12], a[17], b[17]; snprintf(key, sizeof key, "%u", (unsigned)number); hex(s.chain, a); hex(s.prev, b);
+    JsonObject o = d[key].to<JsonObject>(); o["c"] = s.counter; o["chain"] = a; o["prev"] = b;
+    put(kPeers, d);
+  }
+  void forget(uint32_t number) { JsonDocument d(psramJson()); all(d); char key[12]; snprintf(key, sizeof key, "%u", (unsigned)number); d.remove(key); put(kPeers, d); }
+} s_peers;
+uint32_t wall();
+// Our papers for a call that begins now, or nullptr: then it goes as any telex does.
+const telex::AuthConf *papers() {
+  static telex::AuthConf c;
+  if (!A || !A->on) return nullptr;
+  A->counter++;
+  keepAuth();
+  c.cert = A->cert; c.root = A->root; c.revoked = A->revoked; c.nRevoked = A->nRevoked; c.counter = A->counter; c.crypto = telexCrypto(); c.memory = &s_peers;
+  const time_t t = wall(); struct tm l; localtime_r(&t, &l);
+  c.today = t ? (uint32_t)((l.tm_year + 1900) * 10000 + (l.tm_mon + 1) * 100 + l.tm_mday) : 0;
+  return &c;
+}
+void alarm(uint32_t number) {                              // a copy of a panel may be about
+  int at = -1;
+  for (int i = 0; i < A->nAlerts; i++) if (A->alert[i].number == number) at = i;
+  if (at < 0) { if (A->nAlerts == kAlerts) { memmove(A->alert, A->alert + 1, sizeof A->alert[0] * (kAlerts - 1)); A->nAlerts--; } at = A->nAlerts++; }
+  A->alert[at].number = number; A->alert[at].when = wall();
+  keepAuth();
+  dbgLogf("[telex] ALERT: %u may be a copy\n", (unsigned)number);
+#if defined(NIGHT_CLOCK_ENABLED)
+  if (nightHolds()) return;
+#endif
+  char line[80]; snprintf(line, sizeof line, "ВНИМАНИЕ: ВОЗМОЖНА КОПИЯ АБОНЕНТА %u", (unsigned)number);
+  notifySet(line, pal::rgb565(pal::kBad.panel), (int8_t)notifyIconIdByName("bell"), 15000, 1);
 }
 // A place for a new one. A telegram nobody has read, or that still has to go, is never thrown out.
 int place() {
@@ -191,12 +296,16 @@ void later(int i, telex::End why) {                          // it did not go: a
   keep(i);
 }
 void outDone() {
-  static const char *const W[] = {"", "delivered", "no receipt", "another number answered", "busy", "line lost"};
+  static const char *const W[] = {"", "delivered", "no receipt", "another number answered", "busy", "line lost", "could not prove itself"};
   const int i = s_out; s_out = -1;
   if (i < 0 || B[i].st != CALLING) return;
   const telex::End e = K->end();
   dbgLogf("[telex] to %u: %s, %u B not sent, %d in flight, %u ms\n", (unsigned)B[i].number, W[e], (unsigned)K->left(), K->inFlight(), (unsigned)(millis() - s_sinceMs));
-  if (e == telex::DELIVERED) { B[i].st = SENT; keep(i); }
+  const telex::Who *p = K->proved();
+  B[i].lvl = p ? p->level : 0; B[i].alert = K->alert(); B[i].note[0] = 0;
+  if (B[i].alert) alarm(B[i].number);
+  if (e == telex::UNPROVED) { B[i].st = FAILED; snprintf(B[i].note, sizeof B[i].note, "НЕ ПОДТВЕРДИЛ СЕБЯ"); dbgLogf("[telex] %s\n", K->unproved()); keep(i); }      // nothing was sent to it, and calling again changes nothing
+  else if (e == telex::DELIVERED) { B[i].st = SENT; keep(i); }
   else if (e == telex::NO_RECEIPT) { B[i].st = NO_RECEIPT; keep(i); }        // it is there, letter by letter; only nobody signed
   else later(i, e);
 }
@@ -205,6 +314,17 @@ void inDone() {
   if (!text) text = (char *)heap_caps_malloc(kText, MALLOC_CAP_SPIRAM);
   telex::From f;
   if (!text || !telex::takeApart(K->got(), K->gotN(), f, text, kText)) return;       // rang and said nothing
+  const telex::Who *p = K->proved();
+  if (p) { f.number = p->number; strlcpy(f.name, p->name, sizeof f.name); }      // the paper, not what he typed
+  if (A->on && (!p || p->level <= telex::L_STRANGERS || K->alert())) {           // not one of ours, proved: a short word, and not many a day
+    static uint32_t day = 0; static int count = 0;
+    const uint32_t today = millis() / 86400000UL + wall() / 86400;
+    if (today != day) { day = today; count = 0; }
+    if (++count > kLowADay) { dbgLogf("[telex] a stranger's telegram too many today: not kept\n"); return; }
+    size_t i = 0, letters = 0;
+    while (text[i] && letters < (size_t)kLowLetters) { do i++; while ((text[i] & 0xC0) == 0x80); letters++; }
+    text[i] = 0;
+  }
   int at = -1;
   // A call broken off is made again: the whole takes the place of its beginning.
   for (int i = 0; i < kBox; i++)
@@ -216,6 +336,8 @@ void inDone() {
   const Entry *e = f.number ? entry(f.number) : nullptr;
   if (!again) { g.id = s_next++; g.tries = 0; }
   g.when = wall(); g.number = f.number; g.st = UNREAD; g.cut = !K->whole() && !K->typing();
+  g.lvl = p ? p->level : 0; g.alert = K->alert(); g.note[0] = 0;
+  if (g.alert) alarm(f.number);
   strlcpy(g.name, e ? e->name : f.name[0] ? f.name : s_peer.c_str(), sizeof g.name);
   strlcpy(g.text, text, sizeof g.text);
   keep(at);
@@ -246,7 +368,7 @@ void answerCall() {
   s_fd = fd; s_live = true; s_out = -1;
   s_peer = IPAddress(a.sin_addr.s_addr).toString();
   char b[kName + 12]; back(b, sizeof b);
-  K->start(false, 0, b, nullptr, wire, nullptr, millis());
+  K->start(false, 0, b, nullptr, wire, nullptr, millis(), papers());
 }
 void dial(int i) {
   Tg &t = B[i];
@@ -277,7 +399,7 @@ void connected() {
   if (!r) return;
   s_connecting = false; s_live = true;
   char b[kName + 12]; back(b, sizeof b);
-  K->start(true, B[s_out].number, b, B[s_out].text, wire, nullptr, millis());
+  K->start(true, B[s_out].number, b, B[s_out].text, wire, nullptr, millis(), papers());
 }
 void talk() {
   uint8_t in[256];
@@ -306,11 +428,13 @@ void offLine() {                                             // no network, or s
 void telexBegin() {
   void *c = heap_caps_calloc(1, sizeof(Conf), MALLOC_CAP_SPIRAM), *k = heap_caps_calloc(1, sizeof(telex::Call), MALLOC_CAP_SPIRAM);
   B = (Tg *)heap_caps_calloc(kBox, sizeof(Tg), MALLOC_CAP_SPIRAM);
-  if (!c || !B || !k) { Serial.println("[telex] no memory"); return; }
+  A = (Papers *)heap_caps_calloc(1, sizeof(Papers), MALLOC_CAP_SPIRAM);
+  if (!c || !B || !k || !A) { Serial.println("[telex] no memory"); return; }
   C = new (c) Conf();
   K = new (k) telex::Call();
   readConf();
   readBox();
+  readAuth();
 }
 void telexLoop() {
   if (!C) return;
@@ -555,9 +679,12 @@ void telexRender() {
   char r[40] = "";
   uint16_t rc = col(pal::kAccent);
   if (g.st == CALLING && s_live && s_out == i) { snprintf(r, sizeof r, "%u%%", K->percent()); rc = col(pal::kWait); }
-  else if (mine(g)) { strlcpy(r, stWord(g.st), sizeof r); rc = col(g.st == SENT ? pal::kGood : g.st == FAILED ? pal::kBad : pal::kWait); }
+  else if (mine(g)) { strlcpy(r, g.note[0] ? g.note : stWord(g.st), sizeof r); rc = col(g.st == SENT ? pal::kGood : g.st == FAILED ? pal::kBad : pal::kWait); }
   else if (g.when) { const time_t w = g.when; struct tm l; localtime_r(&w, &l); strftime(r, sizeof r, "%d.%m %H:%M", &l); }
-  who(mine(g) ? "К" : "ОТ", g.number, g.name, r, rc);
+  char nm[kName + 4];
+  snprintf(nm, sizeof nm, "%s%s", g.name, A->on && !mine(g) && !g.lvl ? "?" : "");      // nobody has proved it is he
+  if (g.alert) { strlcpy(r, "КОПИЯ?", sizeof r); rc = col(pal::kBad); }
+  who(mine(g) ? "К" : "ОТ", g.number, nm, r, rc);
   lines(g.text, strlen(g.text), s_top, false);
   if (s_mode == BAR) return bar();
   if (s_mode == SCROLL) return hint("ПОВОРОТ: СТРОКИ   ЩЕЛЧОК: ВСЕ");
@@ -651,13 +778,22 @@ void state(const char *said = nullptr) {
     o["number"] = C->book[i].number; o["name"] = C->book[i].name; o["host"] = C->book[i].host; o["port"] = C->book[i].port;
   }
   for (auto &x : C->phrase) p.add(x);
+  JsonObject au = d["auth"].to<JsonObject>();
+  au["on"] = A->on; au["root"] = A->root != nullptr; au["key"] = A->key != nullptr; au["revokedVersion"] = A->version; au["revoked"] = A->nRevoked; au["counter"] = A->counter;
+#if defined(AGENT_TEST_HOST)
+  au["test"] = true;                                      // this build takes a key from a file
+#endif
+  if (A->on) { au["serial"] = A->me.serial; au["number"] = A->me.number; au["name"] = A->me.name; au["level"] = telex::levelWord(A->me.level); au["until"] = A->me.until; }
+  JsonArray al = au["alerts"].to<JsonArray>();
+  for (int i = 0; i < A->nAlerts; i++) { JsonObject x = al.add<JsonObject>(); x["number"] = A->alert[i].number; x["when"] = A->alert[i].when; }
   uint8_t o[kBox];
   const int n = sorted(o);
   for (int k = 0; k < n; k++) {
     const Tg &t = B[o[k]];
     JsonObject x = m.add<JsonObject>();
     x["id"] = t.id; x["mine"] = mine(t); x["when"] = t.when; x["number"] = t.number; x["name"] = t.name;
-    x["st"] = t.st; x["word"] = stWord(t.st); x["tries"] = t.tries; x["cut"] = t.cut; x["text"] = t.text;
+    x["st"] = t.st; x["word"] = t.note[0] ? t.note : stWord(t.st); x["tries"] = t.tries; x["cut"] = t.cut; x["text"] = t.text;
+    x["lvl"] = t.lvl; x["alert"] = t.alert;
   }
   reply(200, d);
 }
@@ -713,10 +849,60 @@ void opTelegram(const String &op, uint32_t id) {
   B[i].st = QUEUED; B[i].tries = 0; s_dueMs[i] = millis(); keep(i);
   state("Телеграмма принята к отправке");
 }
+// The owner's papers. Each is checked before it is kept: the certificate by the root, the key by the certificate.
+void opPapers(JsonDocument &d) {
+  const char *root = d["root"] | (const char *)nullptr, *cert = d["cert"] | (const char *)nullptr, *key = d["key"] | (const char *)nullptr;
+  if (cert && strlen(cert) < 20) cert = nullptr;              // an empty field of the page
+  if (s_live || s_connecting) return refuse(409, "идет звонок, чуть позже");
+  if (root && *root) {
+    String r = root; r.trim();
+    static uint8_t der[900];
+    if (r.length() > 1200 || !telex::b64dec(r.c_str(), r.length(), der, sizeof der)) return refuse(400, "ключ корня: одна строка base64");
+    if (!writeText(kRoot, r.c_str())) return refuse(500, kNotKept);
+    readAuth();
+  }
+  if (cert && *cert) {
+    telex::Who w; const char *k, *sg; size_t kn, body, sn;
+    static uint8_t sig[telex::kSigMost];
+    if (!A->root) return refuse(409, "сначала ключ корня");
+    if (!telex::certParse(cert, strlen(cert), w, k, kn, body, sg, sn)) return refuse(400, "это не сертификат");
+    const size_t n = telex::b64dec(sg, sn, sig, sizeof sig);
+    if (!n || !telexVerifyNow(A->root, (const uint8_t *)cert, body, sig, n)) return refuse(400, "сертификат подписан не этим корнем");
+    if (w.number != C->number) return refuse(400, "сертификат выдан на другой номер");
+    if (!writeText(kCert, cert)) return refuse(500, kNotKept);
+    readAuth();
+  }
+  if (key && *key) {
+#if defined(AGENT_TEST_HOST)
+    static char pub[900];
+    const char *k, *sg; size_t kn, body, sn; telex::Who w;
+    if (!A->cert || !telex::certParse(A->cert, strlen(A->cert), w, k, kn, body, sg, sn)) return refuse(409, "сначала сертификат");
+    if (!telexKeyPublic(key, pub, sizeof pub) || strlen(pub) != kn || memcmp(pub, k, kn)) return refuse(400, "ключ не от этого сертификата");
+    if (!writeText(kKey, key)) return refuse(500, kNotKept);
+    readAuth();
+#else
+    return refuse(403, "ключ из файла берет только пробная сборка");
+#endif
+  }
+  state("Сохранено");
+}
+void opRevoked(JsonDocument &d) {
+  const char *t = d["list"] | "";
+  static uint32_t list[kRevokedMost]; static uint8_t sig[telex::kSigMost];
+  uint32_t version; int n; size_t body, sn; const char *sg;
+  if (!A->root) return refuse(409, "сначала ключ корня");
+  if (!revokedParse(t, version, list, n, body, sg, sn)) return refuse(400, "это не список отзыва");
+  const size_t k = telex::b64dec(sg, sn, sig, sizeof sig);
+  if (!k || !telexVerifyNow(A->root, (const uint8_t *)t, body, sig, k)) return refuse(400, "список подписан не этим корнем");
+  if (version <= A->version) return refuse(409, "на панели список не старее этого");
+  if (!writeText(kRevoked, t)) return refuse(500, kNotKept);
+  readAuth();
+  state("Сохранено");
+}
 void post() {
   if (webOriginForeign() || webHostForeign()) return refuse(403, "refused: this request came from another origin");
   if (!C) return refuse(503, "не хватило памяти");
-  if (server.clientContentLength() > 6000) return refuse(413, "body too large");
+  if (server.clientContentLength() > 9000) return refuse(413, "body too large");
   JsonDocument d(psramJson());
   if (deserializeJson(d, server.arg("plain")) || !d.is<JsonObject>()) return refuse(400, "invalid JSON");
   const String op = d["op"] | "";
@@ -728,6 +914,13 @@ void post() {
     if (d["to"].is<uint32_t>()) snprintf(to, sizeof to, "%u", (unsigned)d["to"].as<uint32_t>()); else strlcpy(to, d["to"] | "", sizeof to);
     return telexSend(to, d["text"] | "", said) ? state("Телеграмма принята к отправке") : refuse(400, said.c_str());
   }
+  if (op == "papers") return opPapers(d);
+  if (op == "revoked") return opRevoked(d);
+  if (op == "trust") {                                      // the owner has looked into it: the memory of this number begins anew
+    s_peers.forget(number);
+    for (int i = 0; i < A->nAlerts; i++) if (A->alert[i].number == number) { memmove(A->alert + i, A->alert + i + 1, sizeof A->alert[0] * (A->nAlerts - i - 1)); A->nAlerts--; i--; }
+    return keepAuth() ? state("Память об этом номере начата заново") : refuse(500, kNotKept);
+  }
   if (op == "set") return opSet(d, number, isNumber);
   if (op == "book") return opBook(d, number, isNumber);
   if (op == "forget") return opForget(number);
@@ -738,7 +931,7 @@ void post() {
     return keepConf() ? state("Сохранено") : refuse(500, kNotKept);
   }
   if (op == "read" || op == "again" || op == "remove") return opTelegram(op, d["id"] | 0u);
-  refuse(400, "one of set, book, forget, phrases, send, read, again, remove");
+  refuse(400, "one of set, book, forget, phrases, send, read, again, remove, papers, revoked, trust");
 }
 }  // namespace
 void telexWebBegin() {

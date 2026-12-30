@@ -31,10 +31,23 @@ At the end the caller asks WHO ARE YOU again; the same number in the answer is t
 - The number that calls is not proved: i-Telex has no such thing. Keep the port inside the home network and the tailnet.
 - Off until it has a number and a name. The address is an IPv4 number, not a name.
 
+**Certificates** (`telex_auth.*`, `telex_crypto.*`; the scheme is NickoScope-Telex `docs/SUBSCRIBERS.md`). A panel that has its
+papers (the root's public key, its own certificate from the owner's `tools/ca/ca.py`, its key) says so in its Version, `nk02`. Two
+such panels show each other their certificates before the text and prove that they hold the keys; the level of the other side
+(family, friends, strangers) is kept with each telegram. To one that claims `nk02` and cannot prove itself nothing is sent.
+
+- A sender that is not proved has a `?` after its name; with papers on the panel, such a one and a stranger may send 200 letters
+  and ten telegrams a day.
+- **A copy of a panel** shows itself by its memory of the calls: a counter that has not grown, or a chain the other has never seen.
+  The telegram is marked КОПИЯ?, a banner says so, `/telex` lists the number until the owner has looked into it (`trust`).
+- The key is a file for now, and only a test build takes one (`AGENT_TEST_HOST`): a real panel is to keep its key in its chip.
+  Without a key a panel behaves as before.
+- Signing runs in a task of its own, 0.4 s on a twin; checking takes 15-35 ms.
+
 **The knob on TELEX.** A click enters the box, a turn goes to another telegram, a click opens the row ЯЩИК, ЧИТАТЬ, ОТВЕТ, НОВАЯ, ВЫХОД.
 ОТВЕТ and НОВАЯ send one of the ready phrases; own words are written on `/telex`.
 
 **API.** `GET /api/telex`; `POST` with `op`: `set {number, name, on}`, `book {number, name, host, port}`, `forget {number}`,
-`phrases {list}`, `send {to, text}`, `read|again|remove {id}`.
+`phrases {list}`, `send {to, text}`, `read|again|remove {id}`, `papers {root, cert, key}`, `revoked {list}`, `trust {number}`.
 
-**Checks:** `tools/itelex/check_itelex.py`, two stations in one program; `tools/itelex/twins.py A B`, two running panels.
+**Checks:** `tools/itelex/check_itelex.py`, two stations in one program, and 21 cases of certificates with OpenSSL in the chip's place; `tools/itelex/twins.py A B`, two running panels.

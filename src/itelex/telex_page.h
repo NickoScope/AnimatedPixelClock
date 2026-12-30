@@ -35,6 +35,11 @@ label.c{display:flex;gap:9px;align-items:center;color:var(--ink)}#yaml{font:13px
 <section><h2>Книга адресов</h2><div id="book"></div><form id="fBook"><div class="g"><label>Номер<input id="bn" inputmode="numeric" pattern="[0-9]{3,9}" maxlength="9" required></label><label>Имя<input id="bm" maxlength="14" required></label>
 <label>Адрес в сети<input id="bh" placeholder="192.168.1.20" required></label><label>Порт<input id="bp" type="number" min="1" max="65535" value="134" required></label></div><div class="row"><button>Добавить или изменить</button></div></form></section>
 
+<section><h2>Сертификат</h2><p id="auS"></p><div id="alerts"></div>
+<form id="fPap"><label>Ключ корня<textarea id="pRoot" spellcheck="false"></textarea></label><label style="margin-top:12px">Сертификат этой панели<textarea id="pCert" spellcheck="false"></textarea></label>
+<label id="lKey" style="margin-top:12px" hidden>Ключ панели, только для виртуальной<textarea id="pKey" spellcheck="false"></textarea></label><div class="row"><button>Сохранить</button></div></form>
+<form id="fRev"><label style="margin-top:12px">Список отозванных<textarea id="pRev" spellcheck="false"></textarea></label><div class="row"><button>Загрузить</button></div></form></section>
+
 <section><h2>Готовые фразы</h2><p class="dim">Их выбирают ручкой на экране TELEX. По одной в строке, до восьми.</p><form id="fPh"><label>Фразы<textarea id="ph"></textarea></label><div class="row"><button>Сохранить</button></div></form></section>
 </main><script>
 const $=i=>document.getElementById(i),say=(i,t)=>{$(i).textContent=t||''};let D=null,words=0,was='';
@@ -47,12 +52,15 @@ function btn(t,f){const b=el('button','',t);b.type='button';b.onclick=f;return b
 function take(j){D=j;put('num',j.number||'');put('name',j.name);if(!$('on').dataset.own)$('on').checked=j.on;
 say('line',!j.on?'Станция выключена.':j.listens?'Станция на линии: '+j.ip+', порт '+j.port:'Станция ждёт сеть.');
 $('fSend').hidden=!j.book.length;$('noBook').hidden=!!j.book.length;
-const key=JSON.stringify([j.book,j.box]);if(key==was)return;was=key;
+const u=j.auth,LV={family:'семья',friends:'друзья',strangers:'чужие'};$('lKey').hidden=!u.test;
+say('auS',u.on?'Эта панель: '+u.number+' '+u.name+', уровень: '+LV[u.level]+', действует до '+u.until:'Сертификата нет: абоненты не проверяют друг друга.');
+$('alerts').replaceChildren(...u.alerts.map(a=>{const d=el('div','bk');d.append(el('span','err','Возможна копия абонента '+a.number),btn('Разобрался, начать заново',()=>go({op:'trust',number:a.number})));return d}));
+const key=JSON.stringify([j.book,j.box,u.on]);if(key==was)return;was=key;
 const t=$('to').value;$('to').replaceChildren(...j.book.map(b=>new Option(b.number+' '+b.name,b.number)));if(t&&j.book.some(b=>b.number==t))$('to').value=t;
 $('book').replaceChildren(...j.book.map(b=>{const d=el('div','bk');d.append(el('span','',b.number+' '+b.name+' · '+b.host+':'+b.port),btn('Убрать',()=>{if(confirm(tr('Убрать адрес из книги?')))go({op:'forget',number:b.number})}));return d}));
 $('box').replaceChildren(...(j.box.length?j.box.map(m=>{const d=el('article','tg'+(m.st==1?' new':''));
 d.append(el('span','st '+(m.st==5?'ok':m.st==7?'bad':m.st==3||m.st==4||m.st==6?'wait':''),m.word),el('b','',(m.mine?'→ ':'← ')+(m.number||'')+' '+m.name),el('div','dim',m.when?new Date(m.when*1000).toLocaleString():''),el('pre','',m.text));
-if(m.cut)d.append(el('p','dim','Связь оборвалась, это начало телеграммы.'));const r=el('div','row');
+if(m.cut)d.append(el('p','dim','Связь оборвалась, это начало телеграммы.'));if(m.alert)d.append(el('p','err','Возможна копия этого абонента.'));else if(u.on&&!m.mine&&!m.lvl)d.append(el('p','dim','Отправитель не подтверждён сертификатом.'));const r=el('div','row');
 if(m.st==1)r.append(btn('Прочитано',()=>go({op:'read',id:m.id})));if(!m.mine&&j.book.some(b=>b.number==m.number))r.append(btn('Ответить',()=>{$('to').value=m.number;$('text').focus()}));if(m.st>5)r.append(btn('Повторить',()=>go({op:'again',id:m.id})));
 if(m.st!=4)r.append(btn('Удалить',()=>{if(confirm(tr('Удалить телеграмму?')))go({op:'remove',id:m.id})}));d.append(r);return d}):[el('p','dim','Телеграмм пока нет.')]));
 put('ph',j.phrases.filter(Boolean).join('\n'))}
@@ -61,6 +69,8 @@ for(const i of['num','name','on','ph'])$(i).addEventListener('input',e=>{e.targe
 $('fSend').onsubmit=e=>{e.preventDefault();go({op:'send',to:+$('to').value,text:$('text').value},()=>{$('text').value=''})};
 $('fSet').onsubmit=e=>{e.preventDefault();go({op:'set',number:+$('num').value,name:$('name').value,on:$('on').checked},()=>{for(const i of['num','name','on'])delete $(i).dataset.own;load()})};
 $('fBook').onsubmit=e=>{e.preventDefault();go({op:'book',number:+$('bn').value,name:$('bm').value,host:$('bh').value.trim(),port:+$('bp').value},()=>{$('fBook').reset()})};
+$('fPap').onsubmit=e=>{e.preventDefault();go({op:'papers',root:$('pRoot').value.trim(),cert:$('pCert').value.trim()+'\n',key:$('pKey').value.trim()?$('pKey').value.trim()+'\n':''},()=>{$('fPap').reset()})};
+$('fRev').onsubmit=e=>{e.preventDefault();go({op:'revoked',list:$('pRev').value.trim()+'\n'},()=>{$('fRev').reset()})};
 $('fPh').onsubmit=e=>{e.preventDefault();go({op:'phrases',list:$('ph').value.split('\n').map(s=>s.trim()).filter(Boolean).slice(0,8)},()=>{delete $('ph').dataset.own})};
 load();setInterval(()=>{if(!document.hidden)load()},4000)
 </script></body></html>
