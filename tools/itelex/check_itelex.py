@@ -26,6 +26,7 @@ with tempfile.TemporaryDirectory() as t:
     issue("ca", "КУХНЯ", 10101, "family", "a", "a.nkc"); issue("ca", "СЫН", 10201, "family", "b", "b.nkc"); issue("ca", "ГОСТЬ", 10901, "strangers", "s", "s.nkc")
     issue("other", "СЫН", 10201, "family", "x", "forged.nkc")
     run("device-key", k / "n"); issue("ca", "СЫН", 10201, "family", "n", "b2.nkc"); (k / "b2.key").write_bytes((k / "n" / "device.key").read_bytes())
+    run("device-key", k / "e", "--p256"); issue("ca", "ТЕЛЕФОН", 10601, "family", "e", "e.nkc"); (k / "e.key").write_bytes((k / "e" / "device.key").read_bytes())      # a key of the kind a telephone keeps
     for who, key in (("a", "a"), ("b", "b"), ("s", "s"), ("forged", "x"), ("thief", "x")): (k / (who + ".key")).write_bytes((k / key / "device.key").read_bytes())
     (k / "thief.nkc").write_bytes((k / "b.nkc").read_bytes())
     for d in ("ca", "other"): (k / ("root.pub" if d == "ca" else "other.pub")).write_bytes((k / d / "root.pub").read_bytes())

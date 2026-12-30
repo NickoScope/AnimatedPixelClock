@@ -96,6 +96,11 @@ int main(int, char **argv) {
   { Side s("s", root), b("b", root); Result r = call(s, &b, 10201); CHECK(r.end == DELIVERED && r.levelOfA == L_STRANGERS); }                    // a stranger's level is said
   { Side a("a", root), b("b", root); Result r = call(a, &b, 10201, false); CHECK(r.end == DELIVERED && !r.aProved && !r.bProved && r.text == "ПРИВЕТ"); }      // an old station of ours: as before
   { Side a("a", root), b("b", root); Result r = call(a, &b, 10201, true, false); CHECK(r.end == DELIVERED && !r.bProved && r.text == "ПРИВЕТ"); }
+  // ---- a subscriber whose key is P-256 (a telephone's Secure Enclave), its certificate signed by the same root
+  { Side a("a", root), e("e", root);
+    Result r = call(a, &e, 10601); CHECK(r.end == DELIVERED && r.aProved && r.bProved && !r.aAlert && !r.bAlert && r.text == "ПРИВЕТ");
+    r = call(e, &a, 10101, true, true, "10601 ТЕЛЕФОН"); CHECK(r.end == DELIVERED && r.aProved && r.bProved && r.levelOfA == L_FAMILY);
+    r = call(a, &e, 10601); CHECK(r.bProved && !r.bAlert && !r.aAlert); }                                          // and the memory of calls fits
   // ---- a talk: invite, ring, answer, the end
   for (int scene = 0; scene < 7; scene++) {
     Side a(scene == 3 ? "s" : "a", root), b("b", root); Call *x = new Call, *y = new Call; Pipe ab, ba; uint32_t now = 1000;

@@ -83,10 +83,10 @@ void work(void *) {
   J.state = ok ? 1 : -1;
   vTaskDelete(nullptr);
 }
-// A task for each piece of work, 4.6 KB of the chip's own memory while it lasts. The stack of the one before is given back
+// A task for each piece of work, 5 KB of the chip's own memory while it lasts. The stack of the one before is given back
 // a moment after it ends, and until then there may be no room for the next: then the work waits, three seconds at the most.
 bool s_waits = false; uint32_t s_waitMs = 0;
-bool spawn() { return xTaskCreate(work, "telexsig", 4608, nullptr, 1, nullptr) == pdPASS; }
+bool spawn() { return xTaskCreate(work, "telexsig", 5120, nullptr, 1, nullptr) == pdPASS; }      // RSA leaves 2.7 KB of 4.6, a P-256 key only 1.1: half a KB more
 void start() {
   J.state = 0;
   s_waits = !spawn();
