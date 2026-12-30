@@ -12,10 +12,10 @@
 -- @control.ru knob press: Ничего: этот эффект кнопку не использует.
 -- @function.en The time is the picture
 -- @function.en A figure of hands at 15 and at 45 seconds of every minute
--- @function.en A dark grey ring round every clock
+-- @function.en Every clock has a dark grey face
 -- @function.ru Время и есть картинка
 -- @function.ru Фигура из стрелок на 15-й и на 45-й секунде каждой минуты
--- @function.ru Тёмно-серый круг вокруг каждого циферблата
+-- @function.ru У каждых часов тёмно-серый циферблат
 --
 -- The panel's own version of the Apple TV app's scene "Kinetic digits" (NickoScope-AppleTV,
 -- Sources/NickoKit/ScenesClocks.swift). The TV has a wall of 17 x 6 clocks with digits drawn as outlines; on
@@ -74,8 +74,9 @@ local function kshape(digit, row, cx)
   return SHAPE[K[digit]:sub(i, i)]
 end
 
--- The dials: a dark grey ring round every clock, so that the wall is seen to be made of clocks with hands,
--- and a brighter mark at each quarter. They stand still, so they are painted once and kept in slot 1.
+-- The dials: every clock has a dark grey face with a lighter rim, so that the wall is seen to be made of
+-- clocks with hands, and a brighter mark at each quarter. They stand still, so they are painted once and
+-- kept in slot 1.
 px.clear(0, 0, 0)
 for row = 0, ROWS - 1 do
   for col = 0, COLS - 1 do
@@ -83,7 +84,8 @@ for row = 0, ROWS - 1 do
     for j = 0, CELL - 1 do
       for i = 0, CELL - 1 do
         local d = sqrt((i - MID) ^ 2 + (j - MID) ^ 2)
-        if d >= 6.9 and d < 7.9 then px.pixel(x + i, y + j, 40, 42, 48) end
+        if d >= 6.9 and d < 7.9 then px.pixel(x + i, y + j, 52, 54, 62)          -- the rim
+        elseif d < 6.9 then px.pixel(x + i, y + j, 26, 27, 32) end                -- the face
       end
     end
     for q = 0, 3 do
