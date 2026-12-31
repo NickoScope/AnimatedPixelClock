@@ -477,6 +477,8 @@ LightMood s_mood = MOOD_NONE;
 uint32_t s_moodMs = 0;
 bool s_moodOff = false;                          // the light itself was asked for: this answer does not paint over it
 int  s_auto = -1;
+int  s_follow = -1, s_gain = 100;                // with the panel's brightness: 0 by hand, 1 with it; the correction, percent
+const char *kFollowFile = "/sense_follow";
 const char *kAutoFile = "/sense_auto";
 
 // The clock one sleeps beside is on: no light in the case, whatever asked for it.
@@ -505,7 +507,13 @@ lnk::Light lightNow(const String *&code, bool &hears, bool &sees) {
     code = &o->code; hears = o->hears; sees = o->sees;
   }
   if (l.effect != lights::OWN) { hears = lights::hears(l.effect); sees = l.effect == lights::SCREEN; }
-  if (!night) l.effect = lights::OFF;
+  // With the panel: its brightness of this moment has the schedule and the night in it already, so they are not counted twice.
+  if (senseFollow()) {
+    const int panel = displayBrightPercent();
+    if (!night || !panel) l.effect = lights::OFF;
+    else l.bright = constrain(panel * s_gain / 100, 1, 100);
+  }
+  else if (!night) l.effect = lights::OFF;
   else if (night < 100) l.bright = max(3, l.bright * night / 100);
   return l;
 }
@@ -573,6 +581,7 @@ void lightJson(JsonObject o) {
   o["effect"] = lights::name(s_light.effect);
   o["own"] = s_ownName;
   o["auto"] = senseAuto();
+  o["follow"] = senseFollow() > 0; o["gain"] = senseFollowGain(); o["panel"] = displayBrightPercent(); o["now"] = senseLightNow();
   String names; senseLightNames(names);
   JsonArray l = o["mine"].to<JsonArray>();
   for (int at = 0, e; (e = names.indexOf('\n', at)) >= 0; at = e + 1) l.add(names.substring(at, e));
@@ -683,6 +692,12 @@ void handlePost() {
     if (l["flip"].is<bool>()) w.flip = l["flip"].as<bool>();
     String said;
     if (l["auto"].is<int>()) senseAuto(l["auto"]);
+    else if (l["follow"].is<bool>() || l["gain"].is<int>()) {
+      const int gain = l["gain"] | senseFollowGain();
+      if (gain < 10 || gain > 300) return refuse(400, "поправка от 10 до 300 процентов");
+      const bool on = l["follow"].is<bool>() ? l["follow"].as<bool>() : senseFollow() > 0;
+      senseFollow(gain); if (!on) senseFollow(0);
+    }
     else if (l["play"].is<const char *>()) { if (!senseLightPlay(l["play"], said)) return refuse(404, said.c_str()); }
     else if (l["drop"].is<const char *>()) { if (!senseLightForget(l["drop"])) return refuse(404, "такого эффекта нет"); }
     else if (!senseLight(w, said)) return refuse(409, said.c_str());
@@ -995,6 +1010,26 @@ int senseAuto(int set) {
   if (set >= 0 && set <= AUTO_ALL && set != s_auto) { s_auto = set; File f = LittleFS.open(kAutoFile, "w"); if (f) f.write((uint8_t)('A' + set)); }
   return s_auto;
 }
+int senseFollowGain() { senseFollow(); return s_gain; }
+int senseFollow(int gain) {
+  if (s_follow < 0) {
+    uint8_t b[3] = {};
+    File f = LittleFS.exists(kFollowFile) ? LittleFS.open(kFollowFile, "r") : File();
+    s_follow = 0;
+    if (f && f.read(b, 3) == 3 && (b[1] | b[2] << 8) >= 10 && (b[1] | b[2] << 8) <= 300) { s_follow = b[0] == 1; s_gain = b[1] | b[2] << 8; }
+  }
+  if (gain >= 0) {
+    const int on = gain > 0, g = on ? constrain(gain, 10, 300) : s_gain;
+    if (on != s_follow || g != s_gain) {
+      s_follow = on; s_gain = g;
+      const uint8_t b[3] = {(uint8_t)on, (uint8_t)g, (uint8_t)(g >> 8)};
+      File f = LittleFS.open(kFollowFile, "w");
+      if (!f || f.write(b, 3) != 3) dbgLogf("[sense] the strip's way with the panel was not written\n");
+    }
+  }
+  return s_follow ? s_gain : 0;
+}
+int senseLightNow() { lightRead(); const String *c; bool h, s; const lnk::Light l = lightNow(c, h, s); return l.effect == lights::OFF ? 0 : l.bright; }
 void senseMood(LightMood m) { if (m != s_mood) s_moodMs = millis(); s_mood = m; }
 void senseGlowClear() { s_glow.on = s_moodOff = false; }
 static bool overOf(Over &o, const LightWish &w, const char *code, String &said) {
@@ -1054,7 +1089,8 @@ bool senseLight(const LightWish &w, String &said) {
   if (l.effect == lights::OWN) said += " «" + s_ownName + "»";
   if (l.effect != lights::OFF) {
     if (l.effect != lights::RAINBOW && l.effect != lights::FIRE && l.effect <= lights::MUSIC) said += String(", цвет ") + c;
-    said += String(", яркость ") + l.bright + "%";
+    if (senseFollow()) said += String(", яркость идёт за панелью с поправкой ") + s_gain + "%, сейчас " + senseLightNow() + "%";
+    else said += String(", яркость ") + l.bright + "%";
   }
   return true;
 }

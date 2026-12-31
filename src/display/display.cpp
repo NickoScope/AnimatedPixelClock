@@ -200,6 +200,8 @@ void setDisplayBrightnessPercent(uint8_t percent) {
   applyBrightnessLevel(brightness);
 }
 
+int displayBrightPercent() { return displayForcedOff ? 0 : (lastAppliedBrightness * 100 + 127) / 255; }
+
 int displayNightPercent() {
   uint8_t now = 0;
   if (displayForcedOff) return 0;

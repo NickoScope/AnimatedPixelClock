@@ -348,7 +348,7 @@ static const ToolDef TOOLS[] = {
       "светится сам, а при ответе берёт цвета рисунка; auto false выключает это, true включает. effect: off выключить, solid ровный свет, breathe дыхание, "
       "rainbow радуга, wave волна из color и color2, comet комета, fire огонь, twinkle мерцание, fireplace камин, tv как будто включён телевизор, matrix зелёный дождь, fireworks фейерверк; под музыку: music, vu столбик "
       "громкости, center столбик от центра, beats вспышки на удары, flow цветомузыка (они слушают то, что играет сама панель, не комнату); screen окружающий свет: корпус сам берёт цвета с любого экрана (часы, погода, видео, эффекты), air цвет по чистоте воздуха, think туман шара. У rainbow, fire и всех после twinkle, кроме music, цвета свои. color и color2 как #RRGGBB, "
-      "brightness и speed от 1 до 100. Передавай только то, что меняется. Настроение («уют», «вечеринка», «закат») переведи в эффект и насыщенные "
+      "brightness и speed от 1 до 100. follow: яркость ленты идёт за яркостью панели, число это поправка в процентах (100 ровно как панель, 10-300), 0 вернуть ручную brightness. Передавай только то, что меняется. Настроение («уют», «вечеринка», «закат») переведи в эффект и насыщенные "
       "цвета сам, тёплый белый это #FFC87F. Включай, когда хозяин просит о свете или ленте.\n"
       "light_make: сочинить свой эффект для ленты, когда готовые не подходят или хозяин просит придумать. name: имя по-русски, до 20 букв, code: программа, "
       "до 900 знаков. Она сразу загорится и сохранится; то же имя заменяет старую. Ошибку исправь и пришли снова. light_play: включить сохранённый по name, "
@@ -389,7 +389,7 @@ static const ToolDef TOOLS[] = {
       "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"look\",\"live\",\"film\",\"hear\",\"sensors\",\"visualizer\",\"screens\",\"show\",\"sd\",\"learn_face\",\"faces\",\"forget_face\",\"keep_screen\",\"light\",\"light_make\",\"light_play\",\"light_forget\",\"task_add\",\"tasks\",\"task_remove\",\"api\",\"skill\"]},"
       "\"flash\":{\"type\":\"boolean\"},\"asked\":{\"type\":\"string\"},\"seconds\":{\"type\":\"integer\"},\"name\":{\"type\":\"string\"},\"title\":{\"type\":\"string\"},\"about\":{\"type\":\"string\"},\"gallery\":{\"type\":\"boolean\"},"
       "\"effect\":{\"type\":\"string\",\"enum\":[\"off\",\"solid\",\"breathe\",\"rainbow\",\"wave\",\"comet\",\"fire\",\"twinkle\",\"music\",\"vu\",\"center\",\"beats\",\"flow\",\"tv\",\"fireplace\",\"matrix\",\"fireworks\",\"screen\",\"air\",\"think\"]},"
-      "\"code\":{\"type\":\"string\"},\"auto\":{\"type\":\"boolean\"},\"color\":{\"type\":\"string\"},\"color2\":{\"type\":\"string\"},\"brightness\":{\"type\":\"integer\"},\"speed\":{\"type\":\"integer\"},"
+      "\"code\":{\"type\":\"string\"},\"auto\":{\"type\":\"boolean\"},\"follow\":{\"type\":\"integer\"},\"color\":{\"type\":\"string\"},\"color2\":{\"type\":\"string\"},\"brightness\":{\"type\":\"integer\"},\"speed\":{\"type\":\"integer\"},"
       "\"id\":{\"type\":\"integer\"},\"query\":{\"type\":\"string\"},\"task\":{\"type\":\"object\"},"
       "\"folder\":{\"type\":\"string\",\"description\":\"Латиница, цифры, - и _; до 24 знаков\"}},"
       "\"required\":[\"action\"],\"additionalProperties\":false}", 6, true, t_panel, false, false, Risk::Unset, risk_panel, false },

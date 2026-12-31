@@ -511,6 +511,12 @@ Glows while Claude is thinking	Светится, пока Claude думает
 Picks up the colors of the answer	Подхватывает цвета ответа
 Blinks on events: photo, face, error	Мигает на события: снимок, лицо, ошибка
 Turns off and dims with the screen	Гаснет и приглушается вместе с экраном
+Brightness with the panel	Яркость вместе с панелью
+The strip is as bright as the screen is at this minute, with a correction. Off: the strip's brightness is set by hand, with the slider above.	Лента светит так же ярко, как экран в эту минуту, с поправкой. Выключено: яркость ленты задаётся вручную, ползунком выше.
+Correction to the panel's brightness	Поправка к яркости панели
+Correction 	Поправка 
+ %. The panel is now at 	 %. Панель сейчас 
+ %, the strip at 	 %, лента 
 Forget effect:	Забыть эффект:
 Colors mixed up? Order	Цвета перепутаны? Порядок
 No SD card: nowhere to keep the face database.	Нет SD-карты: базу лиц хранить негде.

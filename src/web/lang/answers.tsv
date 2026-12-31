@@ -59,6 +59,11 @@ by air quality	по чистоте воздуха
 LED strip:	лента:
 , color	, цвет
 , brightness	, яркость
+the correction is from 10 to 300 percent	поправка от 10 до 300 процентов
+, brightness goes with the panel, correction	, яркость идёт за панелью с поправкой
+%, now	%, сейчас
+strip brightness: by hand,	яркость ленты: вручную,
+strip brightness goes with the panel, correction	яркость ленты идёт за панелью, поправка
 Sense could not make out the faces in this photo.	Лица на этом снимке Sense не разобрал.
 Sense found no faces in the photo.	Лиц на снимке Sense не нашёл.
 Faces found by Sense:	Sense нашёл лиц:

@@ -651,13 +651,14 @@ struct PanelWorld : World, Card, Photos, Device {
       LightWish w;
       if (!wishOf(in, w, out)) return false;
       const int seconds = json_int(json_get(in, "seconds"), 0);
-      const Span au = json_get(in, "auto");
+      const Span au = json_get(in, "auto"), fo = json_get(in, "follow");
       const bool sets = w.effect >= 0 || w.rgb >= 0 || w.rgb2 >= 0 || w.bright >= 0 || w.speed >= 0;
       String said = why;
       job([&] {
         ok = true;
         if (au.ok()) { senseAuto(au.n == 4 ? AUTO_ALL : AUTO_NIGHT); said = au.n == 4 ? "свет корпуса сам: включён" : "свет корпуса сам: выключен"; }
-        if (sets || !au.ok()) ok = seconds > 0 ? senseLightFor(w, nullptr, seconds, said) : senseLight(w, said);
+        if (fo.ok()) { const int g = json_int(fo, 0); senseFollow(g <= 0 ? 0 : constrain(g, 10, 300)); if (!sets) said = g <= 0 ? String("яркость ленты: вручную, ") + senseLightBright() + "%" : String("яркость ленты идёт за панелью, поправка ") + senseFollowGain() + "%, сейчас " + senseLightNow() + "%"; }
+        if (sets || !(au.ok() || fo.ok())) ok = seconds > 0 ? senseLightFor(w, nullptr, seconds, said) : senseLight(w, said);
       });
       out.put(said.c_str());
       return ok;
@@ -1201,7 +1202,8 @@ size_t quickText(const char *text, const Around &a, char *out, size_t cap, bool 
       LightWish w;
       w.effect = l.effect ? lights::byName(l.effect) : -1; w.rgb = l.rgb; w.bright = l.bright;
       String said;
-      if (l.step) w.bright = constrain(senseLightBright() + l.step, 5, 100);
+      if (l.step && senseFollow()) senseFollow(constrain(senseFollowGain() + l.step, 10, 300));      // with the panel: "brighter" is a bigger correction
+      else if (l.step) w.bright = constrain(senseLightBright() + l.step, 5, 100);
       if (l.on) w.bright = w.bright < 0 ? senseLightBright() : w.bright;
       senseLight(w, said);
       said = "Готово, " + said + ".";

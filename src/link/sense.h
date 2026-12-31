@@ -71,6 +71,10 @@ bool senseLightFor(const LightWish &w, const char *name, int seconds, String &sa
 enum LightSignal : uint8_t { SIGNAL_ERROR, SIGNAL_PHOTO, SIGNAL_FACE, SIGNAL_NOTE };
 void senseSignal(LightSignal s);
 int  senseLightBright();                               // 0..100
+// The strip as bright as the panel is, times the owner's correction: gain 10..300 percent, 0 the owner's own brightness (by hand).
+int  senseFollow(int gain = -1);                       // set: 0 by hand, else the correction; said: the correction, 0 by hand
+int  senseFollowGain();                                // the correction kept, whichever way the strip goes now
+int  senseLightNow();                                  // 0..100, what the strip is lit at
 int  senseColor(const char *hex);                      // "#FF8800"; -1: not a colour
 void senseWebBegin();                             // /sense, /api/sense
 #endif
