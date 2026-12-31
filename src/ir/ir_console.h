@@ -148,8 +148,8 @@ inline bool parseCommand(const char *line, Command *out) {
   // `ir fn <button> <function> [page]`
   if (detail::sameLower(w, "FN")) {
     char a[24], b[24];
-    if (!detail::word(p, a, sizeof(a))) return fail("which button? 1..10");
-    if (!slotByNumber(a, &c.slot)) return fail("buttons are 1..10");
+    if (!detail::word(p, a, sizeof(a))) return fail("which button? 1..16");
+    if (!slotByNumber(a, &c.slot)) return fail("buttons are 1..16");
     if (!detail::word(p, b, sizeof(b))) return fail("which function? `ir help` lists them");
     if (!fnByName(b, &c.fn)) return fail("no such function - `ir help` lists them");
     c.kind = Command::kSetFn;
@@ -171,7 +171,7 @@ inline bool parseCommand(const char *line, Command *out) {
       return fail(press ? "which button? try `ir press 3`" : (learn ? "which button? try `ir learn 3`"
                                                                      : "which button? or `ir clear all`"));
     if (!press && !learn && detail::sameLower(a, "ALL")) { c.kind = Command::kClearAll; *out = c; return true; }
-    if (!slotByNumber(a, &c.slot)) return fail("buttons are 1..10");
+    if (!slotByNumber(a, &c.slot)) return fail("buttons are 1..16");
     c.kind = press ? Command::kPress : (learn ? Command::kLearn : Command::kClear);
     if (press) {
       char b[24];

@@ -304,9 +304,9 @@ static const char PAGE_HTML[] PROGMEM = R"PAGE(<!doctype html>
             <label class="check-row standalone" style="margin-top:16px">
               <input type="checkbox" name="irEnabled" id="irEnabled">
               <span class="check-box" aria-hidden="true"></span>
-              <span class="check-text"><strong>Listen to the remote</strong><span class="ct-hint">Ten buttons, each doing what you choose below; the knob keeps working alongside. Turn this off and the receiver is switched off with it.</span></span>
+              <span class="check-text"><strong>Listen to the remote</strong><span class="ct-hint">The keys of the remote, each doing what you choose below; the knob keeps working alongside. Turn this off and the receiver is switched off with it.</span></span>
             </label>
-            <p class="field-hint" style="margin-top:16px">Ten buttons. For each: <strong>Learn</strong>, then press that button on the remote within 15 seconds; choose what it does; <strong>Test</strong> runs it exactly as the remote would. Codes and choices are kept on the panel and survive a reflash, so a new remote is taught rather than flashed. The knob keeps working alongside.</p>
+            <p class="field-hint" style="margin-top:16px">Fifteen keys, named as the remote draws them, and OK held for a second. For each key: <strong>Learn</strong>, then press that button on the remote within 15 seconds; choose what it does; <strong>Test</strong> runs it exactly as the remote would. Codes and choices are kept on the panel and survive a reflash, so a new remote is taught rather than flashed. The knob keeps working alongside.</p>
             <div id="irTable" class="ir-table" style="margin-top:8px"></div>
             <div class="row" style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
               <button type="button" class="btn" id="irCancelBtn">Stop learning</button>
@@ -1234,7 +1234,7 @@ tag.textContent = c.idle ? c.state + ', idle' : c.state;
 if (typeof c.tempC === 'number') now.textContent = (c.idle ? 'Not reading now: nothing on screen shows it and Home Assistant is off. Last: ' : 'Now ') + c.tempC.toFixed(1) + ' \u00b0C and ' + Math.round(c.humidity) + ' %RH; the sensor itself reads ' + c.sensorTempC.toFixed(1) + ' \u00b0C and ' + Math.round(c.sensorHumidity) + ' %RH (' + c.ageS + ' s ago).';
 else now.textContent = c.state === 'absent' ? 'No SHTC3 answered on the I2C bus.' : c.state === 'off' ? 'Not reading.' : c.idle ? 'Not reading now: nothing on screen shows it and Home Assistant is off.' : 'Looking for the sensor.';
 }
-// The Remote card: ten rows from GET /api/ir, which every /api/ir/* route
+// The Remote card: sixteen rows from GET /api/ir, which every /api/ir/* route
 // also answers with, so each click redraws from the reply it gets.
 var irPages = null, irLearnTimer = 0;
 function irEsc(s) { return String(s).replace(/[&<>"]/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
@@ -1252,6 +1252,7 @@ var pages = irPages ? Promise.resolve(irPages) : fetch('/api/panel').then(functi
 pages.then(function () { return irCall('/api/ir'); });
 }
 function irRender(d) {
+irKeys = {}; (d.buttons || []).forEach(function (b) { irKeys[b.n] = b.key; });
 irStatus(d);
 var t = $('#irTable'); if (!t) return;
 var groups = {}, order = [];
@@ -1272,9 +1273,10 @@ return '<option value="' + p.i + '"' + (p.i === b.page ? ' selected' : '') + '>'
 var learning = d.learning === b.n;
 var code = learning ? 'press it on the remote…' : (b.bound ? irEsc(b.proto + ' ' + b.code) : 'not learned');
 html += '<div class="ir-row" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--line-soft)">' +
-'<strong style="width:2.2em">' + b.n + '</strong>' +
+'<strong style="width:7.5em">' + irEsc(b.key || b.n) + '</strong>' +
+(b.held ? '<span class="ir-code" style="min-width:11em;font-size:12px;color:var(--dim)">no code of its own</span>' :
 '<button type="button" class="btn ir-learn" data-btn="' + b.n + '"' + (learning ? ' disabled' : '') + '>Learn</button>' +
-'<span class="ir-code" style="min-width:11em;font-family:var(--mono);font-size:12px;color:var(--dim)">' + code + '</span>' +
+'<span class="ir-code" style="min-width:11em;font-family:var(--mono);font-size:12px;color:var(--dim)">' + code + '</span>') +
 '<select class="ir-fn" data-btn="' + b.n + '" style="max-width:15em">' + opts + '</select>' + pageSel +
 '<button type="button" class="btn ir-test" data-btn="' + b.n + '">Test</button>' +
 '<span style="font-size:12px;color:var(--dim)">' + b.hits + ' presses</span></div>';
@@ -1310,16 +1312,17 @@ if (es.some(function (e) { return e.isIntersecting; })) { io.disconnect(); irLoa
 });
 io.observe(t);
 }
+var irKeys = {};   // a row's name by its number, as the table gave them
 function irStatus(p) {
 var tag = $('#irTag'), now = $('#irNow');
 if (!p || !tag || !now) return;
 tag.textContent = p.receiver;
 var learned = p.bound + ' of ' + p.slots + ' buttons learned';
 if (p.learning) {
-now.textContent = 'Learning button ' + p.learning + ' - press it on the remote (' + Math.round(p.learnMs / 1000) + ' s left).';
+now.textContent = 'Learning button ' + (irKeys[p.learning] || p.learning) + ' - press it on the remote (' + Math.round(p.learnMs / 1000) + ' s left).';
 return;
 }
-var last = p.lastCode ? ' Last code ' + p.lastProto + ' ' + p.lastCode + (p.lastButton ? ' (button ' + p.lastButton + ')' : '') + ', ' + Math.round(p.lastAgeMs / 1000) + ' s ago.' : '';
+var last = p.lastCode ? ' Last code ' + p.lastProto + ' ' + p.lastCode + (p.lastButton ? ' (button ' + (irKeys[p.lastButton] || p.lastButton) + ')' : '') + ', ' + Math.round(p.lastAgeMs / 1000) + ' s ago.' : '';
 now.textContent = p.receiver === 'not built'
 ? 'No receiver in this firmware; Test still drives the panel. ' + learned + '.'
 : 'On IO' + p.pin + ', ' + p.receiver + '. ' + learned + ', ' + p.frames + ' frames seen, ' + p.ignored + ' ignored.' + last;

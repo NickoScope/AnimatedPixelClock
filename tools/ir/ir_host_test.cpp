@@ -25,7 +25,7 @@ using ir::Frame;
 using ir::Outcome;
 
 // Buttons by their place in the default layout (owner, 2026-09-23), 0-based as
-// the code counts them; people see 1..10.
+// the code counts them; people see 1..16.
 enum : uint8_t { B_CCW = 0, B_CW, B_OK, B_LONG, B_POWER, B_BUP, B_BDOWN, B_HOME, B_CAR, B_MEDIA };
 
 static Frame code(uint64_t v, uint8_t proto = 3) { return Frame{proto, v, false, false}; }
@@ -309,8 +309,8 @@ static void consoleButtonAndDo() {
   c = parse("ir sim 10");                                 // the old word still presses a button
   CHECK(c.kind == Command::kPress && c.slot == B_MEDIA);
   CHECK(parse("ir press").kind == Command::kError);
-  CHECK(parse("ir press 0").kind == Command::kError);     // buttons are 1..10
-  CHECK(parse("ir press 11").kind == Command::kError);
+  CHECK(parse("ir press 0").kind == Command::kError);     // buttons are 1..16
+  CHECK(parse("ir press 17").kind == Command::kError);
   CHECK(parse("ir press ok").kind == Command::kError);    // a function is not a button
   CHECK(parse("ir ok soon").kind == Command::kError);
   c = parse("ir ok 99999999999");                         // clamped, not wrapped into a short click
@@ -323,7 +323,7 @@ static void consoleFunctions() {
   c = parse("ir fn 10 page 3");
   CHECK(c.kind == Command::kSetFn && c.slot == 9 && c.fn == ir::kFnPage && c.arg == 3);
   CHECK(parse("ir fn 10 page").kind == Command::kError);   // which page, then
-  CHECK(parse("ir fn 11 home").kind == Command::kError);
+  CHECK(parse("ir fn 17 home").kind == Command::kError);
   CHECK(parse("ir fn 1 wibble").kind == Command::kError);
   CHECK(parse("ir fn").kind == Command::kError);
 }
@@ -354,7 +354,9 @@ static void theDefaultLayoutIsTheApprovedOne() {
   d.reset();
   const uint8_t want[ir::kSlotCount] = {ir::kFnCcw, ir::kFnCw, ir::kFnOk, ir::kFnLong, ir::kFnPower,
                                         ir::kFnBrightUp, ir::kFnBrightDown, ir::kFnHome,
-                                        ir::kFnCarousel, ir::kFnMediaToggle};
+                                        ir::kFnCarousel, ir::kFnMediaToggle,
+                                        ir::kFnSoundUp, ir::kFnSoundDown, ir::kFnNextStyle,
+                                        ir::kFnAmbient, ir::kFnDismiss, ir::kFnLong};
   for (uint8_t i = 0; i < ir::kSlotCount; i++) CHECK(d.map().fn(i) == want[i]);
   CHECK(d.map().fn(ir::kSlotCount) == ir::kFnNone);
   ir::Map fresh;                                    // a map made without reset() has it too
@@ -466,6 +468,81 @@ static void simulatingAFunctionNeedsNoButton() {
 }
 
 // ── the tables stay in step ─────────────────────────────────────────────────
+// ── OK held, the sixteenth row ──────────────────────────────────────────────
+static void okHeldIsTheKnobHeldUntilItIsGivenSomethingElse() {
+  CHECK(ir::kOkSlot == B_OK && ir::kHoldSlot == ir::kKeyCount && ir::kSlotCount == ir::kKeyCount + 1);
+  Decoder d;
+  teach(d);
+  CHECK(!d.learnArm(ir::kHoldSlot, 1000));          // no code of its own: nothing to learn
+  CHECK(d.learnArm(ir::kKeyCount - 1, 1000));
+  d.learnCancel();
+  // as it comes: the level, held while the frames arrive - the encoder's own long press
+  CHECK(d.frame(1000, code(0x33)).kind == Outcome::kButton);
+  CHECK(d.okDown(1001));
+  for (int i = 1; i <= 12; i++) d.frame(1000 + i * 108, repeat());
+  CHECK(d.okDown(1000 + 12 * 108 + 100));
+  CHECK(d.hits(ir::kHoldSlot) == 0);
+}
+
+static void okHeldDoesItsOwnFunctionOnceAndNoClick() {
+  Decoder d;
+  teach(d);
+  CHECK(d.map().setFn(ir::kHoldSlot, ir::kFnPower, 0));
+  CHECK(d.frame(5000, code(0x33)).kind == Outcome::kButton);
+  CHECK(!d.okDown(5001));                           // the click waits for the key to be let go
+  int fired = 0;
+  for (int i = 1; i <= 30; i++) {                   // more than three seconds of holding
+    const uint32_t t = 5000 + (uint32_t)i * 108;
+    const Outcome o = d.frame(t, repeat());
+    if (o.kind == Outcome::kAction) {
+      fired++;
+      CHECK(o.fn == ir::kFnPower && o.slot == (int8_t)ir::kHoldSlot);
+      CHECK(t - 5000 >= ir::kOkHoldMs && t - 5000 < ir::kOkHoldMs + 2 * 108);
+    }
+    CHECK(!d.okDown(t + 1));
+  }
+  CHECK(fired == 1);
+  CHECK(d.hits(ir::kHoldSlot) == 1);
+  CHECK(!d.okDown(5000 + 30 * 108 + 400) && !d.okDown(5000 + 30 * 108 + 2000));   // and no click after it
+}
+
+static void aShortOkIsStillAClick() {
+  Decoder d;
+  teach(d);
+  d.map().setFn(ir::kHoldSlot, ir::kFnPower, 0);
+  d.frame(9000, code(0x33));
+  CHECK(d.frame(9108, repeat()).kind == Outcome::kNothing);
+  CHECK(!d.okDown(9108 + ir::kHoldMs - 1));
+  CHECK(d.okDown(9108 + ir::kHoldMs));              // let go: the knob's button goes down
+  CHECK(d.okDown(9108 + ir::kHoldMs + ir::kOkClickMs - 1));
+  CHECK(!d.okDown(9108 + ir::kHoldMs + ir::kOkClickMs));   // and up again: a click
+  CHECK(d.hits(ir::kHoldSlot) == 0);
+  // the hold set to nothing: OK is the plain knob again
+  d.map().setFn(ir::kHoldSlot, ir::kFnNone, 0);
+  d.frame(20000, code(0x33));
+  CHECK(d.okDown(20001));
+  // OK given an action of its own, its hold the knob's long press
+  d.map().setFn(B_OK, ir::kFnHome, 0);
+  d.map().setFn(ir::kHoldSlot, ir::kFnLong, 0);
+  CHECK(d.frame(30000, code(0x33)).kind == Outcome::kAction);
+  Outcome last{Outcome::kNothing, -1, -1, ir::kFnNone, 0};
+  for (int i = 1; i <= 10; i++) { const Outcome o = d.frame(30000 + i * 108, repeat()); if (o.kind) last = o; }
+  CHECK(last.kind == Outcome::kButton && last.slot == (int8_t)ir::kHoldSlot);
+  CHECK(d.okDown(30000 + 10 * 108 + 1000));         // held past the encoder's threshold
+}
+
+static void everyKeyHasItsNameAndItsPlace() {
+  bool seen[ir::kSlotCount] = {};
+  for (uint8_t r = 0; r < ir::kSlotCount; r++) {
+    const uint8_t s = ir::shownSlot(r);
+    CHECK(s < ir::kSlotCount && !seen[s]);
+    if (s < ir::kSlotCount) seen[s] = true;
+    CHECK(std::strcmp(ir::keyName(s), "?") != 0);
+  }
+  CHECK(std::strcmp(ir::keyName(ir::kOkSlot), "OK") == 0);
+  CHECK(std::strcmp(ir::keyName(ir::kSlotCount), "?") == 0);
+}
+
 static void everyFunctionHasANameThatParsesBack() {
   for (uint8_t f = 0; f < ir::kFnCount; f++) {
     CHECK(std::strcmp(ir::fnInfo(f).name, "?") != 0);
@@ -478,8 +555,8 @@ static void everyFunctionHasANameThatParsesBack() {
   CHECK(ir::fnByName("BRIGHT_UP", &x) && x == ir::kFnBrightUp);   // case does not matter
   CHECK(!ir::fnByName("", &x) && !ir::fnByName(nullptr, &x));
   CHECK(ir::fnDrivesKnob(ir::kFnCw) && ir::fnDrivesKnob(ir::kFnLong) && !ir::fnDrivesKnob(ir::kFnPower));
-  CHECK(ir::slotByNumber("1", &x) && x == 0 && ir::slotByNumber("10", &x) && x == 9);
-  CHECK(!ir::slotByNumber("0", &x) && !ir::slotByNumber("11", &x) && !ir::slotByNumber("99999999999", &x));
+  CHECK(ir::slotByNumber("1", &x) && x == 0 && ir::slotByNumber("10", &x) && x == 9 && ir::slotByNumber("16", &x) && x == 15);
+  CHECK(!ir::slotByNumber("0", &x) && !ir::slotByNumber("17", &x) && !ir::slotByNumber("99999999999", &x));
 }
 
 int main() {
@@ -513,6 +590,10 @@ int main() {
   arrowsAndBrightnessStepOncePerPress();
   aLongPressButtonHoldsPastTheThreshold();
   simulatingAFunctionNeedsNoButton();
+  okHeldIsTheKnobHeldUntilItIsGivenSomethingElse();
+  okHeldDoesItsOwnFunctionOnceAndNoClick();
+  aShortOkIsStillAClick();
+  everyKeyHasItsNameAndItsPlace();
   everyFunctionHasANameThatParsesBack();
   std::printf("%d checks, %d failed\n", g_checks, g_fail);
   return g_fail ? 1 : 0;

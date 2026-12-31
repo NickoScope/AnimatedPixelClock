@@ -76,13 +76,17 @@ static bool     s_rxOn = false;
 // the length of one operation and closed again: a handle held open is a handle
 // that outlives a crash half-written.
 //
-// "irbtn" since 2026-09-23 (ten buttons with a function each). The earlier
+// "irbtn" since 2026-09-23 (ten buttons with a function each; fifteen since 2026-12-31, the keys v10..v14 and so on beside the old ones). The earlier
 // "irmap" held eight fixed slots; no receiver had ever been fitted, so it held
 // nothing, and it is left alone rather than migrated.
-static const char *kNs = "irbtn";
+// "irkey" since 2026-12-31: the rows are the keys of the owner's remote by
+// name, in another order than the ten numbered buttons were, so what "irbtn"
+// holds would sit under the wrong names. It is left alone; the remote is
+// taught once more.
+static const char *kNs = "irkey";
 
 static void keyFor(char *out, size_t n, char kind, uint8_t slot) {
-  snprintf(out, n, "%c%u", kind, (unsigned)slot);   // v0..v9 code, p protocol, f function, a page
+  snprintf(out, n, "%c%u", kind, (unsigned)slot);   // v0..v15 code, p protocol, f function, a page
 }
 
 static void mapLoad() {
@@ -206,13 +210,13 @@ static uint8_t s_len = 0;
 
 static void printHelp() {
   Serial.println(F("[ir] ir                        what this module knows"));
-  Serial.println(F("[ir] ir press <1..10> [ms]     press a button: whatever it is set to"));
+  Serial.println(F("[ir] ir press <1..16> [ms]     press a button: whatever it is set to"));
   Serial.println(F("[ir] ir do <function> [n]      run a function; n = page for `page`, hold ms for `ok`"));
   Serial.println(F("[ir] ir cw [n] | ccw [n] | ok [ms]   the knob's three"));
-  Serial.println(F("[ir] ir fn <1..10> <function> [page]  what a button does"));
-  Serial.println(F("[ir] ir learn <1..10>          open the window, then press the remote"));
+  Serial.println(F("[ir] ir fn <1..16> <function> [page]  what a button does"));
+  Serial.println(F("[ir] ir learn <1..16>          open the window, then press the remote"));
   Serial.println(F("[ir] ir cancel                 close it"));
-  Serial.println(F("[ir] ir clear <1..10>|all      forget learned codes (functions stay)"));
+  Serial.println(F("[ir] ir clear <1..16>|all      forget learned codes (functions stay)"));
   Serial.print(F("[ir] functions:"));
   for (uint8_t i = 0; i < ir::kFnCount; i++) Serial.printf(" %s", ir::fnInfo(i).name);
   Serial.println();
@@ -245,7 +249,7 @@ static void printStatus() {
   Serial.printf("[ir] no receiver in this build (IR_RX_ENABLED off); pin would be IO%d\n", IR_PIN);
 #endif
   Serial.printf("[ir] %u of %u buttons learned, %lu frames, %lu ignored\n", (unsigned)bound,
-                (unsigned)ir::kSlotCount, (unsigned long)frames, (unsigned long)ignored);
+                (unsigned)ir::kKeyCount, (unsigned long)frames, (unsigned long)ignored);
   if (learn >= 0)
     Serial.printf("[ir] learning button %d - press it on the remote (%lu ms left)\n",
                   learn + 1, (unsigned long)learnLeft);
@@ -373,10 +377,10 @@ void irBegin() {
     s_rxOn = true;
   }
   Serial.printf("[ir] IO%d, %u/%u buttons learned, receiver %s. Type `ir help` on this port.\n", IR_PIN,
-                (unsigned)bound, (unsigned)ir::kSlotCount, s_rxOn ? "listening" : "off");
+                (unsigned)bound, (unsigned)ir::kKeyCount, s_rxOn ? "listening" : "off");
 #else
   Serial.printf("[ir] no receiver in this build, %u/%u buttons learned. Type `ir help` on this port.\n",
-                (unsigned)bound, (unsigned)ir::kSlotCount);
+                (unsigned)bound, (unsigned)ir::kKeyCount);
 #endif
 }
 
@@ -429,7 +433,7 @@ bool irOkDown(uint32_t nowMs) {
 
 // ── the learn service and the simulator ─────────────────────────────────────
 bool irLearnArm(uint8_t slot) {
-  if (slot >= ir::kSlotCount) return false;
+  if (slot >= ir::kKeyCount) return false;
   bool ok;
   portENTER_CRITICAL(&s_mux);
   ok = s_dec.learnArm(slot, millis());
@@ -545,7 +549,7 @@ void irInfoJson(JsonObject out) {
   portEXIT_CRITICAL(&s_mux);
 
   out["bound"] = bound;
-  out["slots"] = (uint8_t)ir::kSlotCount;
+  out["slots"] = (uint8_t)ir::kKeyCount;
   out["frames"] = frames;
   out["ignored"] = ignored;
   if (learn >= 0) {
@@ -577,7 +581,8 @@ void irInfoJson(JsonObject out) {
 void irDetailJson(JsonObject out) {
   irInfoJson(out);
   JsonArray arr = out["buttons"].to<JsonArray>();
-  for (uint8_t i = 0; i < ir::kSlotCount; i++) {
+  for (uint8_t row = 0; row < ir::kSlotCount; row++) {
+    const uint8_t i = ir::shownSlot(row);   // as the remote has them, top to bottom
     bool b;
     uint64_t v;
     uint8_t p, fn, arg;
@@ -592,6 +597,8 @@ void irDetailJson(JsonObject out) {
     portEXIT_CRITICAL(&s_mux);
     JsonObject o = arr.add<JsonObject>();
     o["n"] = i + 1;
+    o["key"] = ir::keyName(i);
+    if (i >= ir::kKeyCount) o["held"] = true;   // no code of its own: nothing to learn
     o["fn"] = ir::fnInfo(fn).name;
     if (fn == ir::kFnPage) o["page"] = arg;
     o["bound"] = b;

@@ -88,8 +88,8 @@ Mirror left and right	Отразить слева направо
 Which way the sensor counts +X is not known until somebody walks in one side of the room and is watched on the panel. If they come up on the wrong side, turn this on.	В какую сторону датчик считает +X, неизвестно, пока кто-нибудь не пройдёт по одной стороне комнаты под наблюдением на панели. Если отметка появляется не с той стороны, включите это.
 Remote	Пульт
 Listen to the remote	Принимать сигналы пульта
-Ten buttons, each doing what you choose below; the knob keeps working alongside. Turn this off and the receiver is switched off with it.	Десять кнопок, действие каждой выбирается ниже; ручка работает как прежде. Если выключить, приёмник тоже отключается.
-Ten buttons. For each:	Десять кнопок. Для каждой:
+The keys of the remote, each doing what you choose below; the knob keeps working alongside. Turn this off and the receiver is switched off with it.	Клавиши пульта, действие каждой выбирается ниже; ручка работает как прежде. Если выключить, приёмник тоже отключается.
+Fifteen keys, named as the remote draws them, and OK held for a second. For each key:	Пятнадцать клавиш, подписанных как на пульте, и OK, удержанная секунду. Для каждой клавиши:
 Learn	Обучить
 , then press that button on the remote within 15 seconds; choose what it does;	, затем нажмите эту кнопку на пульте в течение 15 секунд; выберите действие;
 Test	Проверить
@@ -360,3 +360,42 @@ Time digits + colon	Цифры времени и двоеточие
 Reset all sprite colors to defaults on save	Вернуть все цвета спрайтов по умолчанию при сохранении
 AnimatedPixelClock - Config Portal v	AnimatedPixelClock - настройка v
 Settings did not load (	Настройки не загрузились (
+◀ Left	◀ Влево
+▶ Right	▶ Вправо
+↩ Back	↩ Назад
+⏻ Power	⏻ Питание
+▲ Up	▲ Вверх
+▼ Down	▼ Вниз
+⌂ Home	⌂ Домой
+⧉ Switch	⧉ Окна
+🔇 Mute	🔇 Без звука
++ Plus	+ Плюс
+− Minus	− Минус
+☰ Menu	☰ Меню
+▭ Cast	▭ Экран
+🖱 Mouse	🖱 Мышь
+OK, held	OK, долго
+no code of its own	своего кода нет
+Panel volume +	Громкость панели +
+Panel volume -	Громкость панели −
+Player play / stop	Плеер: пуск / стоп
+No action	Нет действия
+Back (turn left)	Назад (поворот влево)
+Forward (turn right)	Вперёд (поворот вправо)
+OK / select (press)	OK / выбор (нажатие)
+Long press	Долгое нажатие
+Screen on / off	Экран вкл / выкл
+Brightness +10%	Яркость +10%
+Brightness -10%	Яркость −10%
+Home: the clock	Домой: часы
+Next clock style	Следующий стиль часов
+Carousel on / off	Карусель вкл / выкл
+Clip on / off	Клип вкл / выкл
+Go to page...	Перейти на экран...
+Next track	Следующий трек
+Previous track	Предыдущий трек
+Volume +	Громкость плеера +
+Volume -	Громкость плеера −
+Dismiss the notification	Убрать уведомление
+Navigation	Навигация
+Other	Прочее

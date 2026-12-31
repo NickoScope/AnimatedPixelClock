@@ -302,7 +302,7 @@ void setupWebServer() {
  // save posts the whole form, so a one-setting route is what a script can use.
  // Unlike the display routes above this one is persisted: it is a stored setting.
 #if defined(IR_ENABLED)
- // The remote: ten buttons, a function each (src/ir/ir_map.h). The portal's
+ // The remote: fifteen keys and OK held, a function each (src/ir/ir_map.h). The portal's
  // half of the serial console; every route answers with the whole table, so
  // the Remote card redraws from one reply.
  //   GET /api/ir                               the table, the functions this build offers
@@ -313,7 +313,7 @@ void setupWebServer() {
  server.on("/api/ir", HTTP_GET, []() { sendIrTable(); });
  server.on("/api/ir/press", HTTP_GET, []() {
    uint8_t slot = 0;
-   if (!ir::slotByNumber(server.arg("btn").c_str(), &slot)) { irBad("btn must be 1..10"); return; }
+   if (!ir::slotByNumber(server.arg("btn").c_str(), &slot)) { irBad("btn must be 1..16"); return; }
 #if defined(SYNC_EVENTS_ENABLED)
    syncNoteSimulated(syncHttpBy());
 #endif
@@ -335,7 +335,7 @@ void setupWebServer() {
  });
  server.on("/api/ir/fn", HTTP_GET, []() {
    uint8_t slot = 0, fn = 0;
-   if (!ir::slotByNumber(server.arg("btn").c_str(), &slot)) { irBad("btn must be 1..10"); return; }
+   if (!ir::slotByNumber(server.arg("btn").c_str(), &slot)) { irBad("btn must be 1..16"); return; }
    if (!ir::fnByName(server.arg("fn").c_str(), &fn) || !irActionBuilt(fn)) { irBad("no such function in this build"); return; }
    const long page = server.arg("page").toInt();
    if (fn == ir::kFnPage && (!server.hasArg("page") || page < 0 || page > 255)) { irBad("page must be 0..255"); return; }
@@ -344,7 +344,7 @@ void setupWebServer() {
  });
  server.on("/api/ir/learn", HTTP_GET, []() {
    uint8_t slot = 0;
-   if (!ir::slotByNumber(server.arg("btn").c_str(), &slot)) { irBad("btn must be 1..10"); return; }
+   if (!ir::slotByNumber(server.arg("btn").c_str(), &slot)) { irBad("btn must be 1..16"); return; }
    irLearnArm(slot);
    sendIrTable();
  });
@@ -358,7 +358,7 @@ void setupWebServer() {
    if (webOriginForeign()) { irBad("refused: this request came from another origin"); return; }
    if (server.arg("btn") == "all") { irClearAll(); sendIrTable(); return; }
    uint8_t slot = 0;
-   if (!ir::slotByNumber(server.arg("btn").c_str(), &slot)) { irBad("btn must be 1..10 or all"); return; }
+   if (!ir::slotByNumber(server.arg("btn").c_str(), &slot)) { irBad("btn must be 1..16 or all"); return; }
    irClearSlot(slot);
    sendIrTable();
  });
