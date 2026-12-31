@@ -151,7 +151,6 @@ void moveHeard(uint32_t now, bool fresh) {
   const Move &m = mv();
   char notes[48];
   String why;
-  if (m.shot) s_shotWant = true;                         // every counted movement asks; senseLoop() keeps them `every` seconds apart
   if (m.guard) {
     if (!m.guardVol || (!fresh && now - at < 10000)) return;
     at = now;
@@ -793,6 +792,7 @@ void roomLook(uint32_t now) {
   s_watched = (cfg() & 2) && linkPart("camera");
   if (!s_watched) { s_moved = first = false; return; }
   if (!linkValue("camera", "motion", m, 999) || m <= kMovePct[mv().sens - 1]) return;      // younger than a turn: none is counted twice
+  if (mv().shot) s_shotWant = true;          // the first look already: who walks across is gone before a second one; senseLoop() keeps them `every` seconds apart
   if (first && now - firstMs <= 4000) {
     const bool fresh = !s_moved || now - s_movedMs > 10000;
     s_moved = true; s_movedMs = now;
@@ -832,7 +832,9 @@ void senseLoop() {
     if (cam && !photoBusy() && !filmBusy() && s_learn.step != L_SHOOT && s_learn.step != L_WAIT && (!s_shotMs || now - s_shotMs >= mv().every * 1000u)) {
       s_shotMs = now ? now : 1;
       s_shotOurs = true;
-      want(s_photo, "photo", lnk::PHOTO, (uint16_t)(((cfg() & 4) ? 1 : 0) | 1 << 1), false);
+      // Size 2 (the Sense from 0.14): the picture its watch kept, the one that moved most in the last seconds. A photo taken now
+      // comes three to five seconds after the movement began, and who walked across the view is out of it.
+      want(s_photo, "photo", lnk::PHOTO, (uint16_t)(((cfg() & 4) ? 1 : 0) | (linkSenseFrom(0, 14) ? 2 : 1) << 1), false);
     }
   }
   if (s_shotOurs && s_photo.step == FAILED) s_shotOurs = false;

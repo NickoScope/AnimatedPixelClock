@@ -41,7 +41,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;background:#0b051
 <label class="sw" style="margin-top:12px"><input type="checkbox" id="mGuard"><span>Режим охраны<small>Предупредительный сигнал при любом движении: на любом экране и ночью. Повторяется каждые 10 секунд, пока движение не прекратится.</small></span></label>
 <label for="mGuardV">Громкость сигнала охраны</label><div class="row"><input type="range" id="mGuardV" min="0" max="100" style="flex:1"><button id="mGuardT">Послушать</button></div>
 <p class="dim">Обе громкости считаются от общей громкости панели.</p>
-<label class="sw" style="margin-top:12px"><input type="checkbox" id="mShot"><span>Фотографировать движение<small>Пока в кадре что-то движется, делается снимок за снимком с заданным промежутком. Сохраняются на SD-карту в папку Room-Motion и никуда не передаются.</small><small id="mShotT" role="status"></small></span></label>
+<label class="sw" style="margin-top:12px"><input type="checkbox" id="mShot"><span>Фотографировать движение<small>Сохраняется тот самый кадр, на котором камера заметила движение (320 на 240), снимок за снимком с заданным промежутком. Лежат на SD-карте в папке Room-Motion и никуда не передаются.</small><small id="mShotT" role="status"></small></span></label>
 <label for="mEvery">Промежуток между снимками</label><input type="range" id="mEvery" min="5" max="120" step="5" style="width:100%"><p class="dim" id="mEveryT"></p></div>
 <label class="sw"><input type="checkbox" id="turn"><span>Перевернуть картинку<small>Если модуль стоит вверх ногами.</small></span></label></section>
 <section id="sFace" hidden><h2>Лица</h2><p class="dim">Sense узнаёт людей сам, без интернета. Добавляйте только тех, кто не против. Человек один, близко, смотрит в камеру.</p>

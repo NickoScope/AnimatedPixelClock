@@ -28,7 +28,7 @@ MODULE(camera, lnk::CAN_CAMERA, begin, tick, take);
 namespace {
 const int SW = 320, SH = 240, W = 128, H = 64, MW = 40, MH = 30;
 enum Mode : uint8_t { OFF, WATCH, LIVE };
-volatile uint8_t  s_photoSize = 0;                         // 0: 1600 x 1200, 1: 1024 x 768, for the agent
+volatile uint8_t  s_photoSize = 0;                         // 0: 1600 x 1200, 1: 1024 x 768, for the agent, 2: the kept picture of a movement
 volatile uint8_t  s_mode = OFF, s_photo = 0;                // s_photo: the id of the photo asked for, 0 none
 volatile uint32_t s_orderMs = 0;
 volatile bool     s_turn = false;                           // upside down: the order's arg, bit 0
@@ -40,7 +40,14 @@ char     s_filmNote[80] = "";
 volatile bool     s_filmSaid = true;
 uint8_t  s_photoDone = 0;                                   // the last id taken: orders are repeated
 volatile bool     s_on = false, s_measured = false;
-volatile float    s_motion = 0, s_light = 0, s_fps = 0;
+volatile float    s_motion = 0, s_light = 0, s_fps = 0, s_motionTop = 0;   // s_motionTop: the most since it was last told
+// The watch keeps the JPEG of the picture that moved most in the last six seconds: a photo taken after the panel has
+// understood that somebody moves is seconds late, and who walked across the view has left it. 320 x 240, as the watch sees.
+uint8_t *s_kept = nullptr, *s_last = nullptr;              // the work task's own
+size_t   s_keptN = 0, s_lastN = 0;
+float    s_keptMotion = 0;
+uint32_t s_keptMs = 0;
+const uint32_t kKeptMs = 6000;
 const char *volatile s_trouble = nullptr;
 Blob s_blob;
 RTC_NOINIT_ATTR CamKeep s_keep;
@@ -124,6 +131,12 @@ void measure() {
     int moved = 0;
     for (int i = 0; i < MW * MH; i++) if (abs((s_now[i] - mean) - (s_was[i] - wasMean)) > 14) moved++;
     s_motion = moved * 100.0f / (MW * MH);
+    if (s_motion > s_motionTop) s_motionTop = s_motion;
+    if (s_last && (!s_kept || s_motion >= s_keptMotion || millis() - s_keptMs > kKeptMs)) {      // this one moved most: keep it
+      heap_caps_free(s_kept);
+      s_kept = s_last; s_keptN = s_lastN; s_keptMotion = s_motion; s_keptMs = millis();
+      s_last = nullptr;
+    }
   }
   memcpy(s_was, s_now, sizeof s_was);
   wasMean = mean;
@@ -182,6 +195,16 @@ bool waitBlob(uint32_t ms) { for (const uint32_t t = millis(); s_blob.busy(); de
 
 void photo(uint8_t id) {
   at("photo: the start", 40000);
+  if (s_photoSize == 2) {                                   // the picture the watch kept, if it is young; else a small photo now
+    if (s_kept && millis() - s_keptMs <= kKeptMs + 2000) {
+      for (int k = 0; k < 200 && s_blob.busy(); k++) delay(10);
+      uint8_t *p = s_kept; const size_t n = s_keptN;
+      s_kept = nullptr; s_keptN = 0; s_keptMotion = 0;
+      if (!s_blob.offer(lnk::PHOTO, id, p, n, SW, SH, 15000)) heap_caps_free(p);
+      return;
+    }
+    s_photoSize = 1;
+  }
   if (!power(true)) return;
   turn();
   sensor_t *s = esp_camera_sensor_get();
@@ -299,6 +322,8 @@ void work(void *) {
     at("unpacking");
     In in = {fb->buf, fb->len};
     const bool ok = fb->width == SW && esp_jpg_decode(fb->len, JPG_SCALE_NONE, feed, store, &in) == ESP_OK;
+    heap_caps_free(s_last); s_last = nullptr;
+    if (ok && mode == WATCH && (s_last = (uint8_t *)heap_caps_malloc(fb->len, MALLOC_CAP_SPIRAM))) memcpy(s_last, fb->buf, s_lastN = fb->len);
     esp_camera_fb_return(fb);
     if (!ok) { delay(5); continue; }
     s_fine = true;
@@ -416,7 +441,9 @@ static void tick(uint32_t now) {
   if (s_measured && now - at >= 1000) {
     at = now;
     s_measured = false;
-    const lnk::Value v[] = {value("motion", s_motion, "%"), value("light", s_light, ""), value("fps", s_fps, "")};
+    const float top = s_motionTop > s_motion ? (float)s_motionTop : (float)s_motion;       // a short movement between two tellings is told too
+    s_motionTop = 0;
+    const lnk::Value v[] = {value("motion", top, "%"), value("light", s_light, ""), value("fps", s_fps, "")};
     self.values(v, 3);
   }
   if (!s_filmSaid) { s_filmSaid = true; wireTell(s_filmNote); }

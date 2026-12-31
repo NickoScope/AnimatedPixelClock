@@ -424,6 +424,10 @@ bool linkCan(uint16_t what) { return s_up && !s_fw && (s_hello.can & what); }
 bool linkExpected() { return s_knobOff; }
 bool linkFast() { return s_baud != lnk::kBaud; }
 void linkSay(uint8_t type, const void *data, size_t n) { if (s_up && !s_fw) say(type, data, n); }
+bool linkSenseFrom(int major, int minor) {
+  int a = 0, b = 0;
+  return s_up && sscanf(s_hello.fw, "%d.%d", &a, &b) == 2 && (a > major || (a == major && b >= minor));
+}
 bool linkPart(const char *name) {
   for (uint8_t i = 0; s_up && !s_fw && s_parts && i < kParts; i++)
     if (s_parts[i].ms && s_parts[i].m.state == lnk::WORKING && !strcmp(s_parts[i].m.name, name)) return true;
