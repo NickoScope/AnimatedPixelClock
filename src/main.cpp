@@ -1616,6 +1616,9 @@ void loop() {
 #if defined(XIAO_LINK_ENABLED)
   if (ctrlPage != PAGE_PHOTO && photoViewIsOpen()) photoViewOpen(false);      // left: it is no page any more
   senseWants(ctrlPage == PAGE_CAMERA && !agentOnScreen(), httpForceViz || ON_VIZ || SCREEN_HEARS);
+  { static uint32_t lookMs = 0; static bool radar = false;                   // twice a second is enough for a note
+    if (millis() - lookMs > 500) { lookMs = millis(); const char *nm = ctrlPageName(ctrlPage); radar = !agentOnScreen() && (!strcmp(nm, "RADAR") || !strcmp(nm, "ROOM RADAR")); }
+    senseRadarShown(radar); }
 #endif
   audioPoll(((httpForceViz || ON_VIZ) && vizShouldDisplay()) || SCREEN_HEARS, httpForceViz || ON_VIZ || SCREEN_HEARS);
 #endif

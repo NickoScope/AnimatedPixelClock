@@ -113,6 +113,49 @@ bool cfgSet(int v) {
   return true;
 }
 
+// The watch's own settings (/sense): how easily it says "somebody moves", and whether that is heard. Five bytes.
+//   sens      1..10, 5 is the 3% of the view it always was; 10 takes 0.4%, 1 wants 10%
+//   beep      a quiet neutral note at a new movement while the screen RADAR or ROOM RADAR shows; silent at night
+//   guard     a warning at any movement, on any screen and at night, again every 10 s while it lasts
+//   ...Vol    0..100, under the panel's own volume
+struct Move { uint8_t sens = 5, beep = 0, beepVol = 40, guard = 0, guardVol = 80; };
+const char *kMove = "/agent/sensemove";
+const float kMovePct[10] = {10, 8, 6, 4.5f, 3, 2.2f, 1.6f, 1.1f, 0.7f, 0.4f};
+Move s_mv;
+bool s_mvRead = false, s_radarShown = false;
+bool moveOk(const Move &m) { return m.sens >= 1 && m.sens <= 10 && m.beep <= 1 && m.beepVol <= 100 && m.guard <= 1 && m.guardVol <= 100; }
+const Move &mv() {
+  if (!s_mvRead) {
+    s_mvRead = true;
+    File f = LittleFS.exists(kMove) ? LittleFS.open(kMove, "r") : File();
+    Move m;
+    if (f && f.read((uint8_t *)&m, sizeof m) == sizeof m && moveOk(m)) s_mv = m;
+  }
+  return s_mv;
+}
+bool mvSet(const Move &m) {
+  File f = LittleFS.open(kMove, "w");
+  if (!f || f.write((const uint8_t *)&m, sizeof m) != sizeof m) return false;
+  s_mv = m; s_mvRead = true;
+  return true;
+}
+// fresh: the first movement after ten quiet seconds.
+void moveHeard(uint32_t now, bool fresh) {
+  static uint32_t at = 0;
+  const Move &m = mv();
+  char notes[48];
+  String why;
+  if (m.guard) {
+    if (!m.guardVol || (!fresh && now - at < 10000)) return;
+    at = now;
+    snprintf(notes, sizeof notes, "t160 @81 o5 l16 v%d [a r a r]3", max(1, m.guardVol * 127 / 100));
+    soundSignal(notes, SOUND_OWNER, why);              // the owner switched the guard on himself: heard at night too
+  } else if (m.beep && m.beepVol && fresh && s_radarShown) {
+    snprintf(notes, sizeof notes, "t140 @13 o6 l16 v%d e", max(1, m.beepVol * 127 / 100));
+    soundSignal(notes, SOUND_TIMER, why);
+  }
+}
+
 void order(const char *part, const char *what, uint16_t arg = 0, uint8_t id = 0) {
   lnk::Order o = {};
   strncpy(o.part, part, sizeof o.part - 1);
@@ -577,6 +620,8 @@ void handleGet() {
   o["watch"] = (cfg() & 2) != 0;
   o["turn"] = (cfg() & 4) != 0;
   if (senseWatching()) o["movedAgoS"] = senseMovedS();
+  { const Move &m = mv(); JsonObject j = o["move"].to<JsonObject>();
+    j["sens"] = m.sens; j["pct"] = kMovePct[m.sens - 1]; j["beep"] = m.beep != 0; j["beepVol"] = m.beepVol; j["guard"] = m.guard != 0; j["guardVol"] = m.guardVol; }
   const RoomSeen r = roomRadar();
   if (r.there) { o["seenAgoS"] = r.agoS; o["seenM"] = r.m; }
   o["pictures"] = s_pics;
@@ -601,6 +646,22 @@ void handlePost() {
     if (in["watch"].is<bool>()) v = in["watch"].as<bool>() ? v | 2 : v & ~2;
     if (in["turn"].is<bool>()) v = in["turn"].as<bool>() ? v | 4 : v & ~4;
     if (v != cfg() && !cfgSet(v)) return refuse(500, "настройка не записалась");
+  }
+  if (in["move"].is<JsonObject>()) {
+    JsonObjectConst j = in["move"];
+    Move m = mv();
+    if (j["sens"].is<int>()) m.sens = (uint8_t)constrain(j["sens"].as<int>(), 1, 10);
+    if (j["beep"].is<bool>()) m.beep = j["beep"].as<bool>();
+    if (j["beepVol"].is<int>()) m.beepVol = (uint8_t)constrain(j["beepVol"].as<int>(), 0, 100);
+    if (j["guard"].is<bool>()) m.guard = j["guard"].as<bool>();
+    if (j["guardVol"].is<int>()) m.guardVol = (uint8_t)constrain(j["guardVol"].as<int>(), 0, 100);
+    if (memcmp(&m, &mv(), sizeof m) && !mvSet(m)) return refuse(500, "настройка не записалась");
+    if (j["try"].is<const char *>()) {              // hear it now, as it would sound
+      const bool g = !strcmp(j["try"].as<const char *>(), "guard");
+      char notes[48]; String why;
+      snprintf(notes, sizeof notes, g ? "t160 @81 o5 l16 v%d [a r a r]3" : "t140 @13 o6 l16 v%d e", max(1, (g ? m.guardVol : m.beepVol) * 127 / 100));
+      if (!soundSignal(notes, SOUND_OWNER, why)) return refuse(409, why.c_str());
+    }
   }
   if (in["light"].is<JsonObject>()) {
     JsonObjectConst l = in["light"];
@@ -709,7 +770,7 @@ void senseTake(const lnk::Frame &f) {
   }
 }
 
-// Somebody moves: over 3% of the view changed in two looks of four seconds, so that one flicker is nobody. The Sense counts, twice
+// Somebody moves: over 3% of the view (the sensitivity of /sense moves that) changed in two looks of four seconds, so that one flicker is nobody. The Sense counts, twice
 // a second, and says it once; no picture leaves it. In the dark the camera sees nobody.
 bool s_watched = false, s_moved = false;
 uint32_t s_movedMs = 0;
@@ -721,11 +782,17 @@ void roomLook(uint32_t now) {
   float m;
   s_watched = (cfg() & 2) && linkPart("camera");
   if (!s_watched) { s_moved = first = false; return; }
-  if (!linkValue("camera", "motion", m, 999) || m <= 3) return;      // younger than a turn: none is counted twice
-  if (first && now - firstMs <= 4000) { s_moved = true; s_movedMs = now; }
+  if (!linkValue("camera", "motion", m, 999) || m <= kMovePct[mv().sens - 1]) return;      // younger than a turn: none is counted twice
+  if (first && now - firstMs <= 4000) {
+    const bool fresh = !s_moved || now - s_movedMs > 10000;
+    s_moved = true; s_movedMs = now;
+    moveHeard(now, fresh);
+  }
   first = true; firstMs = now;
 }
 bool senseWatching() { return s_watched; }
+void senseRadarShown(bool on) { s_radarShown = on; }
+bool senseGuard() { return mv().guard && s_watched; }
 long senseMovedS() { return s_moved ? (long)((millis() - s_movedMs) / 1000) : -1; }
 
 void senseLoop() {

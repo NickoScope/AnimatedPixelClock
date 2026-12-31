@@ -457,6 +457,17 @@ Connected to the panel.	На связи с панелью.
 The module is not connected to the panel or not responding.	Модуль не подключён к панели или не отвечает.
 No motion yet.	Движения пока не было.
 Last motion:	Последнее движение:
+Motion sensitivity	Чувствительность к движению
+Motion counts when more than	Движение засчитывается, когда меняется больше
+of the view changes.	кадра.
+A quiet signal at motion	Тихий сигнал при движении
+One soft note while the panel shows the screen RADAR or ROOM RADAR. Silent at night.	Одна мягкая нота, пока на панели экран RADAR или ROOM RADAR. Ночью молчит.
+Volume of the quiet signal	Громкость тихого сигнала
+Listen	Послушать
+Guard mode	Режим охраны
+A warning signal at any motion: on any screen and at night. It repeats every 10 seconds until the motion stops.	Предупредительный сигнал при любом движении: на любом экране и ночью. Повторяется каждые 10 секунд, пока движение не прекратится.
+Volume of the guard's signal	Громкость сигнала охраны
+Both volumes are counted from the panel's own volume.	Обе громкости считаются от общей громкости панели.
 s ago.	с назад.
 min ago.	мин назад.
 Taking a photo…	Снимаю…
