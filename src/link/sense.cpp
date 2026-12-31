@@ -114,13 +114,13 @@ bool cfgSet(int v) {
 }
 
 // The watch's own settings (/sense): how easily it says "somebody moves", whether that is heard, whether it is photographed.
-// Six bytes; a file of the five there were before `shot` is read as it is.
+// Seven bytes; a shorter file of an older build is read as it is, the rest stays as it is here.
 //   sens      1..10, 5 is the 3% of the view it always was; 10 takes 0.4%, 1 wants 10%
 //   beep      a quiet neutral note at a new movement, on any screen; silent at night
 //   guard     a warning at any movement, on any screen and at night, again every 10 s while it lasts
 //   ...Vol    0..100, under the panel's own volume
-//   shot      a photograph at a new movement, a minute apart at the least, onto the card: /Room-Motion. It leaves the panel nowhere.
-struct Move { uint8_t sens = 5, beep = 0, beepVol = 40, guard = 0, guardVol = 80, shot = 0; };
+//   shot      a photograph while something moves, `every` seconds apart (5..120), onto the card: /Room-Motion. It leaves the panel nowhere.
+struct Move { uint8_t sens = 5, beep = 0, beepVol = 40, guard = 0, guardVol = 80, shot = 0, every = 10; };
 const char *kMoveDir = "/Room-Motion/";
 bool s_shotWant = false, s_shotOurs = false, s_shotSave = false;      // a movement asks; the photo on its way is that one; it has come
 uint32_t s_shotMs = 0, s_shots = 0;
@@ -129,7 +129,7 @@ const char *kMove = "/agent/sensemove";
 const float kMovePct[10] = {10, 8, 6, 4.5f, 3, 2.2f, 1.6f, 1.1f, 0.7f, 0.4f};
 Move s_mv;
 bool s_mvRead = false;
-bool moveOk(const Move &m) { return m.sens >= 1 && m.sens <= 10 && m.beep <= 1 && m.beepVol <= 100 && m.guard <= 1 && m.guardVol <= 100 && m.shot <= 1; }
+bool moveOk(const Move &m) { return m.sens >= 1 && m.sens <= 10 && m.beep <= 1 && m.beepVol <= 100 && m.guard <= 1 && m.guardVol <= 100 && m.shot <= 1 && m.every >= 5 && m.every <= 120; }
 const Move &mv() {
   if (!s_mvRead) {
     s_mvRead = true;
@@ -151,7 +151,7 @@ void moveHeard(uint32_t now, bool fresh) {
   const Move &m = mv();
   char notes[48];
   String why;
-  if (m.shot && fresh) s_shotWant = true;
+  if (m.shot) s_shotWant = true;                         // every counted movement asks; senseLoop() keeps them `every` seconds apart
   if (m.guard) {
     if (!m.guardVol || (!fresh && now - at < 10000)) return;
     at = now;
@@ -629,7 +629,7 @@ void handleGet() {
   o["turn"] = (cfg() & 4) != 0;
   if (senseWatching()) o["movedAgoS"] = senseMovedS();
   { const Move &m = mv(); JsonObject j = o["move"].to<JsonObject>();
-    j["sens"] = m.sens; j["pct"] = kMovePct[m.sens - 1]; j["beep"] = m.beep != 0; j["beepVol"] = m.beepVol; j["guard"] = m.guard != 0; j["guardVol"] = m.guardVol; j["shot"] = m.shot != 0; j["shots"] = s_shots; if (s_shotWhy[0]) j["shotWhy"] = s_shotWhy; }
+    j["sens"] = m.sens; j["pct"] = kMovePct[m.sens - 1]; j["beep"] = m.beep != 0; j["beepVol"] = m.beepVol; j["guard"] = m.guard != 0; j["guardVol"] = m.guardVol; j["shot"] = m.shot != 0; j["every"] = m.every; j["shots"] = s_shots; if (s_shotWhy[0]) j["shotWhy"] = s_shotWhy; }
   const RoomSeen r = roomRadar();
   if (r.there) { o["seenAgoS"] = r.agoS; o["seenM"] = r.m; }
   o["pictures"] = s_pics;
@@ -664,6 +664,7 @@ void handlePost() {
     if (j["guard"].is<bool>()) m.guard = j["guard"].as<bool>();
     if (j["guardVol"].is<int>()) m.guardVol = (uint8_t)constrain(j["guardVol"].as<int>(), 0, 100);
     if (j["shot"].is<bool>()) m.shot = j["shot"].as<bool>();
+    if (j["every"].is<int>()) m.every = (uint8_t)constrain(j["every"].as<int>(), 5, 120);
     if (memcmp(&m, &mv(), sizeof m) && !mvSet(m)) return refuse(500, "настройка не записалась");
     if (j["try"].is<const char *>()) {              // hear it now, as it would sound
       const bool g = !strcmp(j["try"].as<const char *>(), "guard");
@@ -825,10 +826,10 @@ void senseLoop() {
   facesLoop();
   learnLoop();
   lightLoop();
-  // A movement's photograph: asked when the camera is free, a minute after the one before; kept when it has come.
+  // A movement's photograph: asked when the camera is free and `every` seconds after the one before; kept when it has come.
   if (s_shotWant) {
     s_shotWant = false;
-    if (cam && !photoBusy() && !filmBusy() && s_learn.step != L_SHOOT && s_learn.step != L_WAIT && (!s_shotMs || now - s_shotMs > 60000)) {
+    if (cam && !photoBusy() && !filmBusy() && s_learn.step != L_SHOOT && s_learn.step != L_WAIT && (!s_shotMs || now - s_shotMs >= mv().every * 1000u)) {
       s_shotMs = now ? now : 1;
       s_shotOurs = true;
       want(s_photo, "photo", lnk::PHOTO, (uint16_t)(((cfg() & 4) ? 1 : 0) | 1 << 1), false);

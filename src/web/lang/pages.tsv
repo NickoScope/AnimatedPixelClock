@@ -469,7 +469,8 @@ A warning signal at any motion: on any screen and at night. It repeats every 10 
 Volume of the guard's signal	Громкость сигнала охраны
 Both volumes are counted from the panel's own volume.	Обе громкости считаются от общей громкости панели.
 Photograph motion	Фотографировать движение
-A picture at every new motion, once a minute at the most. It is kept on the SD card in the folder Room-Motion and sent nowhere.	Снимок при каждом новом движении, не чаще раза в минуту. Сохраняется на SD-карту в папку Room-Motion и никуда не передаётся.
+While something moves in the view, picture after picture is taken with the set pause. They are kept on the SD card in the folder Room-Motion and sent nowhere.	Пока в кадре что-то движется, делается снимок за снимком с заданным промежутком. Сохраняются на SD-карту в папку Room-Motion и никуда не передаются.
+Pause between pictures	Промежуток между снимками
 Pictures since the panel started:	Снимков с включения панели:
 s ago.	с назад.
 min ago.	мин назад.
