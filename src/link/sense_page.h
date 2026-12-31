@@ -36,7 +36,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;background:#0b051
 <label class="sw" style="margin-top:12px"><input type="checkbox" id="screen"><span>Экран CAMERA на панели<small>Живая картинка: поверните ручку до страницы CAMERA. Карусель её пропускает.</small></span></label>
 <label class="sw"><input type="checkbox" id="watch"><span>Следить за движением и светом<small>Камера включена всё время, картинки никуда не передаются, только числа. В темноте движения не видно.</small><small id="mvT" role="status"></small></span></label>
 <div id="mvS" hidden><label for="mSens">Чувствительность к движению</label><input type="range" id="mSens" min="1" max="10" style="width:100%"><p class="dim" id="mSensT"></p>
-<label class="sw"><input type="checkbox" id="mBeep"><span>Тихий сигнал при движении<small>Одна мягкая нота, пока на панели экран RADAR или ROOM RADAR. Ночью молчит.</small></span></label>
+<label class="sw"><input type="checkbox" id="mBeep"><span>Тихий сигнал при движении<small>Одна мягкая нота при новом движении, на любом экране. Ночью молчит.</small></span></label>
 <label for="mBeepV">Громкость тихого сигнала</label><div class="row"><input type="range" id="mBeepV" min="0" max="100" style="flex:1"><button id="mBeepT">Послушать</button></div>
 <label class="sw" style="margin-top:12px"><input type="checkbox" id="mGuard"><span>Режим охраны<small>Предупредительный сигнал при любом движении: на любом экране и ночью. Повторяется каждые 10 секунд, пока движение не прекратится.</small></span></label>
 <label for="mGuardV">Громкость сигнала охраны</label><div class="row"><input type="range" id="mGuardV" min="0" max="100" style="flex:1"><button id="mGuardT">Послушать</button></div>

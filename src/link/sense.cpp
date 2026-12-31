@@ -115,14 +115,14 @@ bool cfgSet(int v) {
 
 // The watch's own settings (/sense): how easily it says "somebody moves", and whether that is heard. Five bytes.
 //   sens      1..10, 5 is the 3% of the view it always was; 10 takes 0.4%, 1 wants 10%
-//   beep      a quiet neutral note at a new movement while the screen RADAR or ROOM RADAR shows; silent at night
+//   beep      a quiet neutral note at a new movement, on any screen; silent at night
 //   guard     a warning at any movement, on any screen and at night, again every 10 s while it lasts
 //   ...Vol    0..100, under the panel's own volume
 struct Move { uint8_t sens = 5, beep = 0, beepVol = 40, guard = 0, guardVol = 80; };
 const char *kMove = "/agent/sensemove";
 const float kMovePct[10] = {10, 8, 6, 4.5f, 3, 2.2f, 1.6f, 1.1f, 0.7f, 0.4f};
 Move s_mv;
-bool s_mvRead = false, s_radarShown = false;
+bool s_mvRead = false;
 bool moveOk(const Move &m) { return m.sens >= 1 && m.sens <= 10 && m.beep <= 1 && m.beepVol <= 100 && m.guard <= 1 && m.guardVol <= 100; }
 const Move &mv() {
   if (!s_mvRead) {
@@ -150,7 +150,7 @@ void moveHeard(uint32_t now, bool fresh) {
     at = now;
     snprintf(notes, sizeof notes, "t160 @81 o5 l16 v%d [a r a r]3", max(1, m.guardVol * 127 / 100));
     soundSignal(notes, SOUND_OWNER, why);              // the owner switched the guard on himself: heard at night too
-  } else if (m.beep && m.beepVol && fresh && s_radarShown) {
+  } else if (m.beep && m.beepVol && fresh) {
     snprintf(notes, sizeof notes, "t140 @13 o6 l16 v%d e", max(1, m.beepVol * 127 / 100));
     soundSignal(notes, SOUND_TIMER, why);
   }
@@ -791,7 +791,6 @@ void roomLook(uint32_t now) {
   first = true; firstMs = now;
 }
 bool senseWatching() { return s_watched; }
-void senseRadarShown(bool on) { s_radarShown = on; }
 bool senseGuard() { return mv().guard && s_watched; }
 long senseMovedS() { return s_moved ? (long)((millis() - s_movedMs) / 1000) : -1; }
 

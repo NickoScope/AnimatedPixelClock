@@ -461,7 +461,7 @@ Motion sensitivity	Чувствительность к движению
 Motion counts when more than	Движение засчитывается, когда меняется больше
 of the view changes.	кадра.
 A quiet signal at motion	Тихий сигнал при движении
-One soft note while the panel shows the screen RADAR or ROOM RADAR. Silent at night.	Одна мягкая нота, пока на панели экран RADAR или ROOM RADAR. Ночью молчит.
+One soft note at a new motion, on any screen. Silent at night.	Одна мягкая нота при новом движении, на любом экране. Ночью молчит.
 Volume of the quiet signal	Громкость тихого сигнала
 Listen	Послушать
 Guard mode	Режим охраны

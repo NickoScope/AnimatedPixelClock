@@ -41,7 +41,6 @@ int  senseSayStep();                              // as sensePhotoStep
 bool senseSayTake(uint8_t *&p, uint32_t &n);      // once: free() it, no copy stays here
 bool senseFilm(int seconds, const char *&why);    // and shows it when it is there
 bool senseWatching();                             // "movement and light" is on in /sense and the camera answers
-void senseRadarShown(bool on);                    // the screen RADAR or ROOM RADAR is on the panel: a new movement may sound its quiet note
 bool senseGuard();                                // the guard of /sense is on and the camera watches
 long senseMovedS();                               // seconds since the camera saw something move, -1: not since the watch began
 bool senseLive(const char *&why);                 // the page CAMERA, until it is left
