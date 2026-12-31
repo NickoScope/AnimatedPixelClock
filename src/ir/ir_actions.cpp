@@ -75,7 +75,7 @@ bool irActionBuilt(uint8_t fn) {
 #else
       return false;
 #endif
-    case ir::kFnSoundUp: case ir::kFnSoundDown: case ir::kFnSoundMute:
+    case ir::kFnSoundUp: case ir::kFnSoundDown:
 #if defined(SOUND_ENABLED)
       return true;
 #else
@@ -89,10 +89,8 @@ bool irActionBuilt(uint8_t fn) {
 #if defined(SOUND_ENABLED)
 // The panel's own loudness: 5 of 100 a press, three presses a second when held.
 static const int kSoundStep = 5;
-// What "sound on" returns to when the loudness it left is not known: the sound
-// was switched off before a restart, or by something other than the remote.
-static const int kSoundBack = 40;
-static int s_soundWas = 0;   // the loudness "sound off" took away, 0 = none remembered
+// Sound on and off is media_toggle, the player's play and stop (the owner,
+// 2026-12-31): no mute of its own here.
 #endif
 
 static int brightnessPercent() {
@@ -188,18 +186,8 @@ void irRunAction(uint8_t fn, uint8_t arg) {
       notifyDismiss();
       break;
 #if defined(SOUND_ENABLED)
-    case ir::kFnSoundUp:
-      soundVolume(soundVolumeNow() + kSoundStep);
-      s_soundWas = 0;
-      break;
-    case ir::kFnSoundDown:
-      soundVolume(soundVolumeNow() - kSoundStep);
-      s_soundWas = 0;
-      break;
-    case ir::kFnSoundMute:
-      if (soundVolumeNow() > 0) { s_soundWas = soundVolumeNow(); soundVolume(0); }
-      else { soundVolume(s_soundWas ? s_soundWas : kSoundBack); s_soundWas = 0; }
-      break;
+    case ir::kFnSoundUp:   soundVolume(soundVolumeNow() + kSoundStep); break;
+    case ir::kFnSoundDown: soundVolume(soundVolumeNow() - kSoundStep); break;
 #endif
     default:
       break;   // the knob's four go through the seam, not here; "none" does nothing
