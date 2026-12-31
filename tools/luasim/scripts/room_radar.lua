@@ -3,10 +3,12 @@
 -- @name.ru Радар комнаты
 -- @about.en Who is in the room, as the 24 GHz radar sees it: up to three people as dots in the sensor's
 -- @about.en 6-metre fan, with distance and a short trail. With no live radar it shows made-up people in
--- @about.en a 24-second scene. Time shown.
+-- @about.en a 24-second scene. Time shown. While that radar is silent and the Sense's camera watches, it shows
+-- @about.en the camera's movement instead, in violet: waves over the whole fan, since a camera knows no place.
 -- @about.ru Кто в комнате, глазами радара 24 ГГц: до трёх человек точками в 6-метровом веере датчика, с
 -- @about.ru расстоянием и коротким следом. Без живого радара показывает выдуманных людей в сцене на 24
--- @about.ru с. Время на экране.
+-- @about.ru с. Время на экране. Пока этот радар молчит, а камера модуля Sense следит, показывает движение по
+-- @about.ru камере, фиолетовым: волны по всему вееру, потому что камера не знает места.
 -- @control.en knob press: Nothing: this effect does not use the button.
 -- @control.ru knob press: Ничего: этот эффект кнопку не использует.
 -- @function.en Room radar (MTR-1 via Home Assistant)
@@ -301,20 +303,42 @@ end
 
 local VISIBLE = {}             -- per trail step, for the target being drawn
 
+-- The Sense's camera, when the radar is silent. `radar` is bound by src/link/room_radar.cpp; camera() answers
+-- state (0 not watching, 1 quiet, 2 moves), percent of the view that moves, seconds since the last movement.
+-- It knows that something moves, not where: so no dot is drawn, waves run over the whole fan.
+local CAMR = rawget(_G, "radar")
+local NOBODY = {}
+local VIOLET = {170, 70, 255}
+
+local function ago_words(s)
+  if s < 0 then return "QUIET" end
+  if s < 90 then return fmt("QUIET %dS", s) end
+  if s < 5400 then return fmt("QUIET %dM", s // 60) end
+  return fmt("QUIET %dH", s // 3600)
+end
+
 -- ---------------------------------------------------------------- draw
 function draw()
   local S = px.t() * STORY
   local state = RAD and RAD.state() or DEMO
   local live = state ~= DEMO
-  local targets = live and live_targets() or fake_targets(S)
+  local cam, cmot, cago = 0, 0, -1
+  if state ~= 1 and CAMR and CAMR.camera then cam, cmot, cago = CAMR.camera() end
+  local bycam = (cam or 0) > 0
+  local targets = bycam and NOBODY or live and live_targets() or fake_targets(S)
 
   -- An empty room fades down after a moment: the sleep idea, drawn.
-  local seen = #targets > 0 and 1 or 0
-  for k = 1, 4 do
-    local was = live and RAD.count(k * 3) or count_targets(S - k * 0.3)
-    if was > 0 then seen = seen + 1 end
+  local g
+  if bycam then
+    g = cam == 2 and 1.0 or cago >= 0 and cago < 120 and 0.6 or 0.35
+  else
+    local seen = #targets > 0 and 1 or 0
+    for k = 1, 4 do
+      local was = live and RAD.count(k * 3) or count_targets(S - k * 0.3)
+      if was > 0 then seen = seen + 1 end
+    end
+    g = 0.3 + 0.7 * seen / 5
   end
-  local g = 0.3 + 0.7 * seen / 5
 
   px.clear(0, 0, 0)
   background(S, g)
@@ -376,7 +400,35 @@ function draw()
     px.text(min(W - px.width(label) - 1, ix + 4), max(0, iy - 9), label, dim(col, 0.85))
   end
 
+  if bycam and cam == 2 then
+    -- movement somewhere in the view: three waves over the whole fan, stronger when more of the view moves
+    local k = min(1, 0.45 + (cmot or 0) / 8)
+    for j = 0, 2 do
+      local f = (S / 2.4 + j / 3) % 1
+      local rr = 6 + 54 * f
+      for a = -SWEEP_A, SWEEP_A, 2 do
+        local ar = rad(a)
+        px.blend(floor(CX + rr * sin(ar)), floor(CY - rr * cos(ar)), VIOLET[1], VIOLET[2], VIOLET[3], k * (1 - f))
+      end
+    end
+  end
+
   px.text(1, 1, "ROOM RADAR", dim(TEAL, g))
+  if bycam then
+    local white = floor(255 * g)
+    if cam == 2 then
+      px.text(2, 50, "MOVEMENT", dim(VIOLET, 1))
+      px.text(2, 56, fmt("%.1f%% OF VIEW", cmot or 0), dim(TEAL, g))
+    else
+      px.text(2, 50, ago_words(cago or -1), dim(TEAL, g))
+      px.text(2, 56, "NO MOVEMENT", dim(TEAL, 0.7 * g))
+    end
+    local now = px.now()
+    local hhmm = fmt("%02d:%02d", now.hour, now.min)
+    px.text(W - px.width(hhmm) - 1, 56, hhmm, white, white, white)
+    px.text(W - px.width("CAMERA") - 1, 50, "CAMERA", dim(VIOLET, 0.8))
+    return
+  end
   local n = #targets
   local white = floor(255 * g)
   -- Picopixel's glyphs start two rows below y, so 56 is the last row that fits.
@@ -394,4 +446,8 @@ function draw()
   local hhmm = fmt("%02d:%02d", now.hour, now.min)
   px.text(W - px.width(hhmm) - 1, 56, hhmm, white, white, white)
   px.text(W - px.width("LD2450") - 1, 50, "LD2450", dim(TEAL, 0.7 * g))
+  -- the radar is alive and the camera watches too: its movement is a violet word beside the radar's people
+  if CAMR and CAMR.camera and CAMR.camera() == 2 then
+    px.text(W - px.width("CAM MOVES") - 1, 1, "CAM MOVES", dim(VIOLET, 0.8))
+  end
 end
