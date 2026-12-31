@@ -170,6 +170,8 @@ Owner's list and default layout, approved 2026-09-23:
 | | | | `media_toggle`, `media_next`, `media_prev` - through Home Assistant | once |
 | | | | `vol_up`, `vol_down` - the media page knob's step | repeats |
 | | | | `dismiss` - clear the notification; `none` | once |
+| | | | `sound_up`, `sound_down` - the panel's own loudness, 5 of 100, on any page | repeats |
+| | | | `sound_mute` - the panel's sound off, and back to what it was | once |
 
 The arrows and brightness step once per press, however long the button is
 held: the owner's word on 2026-09-23 after trying it, when repeats walking the

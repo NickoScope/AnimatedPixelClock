@@ -46,6 +46,9 @@ enum Fn : uint8_t {
   kFnHome, kFnNextStyle, kFnCarousel, kFnAmbient, kFnPage,
   kFnMediaToggle, kFnMediaNext, kFnMediaPrev, kFnVolUp, kFnVolDown,
   kFnDismiss,
+  // the panel's own sound, on any page (owner, 2026-12-31). Added at the end:
+  // a button's function is kept in NVS by its number
+  kFnSoundUp, kFnSoundDown, kFnSoundMute,
   kFnCount
 };
 
@@ -76,6 +79,9 @@ inline const FnInfo &fnInfo(uint8_t f) {
       {"vol_up",       "Volume +",                  "Media",      true},
       {"vol_down",     "Volume -",                  "Media",      true},
       {"dismiss",      "Dismiss the notification",  "Other",      false},
+      {"sound_up",     "Panel volume +",            "Sound",      true},
+      {"sound_down",   "Panel volume -",            "Sound",      true},
+      {"sound_mute",   "Panel sound on / off",      "Sound",      false},
       {"?",            "?",                         "?",          false},
   };
   return kInfo[f < kFnCount ? f : kFnCount];
