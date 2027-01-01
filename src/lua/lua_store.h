@@ -81,7 +81,9 @@
 // What a slot does NOT cost: a script's buffer (allocated at the file's real
 // size when it loads, and freed when the effect closes) or disk (LittleFS had
 // 23 MB free with nine scripts on it; a script takes only its own size there).
-#define LUA_USER_MAX 36
+// Raised to 50 on 2027-01-01 at the owner's word: 36 were full with the screens of the family's holidays and the
+// studio's. The carousel's off-list (panel.cpp, EFF_OFF_CAP) holds their names.
+#define LUA_USER_MAX 50
 
 // How big a script may be: as big as it needs, the way a filesystem works
 // (the owner, 2026-09-24: "сколько нужно эффекту, столько пусть и использует,
