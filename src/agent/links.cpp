@@ -33,6 +33,10 @@ extern WebServer server;
 
 namespace {
 const char *kFile = "/agent/links.json";
+}
+static bool studioAuto(String &base);
+static bool studioSet(bool &on, String &own);
+namespace {
 const size_t kAnswer = 48 * 1024, kTold = 3000, kSkillMax = 6000;      // an answer of a tool holds 6144 B, a longer one is thrown away whole
 const uint32_t kPoll = 300000, kStale = 1200000;
 void *psNew(size_t n) { return heap_caps_malloc(n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT); }
