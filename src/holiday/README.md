@@ -7,7 +7,7 @@ A screen of the store that names its day in its first lines,
 (month-day and the hour of the moment, every year) has the panel from a day before that moment to the end of that
 day: `holidayLoop()` in `loop()` puts it on the screen when nobody has the panel, and the carousel waits while it is
 up. A hand, the remote, the web page or the agent takes the panel away; ten minutes of quiet give it back. The night
-clock, an answer and an alarm come before it. Of two that are due, the one whose moment is nearest to come is shown.
+clock, an answer and an alarm come before it. Of two that are due, a celebration going on comes before a countdown; of two countdowns, the nearer.
 
 | File | What |
 |---|---|

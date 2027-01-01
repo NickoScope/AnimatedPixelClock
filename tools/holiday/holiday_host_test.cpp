@@ -35,7 +35,8 @@ int main() {
   CHECK(due(s, at(2027, 3, 27, 13, 0)) != kNone && due(s, at(2027, 3, 28, 12, 0)) == 0);
   CHECK(better(10, kNone) && !better(kNone, 10) && !better(kNone, kNone));
   CHECK(better(10, 20) && !better(20, 10));                 // the nearer one to come
-  CHECK(better(500, -10) && !better(-10, 500));             // one to come before one that has passed
+  CHECK(better(-10, 500) && !better(500, -10));             // a celebration going on before a countdown
+  CHECK(better(0, 500) && !better(500, 0));                 // the moment itself
   CHECK(better(-10, -500) && !better(-500, -10));           // of the passed, the later
   printf("%d checks, %d failed\n", n, bad);
   return bad ? 1 : 0;

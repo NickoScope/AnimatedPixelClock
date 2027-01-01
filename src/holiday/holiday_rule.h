@@ -39,11 +39,12 @@ inline long due(const Day &d, time_t now) {
   }
   return kNone;
 }
-// Of two: is a the one to show? The moment still to come and nearest; else the one that passed last.
+// Of two: is a the one to show? The one whose moment has come, its day still going: a celebration is not cut short by
+// tomorrow's countdown. Of two such, the one that began last; of two still to come, the nearest.
 inline bool better(long a, long b) {
   if (a == kNone) return false;
   if (b == kNone) return true;
-  if ((a >= 0) != (b >= 0)) return a >= 0;
-  return a >= 0 ? a < b : a > b;
+  if ((a > 0) != (b > 0)) return a <= 0;
+  return a > 0 ? a < b : a > b;
 }
 }  // namespace holiday
