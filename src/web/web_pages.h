@@ -1247,7 +1247,7 @@ return d;
 function irLoad() {
 var t = $('#irTable'); if (!t) return;       // no Remote card in this build: nothing to ask for
 var pages = irPages ? Promise.resolve(irPages) : fetch('/api/panel').then(function (r) { return r.json(); })
-.then(function (p) { irPages = (p.pages || []).map(function (x) { return { i: x.i, name: x.name || x.key }; }); return irPages; })
+.then(function (p) { irPages = (p.pages || []).filter(function (x) { return x.name || x.key !== 'lua'; }).map(function (x) { return { i: x.i, name: x.name || x.key }; }); return irPages; })
 .catch(function () { irPages = []; return irPages; });
 pages.then(function () { return irCall('/api/ir'); });
 }

@@ -168,6 +168,7 @@ uint32_t newTrackMs();              // millis() the track key last changed, 0 = 
 // Commands for the player on screen (the one Home Assistant follows, else the
 // portal's choice). False: not connected, no player, or not valid.
 bool  sendSimple(const char *cmd);  // toggle play pause next prev
+bool  panelToggle();                // the remote's play / stop: what sounds on the panel itself first
 bool  sendMute(bool muted);
 bool  sendFav(const char *favId);
 bool  sendVolStep(int step);        // -20..20, once

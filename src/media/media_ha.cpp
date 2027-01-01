@@ -393,6 +393,20 @@ static bool localCmd(const char *cmd) {
   return true;
 }
 
+// The remote's play / stop, by the owner's word of 2027-01-01: it stops the player through which the panel itself
+// sounds, whatever is chosen on the MEDIA page (it had gone to a speaker in another room while the panel's radio
+// played on). What it stopped it starts again; only a panel that was silent sends the press to the chosen player.
+static uint8_t s_own = 0;                              // what the press stopped: 1 a station, 2 a track held
+bool panelToggle() {
+  SoundRadio r;
+  soundRadio(&r);
+  if (r.on && !r.paused) { s_own = 1; return localCmd("toggle"); }          // a station: the stream is let go
+  if (soundMusic()) { soundPause(true); s_own = 2; return true; }            // a file, a song, a stream of Music Assistant: held
+  if (s_own == 2) { s_own = 0; soundPause(false); return true; }
+  if (s_own == 1) { s_own = 0; return localCmd("toggle"); }                  // the station it stopped, again
+  return sendSimple("toggle");
+}
+
 static bool localFav(const char *id) {
   if (strncmp(id, "station:", 8)) return false;
   s_station = atoi(id + 8);
@@ -404,6 +418,7 @@ const char *localStation() { return s_localId; }
 #else
 static void localTick(bool) {}
 static bool localCmd(const char *) { return false; }
+bool panelToggle() { return sendSimple("toggle"); }
 static bool localFav(const char *) { return false; }
 const char *localStation() { return ""; }
 #endif

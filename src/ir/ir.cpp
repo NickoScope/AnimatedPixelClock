@@ -7,6 +7,8 @@
 
 #include "../config/config.h"
 #include "ir_console.h"
+#include "../debug/dbg_log.h"
+#include "../panel/panel.h"
 
 #if defined(IR_RX_ENABLED)
 #include <IRrecv.h>
@@ -89,6 +91,53 @@ static void keyFor(char *out, size_t n, char kind, uint8_t slot) {
   snprintf(out, n, "%c%u", kind, (unsigned)slot);   // v0..v15 code, p protocol, f function, a page
 }
 
+// A button that opens a page keeps the page's NAME beside its number ("n<slot>"). Numbers move: screens of the
+// store stand by the alphabet, and on 2027-01-01 fifty places instead of 36 moved every page behind them by 14:
+// four buttons then opened other screens, or none. irPagesFollow() puts each such button back on its page.
+static char s_pageName[ir::kSlotCount][25];
+static void mapSaveFn(uint8_t slot, uint8_t fn, uint8_t arg);
+static void pageNameSave(uint8_t slot, const char *name) {
+  Preferences p;
+  if (!p.begin(kNs, false)) return;
+  char k[8];
+  keyFor(k, sizeof(k), 'n', slot);
+  if (name && name[0]) p.putString(k, name); else if (p.isKey(k)) p.remove(k);
+  p.end();
+  strlcpy(s_pageName[slot], name ? name : "", sizeof s_pageName[slot]);
+}
+static void irPagesFollow() {
+  const uint8_t count = panelPageCount();
+  for (uint8_t i = 0; i < ir::kSlotCount; i++) {
+    portENTER_CRITICAL(&s_mux);
+    const uint8_t fn = s_dec.map().fn(i), arg = s_dec.map().arg(i);
+    portEXIT_CRITICAL(&s_mux);
+    if (fn != ir::kFnPage) continue;
+    uint8_t to = arg;
+    if (s_pageName[i][0]) {                                        // where is that page now
+      const char *now = arg < count ? panelPageName(arg) : "";
+      if (now && !strcmp(now, s_pageName[i])) continue;
+      to = 255;
+      for (uint8_t pg = 0; pg < count; pg++) { const char *n = panelPageName(pg); if (n && !strcmp(n, s_pageName[i])) { to = pg; break; } }
+      if (to == 255) continue;                                     // the screen is not there now: the button waits for it
+    } else {                                                       // bound before names were kept
+      const char *now = arg < count ? panelPageName(arg) : "";
+      if ((!now || !now[0]) && arg + 14 < count) {                 // an empty place: it was a page behind the store, 14 further now
+        const char *n = panelPageName((uint8_t)(arg + 14));
+        if (n && n[0] && panelPageKey((uint8_t)(arg + 14)) != PANEL_KEY_LUA) to = (uint8_t)(arg + 14);
+      }
+      const char *n = to < count ? panelPageName(to) : "";
+      if (!n || !n[0] || panelPageKey(to) == PANEL_KEY_LUA) continue;    // a screen of the store at an old number: which it was is not known
+      pageNameSave(i, n);
+      if (to == arg) continue;
+    }
+    portENTER_CRITICAL(&s_mux);
+    s_dec.map().setFn(i, fn, to);
+    portEXIT_CRITICAL(&s_mux);
+    mapSaveFn(i, fn, to);
+    dbgLogf("[ir] button %u follows its page %s: %u -> %u\n", (unsigned)(i + 1), s_pageName[i], (unsigned)arg, (unsigned)to);
+  }
+}
+
 static void mapLoad() {
   Preferences p;
   if (!p.begin(kNs, true)) return;   // no namespace yet: the default layout, nothing learned
@@ -103,6 +152,9 @@ static void mapLoad() {
       s_dec.map().setFn(i, f < ir::kFnCount ? f : ir::kFnNone, a);
       portEXIT_CRITICAL(&s_mux);
     }
+    keyFor(k, sizeof(k), 'n', i);
+    s_pageName[i][0] = 0;
+    if (p.isKey(k)) p.getString(k, s_pageName[i], sizeof s_pageName[i]);
     keyFor(k, sizeof(k), 'v', i);
     if (!p.isKey(k)) continue;
     const uint64_t v = p.getULong64(k, 0);
@@ -385,6 +437,7 @@ void irBegin() {
 }
 
 void irLoop() {
+  { static uint32_t at = 0; if (millis() - at > 5000 && millis() > 20000) { at = millis(); irPagesFollow(); } }   // once the store is read, and after every change of it
   if (!s_begun) return;
   consolePoll();
   irActionsTick();   // before the receiver check: the portal's /api/ir/do presses too
@@ -505,7 +558,11 @@ bool irSetFn(uint8_t slot, uint8_t fn, uint8_t arg) {
   same = s_dec.map().fn(slot) == fn && s_dec.map().arg(slot) == (fn == ir::kFnPage ? arg : 0);
   ok = s_dec.map().setFn(slot, fn, arg);
   portEXIT_CRITICAL(&s_mux);
-  if (ok && !same) mapSaveFn(slot, fn, fn == ir::kFnPage ? arg : 0);   // no NVS write for no change
+  if (ok && !same) {                                                    // no NVS write for no change
+    mapSaveFn(slot, fn, fn == ir::kFnPage ? arg : 0);
+    const char *n = fn == ir::kFnPage && arg < panelPageCount() ? panelPageName(arg) : "";
+    pageNameSave(slot, n ? n : "");
+  }
   return ok;
 }
 
@@ -600,7 +657,7 @@ void irDetailJson(JsonObject out) {
     o["key"] = ir::keyName(i);
     if (i >= ir::kKeyCount) o["held"] = true;   // no code of its own: nothing to learn
     o["fn"] = ir::fnInfo(fn).name;
-    if (fn == ir::kFnPage) o["page"] = arg;
+    if (fn == ir::kFnPage) { o["page"] = arg; if (s_pageName[i][0]) o["pageName"] = (const char *)s_pageName[i]; }
     o["bound"] = b;
     o["hits"] = h;
     if (b) {

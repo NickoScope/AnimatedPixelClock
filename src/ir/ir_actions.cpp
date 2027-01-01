@@ -175,7 +175,7 @@ void irRunAction(uint8_t fn, uint8_t arg) {
       }
       break;
 #if defined(MEDIAPLAYER_ENABLED)
-    case ir::kFnMediaToggle: media::sendSimple("toggle"); break;
+    case ir::kFnMediaToggle: media::panelToggle(); break;
     case ir::kFnMediaNext:   media::sendSimple("next");   break;
     case ir::kFnMediaPrev:   media::sendSimple("prev");   break;
     // The media page knob's step, MEDIA_VOL_STEP per press.
