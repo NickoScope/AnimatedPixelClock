@@ -1,5 +1,5 @@
 name: Panel Studio
-version: "0.5.0"
+version: "0.6.1"
 slug: panel_studio
 description: Draws pictures and screens for the LED panel with a real browser engine - typefaces, gradients, shadows, SVG, canvas, photographs
 arch:

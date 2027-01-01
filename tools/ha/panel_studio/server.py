@@ -111,7 +111,10 @@ class Studio:
 
 S = Studio()
 
-def e24(px): r, g, b = px; n = r << 16 | g << 8 | b; return A64[n >> 18] + A64[n >> 12 & 63] + A64[n >> 6 & 63] + A64[n & 63]
+def e24(px):
+    r, g, b = px
+    if r < 8 and g < 4 and b < 8: g = 4                       # never quite black: a sprite of the panel takes black for a hole
+    n = r << 16 | g << 8 | b; return A64[n >> 18] + A64[n >> 12 & 63] + A64[n >> 6 & 63] + A64[n & 63]
 def rows(name, im, box=None):
     x0, y0, x1, y1 = box or (0, 0, im.width, im.height)
     px = im.load()
@@ -123,6 +126,20 @@ def diff_box(a, b):
             if pa[x, y] != pb[x, y]: xs.append(x); ys.append(y)
     return (min(xs), min(ys), max(xs) + 1, max(ys) + 1) if xs else None
 
+def diff_tiles(a, b, t=8):
+    """The changed tiles of t x t, joined along a row and then down where the spans agree: [(x0, y0, x1, y1)]."""
+    pa, pb = a.load(), b.load(); out = []
+    for ty in range(0, a.height, t):
+        run = None
+        for tx in range(0, a.width + t, t):
+            ch = tx < a.width and any(pa[x, y] != pb[x, y] for y in range(ty, min(ty + t, a.height)) for x in range(tx, min(tx + t, a.width)))
+            if ch and run is None: run = tx
+            if not ch and run is not None:
+                r = [run, ty, min(tx, a.width), min(ty + t, a.height)]; run = None
+                for o in out:
+                    if o[0] == r[0] and o[2] == r[2] and o[3] == r[1]: o[3] = r[3]; break
+                else: out.append(r)
+    return out
 def clock_of(c):
     """{"x","y","h","color","outline","align","sec"} of a scene's clock -> the Lua table the panel's template reads, or ""."""
     if not isinstance(c, dict): return ""
@@ -137,14 +154,20 @@ def lua_of(frames, fps, holiday=None, title="", clock=None):
     head = "-- @upload-only\n" + ("-- @holiday %s\n" % holiday if holiday else "") + "-- %s\n-- Drawn by Panel Studio: a scene of a browser engine, averaged down to the panel.\n\nPERIOD = %s\nFPS = %d\n\n" % (
         title.replace("\n", " ")[:80] or "a picture", max(1.0, round(len(frames) / fps, 2)), fps if len(frames) > 1 else 2)
     body = clock_of(clock) + rows("F1", frames[0])
-    if clock: frames = frames[:1]                                  # a clock stands over a still picture
     patches = []
+    # Every later picture as the tiles that differ from the one before: things that move far apart cost only themselves,
+    # not the whole rectangle around them (one rectangle made a full frame of six figures at work: 34 KB and 240 ms each).
+    body += "local Q = {}\n"
+    n = 0
     for k in range(1, len(frames) + (1 if len(frames) > 1 else 0)):
         a, b = frames[k - 1], frames[k % len(frames)]              # the last patch leads back to the first picture
-        box = diff_box(a, b)
-        if box: body += rows("P%d" % k, b, box)
-        patches.append((k, box))
-    body += "local PATCH = {%s}\n" % ", ".join("{P%d, %d, %d, %d}" % (k, b[0], b[1], b[2] - b[0]) if b else "false" for k, b in patches)
+        one = []
+        for x0, y0, x1, y1 in diff_tiles(a, b):
+            n += 1
+            body += rows("Q[%d]" % n, b, (x0, y0, x1, y1)).replace("local Q[", "Q[", 1)
+            one.append("{%d, %d, %d, %d}" % (n, x0, y0, x1 - x0))
+        patches.append("{%s}" % ", ".join(one) if one else "false")
+    body += "local PATCH = {%s}\n" % ", ".join(patches)
     return head + body + (APP / "screen.lua").read_text(encoding="utf-8")
 
 async def to_panel(name, lua, show, to=None):
@@ -354,7 +377,7 @@ async def body(req):
     try: return await req.json()
     except Exception: return None
 
-async def h_health(req): return web.json_response({"ok": True, "version": "0.5.0", "gx10": gx10(), "panel": panel(), "photos": len(list(PHOTOS.glob("*")))})
+async def h_health(req): return web.json_response({"ok": True, "version": "0.6.1", "gx10": gx10(), "panel": panel(), "photos": len(list(PHOTOS.glob("*")))})
 async def h_fonts(req):
     lang = req.query.get("lang", "")                       # /fonts?lang=ru: the families that have that language's letters
     p = await asyncio.create_subprocess_exec("fc-list", ":lang=" + lang if re.fullmatch(r"[a-z]{2,3}", lang) else ":", "family", stdout=asyncio.subprocess.PIPE)
@@ -387,6 +410,9 @@ async def h_screen(req):
     except ValueError as e: return bad(str(e))
     frames, errs = await S.render(q["html"], w, h, sc, n, fps)
     lua = lua_of(frames, fps, hol, str(q.get("title", name)), q.get("clock"))
+    try:                                                           # the scene is kept: it can be drawn again or mended
+        (DATA / "scenes").mkdir(exist_ok=True); (DATA / "scenes" / (name + ".json")).write_text(json.dumps(q, ensure_ascii=False))
+    except Exception: pass
     if len(lua.encode()) > MAX_LUA: return bad("the screen is %d B, the panel takes %d: fewer frames, or less of the picture moving" % (len(lua.encode()), MAX_LUA), 413)
     if q.get("dry"): return web.json_response({"ok": True, "bytes": len(lua.encode()), "errors": errs, "lua": lua if q.get("lua") else None})
     st, j = await to_panel(name, lua, q.get("show", True), asker(req))
