@@ -129,20 +129,22 @@ def lua_of(frames, fps, holiday=None, title=""):
     body += "local PATCH = {%s}\n" % ", ".join("{P%d, %d, %d, %d}" % (k, b[0], b[1], b[2] - b[0]) if b else "false" for k, b in patches)
     return head + body + (APP / "screen.lua").read_text(encoding="utf-8")
 
-async def to_panel(name, lua, show):
+async def to_panel(name, lua, show, to=None):
+    """to: the panel that asked (its own address), else the one of the options."""
+    base = to or panel()
     data = lua.encode()
     async with ClientSession() as s:
         f = FormData(); f.add_field("script", data, filename=name + ".lua", content_type="text/plain")
         async def up():
-            async with s.post("%s/api/lua/upload?name=%s&bytes=%d" % (panel(), name, len(data)), data=f, timeout=90) as r:
+            async with s.post("%s/api/lua/upload?name=%s&bytes=%d" % (base, name, len(data)), data=f, timeout=90) as r:
                 return r.status, await r.json(content_type=None)
         st, j = await up()
         if st != 200 and re.search("aside|in use", str(j.get("error", ""))):      # it is on the screen: move off it, then again
-            await s.post(panel() + "/api/lua", json={"show": 0}); await asyncio.sleep(2.5)
+            await s.post(base + "/api/lua", json={"show": 0}); await asyncio.sleep(2.5)
             f = FormData(); f.add_field("script", data, filename=name + ".lua", content_type="text/plain")
             st, j = await up()
         if st == 200 and show and "index" in j:
-            await s.post(panel() + "/api/lua", json={"show": j["index"]})
+            await s.post(base + "/api/lua", json={"show": j["index"]})
         return st, j
 
 @web.middleware
@@ -153,12 +155,14 @@ async def whole(req, handler):
         print("error:", req.path, repr(e), flush=True)
         return web.json_response({"ok": False, "error": str(e)[:300]}, status=500)
 
+def asker(req): return "http://%s" % req.remote if req.headers.get("X-From-Panel") and req.remote else None
+
 def bad(msg, code=400): return web.json_response({"ok": False, "error": msg}, status=code)
 async def body(req):
     try: return await req.json()
     except Exception: return None
 
-async def h_health(req): return web.json_response({"ok": True, "version": "0.1.0", "panel": panel(), "photos": len(list(PHOTOS.glob("*")))})
+async def h_health(req): return web.json_response({"ok": True, "version": "0.2.0", "panel": panel(), "photos": len(list(PHOTOS.glob("*")))})
 async def h_fonts(req):
     p = await asyncio.create_subprocess_exec("fc-list", ":", "family", stdout=asyncio.subprocess.PIPE)
     out, _ = await p.communicate()
@@ -192,7 +196,7 @@ async def h_screen(req):
     lua = lua_of(frames, fps, hol, str(q.get("title", name)))
     if len(lua.encode()) > MAX_LUA: return bad("the screen is %d B, the panel takes %d: fewer frames, or less of the picture moving" % (len(lua.encode()), MAX_LUA), 413)
     if q.get("dry"): return web.json_response({"ok": True, "bytes": len(lua.encode()), "errors": errs, "lua": lua if q.get("lua") else None})
-    st, j = await to_panel(name, lua, q.get("show", True))
+    st, j = await to_panel(name, lua, q.get("show", True), asker(req))
     return web.json_response({"ok": st == 200 and bool(j.get("success")), "bytes": len(lua.encode()), "errors": errs, "panel": j}, status=200 if st == 200 else 502)
 async def h_festive(req):
     q = await body(req)
@@ -205,7 +209,7 @@ async def h_festive(req):
     r = await S.festive(q)
     if not NAME.fullmatch(r["name"]) or len(r["name"]) < 10: return bad("title: it needs letters or digits")
     if q.get("dry"): return web.json_response({"ok": True, "name": r["name"], "bytes": len(r["lua"].encode())})
-    st, j = await to_panel(r["name"], r["lua"], q.get("show", False))
+    st, j = await to_panel(r["name"], r["lua"], q.get("show", False), asker(req))
     return web.json_response({"ok": st == 200 and bool(j.get("success")), "name": r["name"], "bytes": len(r["lua"].encode()), "panel": j}, status=200 if st == 200 else 502)
 async def h_photos(req): return web.json_response({"ok": True, "photos": [{"name": p.name, "bytes": p.stat().st_size} for p in sorted(PHOTOS.glob("*")) if p.is_file()]})
 async def h_photo_put(req):
@@ -233,7 +237,7 @@ async def h_file(req):
     if n not in ("festive.html",): return bad("no such page", 404)
     return web.Response(text=(APP / n).read_text(encoding="utf-8"), content_type="text/html")
 async def h_blank(req): return web.Response(text="<!doctype html><title>studio</title>", content_type="text/html")
-async def h_index(req): return web.Response(text="<!doctype html><meta charset=utf-8><title>Panel Studio</title><body style='font:16px system-ui;margin:2em;background:#120828;color:#efe9ff'><h1>Panel Studio 0.1.0</h1><p>Pictures and screens for the LED panel, drawn by a browser engine. The API is described at the top of server.py.</p>", content_type="text/html")
+async def h_index(req): return web.Response(text="<!doctype html><meta charset=utf-8><title>Panel Studio</title><body style='font:16px system-ui;margin:2em;background:#120828;color:#efe9ff'><h1>Panel Studio 0.2.0</h1><p>Pictures and screens for the LED panel, drawn by a browser engine. The API is described at the top of server.py.</p>", content_type="text/html")
 
 async def main():
     PHOTOS.mkdir(parents=True, exist_ok=True)

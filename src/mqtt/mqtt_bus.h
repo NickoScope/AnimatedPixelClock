@@ -53,5 +53,8 @@ bool        mqttBusConnected();
 uint32_t    mqttBusConnects();
 const char *mqttBusStatus();   // short label for a page that has nothing to show
 bool        mqttBusConfigured();  // a broker host is stored; never says which
+// The broker's address, once it is known: Home Assistant's own, where the panel's other helpers of the house live
+// (Panel Studio, tools/ha/panel_studio). For the firmware's own calls in the home network, not for a page or an answer.
+bool        mqttBusBrokerIp(char *out, size_t cap);
 
 #endif  // MQTT_BUS_ENABLED

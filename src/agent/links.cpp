@@ -21,6 +21,7 @@
 #include "panel_lua.h"
 #include "roots_bundle.h"
 #include "../debug/dbg_log.h"
+#include "../mqtt/mqtt_bus.h"
 #include "../net/net_broker.h"
 #include "../net/tls_client.h"
 #include "../sdfiles/sd_files.h"
@@ -536,6 +537,20 @@ bool linksApi(const char *name, const char *query, Buf &out, uint32_t ms) {
   heap_caps_free(line);
   if (!ok) { out.clear(); out.put(why.c_str()); }
   return ok;
+}
+bool linksStudio(const char *path, const char *body, Buf &out, uint32_t ms) {
+  char ip[40] = "";
+#if defined(MQTT_BUS_ENABLED)
+  if (!mqttBusBrokerIp(ip, sizeof ip)) { out.put("студия живёт на Home Assistant, а связи с ним сейчас нет"); return false; }
+#else
+  out.put("в этой сборке студии нет"); return false;
+#endif
+  const String url = String("http://") + ip + ":8765" + path;
+  Answer a;
+  String why;
+  const bool ok = request(body ? "POST" : "GET", url.c_str(), String("X-From-Panel: 1\r\n"), body, out, a, why, min(ms, (uint32_t)60000));
+  if (!ok) { out.clear(); out.put((String("студия не ответила: ") + why).c_str()); return false; }
+  return a.status == 200;
 }
 int linksMcp(const char *text, uint32_t session, bool clock, char *&servers, char *&tools) {
   Pool pool;

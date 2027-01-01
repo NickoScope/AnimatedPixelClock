@@ -713,6 +713,11 @@ struct PanelWorld : World, Card, Photos, Device {
       if (ok) g_foreign = true;
       return ok;
     }
+    if (!strcmp(a, "studio") || !strcmp(a, "festive")) {      // on this task too: the studio draws, and uploads the screen to this panel while we wait
+      Buf body(pool);
+      if (!body.put(in.p, in.n) || body.bad()) { out.put("сцена слишком длинная"); return false; }
+      return linksStudio(a[0] == 's' ? "/screen" : "/festive", body.c_str(), out, 60000);
+    }
     if (!strcmp(a, "skill")) {
       Buf name(pool);
       json_str(json_get(in, "name"), name);

@@ -254,6 +254,11 @@ bool mqttBusConnected() { return s_mq.connected(); }
 uint32_t mqttBusConnects() { return s_connects; }
 
 bool mqttBusConfigured() { return !s_host.isEmpty(); }
+bool mqttBusBrokerIp(char *out, size_t cap) {
+  if (!s_haveIp) return false;
+  strlcpy(out, s_ip.toString().c_str(), cap);
+  return true;
+}
 
 const char *mqttBusStatus() {
   if (s_noBroker)                    return "NO BROKER";
