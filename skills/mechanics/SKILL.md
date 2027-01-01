@@ -1,11 +1,6 @@
-#pragma once
-// A built-in skill of the agent: mechanisms, little men at work, clocks with hands. Read on demand (panel skill),
-// so it costs nothing until a task of this kind comes. Under 6000 bytes: an answer of a tool holds 6144.
-// Its code is the screen MEN AT THE CLOCK of 2027-01-01, tried on the panel: 24 ms a frame.
-namespace nc {
-const char kSkillMechanics[] = R"SK(---
+---
 name: mechanics
-description: Механизмы, шестерни, человечки за работой, кинетические и стрелочные часы, всё, что живёт по настоящему времени. Прочти до draw_scene.
+description: Стрелочные и кинетические часы, механизмы, шестерни, человечки за работой: пиши программой (draw_scene), не студией. Готовые части и правила. Прочти до рисунка.
 ---
 # Механизмы и кинетические часы
 
@@ -59,5 +54,3 @@ local function hand(CX,CY,a,len,back,c) ln(CX-cos(a)*back,CY-sin(a)*back,CX+cos(
 Человек у рукоятки: p=T*pi; рука в точке колеса (cx+cos(p)*4.2, cy+sin(p)*4.2), наклон -0.3+cos(p)*0.1, ноги на полу y=61, таз y=52.5. У рычага: верх рычага качается sin(p)*0.42, таз ходит на sin(p)*1.6. У цепи: руки по очереди вверх и вниз на sin(p)*2.6. Кузнец: удар max(0,sin(p-1.2)), в момент удара px.glow и искры px.dot.
 
 Проверь перед отправкой: все ли заняты делом, сцеплены ли шестерни, читается ли время со стрелок за секунду, нет ли цифр.
-)SK";
-}  // namespace nc

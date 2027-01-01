@@ -1,5 +1,4 @@
 // See links.h.
-#include "panel/skill_mechanics.h"
 #include "../network/network.h"
 #include "links.h"
 #include "guide_merge.h"
@@ -93,7 +92,7 @@ void guideBegin() {
   if (guideWrite(t) && put(kGuideSum, now.data(), now.size() * 4)) dbgLogf("[links] the agent's guide: %u B%s\n", (unsigned)t.size(), there ? ", this firmware's news put in" : "");
 }
 const int kSkills = 16;
-const char *const kOurs[] = {kSkillGuide, kSkillMechanics};                 // built in, first in the list
+const char *const kOurs[] = {kSkillGuide};                 // built in, first in the list
 const int kNOurs = sizeof kOurs / sizeof kOurs[0];
 Skill *s_skills = nullptr; int s_nskills = 0; bool s_scanned = false;
 
