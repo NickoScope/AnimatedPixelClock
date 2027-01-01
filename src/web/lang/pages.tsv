@@ -717,3 +717,45 @@ the loudspeaker in the panel itself	динамик в самой панели
 Panel	Панель
 The Home Assistant bridge is not connected: the speakers and the players will appear once it answers.	Мост Home Assistant не на связи: колонки и плееры появятся, когда он ответит.
 The speaker is about to say four digits. Type them here:	Сейчас колонка скажет четыре цифры. Введите их:
+# src/holiday/holidays.html
+Holidays	Праздники
+A screen for any holiday: a birthday, an anniversary, New Year. A week before, it starts counting down; a day before the hour it takes the panel by itself and keeps it to the end of the day, and the carousel waits meanwhile. The rest of the year it is the picture with the time.	Экран к любому празднику: день рождения, годовщина, Новый год. За неделю он начинает отсчёт, за сутки до часа сам встаёт на панель и держится до конца дня, карусель в это время ждёт. Остальной год это картинка с часами.
+No festive screen yet.	Пока ни одного праздничного экрана.
+A new screen	Новый экран
+Name of the holiday	Название праздника
+Mum's birthday	День рождения мамы
+Day	День
+Words	Слова
+Two lines above the countdown. On the day, two captions of two lines each take turns.	Над отсчётом две строки. В день праздника две надписи по две строки сменяют друг друга.
+Above the countdown, line 1	Над отсчётом, строка 1
+Above the countdown, line 2	Над отсчётом, строка 2
+First, line 1	Первая, строка 1
+First, line 2	Первая, строка 2
+Second, line 1	Вторая, строка 1
+Second, line 2	Вторая, строка 2
+Picture	Картинка
+Choose several photographs and press the one that goes on the screen. They stay in this browser: only the finished 128 by 64 picture goes to the panel. Without a photograph there is a festive backdrop.	Выберите несколько фотографий и нажмите на ту, что пойдёт на экран. Они остаются в этом браузере: на панель уходит только готовая картинка 128 на 64. Без фотографии будет нарядный фон.
+Choose photographs	Выбрать фотографии
+Preview of the screen	Предпросмотр экрана
+Move the photograph with a finger or the mouse, so that the face is not under the words.	Двигайте фотографию пальцем или мышью, чтобы лицо не попало под надписи.
+Larger	Крупнее
+Words:	Надписи:
+Show:	Показать:
+Put on the panel	Поставить на панель
+Open on the panel	Открыть на панели
+Type the name of the holiday.	Впишите название праздника.
+Type the day, 1 to 31.	Впишите день, от 1 до 31.
+Building and sending to the panel…	Собираю и отправляю на панель…
+Done: the screen is on the panel. A day before the hour it comes up by itself.	Готово: экран на панели. За сутки до часа он встанет сам.
+Screen slots used:	Занято мест под экраны:
+. Its time is now	. Сейчас его время
+Remove the festive screen «	Удалить праздничный экран «
+» from the panel?	» с панели?
+Bottom right	Справа внизу
+Bottom left	Слева внизу
+Top right	Справа вверху
+Top left	Слева вверху
+Countdown	Отсчёт
+Photo	Фото
+Greeting 1	Поздравление 1
+Greeting 2	Поздравление 2

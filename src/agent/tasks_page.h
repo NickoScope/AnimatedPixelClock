@@ -17,7 +17,7 @@ label{display:block;font-size:14px;color:var(--dim)}label>input,label>select,lab
 .pay{display:inline-block;border:1px solid var(--gold);color:var(--gold);border-radius:8px;font-size:12px;padding:0 7px;margin-left:8px}.chips{display:flex;flex-wrap:wrap;gap:8px}.chips button{min-height:40px;font-size:14px}
 .days{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}.days label{display:flex;gap:5px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:6px 10px;color:var(--ink)}ol{list-style:none;margin:0;padding:0;font-size:14px}ol li{border-top:1px solid var(--line);padding:7px 0;overflow-wrap:anywhere}
 </style><script src="/lang.js"></script></head><body><main>
-<nav aria-label="Разделы"><a href="/agent">Агент</a><a href="/tasks" aria-current="page">Дела</a><a href="/links">Связи</a><a href="/sound">Звук</a><a href="/transit">Смены</a><a href="/home">Дом</a><a href="/sense">Sense</a><a href="/sd">SD card</a><a href="/">Портал</a></nav>
+<nav aria-label="Разделы"><a href="/agent">Агент</a><a href="/tasks" aria-current="page">Дела</a><a href="/links">Связи</a><a href="/sound">Звук</a><a href="/transit">Смены</a><a href="/holidays">Праздники</a><a href="/home">Дом</a><a href="/sense">Sense</a><a href="/sd">SD card</a><a href="/">Портал</a></nav>
 <h1>Дела агента</h1><p class="dim" id="top" role="status">Что делать по времени и по событиям. Без Claude это бесплатно.</p>
 <section id="sPin"><form id="fPin"><label>PIN агента<input id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="12"></label><div class="row"><button class="go">Войти</button><span class="err" id="pinE" role="status"></span></div></form></section>
 <div id="all" hidden>

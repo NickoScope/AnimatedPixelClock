@@ -16,7 +16,7 @@ label{display:block;font-size:14px;color:var(--dim)}label>input,label>select,lab
 label.c{display:flex;gap:9px;align-items:center;color:var(--ink)}#yaml{font:13px/1.45 ui-monospace,monospace;min-height:260px;white-space:pre;overflow:auto}.pay{display:inline-block;border:1px solid var(--gold);color:var(--gold);border-radius:8px;font-size:12px;padding:0 7px;margin-left:8px}.chips{display:flex;flex-wrap:wrap;gap:8px}.chips button{min-height:40px;font-size:14px}
 .days{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}.days label{display:flex;gap:5px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:6px 10px;color:var(--ink)}ol{list-style:none;margin:0;padding:0;font-size:14px}ol li{border-top:1px solid var(--line);padding:7px 0;overflow-wrap:anywhere}
 </style><script src="/lang.js"></script></head><body><main>
-<nav aria-label="Разделы"><a href="/agent">Агент</a><a href="/tasks">Дела</a><a href="/links">Связи</a><a href="/sound">Звук</a><a href="/transit">Смены</a><a href="/home" aria-current="page">Дом</a><a href="/sense">Sense</a><a href="/sd">SD card</a><a href="/">Портал</a></nav>
+<nav aria-label="Разделы"><a href="/agent">Агент</a><a href="/tasks">Дела</a><a href="/links">Связи</a><a href="/sound">Звук</a><a href="/transit">Смены</a><a href="/holidays">Праздники</a><a href="/home" aria-current="page">Дом</a><a href="/sense">Sense</a><a href="/sd">SD card</a><a href="/">Портал</a></nav>
 <h1>Дом</h1><p class="dim">Панель и дом друг для друга: вести от Home Assistant, визуализатор под музыку, яркость по солнцу, климат комнаты.</p><p class="err" id="err" role="status"></p><p class="dim" id="said" role="status"></p>
 
 <section><h2>Визуализатор</h2><p class="dim" id="vzS"></p>

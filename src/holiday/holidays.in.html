@@ -1,0 +1,94 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0a0616">
+<title>Праздники</title><style>
+:root{color-scheme:dark;--ink:#efe9ff;--dim:#a99cc9;--line:#3b2a68;--card:#150c2ccc;--gold:#ffc26b}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;color:var(--ink);font:16px/1.5 system-ui,sans-serif;background:radial-gradient(90vw 50vh at 50% 0,#2c1560 0,#120828 55%,#0a0616 100%) no-repeat #0a0616}
+main{max-width:760px;margin:0 auto;padding:18px 16px 48px}h1{font-size:24px;color:var(--gold);margin:14px 0 2px}h2{font-size:16px;margin:0 0 8px}p{margin:0 0 10px}.dim{color:var(--dim);font-size:14px}.err{color:#ff9db0;font-size:14px}
+nav{display:flex;gap:6px;border-bottom:1px solid var(--line);overflow-x:auto}nav a{color:var(--dim);text-decoration:none;padding:10px 14px;border-bottom:2px solid transparent;white-space:nowrap}nav a[aria-current]{color:var(--gold);border-color:var(--gold)}
+section{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-top:16px}
+button,.btn{font:inherit;border:1px solid var(--line);background:#221344;color:inherit;border-radius:12px;padding:8px 14px;min-height:44px;cursor:pointer;display:inline-flex;align-items:center}button.go{background:linear-gradient(#ffd48a,#e9993a);border-color:#ffd48a;color:#2a1400;font-weight:650}button:disabled{opacity:.5}button.on{border-color:var(--gold);color:var(--gold)}
+input,select{font:inherit;color:var(--ink);background:#0b0519;border:1px solid var(--line);border-radius:12px;padding:10px;min-height:44px;width:100%}input[type=file]{position:absolute;opacity:0;width:1px;height:1px;min-height:0;padding:0}input[type=range]{padding:0}
+label{display:block;font-size:14px;color:var(--dim)}label>input,label>select{margin-top:4px}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px}.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-top:12px}
+:focus-visible,input[type=file]:focus-visible+span{outline:2px solid var(--gold);outline-offset:2px}[hidden]{display:none!important}
+#view{width:100%;aspect-ratio:2;border-radius:12px;background:#0b0519;image-rendering:pixelated;display:block;margin-top:12px;touch-action:none;cursor:grab}
+#thumbs{display:flex;gap:8px;overflow-x:auto;margin-top:12px}#thumbs img{height:72px;border-radius:8px;border:2px solid transparent;cursor:pointer;flex:none}#thumbs img.on{border-color:var(--gold)}
+#list>div{border-top:1px solid var(--line);padding:12px 0}#list>div:first-child{border:0;padding-top:0}#list b{overflow-wrap:anywhere}
+</style><script src="/lang.js"></script></head><body><main>
+<nav aria-label="Разделы"><a href="/agent">Агент</a><a href="/tasks">Дела</a><a href="/links">Связи</a><a href="/sound">Звук</a><a href="/transit">Смены</a><a href="/holidays" aria-current="page">Праздники</a><a href="/home">Дом</a><a href="/sense">Sense</a><a href="/sd">SD card</a><a href="/">Портал</a></nav>
+<h1>Праздники</h1><p class="dim">Экран к любому празднику: день рождения, годовщина, Новый год. За неделю он начинает отсчёт, за сутки до часа сам встаёт на панель и держится до конца дня, карусель в это время ждёт. Остальной год это картинка с часами.</p><p class="err" id="err" role="status"></p><p class="dim" id="said" role="status"></p>
+<section><h2>На панели</h2><div id="list"></div><p class="dim" id="none" hidden>Пока ни одного праздничного экрана.</p><p class="dim" id="room" style="margin:10px 0 0"></p></section>
+<section><h2>Новый экран</h2>
+<div class="g"><label>Название праздника<input id="who" maxlength="24" autocomplete="off" placeholder="День рождения мамы"></label><label>День<input id="day" type="number" min="1" max="31" inputmode="numeric"></label><label>Месяц<select id="mon"></select></label><label>Час<input id="at" type="time" value="10:00"></label></div>
+<h2 style="margin-top:16px">Слова</h2><p class="dim">Над отсчётом две строки. В день праздника две надписи по две строки сменяют друг друга.</p>
+<div class="g"><label>Над отсчётом, строка 1<input id="c1" maxlength="14" value="до дня"></label><label>Над отсчётом, строка 2<input id="c2" maxlength="14" value="рождения"></label><label>Первая, строка 1<input id="a1" maxlength="14" value="С Днём"></label><label>Первая, строка 2<input id="a2" maxlength="14" value="Рождения,"></label><label>Вторая, строка 1<input id="b1" maxlength="14"></label><label>Вторая, строка 2<input id="b2" maxlength="14"></label></div>
+<h2 style="margin-top:16px">Картинка</h2><p class="dim">Выберите несколько фотографий и нажмите на ту, что пойдёт на экран. Они остаются в этом браузере: на панель уходит только готовая картинка 128 на 64. Без фотографии будет нарядный фон.</p>
+<div class="row"><label class="btn"><input type="file" id="files" accept="image/*" multiple><span>Выбрать фотографии</span></label></div><div id="thumbs"></div>
+<canvas id="view" width="128" height="64" aria-label="Предпросмотр экрана"></canvas><p class="dim" style="margin-top:8px">Двигайте фотографию пальцем или мышью, чтобы лицо не попало под надписи.</p>
+<label>Крупнее<input type="range" id="zoom" min="100" max="300" value="100"></label>
+<div class="row" id="corner"><span class="dim">Надписи:</span></div><div class="row" id="mode"><span class="dim">Показать:</span></div>
+<div class="row"><button class="go" id="put" disabled>Поставить на панель</button><button id="show" hidden>Открыть на панели</button></div></section>
+</main><script type="text/plain" id="lua">@@LUA@@</script><script>
+const $=i=>document.getElementById(i),el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e},say=(i,t)=>{$(i).textContent=t||''},btn=(t,f)=>{const b=el('button',t);b.type='button';b.onclick=f;return b};
+const MON=['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];MON.forEach((m,i)=>{const o=el('option',m);o.value=i+1;$('mon').append(o)});
+const K=8,W=128,H=64,A='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+const SUN=['#fff05a','#ff9614','#ff2878'],BERRY=['#ff78c8','#ff1e6e','#aa1ec8'],SEA=['#78f0ff','#2896ff','#6e46ff'],GOLD=['#fffaaa','#ffbe1e','#ff641e'];
+const FT='italic bold @px Georgia,"Times New Roman",serif',FD='900 @px ui-rounded,"SF Pro Rounded","Arial Rounded MT Bold","Helvetica Neue",Arial,sans-serif';
+let img=null,zoom=1,panX=.5,panY=.35,right=true,top_=false,mode=0,photo=null,made=null,lastI=-1;
+const cv=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
+// the photograph as the panel has it: 128 x 64, cut and moved as the page shows
+function cut(){const c=cv(W,H),x=c.getContext('2d');if(!img)sky(x);else{x.fillStyle='#000';x.fillRect(0,0,W,H);const s=Math.max(W/img.width,H/img.height)*zoom,w=img.width*s,h=img.height*s;x.imageSmoothingQuality='high';x.drawImage(img,(W-w)*panX,(H-h)*panY,w,h)}return c}
+// no photograph: a festive evening, lights out of focus
+function sky(x){const g=x.createLinearGradient(0,0,W,H);g.addColorStop(0,'#3a1c8c');g.addColorStop(.55,'#b02a8a');g.addColorStop(1,'#ff8a3c');x.fillStyle=g;x.fillRect(0,0,W,H);let s=7;const rn=()=>(s=s*16807%2147483647)/2147483647;
+for(let i=0;i<46;i++){const cx=rn()*W,cy=rn()*H,r=2+rn()*7,c=['255,220,120','255,150,200','150,220,255','255,255,255'][i%4],b=x.createRadialGradient(cx,cy,0,cx,cy,r);b.addColorStop(0,'rgba('+c+',.55)');b.addColorStop(.8,'rgba('+c+',.28)');b.addColorStop(1,'rgba('+c+',0)');x.fillStyle=b;x.fillRect(cx-r,cy-r,r*2,r*2)}}
+// K times finer, then averaged down: what gives letters their soft edge
+function down(big,w,h){const d=big.getContext('2d').getImageData(0,0,w*K,h*K).data,o=new Uint8ClampedArray(w*h*4);for(let y=0;y<h;y++)for(let x=0;x<w;x++){let r=0,g=0,b=0,a=0;for(let j=0;j<K;j++){let p=((y*K+j)*w*K+x*K)*4;for(let i=0;i<K;i++,p+=4){const q=d[p+3];r+=d[p]*q;g+=d[p+1]*q;b+=d[p+2]*q;a+=q}}const k=(y*w+x)*4;if(a){o[k]=r/a;o[k+1]=g/a;o[k+2]=b/a}o[k+3]=a/(K*K)}return o}
+function words(x,s,font,size,px,py,align,grad,rim,rot){if(!s)return;x.save();x.font=font.replace('@',size*K);x.textAlign=align;x.textBaseline='alphabetic';x.translate(px*K,py*K);x.rotate(rot||0);x.lineJoin='round';
+x.shadowColor='rgba(20,0,30,.8)';x.shadowBlur=1.4*K;x.shadowOffsetX=.5*K;x.shadowOffsetY=.8*K;x.strokeStyle='#fff';x.lineWidth=rim*2*K;x.strokeText(s,0,0);x.shadowColor='transparent';
+const g=x.createLinearGradient(0,-size*K*.72,0,size*K*.12);grad.forEach((c,i)=>g.addColorStop(i/(grad.length-1),c));x.fillStyle=g;x.fillText(s,0,0);x.restore()}
+function fit(x,s,font,size,max){x.font=font.replace('@',size*K);const w=x.measureText(s).width/K;return w>max?size*max/w:size}
+function over(base,draw){const c=cv(W*K,H*K),x=c.getContext('2d');x.imageSmoothingEnabled=false;x.drawImage(base,0,0,W*K,H*K);draw(x);return down(c,W,H)}
+const ax=()=>right?126:2,al=()=>right?'right':'left';
+function two(x,s1,s2,z1,z2,y1,y2,g1,g2){const r=right?-.035:.035;words(x,s1,FT,fit(x,s1,FT,z1,74),ax(),y1,al(),g1,1.5,r);words(x,s2,FT,fit(x,s2,FT,z2,74),ax(),y2,al(),g2,1.5,r)}
+function digitsSheet(){const c=cv(110*K,16*K),x=c.getContext('2d');[...'0123456789:'].forEach((ch,i)=>words(x,ch,FD,13.5,i*10+5,12.5,'center',GOLD,1.2));return down(c,110,16)}
+function balloons(){const C=[[255,40,90],[40,150,255],[255,200,0],[60,215,90],[190,80,255],[255,110,190]],c=cv(96*K,20*K),x=c.getContext('2d');x.scale(K,K);C.forEach((k,i)=>{const cx=i*16+8,cy=8.5,f=m=>'rgb('+k.map(v=>Math.min(255,v*m|0)).join()+')',l='rgb('+k.map(v=>Math.min(255,v+110)).join()+')';
+const g=x.createRadialGradient(cx-2.5,cy-3,0,cx,cy,9.5);g.addColorStop(0,l);g.addColorStop(.45,f(1));g.addColorStop(1,f(.45));x.fillStyle=g;x.beginPath();x.ellipse(cx,cy+.25,6.5,7.75,0,0,7);x.fill();
+x.fillStyle='rgba(255,255,255,.85)';x.beginPath();x.ellipse(cx-3,cy-3.7,1.2,1.7,0,0,7);x.fill();x.fillStyle=f(.6);x.beginPath();x.moveTo(cx,cy+7.6);x.lineTo(cx-1.6,cy+10);x.lineTo(cx+1.6,cy+10);x.fill()});return down(c,96,20)}
+// everything the screen is made of
+function build(){const base=cut(),ph=base.getContext('2d').getImageData(0,0,W,H).data,y0=top_?0:0,yc=top_?[11,22]:[33,44],yp=top_?[14,29.5]:[44,59.5],v=i=>$(i).value.trim();
+const P1=over(base,x=>two(x,v('c1'),v('c2'),11,11,yc[0],yc[1],SEA,BERRY)),P3=over(base,x=>two(x,v('a1'),v('a2'),15,13.5,yp[0],yp[1],SUN,BERRY)),P4=over(base,x=>two(x,v('b1'),v('b2'),12,15.5,yp[0],yp[1],SEA,SUN));
+return{ph,P1,P3,P4,dig:digitsSheet(),bal:balloons(),dy:top_?25:47}}
+function paint(){made=build();const m=made,src=[m.P1,m.ph4||m.ph,m.P3,m.P4][mode],o=new ImageData(W,H);
+for(let i=0;i<W*H;i++){o.data[i*4]=src[i*4];o.data[i*4+1]=src[i*4+1];o.data[i*4+2]=src[i*4+2];o.data[i*4+3]=255}
+const put=(sheet,sw,sx,sy,w,h,dx,dy)=>{for(let y=0;y<h;y++)for(let x=0;x<w;x++){const X=dx+x,Y=dy+y;if(X<0||X>=W||Y<0||Y>=H)continue;const p=((sy+y)*sw+sx+x)*4,a=sheet[p+3]/255,q=(Y*W+X)*4;for(let k=0;k<3;k++)o.data[q+k]=o.data[q+k]*(1-a)+sheet[p+k]*a}};
+if(mode==0){const s='23:59:58';let w=0;for(const ch of s)w+=ch==':'?4:8;let x=right?127-w:2;for(const ch of s){const c=ch==':';put(m.dig,110,(c?10:+ch)*10,0,10,16,x-(c?3:1),m.dy);x+=c?4:8}}
+[[0,right?7:121,20],[1,right?19:109,40],[3,right?31:97,8]].forEach(([i,x,y])=>put(m.bal,96,i*16,0,16,20,x-8,y));$('view').getContext('2d').putImageData(o,0,0);$('put').disabled=false}
+let PT=0;const soon=()=>{clearTimeout(PT);PT=setTimeout(paint,120)};
+// the file for the panel
+const e24=(d,p)=>{const n=d[p]<<16|d[p+1]<<8|d[p+2];return A[n>>18]+A[n>>12&63]+A[n>>6&63]+A[n&63]};
+function rows(name,d,w,x0,y0,x1,y1,f){let s='local '+name+' = {\n';for(let y=y0;y<y1;y++){s+='  "';for(let x=x0;x<x1;x++)s+=f?f(d,(y*w+x)*4):e24(d,(y*w+x)*4);s+='",\n'}return s+'}\n'}
+function box(a,b){let x0=W,y0=H,x1=0,y1=0;for(let y=0;y<H;y++)for(let x=0;x<W;x++){const p=(y*W+x)*4;if(a[p]!=b[p]||a[p+1]!=b[p+1]||a[p+2]!=b[p+2]){if(x<x0)x0=x;if(y<y0)y0=y;if(x>=x1)x1=x+1;if(y>=y1)y1=y+1}}return x1?[x0,y0,x1,y1]:[0,0,1,1]}
+const LAT={а:'a',б:'b',в:'v',г:'g',д:'d',е:'e',ё:'e',ж:'zh',з:'z',и:'i',й:'y',к:'k',л:'l',м:'m',н:'n',о:'o',п:'p',р:'r',с:'s',т:'t',у:'u',ф:'f',х:'h',ц:'c',ч:'ch',ш:'sh',щ:'sch',ы:'y',э:'e',ю:'yu',я:'ya'};
+const stem=()=>('holiday_'+[...$('who').value.toLowerCase()].map(c=>LAT[c]??(/[a-z0-9]/.test(c)?c:'')).join('')).slice(0,24);
+function file(){const m=made,mo=+$('mon').value,da=+$('day').value,[h,mi]=$('at').value.split(':').map(Number),p2=n=>String(n).padStart(2,'0');let s='-- @upload-only\n-- @holiday '+p2(mo)+'-'+p2(da)+' '+p2(h)+':'+p2(mi)+'\n-- A festive screen made by the page /holidays: the photograph, the words as patches of it, the digits, the balloons.\n\nPERIOD = 60.0\nFPS = 20\n\n';
+s+=rows('ROWS',m.ph,W,0,0,W,H);const PT={};for(const k of['P1','P3','P4']){const b=box(m[k],m.ph);s+=rows(k,m[k],W,b[0],b[1],b[2],b[3]);PT[k]=b}
+s+='local PATCH = {'+Object.entries(PT).map(([k,b])=>k+' = {'+b[0]+', '+b[1]+', '+(b[2]-b[0])+'}').join(', ')+'}\n';
+s+=rows('BAL',m.bal,96,0,0,96,20,(d,p)=>d[p+3]>127?e24(d,p):'AAAA')+rows('DIG',m.dig,110,0,0,110,16,(d,p)=>e24(d,p)+d[p+3].toString(16).padStart(2,'0'));
+const b1=PT.P1,b3=PT.P3,tw=(b,fx,fy)=>Math.round(b[0]+(b[2]-b[0])*fx)+', '+Math.round(b[1]+(b[3]-b[1])*fy);
+const R={MO:mo,DA:da,TS:h*3600+mi*60,RIGHT:right,DY:m.dy,BY:top_?22:38,T1:tw(b3,.75,.12),T2:tw(b3,.2,.5),T3:tw(b1,.1,.95),T4:tw(b3,.9,.85),FY:top_?'rnd(34, 58)':'rnd(3, 20)'};
+return s+$('lua').textContent.replace(/@([A-Z0-9]+)@/g,(_,k)=>R[k])}
+async function send(name,text){const f=new FormData();f.append('script',new Blob([text]),name+'.lua');const r=await fetch('/api/lua/upload?name='+name+'&bytes='+new Blob([text]).size,{method:'POST',body:f});let j={};try{j=await r.json()}catch(e){}if(!r.ok||!j.success)throw Error(j.error||'Панель занята, попробуйте ещё раз');return j}
+const lua=b=>fetch('/api/lua',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>r.json());
+$('put').onclick=async()=>{say('err','');const da=+$('day').value,name=stem();if(!$('who').value.trim()||name.length<10){say('err','Впишите название праздника.');return}if(!(da>=1&&da<=31)){say('err','Впишите день, от 1 до 31.');return}
+$('put').disabled=true;say('said','Собираю и отправляю на панель…');const text=file();try{let j;try{j=await send(name,text)}catch(e){if(!/aside|in use/.test(e.message))throw e;await lua({show:0});await new Promise(r=>setTimeout(r,2500));j=await send(name,text)}
+lastI=j.index;say('said','Готово: экран на панели. За сутки до часа он встанет сам.');$('show').hidden=false;load()}catch(e){say('said','');say('err',e.message)}$('put').disabled=false};
+$('show').onclick=()=>lua({show:lastI});
+async function load(){let j;try{j=await(await fetch('/api/holidays')).json()}catch(e){say('err','Панель не отвечает');return}$('none').hidden=j.list.length>0;say('room','Занято мест под экраны: '+j.used+' из '+j.slots+'.');
+$('list').replaceChildren(...j.list.map(t=>{const d=el('div'),r=el('div',null,'row'),p2=n=>String(n).padStart(2,'0');d.append(el('b',t.name),el('div',t.day+' '+MON[t.month-1]+', '+p2(t.hour)+':'+p2(t.minute)+(t.i==j.now?'. Сейчас его время':''),'dim'));
+r.append(btn('Показать',()=>lua({show:t.i})),btn('Удалить',async()=>{if(!confirm('Удалить праздничный экран «'+t.name+'» с панели?'))return;const a=await lua({delete:t.stem});if(!a.success){await lua({show:0});await new Promise(r=>setTimeout(r,2500));await lua({delete:t.stem})}load()}));d.append(r);return d}))}
+$('files').onchange=e=>{$('thumbs').replaceChildren(...[...e.target.files].map((f,i)=>{const t=new Image();t.src=URL.createObjectURL(f);t.alt=f.name;t.onclick=()=>{for(const o of $('thumbs').children)o.className='';t.className='on';img=t;zoom=1;$('zoom').value=100;panX=.5;panY=.35;paint()};if(!i)t.onload=()=>t.onclick();return t}))};
+$('zoom').oninput=e=>{zoom=e.target.value/100;soon()};for(const i of['a1','a2','b1','b2','c1','c2'])$(i).oninput=soon;
+{let d=null;const v=$('view');v.onpointerdown=e=>{d=[e.clientX,e.clientY,panX,panY];v.setPointerCapture(e.pointerId)};v.onpointerup=()=>d=null;v.onpointermove=e=>{if(!d||!img)return;const s=Math.max(W/img.width,H/img.height)*zoom,k=W/v.clientWidth,fx=img.width*s-W,fy=img.height*s-H;
+if(fx>0)panX=Math.min(1,Math.max(0,d[2]-(e.clientX-d[0])*k/fx));if(fy>0)panY=Math.min(1,Math.max(0,d[3]-(e.clientY-d[1])*k/fy));soon()}}
+const pick=(box,names,get,set)=>{const bs=names.map((n,i)=>btn(n,()=>{set(i);bs.forEach((b,k)=>b.className=k==i?'on':'');paint()}));bs[get()].className='on';$(box).append(...bs)};
+pick('corner',['Справа внизу','Слева внизу','Справа вверху','Слева вверху'],()=>0,i=>{right=i%2==0;top_=i>1});pick('mode',['Отсчёт','Фото','Поздравление 1','Поздравление 2'],()=>0,i=>mode=i);
+paint();load();
+</script></body></html>

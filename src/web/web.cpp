@@ -82,6 +82,7 @@ static void handlePanelJs();
 #include "../network/net_lock.h"
 #include "../network/net_turns.h"
 #include "../debug/dbg_log.h"
+#include "../holiday/holiday.h"
 static String lastAnimationError;
 static bool writeAllGuarded(int sock, const char* data, size_t len, uint32_t totalDeadline);
 static void sendJsonGuarded(int code, const String& json);
@@ -412,6 +413,7 @@ void setupWebServer() {
 #if defined(CONTROL_ENCODER_ENABLED)
 #if defined(NIGHT_CLOCK_ENABLED)
  nightWebBegin();   // /api/night
+ holidayWebBegin(); // /holidays, /api/holidays
 #endif
  panelWebBegin();   // the Panel group: /api/panel, /api/knob and one per page module
 #endif

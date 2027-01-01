@@ -283,6 +283,7 @@ void webServe();                       // src/web/paced_server.cpp
 #include "web/web_heap_backoff.h"   // ALLOC_FAIL_WIFI_NEVER: the portal backs off while the radio starves
 #include "net/net_reserve.h"       // the contiguous block held back for the radio's recovery
 #include "debug/dbg_log.h"        // the log readable over the network, off by default
+#include "holiday/holiday.h"     // festive screens that take the panel on their day
 
 
 // ========== Helper Functions ==========
@@ -1218,6 +1219,7 @@ void loop() {
 #if defined(NIGHT_CLOCK_ENABLED)
     if (!nightOnScreen()) nightTouch();                   // also for a touch that an answer or a photograph takes for itself
 #endif
+    holidayTouch();
     ctrlLastEventMs = millis();
 #if defined(BOOT_SCREEN_ENABLED)
     if (bootActive()) { bootSkip(); continue; }
@@ -1421,6 +1423,20 @@ void loop() {
 #if defined(NIGHT_CLOCK_ENABLED)
   if (nightOnScreen()) carouselNote();     // nothing walks behind the night clock
 #endif
+  {
+    // A festive screen whose day has come (src/holiday): it takes the panel when nobody has it, and nothing walks behind it.
+    const bool busy = agentOnScreen() || errandsRinging() || ctrlEntered || httpForceAmbient
+#if defined(NIGHT_CLOCK_ENABLED)
+                      || nightOnScreen()
+#endif
+#if defined(BOOT_SCREEN_ENABLED)
+                      || bootActive()
+#endif
+        ;
+    const int fx = holidayLoop(busy);
+    if (fx >= 0) luaEffectShow((uint8_t)fx);
+    if (holidayHolds()) carouselNote();
+  }
 #endif
   loopMark("agent");
 #endif
@@ -1466,6 +1482,7 @@ void loop() {
     if ((ctrlPage != agentPage || settings.clockStyle != agentStyle) && agentPage != 0xff && agentOnScreen()) agentDismiss();
     agentPage = ctrlPage; agentStyle = settings.clockStyle;
   }
+  if (agentThinking()) holidayTouch();
 #if defined(NIGHT_CLOCK_ENABLED)
   if (agentThinking()) nightTouch();             // the agent has the panel; its answer is seen, two minutes from its end
   // The night's clock is up: the agent's page would lie over it, a turn would be the clock's brightness and a press would
