@@ -77,6 +77,7 @@ struct Paths {
     var image: URL { res.appendingPathComponent("firmware/merged.bin") }
     var web: URL { res.appendingPathComponent("web") }
     var flash: URL { data.appendingPathComponent("flash.bin") }
+    var sdcard: URL { data.appendingPathComponent("sdcard.img") }      // the SD card in the slot: the engine makes it, 2 GB of FAT32, sparse
     var wifi: URL { data.appendingPathComponent("wifi.txt") }
     var lan: URL { data.appendingPathComponent("lan.txt") }
     var mac: URL { data.appendingPathComponent("mac.txt") }
@@ -273,6 +274,8 @@ final class Twin {
         // rfc2217://127.0.0.1:<serialPort> (esp-soc/src/rfc2217.rs).
         // The Sense module on the header (its air, knob and LED strip are the page's): `defaults write … sense -bool NO` leaves the header empty.
         if UserDefaults.standard.object(forKey: "sense") as? Bool ?? true { args += ["--sense"] }
+        // An SD card in the board's slot, its flash the file sdcard.img beside flash.bin: `defaults write … sdcard -bool NO` leaves the slot empty.
+        if UserDefaults.standard.object(forKey: "sdcard") as? Bool ?? true { args += ["--sd", p.sdcard.path] }
         if serialPort > 0 { args += ["--serial-tcp", String(serialPort)] }
         if !ssid.isEmpty && !ssid.contains(",") && !pw.contains(",") {
             args += ["--wifi", "ssid=\(ssid)" + (pw.isEmpty ? "" : ",psk=\(pw)")]
