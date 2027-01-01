@@ -271,6 +271,8 @@ final class Twin {
                  "--cpi", cpi, "--web", String(port), "--web-dir", p.web.path]
         // The USB port as RFC 2217 on 127.0.0.1, for esptool, PlatformIO and a serial monitor:
         // rfc2217://127.0.0.1:<serialPort> (esp-soc/src/rfc2217.rs).
+        // The Sense module on the header (its air, knob and LED strip are the page's): `defaults write … sense -bool NO` leaves the header empty.
+        if UserDefaults.standard.object(forKey: "sense") as? Bool ?? true { args += ["--sense"] }
         if serialPort > 0 { args += ["--serial-tcp", String(serialPort)] }
         if !ssid.isEmpty && !ssid.contains(",") && !pw.contains(",") {
             args += ["--wifi", "ssid=\(ssid)" + (pw.isEmpty ? "" : ",psk=\(pw)")]
