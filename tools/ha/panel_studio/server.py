@@ -162,9 +162,10 @@ async def body(req):
     try: return await req.json()
     except Exception: return None
 
-async def h_health(req): return web.json_response({"ok": True, "version": "0.2.0", "panel": panel(), "photos": len(list(PHOTOS.glob("*")))})
+async def h_health(req): return web.json_response({"ok": True, "version": "0.3.0", "panel": panel(), "photos": len(list(PHOTOS.glob("*")))})
 async def h_fonts(req):
-    p = await asyncio.create_subprocess_exec("fc-list", ":", "family", stdout=asyncio.subprocess.PIPE)
+    lang = req.query.get("lang", "")                       # /fonts?lang=ru: the families that have that language's letters
+    p = await asyncio.create_subprocess_exec("fc-list", ":lang=" + lang if re.fullmatch(r"[a-z]{2,3}", lang) else ":", "family", stdout=asyncio.subprocess.PIPE)
     out, _ = await p.communicate()
     return web.json_response({"ok": True, "fonts": sorted({l.split(",")[0].strip() for l in out.decode().splitlines() if l.strip()})})
 def scene(q):
@@ -237,7 +238,7 @@ async def h_file(req):
     if n not in ("festive.html",): return bad("no such page", 404)
     return web.Response(text=(APP / n).read_text(encoding="utf-8"), content_type="text/html")
 async def h_blank(req): return web.Response(text="<!doctype html><title>studio</title>", content_type="text/html")
-async def h_index(req): return web.Response(text="<!doctype html><meta charset=utf-8><title>Panel Studio</title><body style='font:16px system-ui;margin:2em;background:#120828;color:#efe9ff'><h1>Panel Studio 0.2.0</h1><p>Pictures and screens for the LED panel, drawn by a browser engine. The API is described at the top of server.py.</p>", content_type="text/html")
+async def h_index(req): return web.Response(text="<!doctype html><meta charset=utf-8><title>Panel Studio</title><body style='font:16px system-ui;margin:2em;background:#120828;color:#efe9ff'><h1>Panel Studio 0.3.0</h1><p>Pictures and screens for the LED panel, drawn by a browser engine. The API is described at the top of server.py.</p>", content_type="text/html")
 
 async def main():
     PHOTOS.mkdir(parents=True, exist_ok=True)
