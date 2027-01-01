@@ -399,3 +399,42 @@ Volume -	Громкость плеера −
 Dismiss the notification	Убрать уведомление
 Navigation	Навигация
 Other	Прочее
+Knocks	Стук
+Sensitivity	Чувствительность
+1, a hard knock	1, сильный удар
+5, a light one	5, лёгкий
+Stop teaching	Прервать обучение
+Forget all rhythms	Забыть все ритмы
+Six commands given by knocking on the case. For each:	Шесть команд стуком по корпусу. Для каждой:
+Teach	Обучить
+, then knock its rhythm three times, with a pause of two seconds between; choose what it does;	, затем простучите её ритм три раза, с паузой в две секунды между разами; выберите, что она делает;
+runs it. A rhythm is how many knocks, up to eight, and the pauses between them: two quick ones and two slow ones are two commands. The panel takes its own music out of what the sensor feels.	выполняет её. Ритм это число ударов, до восьми, и паузы между ними: два частых и два редких это две разные команды. Свою музыку панель вычитает из того, что чувствует датчик.
+What the sensor feels now	Что датчик чувствует сейчас
+no sensor	нет датчика
+Stop listening	Не слушать
+Listen to knocks	Слушать стук
+The sensor does not answer.	Датчик не отвечает.
+Command	Команда
+: knock its rhythm, heard	: простучите её ритм, услышано
+Listening.	Слушаю.
+Not listening: knocks do nothing.	Не слушаю: стук ничего не делает.
+Heard	Услышано
+: command	: команда
+: no such command	: такой команды нет
+The sensor sleeps: turn listening on to see the levels.	Датчик спит: включите «Слушать стук», чтобы видеть уровни.
+The case trembles	Корпус дрожит
+Left after the music	Осталось после вычета музыки
+Strongest jump, last second	Сильнейший толчок за секунду
+a knock needs	для удара нужно
+The panel's own sound	Звук самой панели
+Of that sound reaches the sensor:	Из этого звука доходит до датчика:
+knocks heard:	ударов услышано:
+readings:	чтений:
+failed:	сбоев:
+knock it…	стучите…
+not taught	не обучена
+times	раз
+Forget every taught rhythm? What each command does is kept.	Забыть все обученные ритмы? Что делает каждая команда, сохранится.
+listening	слушает
+teaching	обучение
+of	из

@@ -313,6 +313,21 @@ static const char PAGE_HTML[] PROGMEM = R"PAGE(<!doctype html>
               <button type="button" class="btn btn-danger" id="irForgetBtn">Forget all codes</button>
             </div>
           </div>
+          <div class="card" id="tapCard">
+            <h2 class="card-title">Knocks <span class="tag" id="tapTag">--</span></h2>
+            <p class="field-hint" id="tapNow">--</p>
+            <div class="row" style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+              <button type="button" class="btn" id="tapOnBtn">--</button>
+              <label for="tapSens" style="font-size:13px">Sensitivity</label>
+              <select id="tapSens"><option value="1">1, a hard knock</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5, a light one</option></select>
+              <button type="button" class="btn" id="tapCancelBtn">Stop teaching</button>
+              <button type="button" class="btn btn-danger" id="tapForgetBtn">Forget all rhythms</button>
+            </div>
+            <p class="field-hint" style="margin-top:16px">Six commands given by knocking on the case. For each: <strong>Teach</strong>, then knock its rhythm three times, with a pause of two seconds between; choose what it does; <strong>Test</strong> runs it. A rhythm is how many knocks, up to eight, and the pauses between them: two quick ones and two slow ones are two commands. The panel takes its own music out of what the sensor feels.</p>
+            <div id="tapTable" style="margin-top:8px"></div>
+            <p class="field-hint" style="margin-top:16px"><strong>What the sensor feels now</strong></p>
+            <div id="tapLive" style="font-family:var(--mono);font-size:12px;line-height:1.7">--</div>
+          </div>
           <div id="colorsClock"></div>
         </section>
 
@@ -1297,6 +1312,79 @@ function irWatchLearn(d) {
 if (irLearnTimer) clearTimeout(irLearnTimer);
 if (d && d.learning) irLearnTimer = setTimeout(function () { irCall('/api/ir').then(irWatchLearn); }, 1000);
 }
+// The Knocks card: six commands from GET /api/tap, which every /api/tap/* route answers with. While the card is on
+// screen it asks once a second, so teaching and the live levels move by themselves.
+var tapTimer = 0, tapShown = false;
+function tapCall(path, post) {
+return fetch(path, post ? { method: 'POST' } : { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (d) {
+if (d && d.commands) tapRender(d); else if (d && d.error) { var n = $('#tapNow'); if (n) n.textContent = d.error; }
+return d; }).catch(function () {});
+}
+function tapBar(label, v, max, note) {
+var w = Math.max(0, Math.min(100, Math.round(100 * v / max)));
+return '<div style="display:flex;gap:8px;align-items:center"><span style="width:15em">' + label + '</span>' +
+'<span style="flex:1;max-width:260px;height:8px;background:var(--line-soft);border-radius:4px;overflow:hidden"><span style="display:block;height:8px;width:' + w + '%;background:var(--accent)"></span></span>' +
+'<span style="width:5em;text-align:right">' + v + '</span><span style="color:var(--dim)">' + (note || '') + '</span></div>';
+}
+function tapRender(d) {
+var tag = $('#tapTag'), now = $('#tapNow'), on = $('#tapOnBtn'), sens = $('#tapSens'), live = $('#tapLive'), t = $('#tapTable');
+if (!t) return;
+if (tag) tag.textContent = !d.chip ? 'no sensor' : d.learning ? 'teaching' : d.on ? 'listening' : 'off';
+if (on) { on.textContent = d.on ? 'Stop listening' : 'Listen to knocks'; on.dataset.on = d.on ? '1' : '0'; }
+if (sens && document.activeElement !== sens) sens.value = d.sens;
+var s = !d.chip ? 'The sensor does not answer.' : d.learning ? 'Command ' + d.learning + ': knock its rhythm, heard ' + d.heard + ' of ' + d.of + '.' : (d.say || (d.on ? 'Listening.' : 'Not listening: knocks do nothing.'));
+if (d.last && d.lastAgeMs < 8000 && !d.learning) s = 'Heard ' + d.last + (d.lastCmd ? ': command ' + d.lastCmd : ': no such command') + '. ' + s;
+if (now) now.textContent = s;
+if (live) live.innerHTML = !d.listening ? 'The sensor sleeps: turn listening on to see the levels.' :
+tapBar('The case trembles', d.shake, 2000, '') + tapBar('Left after the music', d.floor, 2000, '') +
+tapBar('Strongest jump, last second', d.peak, 6000, 'a knock needs ' + d.need) +
+tapBar('The panel\'s own sound', d.own, 32767, '') +
+'<div>' + 'Of that sound reaches the sensor: ' + d.music + ' &nbsp; ' + 'knocks heard: ' + d.knocks + ' &nbsp; ' + 'readings: ' + d.reads + ', ' + 'failed: ' + d.fails + '</div>';
+if (document.activeElement && t.contains(document.activeElement)) return;      // a choice is being made: do not redraw under it
+var groups = {}, order = [];
+(d.functions || []).forEach(function (f) { if (!groups[f.group]) { groups[f.group] = []; order.push(f.group); } groups[f.group].push(f); });
+var html = '';
+(d.commands || []).forEach(function (b) {
+var opts = order.map(function (g) { return '<optgroup label="' + irEsc(g) + '">' + groups[g].map(function (f) {
+return '<option value="' + irEsc(f.name) + '"' + (f.name === b.fn ? ' selected' : '') + '>' + irEsc(f.label) + '</option>'; }).join('') + '</optgroup>'; }).join('');
+var pageSel = '';
+if (b.fn === 'page') pageSel = '<select class="tap-page" data-cmd="' + b.n + '">' + (irPages || []).map(function (p) {
+return '<option value="' + p.i + '"' + (p.name === b.pageName || (!b.pageName && p.i === b.page) ? ' selected' : '') + '>' + p.i + ' ' + irEsc(p.name) + '</option>'; }).join('') + '</select>';
+var dots = '';
+if (b.taught) { dots = '●'; (b.gaps || []).forEach(function (g) { dots += (g < 330 ? ' ' : g < 700 ? ' · ' : ' · · ') + '●'; }); }
+var learning = d.learning === b.n;
+html += '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--line-soft)">' +
+'<strong style="width:2em">' + b.n + '</strong>' +
+'<button type="button" class="btn tap-learn" data-cmd="' + b.n + '"' + (learning ? ' disabled' : '') + '>Teach</button>' +
+'<span style="min-width:11em;font-family:var(--mono);font-size:12px;color:var(--dim)">' + (learning ? 'knock it…' : b.taught ? dots + ' (' + irEsc(b.rhythm) + ')' : 'not taught') + '</span>' +
+'<select class="tap-fn" data-cmd="' + b.n + '" style="max-width:15em">' + opts + '</select>' + pageSel +
+'<button type="button" class="btn tap-test" data-cmd="' + b.n + '">Test</button>' +
+'<span style="font-size:12px;color:var(--dim)">' + b.hits + ' times</span></div>';
+});
+t.innerHTML = html;
+$$('.tap-learn', t).forEach(function (el) { el.addEventListener('click', function () { el.blur(); tapCall('/api/tap/learn?cmd=' + el.dataset.cmd); }); });
+$$('.tap-test', t).forEach(function (el) { el.addEventListener('click', function () { el.blur(); tapCall('/api/tap/run?cmd=' + el.dataset.cmd); }); });
+$$('.tap-fn', t).forEach(function (el) { el.addEventListener('change', function () {
+var q = '/api/tap/fn?cmd=' + el.dataset.cmd + '&fn=' + el.value;
+if (el.value === 'page') q += '&page=' + ((irPages && irPages.length) ? irPages[0].i : 0);
+el.blur(); tapCall(q); }); });
+$$('.tap-page', t).forEach(function (el) { el.addEventListener('change', function () { el.blur(); tapCall('/api/tap/fn?cmd=' + el.dataset.cmd + '&fn=page&page=' + el.value); }); });
+}
+function tapTick() {
+if (tapTimer) clearTimeout(tapTimer);
+if (!tapShown || document.hidden) { tapTimer = setTimeout(tapTick, 2000); return; }
+tapCall('/api/tap').then(function () { tapTimer = setTimeout(tapTick, 1000); });
+}
+function tapBind() {
+var card = $('#tapCard'); if (!card) return;
+var on = $('#tapOnBtn'); if (on) on.addEventListener('click', function () { tapCall('/api/tap/set?on=' + (on.dataset.on === '1' ? 0 : 1)); });
+var sens = $('#tapSens'); if (sens) sens.addEventListener('change', function () { sens.blur(); tapCall('/api/tap/set?sens=' + sens.value); });
+var c = $('#tapCancelBtn'); if (c) c.addEventListener('click', function () { tapCall('/api/tap/cancel'); });
+var f = $('#tapForgetBtn'); if (f) f.addEventListener('click', function () { if (confirm('Forget every taught rhythm? What each command does is kept.')) tapCall('/api/tap/clear?cmd=all', true); });
+var start = function () { if (!irPages) irLoad(); tapTick(); };
+if (!window.IntersectionObserver) { tapShown = true; start(); return; }
+new IntersectionObserver(function (es) { tapShown = es.some(function (e) { return e.isIntersecting; }); if (tapShown) start(); }).observe(card);
+}
 function irBind() {
 var c = $('#irCancelBtn'); if (c) c.addEventListener('click', function () { irCall('/api/ir/cancel'); });
 var f = $('#irForgetBtn'); if (f) f.addEventListener('click', function () {
@@ -1328,6 +1416,7 @@ now.textContent = p.receiver === 'not built'
 : 'On IO' + p.pin + ', ' + p.receiver + '. ' + learned + ', ' + p.frames + ' frames seen, ' + p.ignored + ' ignored.' + last;
 }
 irBind();
+tapBind();
 function presenceStatus(p) {
 var tag = $('#presenceTag'), now = $('#presenceNow');
 if (!p || !tag || !now) return;

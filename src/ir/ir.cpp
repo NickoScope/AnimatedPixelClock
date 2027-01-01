@@ -560,8 +560,11 @@ bool irSetFn(uint8_t slot, uint8_t fn, uint8_t arg) {
   portEXIT_CRITICAL(&s_mux);
   if (ok && !same) {                                                    // no NVS write for no change
     mapSaveFn(slot, fn, fn == ir::kFnPage ? arg : 0);
+  }
+  if (ok) {                                                             // the name too when the page was chosen before names were kept
     const char *n = fn == ir::kFnPage && arg < panelPageCount() ? panelPageName(arg) : "";
-    pageNameSave(slot, n ? n : "");
+    if (!n) n = "";
+    if (strcmp(n, s_pageName[slot])) pageNameSave(slot, n);
   }
   return ok;
 }

@@ -39,6 +39,7 @@
 #endif
 #if defined(IR_ENABLED)
 #include "ir/ir.h"
+#include "tap/tap.h"
 #endif
 #if defined(SKY_ENABLED)
 #include "sky/sky.h"
@@ -647,6 +648,9 @@ void setup() {
 #endif
 #if defined(IR_ENABLED)
   irBegin();        // the remote's learned map, and its serial console: src/ir
+#if defined(TAP_ENABLED)
+  tapBegin();       // commands by knocking on the case: src/tap
+#endif
   MEMTRACE("ir");
 #endif
 #if defined(FX3D_ENABLED)
@@ -1568,6 +1572,9 @@ void loop() {
 #endif
 #if defined(IR_ENABLED)
   irLoop();                  // decoded frames and the serial console; the detents go to the knob's task
+#if defined(TAP_ENABLED)
+  tapLoop();
+#endif
   loopMark("ir");
 #endif
 #if defined(MEDIAPLAYER_ENABLED)
