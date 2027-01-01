@@ -35,7 +35,7 @@ const FT='italic bold @px Georgia,"Times New Roman",serif',FD='900 @px ui-rounde
 let img=null,zoom=1,panX=.5,panY=.35,right=true,top_=false,mode=0,photo=null,made=null,lastI=-1;
 const cv=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
 // the photograph as the panel has it: 128 x 64, cut and moved as the page shows
-function cut(){const c=cv(W,H),x=c.getContext('2d');if(!img)sky(x);else{x.fillStyle='#000';x.fillRect(0,0,W,H);const s=Math.max(W/img.width,H/img.height)*zoom,w=img.width*s,h=img.height*s;x.imageSmoothingQuality='high';x.drawImage(img,(W-w)*panX,(H-h)*panY,w,h)}return c}
+function cut(){const c=cv(W,H),x=c.getContext('2d');if(!img)sky(x);else{x.fillStyle='#000';x.fillRect(0,0,W,H);const iw=img.naturalWidth,ih=img.naturalHeight,s=Math.max(W/iw,H/ih)*zoom,w=iw*s,h=ih*s;x.imageSmoothingQuality='high';x.drawImage(img,(W-w)*panX,(H-h)*panY,w,h)}return c}
 // no photograph: a festive evening, lights out of focus
 function sky(x){const g=x.createLinearGradient(0,0,W,H);g.addColorStop(0,'#3a1c8c');g.addColorStop(.55,'#b02a8a');g.addColorStop(1,'#ff8a3c');x.fillStyle=g;x.fillRect(0,0,W,H);let s=7;const rn=()=>(s=s*16807%2147483647)/2147483647;
 for(let i=0;i<46;i++){const cx=rn()*W,cy=rn()*H,r=2+rn()*7,c=['255,220,120','255,150,200','150,220,255','255,255,255'][i%4],b=x.createRadialGradient(cx,cy,0,cx,cy,r);b.addColorStop(0,'rgba('+c+',.55)');b.addColorStop(.8,'rgba('+c+',.28)');b.addColorStop(1,'rgba('+c+',0)');x.fillStyle=b;x.fillRect(cx-r,cy-r,r*2,r*2)}}
@@ -86,7 +86,7 @@ $('list').replaceChildren(...j.list.map(t=>{const d=el('div'),r=el('div',null,'r
 r.append(btn('Показать',()=>lua({show:t.i})),btn('Удалить',async()=>{if(!confirm('Удалить праздничный экран «'+t.name+'» с панели?'))return;const a=await lua({delete:t.stem});if(!a.success){await lua({show:0});await new Promise(r=>setTimeout(r,2500));await lua({delete:t.stem})}load()}));d.append(r);return d}))}
 $('files').onchange=e=>{$('thumbs').replaceChildren(...[...e.target.files].map((f,i)=>{const t=new Image();t.src=URL.createObjectURL(f);t.alt=f.name;t.onclick=()=>{for(const o of $('thumbs').children)o.className='';t.className='on';img=t;zoom=1;$('zoom').value=100;panX=.5;panY=.35;paint()};if(!i)t.onload=()=>t.onclick();return t}))};
 $('zoom').oninput=e=>{zoom=e.target.value/100;soon()};for(const i of['a1','a2','b1','b2','c1','c2'])$(i).oninput=soon;
-{let d=null;const v=$('view');v.onpointerdown=e=>{d=[e.clientX,e.clientY,panX,panY];v.setPointerCapture(e.pointerId)};v.onpointerup=()=>d=null;v.onpointermove=e=>{if(!d||!img)return;const s=Math.max(W/img.width,H/img.height)*zoom,k=W/v.clientWidth,fx=img.width*s-W,fy=img.height*s-H;
+{let d=null;const v=$('view');v.onpointerdown=e=>{d=[e.clientX,e.clientY,panX,panY];v.setPointerCapture(e.pointerId)};v.onpointerup=()=>d=null;v.onpointermove=e=>{if(!d||!img)return;const s=Math.max(W/img.naturalWidth,H/img.naturalHeight)*zoom,k=W/v.clientWidth,fx=img.naturalWidth*s-W,fy=img.naturalHeight*s-H;
 if(fx>0)panX=Math.min(1,Math.max(0,d[2]-(e.clientX-d[0])*k/fx));if(fy>0)panY=Math.min(1,Math.max(0,d[3]-(e.clientY-d[1])*k/fy));soon()}}
 const pick=(box,names,get,set)=>{const bs=names.map((n,i)=>btn(n,()=>{set(i);bs.forEach((b,k)=>b.className=k==i?'on':'');paint()}));bs[get()].className='on';$(box).append(...bs)};
 pick('corner',['Справа внизу','Слева внизу','Справа вверху','Слева вверху'],()=>0,i=>{right=i%2==0;top_=i>1});pick('mode',['Отсчёт','Фото','Поздравление 1','Поздравление 2'],()=>0,i=>mode=i);
