@@ -1,5 +1,5 @@
 name: Panel Studio
-version: "0.3.0"
+version: "0.4.0"
 slug: panel_studio
 description: Draws pictures and screens for the LED panel with a real browser engine - typefaces, gradients, shadows, SVG, canvas, photographs
 arch:
@@ -10,8 +10,10 @@ boot: auto
 init: false
 options:
   panel: "http://192.168.4.107"
+  gx10: "http://192.168.4.75:8188"
 schema:
   panel: str
+  gx10: str
 ports:
   8765/tcp: 8765
 ports_description:

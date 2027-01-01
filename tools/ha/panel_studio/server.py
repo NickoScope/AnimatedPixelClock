@@ -12,6 +12,12 @@ gives letters and curves their soft edge on a coarse panel.
                                -> the scene as a screen of the panel (a Lua file), uploaded to it
   POST /festive                the screen of the panel's page /holidays, made here: {"title", "month", "day", "hour",
                                "minute", "c1", "c2", "a1", "a2", "b1", "b2", "corner", "photo", "zoom", "panx", "pany"}
+  POST /picture                {"name", "prompt", "title"?, "html"?, "holiday"?, "show"?} -> a picture of the GX10 (Qwen Image)
+                               by the words of "prompt", kept in the library as <name>.jpg and made a screen of the panel:
+                               the picture whole with "title" over it, or the scene "html" that uses /photos/<name>.jpg
+  POST /clip                   {"name", "prompt"? | "photo"?, "motion"} -> five seconds of the GX10's video model (Wan 2.2)
+                               from that picture, moving as "motion" says and ending where it began; a clip of the panel
+  GET  /jobs                   how those two are going: they take from half a minute to two, and answer at once
   GET  /photos                 the library;  POST /photos?name=...  (the body is the picture);  DELETE /photos/<name>
   GET  /photos/<name>          a picture of it; a scene may use it as <img src="/photos/<name>">
 """
@@ -32,6 +38,7 @@ MAX_FRAMES, MAX_LUA, CHUNK = 48, 500 * 1024, 4
 def options():
     try: return json.loads(pathlib.Path("/data/options.json").read_text())
     except Exception: return {}
+def gx10(): return (os.environ.get("STUDIO_GX10") or options().get("gx10") or "http://192.168.4.75:8188").rstrip("/")
 def panel(): return os.environ.get("STUDIO_PANEL") or options().get("panel") or "http://192.168.4.107"
 
 # Every animation of the scene is stopped and set to the time --studio-t: a frame is a still picture of that moment.
@@ -147,6 +154,180 @@ async def to_panel(name, lua, show, to=None):
             await s.post(base + "/api/lua", json={"show": j["index"]})
         return st, j
 
+# ---- the family's GX10: pictures by Qwen Image, five seconds of video by Wan 2.2, both through its gateway's ComfyUI
+# origin with the owner's own saved workflows (the 4-step Lightning and LightX2V LoRAs). Its rules: nothing but that
+# origin; a model it will not load is not worked around. The two models do not fit its budget together, so the one
+# used before is asked to unload (POST /free: our own model, not the guard).
+NEG_PIC = "低分辨率，低画质，肢体畸形，手指畸形，画面过饱和，蜡像感，人脸无细节，过度光滑，画面具有AI感。构图混乱。文字模糊，扭曲"
+NEG_VID = "色调艳丽，过曝，静态，细节模糊不清，字幕，风格，作品，画作，画面，静止，整体发灰，最差质量，低质量，JPEG压缩残留，丑陋的，残缺的，多余的手指，画得不好的手部，画得不好的脸部，畸形的，毁容的，形态畸形的肢体，手指融合，静止不动的画面，杂乱的背景，三条腿，背景人很多，倒着走"
+GX = {"last": None}
+async def gx_run(s, wf, most):
+    """A workflow to its pictures (PNG bytes). Raises with the GX10's own words when it refuses."""
+    async with s.get(gx10() + "/", timeout=60) as r: await r.read()                  # an asleep ComfyUI wakes at its page
+    for _ in range(20):
+        async with s.get(gx10() + "/system_stats", timeout=15) as r:
+            if r.status == 200: break
+        await asyncio.sleep(2)
+    async with s.post(gx10() + "/prompt", json={"prompt": wf, "client_id": "panel-studio"}, timeout=60) as r:
+        j = await r.json(content_type=None)
+    if "prompt_id" not in j: raise RuntimeError("GX10: " + json.dumps(j, ensure_ascii=False)[:200])
+    pid, t0 = j["prompt_id"], time.time()
+    while time.time() - t0 < most:
+        await asyncio.sleep(3)
+        async with s.get(gx10() + "/history/" + pid, timeout=30) as r: h = await r.json(content_type=None)
+        if pid not in h: continue
+        ims = [im for o in h[pid].get("outputs", {}).values() for im in o.get("images", [])]
+        if not ims:
+            why = [m[1].get("exception_message", "") for m in h[pid].get("status", {}).get("messages", []) if m[0] == "execution_error"]
+            raise RuntimeError("GX10: " + (why[0].strip()[:200] if why else "no picture came"))
+        out = []
+        for im in ims:
+            async with s.get(gx10() + "/view", params={"filename": im["filename"], "subfolder": im.get("subfolder", ""), "type": im["type"]}, timeout=60) as r: out.append(await r.read())
+        return out
+    raise RuntimeError("GX10: no answer in %d s" % most)
+async def gx_free(s):
+    """Unloads what ComfyUI holds, if nobody's work is in its queue. False: somebody is at it, leave it."""
+    async with s.get(gx10() + "/queue", timeout=20) as r: q = await r.json(content_type=None)
+    if q.get("queue_running") or q.get("queue_pending"): return False
+    async with s.post(gx10() + "/free", json={"unload_models": True, "free_memory": True}, timeout=30) as r: await r.read()
+    await asyncio.sleep(14)
+    return True
+async def gx_fits(s, what, wf, most):
+    """The other model may still be there, ours or another's from an hour ago: the guard then says so. One free, one more try."""
+    if GX["last"] and GX["last"] != what: await gx_free(s)
+    GX["last"] = what
+    try: return await gx_run(s, wf, most)
+    except RuntimeError as e:
+        if "reservation_budget_exceeded" not in str(e) or not await gx_free(s): raise
+    return await gx_run(s, wf, most)
+async def gx_picture(s, prompt, seed):
+    wf = {"1": {"class_type": "UNETLoader", "inputs": {"unet_name": "qwen_image_2512_fp8_e4m3fn.safetensors", "weight_dtype": "default"}},
+          "2": {"class_type": "CLIPLoader", "inputs": {"clip_name": "qwen_2.5_vl_7b_fp8_scaled.safetensors", "type": "qwen_image", "device": "default"}},
+          "3": {"class_type": "VAELoader", "inputs": {"vae_name": "qwen_image_vae.safetensors"}},
+          "4": {"class_type": "LoraLoaderModelOnly", "inputs": {"model": ["1", 0], "lora_name": "Qwen-Image-2512-Lightning-4steps-V1.0-fp32.safetensors", "strength_model": 1}},
+          "5": {"class_type": "ModelSamplingAuraFlow", "inputs": {"model": ["4", 0], "shift": 3.1}},
+          "6": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["2", 0], "text": prompt}},
+          "7": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["2", 0], "text": NEG_PIC}},
+          "8": {"class_type": "EmptySD3LatentImage", "inputs": {"width": 1280, "height": 640, "batch_size": 1}},
+          "9": {"class_type": "KSampler", "inputs": {"model": ["5", 0], "positive": ["6", 0], "negative": ["7", 0], "latent_image": ["8", 0], "seed": seed, "steps": 4, "cfg": 1, "sampler_name": "euler", "scheduler": "simple", "denoise": 1}},
+          "10": {"class_type": "VAEDecode", "inputs": {"samples": ["9", 0], "vae": ["3", 0]}},
+          "11": {"class_type": "SaveImage", "inputs": {"images": ["10", 0], "filename_prefix": "panel-studio"}}}
+    return Image.open(io.BytesIO((await gx_fits(s, "picture", wf, 240))[0])).convert("RGB")
+def two_to_one(im, w, h):
+    k = max(w / im.width, h / im.height); r = im.resize((max(w, round(im.width * k)), max(h, round(im.height * k))), Image.LANCZOS)
+    x, y = (r.width - w) // 2, (r.height - h) // 2
+    return r.crop((x, y, x + w, y + h))
+async def gx_video(s, start, motion, seed):
+    """start: a picture; 81 frames of 640 x 320 that end where they begin."""
+    b = io.BytesIO(); two_to_one(start, 640, 320).save(b, "PNG")
+    f = FormData(); f.add_field("image", b.getvalue(), filename="panel_studio_start.png", content_type="image/png"); f.add_field("overwrite", "true")
+    async with s.post(gx10() + "/upload/image", data=f, timeout=60) as r: name = (await r.json(content_type=None))["name"]
+    wf = {"1": {"class_type": "CLIPLoader", "inputs": {"clip_name": "umt5_xxl_fp8_e4m3fn_scaled.safetensors", "type": "wan", "device": "default"}},
+          "2": {"class_type": "VAELoader", "inputs": {"vae_name": "wan_2.1_vae.safetensors"}},
+          "3": {"class_type": "UNETLoader", "inputs": {"unet_name": "wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors", "weight_dtype": "default"}},
+          "4": {"class_type": "UNETLoader", "inputs": {"unet_name": "wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors", "weight_dtype": "default"}},
+          "5": {"class_type": "LoraLoaderModelOnly", "inputs": {"model": ["3", 0], "lora_name": "wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors", "strength_model": 1}},
+          "6": {"class_type": "LoraLoaderModelOnly", "inputs": {"model": ["4", 0], "lora_name": "wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors", "strength_model": 1}},
+          "7": {"class_type": "ModelSamplingSD3", "inputs": {"model": ["5", 0], "shift": 5}},
+          "8": {"class_type": "ModelSamplingSD3", "inputs": {"model": ["6", 0], "shift": 5}},
+          "9": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["1", 0], "text": motion}},
+          "10": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["1", 0], "text": NEG_VID}},
+          "11": {"class_type": "LoadImage", "inputs": {"image": name}},
+          "12": {"class_type": "WanFirstLastFrameToVideo", "inputs": {"positive": ["9", 0], "negative": ["10", 0], "vae": ["2", 0], "start_image": ["11", 0], "end_image": ["11", 0], "width": 640, "height": 320, "length": 81, "batch_size": 1}},
+          "13": {"class_type": "KSamplerAdvanced", "inputs": {"model": ["7", 0], "positive": ["12", 0], "negative": ["12", 1], "latent_image": ["12", 2], "add_noise": "enable", "noise_seed": seed, "steps": 4, "cfg": 1, "sampler_name": "euler", "scheduler": "simple", "start_at_step": 0, "end_at_step": 2, "return_with_leftover_noise": "enable"}},
+          "14": {"class_type": "KSamplerAdvanced", "inputs": {"model": ["8", 0], "positive": ["12", 0], "negative": ["12", 1], "latent_image": ["13", 0], "add_noise": "disable", "noise_seed": 0, "steps": 4, "cfg": 1, "sampler_name": "euler", "scheduler": "simple", "start_at_step": 2, "end_at_step": 10000, "return_with_leftover_noise": "disable"}},
+          "15": {"class_type": "VAEDecode", "inputs": {"samples": ["14", 0], "vae": ["2", 0]}},
+          "16": {"class_type": "SaveImage", "inputs": {"images": ["15", 0], "filename_prefix": "panel-studio-wan"}}}
+    return [Image.open(io.BytesIO(x)).convert("RGB") for x in await gx_fits(s, "video", wf, 600)]
+BAYER = bytes(v * 2 for v in (0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5))
+def pca_of(frames, ms=62):
+    """The panel's clip (PCA1): 128 x 64, sixteen colours of one palette for the whole clip, a dither that stands still."""
+    from PIL import ImageChops, ImageEnhance
+    tile = Image.new("L", (128, 64)); tile.putdata([BAYER[(y % 4) * 4 + x % 4] for y in range(64) for x in range(128)])
+    tile = Image.merge("RGB", (tile, tile, tile))
+    small = [ImageChops.add(ImageEnhance.Color(f.resize((128, 64), Image.LANCZOS)).enhance(1.2), tile, 1, -15) for f in frames]
+    strip = Image.new("RGB", (128, 64 * len(small[::4])))
+    for k, f in enumerate(small[::4]): strip.paste(f, (0, 64 * k))
+    pal = strip.quantize(16, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+    rgb = pal.getpalette()[:48]
+    out = bytearray(b"PCA1") + bytearray((len(small) & 255, len(small) >> 8, ms & 255, ms >> 8, 16, 1, 0, 0))
+    for k in range(16):
+        v = (rgb[k * 3] >> 3) << 11 | (rgb[k * 3 + 1] >> 2) << 5 | rgb[k * 3 + 2] >> 3; out += bytes((v & 255, v >> 8))
+    out += bytes((ms & 255, ms >> 8)) * len(small)
+    for f in small:
+        ix = f.quantize(palette=pal, dither=Image.Dither.NONE).tobytes()
+        out += bytes(ix[k] << 4 | ix[k + 1] for k in range(0, len(ix), 2))
+    return bytes(out)
+async def clip_to_panel(name, data, to=None):
+    base = to or panel()
+    async with ClientSession() as s:
+        f = FormData(); f.add_field("anim", data, filename=name + ".pca", content_type="application/octet-stream")
+        async with s.post("%s/api/anim/upload?name=%s" % (base, name), data=f, timeout=120) as r:
+            j = await r.json(content_type=None)
+            if r.status != 200 or not j.get("success"): raise RuntimeError("the panel did not take the clip: " + str(j)[:160])
+        await s.post(base + "/api/panel", json={"show": {"page": 0}}); await asyncio.sleep(1.5)       # a clip shows on the clock's page only
+        async with s.get("%s/api/anim/play?name=%s" % (base, name), timeout=20) as r: await r.read()
+
+JOBS, BUSY = {}, asyncio.Lock()
+def job(name, **kw): JOBS[name] = {**JOBS.get(name, {}), **kw, "at": int(time.time())}
+async def do_picture(q, to):
+    name = q["name"]
+    try:
+        async with BUSY:
+            job(name, state="drawing")
+            async with ClientSession() as s: im = await gx_picture(s, q["prompt"], int(q.get("seed", time.time())) % 2 ** 31)
+            two_to_one(im, 768, 384).save(PHOTOS / (name + ".jpg"), "JPEG", quality=88)
+            title = str(q.get("title", "")).strip()
+            html = q.get("html") or ("<style>html,body{margin:0;width:128px;height:64px;overflow:hidden;background:#000}</style>"
+                   "<img src=\"/photos/%s.jpg\" style=\"position:absolute;left:0;top:0;width:128px;height:64px;object-fit:cover;filter:saturate(1.25) contrast(1.1)\">" % name
+                   + ("<div style=\"position:absolute;left:0;bottom:1px;width:128px;text-align:center;font:18px 'Marck Script';color:#fff;text-shadow:0 0 4px #000,0 1px 0 #000,0 0 7px #000\">%s</div>"
+                      % title.replace("&", "&amp;").replace("<", "&lt;") if title else ""))
+            job(name, state="making the screen")
+            frames, errs = await S.render(html, 128, 64, 8, 1, 10)
+            st, j = await to_panel(name, lua_of(frames, 10, q.get("holiday"), title or name), q.get("show", True), to)
+            if st != 200 or not j.get("success"): raise RuntimeError("the panel did not take the screen: " + str(j)[:160])
+            job(name, state="done", kind="picture")
+    except Exception as e:
+        print("picture:", name, repr(e), flush=True); job(name, state="failed", error=str(e)[:240])
+async def do_clip(q, to):
+    name = q["name"]
+    try:
+        async with BUSY:
+            async with ClientSession() as s:
+                if q.get("photo"): start = Image.open(PHOTOS / q["photo"]).convert("RGB")
+                else:
+                    job(name, state="drawing the first picture")
+                    start = await gx_picture(s, q["prompt"], int(q.get("seed", time.time())) % 2 ** 31)
+                    two_to_one(start, 768, 384).save(PHOTOS / (name + ".jpg"), "JPEG", quality=88)
+                job(name, state="filming")
+                frames = await gx_video(s, start, q["motion"], int(q.get("seed", time.time())) % 2 ** 31)
+            job(name, state="to the panel")
+            await clip_to_panel(name, pca_of(frames), to)
+            job(name, state="done", kind="clip", frames=len(frames))
+    except Exception as e:
+        print("clip:", name, repr(e), flush=True); job(name, state="failed", error=str(e)[:240])
+def begin(q, need):
+    if not isinstance(q, dict): raise ValueError("a JSON object")
+    if not NAME.fullmatch(str(q.get("name", ""))): raise ValueError("name: small Latin letters, digits and _, 2 to 31")
+    for k in need:
+        if not str(q.get(k, "")).strip() or len(str(q[k])) > 1500: raise ValueError(k + ": in words, up to 1500 letters")
+    if BUSY.locked(): raise ValueError("the studio is busy with another picture of the GX10: ask again in a minute (GET /jobs)")
+async def h_picture(req):
+    q = await body(req)
+    try: begin(q, ["prompt"])
+    except ValueError as e: return bad(str(e), 409 if "busy" in str(e) else 400)
+    job(q["name"], state="queued", error=None); asyncio.ensure_future(do_picture(q, asker(req)))
+    return web.json_response({"ok": True, "started": q["name"], "about_s": 45, "then": "the screen comes to the panel by itself; GET /jobs says how it goes"})
+async def h_clip(req):
+    q = await body(req)
+    try:
+        begin(q, ["motion"] + ([] if isinstance(q, dict) and q.get("photo") else ["prompt"]))
+        if q.get("photo") and not (PHOTO.fullmatch(str(q["photo"])) and (PHOTOS / q["photo"]).is_file()): raise ValueError("photo: no such picture in the library")
+    except ValueError as e: return bad(str(e), 409 if "busy" in str(e) else 400)
+    job(q["name"], state="queued", error=None); asyncio.ensure_future(do_clip(q, asker(req)))
+    return web.json_response({"ok": True, "started": q["name"], "about_s": 120, "then": "the clip comes to the panel and plays by itself; GET /jobs says how it goes"})
+async def h_jobs(req): return web.json_response({"ok": True, "busy": BUSY.locked(), "jobs": JOBS})
+
 @web.middleware
 async def whole(req, handler):
     try: return await handler(req)
@@ -162,7 +343,7 @@ async def body(req):
     try: return await req.json()
     except Exception: return None
 
-async def h_health(req): return web.json_response({"ok": True, "version": "0.3.0", "panel": panel(), "photos": len(list(PHOTOS.glob("*")))})
+async def h_health(req): return web.json_response({"ok": True, "version": "0.4.0", "gx10": gx10(), "panel": panel(), "photos": len(list(PHOTOS.glob("*")))})
 async def h_fonts(req):
     lang = req.query.get("lang", "")                       # /fonts?lang=ru: the families that have that language's letters
     p = await asyncio.create_subprocess_exec("fc-list", ":lang=" + lang if re.fullmatch(r"[a-z]{2,3}", lang) else ":", "family", stdout=asyncio.subprocess.PIPE)
@@ -244,7 +425,7 @@ async def main():
     PHOTOS.mkdir(parents=True, exist_ok=True)
     app = web.Application(client_max_size=24 * 1024 * 1024, middlewares=[whole])
     app.add_routes([web.get("/", h_index), web.get("/health", h_health), web.get("/fonts", h_fonts), web.get("/blank", h_blank),
-                    web.post("/render", h_render), web.post("/screen", h_screen), web.post("/festive", h_festive),
+                    web.post("/render", h_render), web.post("/screen", h_screen), web.post("/festive", h_festive), web.post("/picture", h_picture), web.post("/clip", h_clip), web.get("/jobs", h_jobs),
                     web.get("/photos", h_photos), web.post("/photos", h_photo_put), web.get("/photos/{name}", h_photo_get), web.delete("/photos/{name}", h_photo_del),
                     web.get("/{name}", h_file)])
     await S.start()

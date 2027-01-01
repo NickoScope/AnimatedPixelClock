@@ -10,6 +10,13 @@ moment, so a frame is a still picture of that moment; `window.frame(t, k)` of a 
 it, with `holiday` it takes the panel on its day), `/festive` (the panel's own page /holidays run here, so the same
 screen), `/photos` (the library, in the app's `/data`: it stays in Home Assistant).
 
+Since 0.4.0 the studio asks the family's GX10 itself (option `gx10`, its gateway's ComfyUI origin): `/picture` is an
+illustration of Qwen Image by a description in words, kept in the library and made a screen with a word over it;
+`/clip` is five seconds of Wan 2.2 from a picture, ending where it began, made the panel's PCA1 clip (sixteen colours
+of one palette) and started on the clock's page. Both answer at once and work on: `GET /jobs` says how it goes. One
+at a time. The two models do not fit the GX10's budget together: the studio asks ComfyUI to unload the other one when
+the GX10's guard says so and nobody's work is in the queue; the guard itself is never worked around.
+
 `festive.html` is a copy of `src/holiday/holidays.html`: copy it again when the page changes.
 
 Install or change: copy the folder to `/addons/panel_studio` (over SSH, with sudo), reload the app store, install or

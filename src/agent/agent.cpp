@@ -713,6 +713,11 @@ struct PanelWorld : World, Card, Photos, Device {
       if (ok) g_foreign = true;
       return ok;
     }
+    if (!strcmp(a, "picture") || !strcmp(a, "clip")) {         // the GX10 draws or films; the studio answers at once and brings the result itself
+      Buf body(pool);
+      if (!body.put(in.p, in.n) || body.bad()) { out.put("описание слишком длинное"); return false; }
+      return linksStudio(a[0] == 'p' ? "/picture" : "/clip", body.c_str(), out, 30000);
+    }
     if (!strcmp(a, "studio") || !strcmp(a, "festive")) {      // on this task too: the studio draws, and uploads the screen to this panel while we wait
       Buf body(pool);
       if (!body.put(in.p, in.n) || body.bad()) { out.put("сцена слишком длинная"); return false; }
