@@ -897,13 +897,20 @@ static uint8_t ctrlNextVisited(uint8_t from, int8_t d) {
 }
 
 static void ctrlBrowse(int8_t d) {
-  if (ctrlPage == PAGE_CLOCK && clockStyleBrowse(d)) return;   // next style, same page
-  if (!ctrlPageCount()) return;
   // A mode forced from the web - an uploaded clip via /api/anim/play, or
   // /api/mode/ambient|clock|viz - held the screen whatever the knob chose:
-  // on the panel, 2026-09-14, a clip could not be left. Choosing a page
-  // releases it.
-  httpForceAmbient = httpForceClock = httpForceViz = false;
+  // on the panel, 2026-09-14, a clip could not be left. A turn releases it,
+  // and before anything else: on 2027-01-01 a turn on the clock's page walked
+  // the clock's styles under a clip that stayed (the name of a style, the
+  // change of screens, and the same picture). That first turn only takes the
+  // clip away.
+  if (httpForceAmbient || httpForceClock || httpForceViz) {
+    const bool clip = httpForceAmbient;
+    httpForceAmbient = httpForceClock = httpForceViz = false;
+    if (clip) return;
+  }
+  if (ctrlPage == PAGE_CLOCK && clockStyleBrowse(d)) return;   // next style, same page
+  if (!ctrlPageCount()) return;
   ctrlPage = ctrlNextVisited(ctrlPage, d);
   if (ctrlPage == PAGE_CLOCK) clockStyleBrowseEnter(d);
   else ctrlToast(ctrlPageName(ctrlPage));

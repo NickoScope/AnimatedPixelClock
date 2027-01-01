@@ -759,3 +759,9 @@ Countdown	Отсчёт
 Photo	Фото
 Greeting 1	Поздравление 1
 Greeting 2	Поздравление 2
+Drawing studio	Студия рисования
+Panel Studio on Home Assistant draws screens, clocks, pictures and clips for the agent, for free. Without the studio the agent draws by itself, through Claude.	Panel Studio на Home Assistant рисует для агента экраны, часы, картины и клипы, это бесплатно. Без студии агент рисует сам, через Claude.
+Draw with the studio	Рисовать студией
+The studio's address, empty: Home Assistant	Адрес студии, пусто: Home Assistant
+Asking the studio…	Спрашиваю студию…
+The studio answers: 	Студия отвечает: 

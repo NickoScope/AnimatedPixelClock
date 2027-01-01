@@ -456,3 +456,7 @@ this build has no studio	в этой сборке студии нет
 the studio did not answer:	студия не ответила:
 the scene is too long	сцена слишком длинная
 the description is too long	описание слишком длинное
+the studio's address: http://address:port, with no slash at the end	адрес студии: http://адрес:порт, без косой черты в конце
+the studio is switched off by the owner: draw in the usual way, yourself	студия выключена хозяином: рисуй обычным способом, сам
+the studio lives on Home Assistant, and there is no link with it now: draw in the usual way, yourself	студия живёт на Home Assistant, а связи с ним сейчас нет: рисуй обычным способом, сам
+. Draw in the usual way, yourself	. Рисуй обычным способом, сам

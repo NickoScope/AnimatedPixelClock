@@ -415,7 +415,17 @@ void handle() {
     const char *text = in["text"] | "";
     if (strlen(text) > kGuideMax) return refuse(400, "руководство длиннее 100000 байт");
     if (!guideWrite(text[0] ? std::string(text) : std::string(kSkillGuide))) return refuse(500, "не записалось");
-  } else if (op != "list") return refuse(400, "one of list, api, mcp, skill, guide, read, remove, try, tools, got");
+  } else if (op == "studio") {                               // the drawing service: on or off, and where it is
+    const String url = in["url"] | "";
+    if (url.length() && (!url.startsWith("http://") || url.length() > 80 || url.endsWith("/"))) return refuse(400, "адрес студии: http://адрес:порт, без косой черты в конце");
+    all["studio"]["on"] = in["on"] | true; all["studio"]["url"] = url;
+    if (!save(all)) return refuse(500, "не записалось");
+  } else if (op == "studio_try") {
+    Pool pool; Buf out(pool);
+    const bool ok = linksStudio("/health", nullptr, out, 5000);
+    d["ok"] = ok; d["text"] = String(out.c_str());
+    return reply(200, d);
+  } else if (op != "list") return refuse(400, "one of list, api, mcp, skill, guide, read, remove, try, tools, got, studio, studio_try");
   for (const char *k : {"apis", "mcp"}) {
     JsonArray l = d[k].to<JsonArray>();
     for (JsonObjectConst x : all[k].as<JsonArrayConst>()) {
@@ -429,6 +439,7 @@ void handle() {
   for (int i = 0; i < s_nskills; i++) { JsonObject o = l.add<JsonObject>(); o["name"] = s_skills[i].name; o["about"] = s_skills[i].about; o["own"] = i >= kNOurs; }
   { std::lock_guard<std::mutex> g(s_lock); d["mcpNote"] = String(s_mcpNote); }
   d["card"] = sdCardIn();
+  { bool on; String own, base; studioSet(on, own); d["studio"]["on"] = on; d["studio"]["url"] = own; d["studio"]["auto"] = studioAuto(base) ? base : String(""); }
   d["guide"] = guideText();
   reply(200, d);
 }
@@ -538,18 +549,36 @@ bool linksApi(const char *name, const char *query, Buf &out, uint32_t ms) {
   if (!ok) { out.clear(); out.put(why.c_str()); }
   return ok;
 }
-bool linksStudio(const char *path, const char *body, Buf &out, uint32_t ms) {
+// Where the studio is: the owner's address of the page "Связи агента", else port 8765 of Home Assistant (the MQTT broker's host).
+static bool studioAuto(String &base) {
   char ip[40] = "";
 #if defined(MQTT_BUS_ENABLED)
-  if (!mqttBusBrokerIp(ip, sizeof ip)) { out.put("студия живёт на Home Assistant, а связи с ним сейчас нет"); return false; }
+  if (!mqttBusBrokerIp(ip, sizeof ip)) return false;
+  base = String("http://") + ip + ":8765";
+  return true;
 #else
-  out.put("в этой сборке студии нет"); return false;
+  return false;
 #endif
-  const String url = String("http://") + ip + ":8765" + path;
+}
+static bool studioSet(bool &on, String &own) {
+  std::lock_guard<std::mutex> g(s_lock);
+  JsonDocument all(webJsonAllocator());
+  on = true; own = "";
+  if (!s_text || deserializeJson(all, (const char *)s_text)) return false;
+  on = all["studio"]["on"] | true; own = all["studio"]["url"] | "";
+  return true;
+}
+bool linksStudio(const char *path, const char *body, Buf &out, uint32_t ms) {
+  bool on; String own, base;
+  studioSet(on, own);
+  if (!on) { out.put("студия выключена хозяином: рисуй обычным способом, сам"); return false; }
+  if (own.length()) base = own;
+  else if (!studioAuto(base)) { out.put("студия живёт на Home Assistant, а связи с ним сейчас нет: рисуй обычным способом, сам"); return false; }
+  const String url = base + path;
   Answer a;
   String why;
   const bool ok = request(body ? "POST" : "GET", url.c_str(), String("X-From-Panel: 1\r\n"), body, out, a, why, min(ms, (uint32_t)60000));
-  if (!ok) { out.clear(); out.put((String("студия не ответила: ") + why).c_str()); return false; }
+  if (!ok) { out.clear(); out.put((String("студия не ответила: ") + why + ". Рисуй обычным способом, сам").c_str()); return false; }
   return a.status == 200;
 }
 int linksMcp(const char *text, uint32_t session, bool clock, char *&servers, char *&tools) {

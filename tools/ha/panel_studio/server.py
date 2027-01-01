@@ -8,7 +8,8 @@ gives letters and curves their soft edge on a coarse panel.
   GET  /health                 {"ok": true, ...}
   GET  /fonts                  the families there are
   POST /render                 {"html", "width", "height", "scale", "frames", "fps"} -> {"frames": [png base64, ...]}
-  POST /screen                 {"name", "html", "frames", "fps", "holiday": "MM-DD HH:MM", "show": true}
+  POST /screen                 {"name", "html", "frames", "fps", "holiday": "MM-DD HH:MM", "show": true,
+                                "clock": {"x", "y", "h", "color", "outline", "align", "sec"}: the panel writes the living time over the picture}
                                -> the scene as a screen of the panel (a Lua file), uploaded to it
   POST /festive                the screen of the panel's page /holidays, made here: {"title", "month", "day", "hour",
                                "minute", "c1", "c2", "a1", "a2", "b1", "b2", "corner", "photo", "zoom", "panx", "pany"}
@@ -122,11 +123,21 @@ def diff_box(a, b):
             if pa[x, y] != pb[x, y]: xs.append(x); ys.append(y)
     return (min(xs), min(ys), max(xs) + 1, max(ys) + 1) if xs else None
 
-def lua_of(frames, fps, holiday=None, title=""):
+def clock_of(c):
+    """{"x","y","h","color","outline","align","sec"} of a scene's clock -> the Lua table the panel's template reads, or ""."""
+    if not isinstance(c, dict): return ""
+    def rgb(v, d):
+        m = re.fullmatch(r"#?([0-9a-fA-F]{6})", str(v or "")); h = m.group(1) if m else d
+        return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+    x, y, h = max(0, min(127, int(c.get("x", 64)))), max(0, min(63, int(c.get("y", 20)))), max(10, min(48, int(c.get("h", 24))))
+    a = c.get("align", "c") if c.get("align") in ("l", "c", "r") else "c"
+    return "CLOCK = {x = %d, y = %d, h = %d, c = {%d, %d, %d}, o = {%d, %d, %d}, align = \"%s\", sec = %s}\n" % (x, y, h, *rgb(c.get("color"), "ffffff"), *rgb(c.get("outline"), "000000"), a, "true" if c.get("sec") else "false")
+def lua_of(frames, fps, holiday=None, title="", clock=None):
     """A screen: the first picture whole, every later one as the patch that differs from the one before it."""
     head = "-- @upload-only\n" + ("-- @holiday %s\n" % holiday if holiday else "") + "-- %s\n-- Drawn by Panel Studio: a scene of a browser engine, averaged down to the panel.\n\nPERIOD = %s\nFPS = %d\n\n" % (
         title.replace("\n", " ")[:80] or "a picture", max(1.0, round(len(frames) / fps, 2)), fps if len(frames) > 1 else 2)
-    body = rows("F1", frames[0])
+    body = clock_of(clock) + rows("F1", frames[0])
+    if clock: frames = frames[:1]                                  # a clock stands over a still picture
     patches = []
     for k in range(1, len(frames) + (1 if len(frames) > 1 else 0)):
         a, b = frames[k - 1], frames[k % len(frames)]              # the last patch leads back to the first picture
@@ -343,7 +354,7 @@ async def body(req):
     try: return await req.json()
     except Exception: return None
 
-async def h_health(req): return web.json_response({"ok": True, "version": "0.4.0", "gx10": gx10(), "panel": panel(), "photos": len(list(PHOTOS.glob("*")))})
+async def h_health(req): return web.json_response({"ok": True, "version": "0.5.0", "gx10": gx10(), "panel": panel(), "photos": len(list(PHOTOS.glob("*")))})
 async def h_fonts(req):
     lang = req.query.get("lang", "")                       # /fonts?lang=ru: the families that have that language's letters
     p = await asyncio.create_subprocess_exec("fc-list", ":lang=" + lang if re.fullmatch(r"[a-z]{2,3}", lang) else ":", "family", stdout=asyncio.subprocess.PIPE)
@@ -375,7 +386,7 @@ async def h_screen(req):
     try: w, h, sc, n, fps = scene(q)
     except ValueError as e: return bad(str(e))
     frames, errs = await S.render(q["html"], w, h, sc, n, fps)
-    lua = lua_of(frames, fps, hol, str(q.get("title", name)))
+    lua = lua_of(frames, fps, hol, str(q.get("title", name)), q.get("clock"))
     if len(lua.encode()) > MAX_LUA: return bad("the screen is %d B, the panel takes %d: fewer frames, or less of the picture moving" % (len(lua.encode()), MAX_LUA), 413)
     if q.get("dry"): return web.json_response({"ok": True, "bytes": len(lua.encode()), "errors": errs, "lua": lua if q.get("lua") else None})
     st, j = await to_panel(name, lua, q.get("show", True), asker(req))
