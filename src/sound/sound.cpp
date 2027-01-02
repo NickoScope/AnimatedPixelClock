@@ -1735,6 +1735,7 @@ bool soundHasVoice() { return soundOwnVoice(); }
 #endif
 void soundAnswer(const char *text) {
   if (!C.speak || !soundHasVoice() || !text[0] || !strcmp(text, ".")) return;
+  if (!soundVolumeNow()) return;      // nobody would hear it, and it takes 6 KB of the radio's memory
   String why;
   if (!soundSay(text, SOUND_OWNER, why)) dbgLogf("[sound] the answer was not said: %s\n", why.c_str());
 }

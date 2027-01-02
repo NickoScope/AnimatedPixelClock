@@ -24,6 +24,7 @@
 #include <esp_crt_bundle.h>
 #include <esp_heap_caps.h>
 #include <mbedtls/net_sockets.h>
+#include "../debug/dbg_log.h"
 #include "../link/pipe.h"
 #include "road.h"
 #include "../network/network.h"
@@ -55,11 +56,15 @@ public:
     const bool sense = pipeCan() && xTaskGetCurrentTaskHandle() != loopTaskHandle;      // loop() is what carries the pipe
     const bool first = sense && road().pick(millis()) == Road::SENSE;
     if (first && bySense(host, port, ms)) return 1;
-    if (first) road().note(Road::SENSE, 0, millis());
     {
       const Room r(ask_);
       _timeout = ms;
-      if (WiFiClientSecure::connect(host, port)) return 1;
+      if (WiFiClientSecure::connect(host, port)) {
+        // Only now is the Sense's road to blame: a server that answers nobody is not its fault, and ten minutes of the
+        // panel's own Wi-Fi cost it the internal memory of every request (2 January 2027).
+        if (first) road().note(Road::SENSE, 0, millis());
+        return 1;
+      }
     }
     if (!sense || first) return 0;
     road().note(Road::OWN, 0, millis());
@@ -121,10 +126,18 @@ private:
   static int give(void *, const unsigned char *p, size_t n) { const int k = pipeSend(p, n); return k > 0 ? k : k ? MBEDTLS_ERR_NET_CONN_RESET : MBEDTLS_ERR_SSL_WANT_WRITE; }
   static int take(void *, unsigned char *p, size_t n) { const int k = pipeRecv(p, n); return k > 0 ? k : k ? 0 : MBEDTLS_ERR_SSL_WANT_READ; }
   int bySense(const char *host, uint16_t port, int32_t ms) {
-    if (!pipeOpen(host, port, ms < 5000 ? 5000 : ms)) return 0;
+    const uint32_t t0 = millis();
+    if (!pipeOpen(host, port, ms < 5000 ? 5000 : ms)) {
+      dbgLogf("[road] %s: the Sense did not open it in %u ms: %s\n", host, (unsigned)(millis() - t0), pipeWhy()[0] ? pipeWhy() : "no reason given");
+      return 0;
+    }
+    const uint32_t openMs = millis() - t0;
     piped_ = true;
     _timeout = ms;
+    _lastError = 0;
     if (begin(host)) { _connected = true; return 1; }
+    dbgLogf("[road] %s: opened by the Sense in %u ms, no TLS after %u ms more: error -0x%04x%s\n", host, (unsigned)openMs,
+            (unsigned)(millis() - t0 - openMs), (unsigned)(_lastError < 0 ? -_lastError : _lastError), _lastError ? "" : " (time, or the certificate)");
     stop();
     return 0;
   }

@@ -3,6 +3,7 @@
 #if defined(TAP_ENABLED)
 
 #include <Arduino.h>
+#include <atomic>
 #include <Preferences.h>
 #include <driver/i2c.h>
 #include <freertos/FreeRTOS.h>
@@ -44,6 +45,8 @@ QueueHandle_t s_q = nullptr;             // knocks, by their time in ms: the tas
 volatile float s_floor = 0, s_peak = 0, s_k = 0, s_shake = 0, s_own = 0;
 volatile uint32_t s_reads = 0, s_fails = 0, s_knocks = 0;
 volatile bool s_listen = false;
+std::atomic<bool> s_taskOn{false};         // its stack is 3 KB of the radio's memory: the task lives only while it listens
+uint32_t s_startMs = 0;
 
 tap::Collector s_col;
 tap::Learner   s_learner;
@@ -105,7 +108,7 @@ void task(void *) {
   uint16_t failsInRow = 0;
   bool was = false;
   for (;;) {
-    if (!s_listen) { was = false; vTaskDelay(pdMS_TO_TICKS(200)); wake = xTaskGetTickCount(); continue; }
+    if (!s_listen) break;
     if (!was) { det.reset(); was = true; }
     vTaskDelayUntil(&wake, pdMS_TO_TICKS(5));
     uint8_t b[6];
@@ -130,6 +133,8 @@ void task(void *) {
     const float p = det.takePeak();
     if (p > s_peak) s_peak = p;
   }
+  s_taskOn = false;
+  vTaskDelete(nullptr);
 }
 
 void key(char *k, char kind, uint8_t slot) { k[0] = kind; k[1] = (char)('0' + slot); k[2] = 0; }
@@ -192,8 +197,7 @@ void tapBegin() {
   s_chip = chipBegin();
   if (!s_chip) { Serial.println("[tap] no QMI8658 answers: knocks are off"); return; }
   s_q = xQueueCreate(16, sizeof(uint32_t));
-  s_listen = s_on;
-  xTaskCreatePinnedToCore(task, "tap", 3072, nullptr, 2, nullptr, 0);
+  s_listen = s_on;      // tapLoop() starts the task
 }
 
 void tapLoop() {
@@ -201,6 +205,11 @@ void tapLoop() {
   const uint32_t now = millis();
   if (s_learn >= 0 && (int32_t)(now - s_learnUntil) > 0) { s_learn = -1; s_learner.start(); say("teaching stopped: no knocks for 20 seconds"); }
   s_listen = s_on || s_learn >= 0;
+  if (s_listen && !s_taskOn.load() && (!s_startMs || now - s_startMs > 3000)) {
+    s_startMs = now | 1;
+    s_taskOn = true;
+    if (xTaskCreatePinnedToCore(task, "tap", 3072, nullptr, 2, nullptr, 0) != pdPASS) { s_taskOn = false; Serial.println("[tap] no memory for the task"); }
+  }
   uint32_t at;
   while (xQueueReceive(s_q, &at, 0) == pdTRUE) { s_col.hit(at); if (s_learn >= 0) s_learnUntil = now + 20000; }
   tap::Pattern p;

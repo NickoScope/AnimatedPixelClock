@@ -92,9 +92,9 @@ bool homeNet(lnk::Net &n) {
 }
 
 bool pipeOpen(const char *host, uint16_t port, uint32_t ms) {
-  if (!s_one || !P || !pipeCan() || strlen(host) >= sizeof P->host) return false;
+  if (!s_one || !P || !pipeCan() || strlen(host) >= sizeof P->host) { if (P) strlcpy(P->why, "нет модуля Sense", sizeof P->why); return false; }
   const uint32_t t0 = millis();
-  if (xSemaphoreTake(s_one, pdMS_TO_TICKS(ms)) != pdTRUE) return false;
+  if (xSemaphoreTake(s_one, pdMS_TO_TICKS(ms)) != pdTRUE) { strlcpy(P->why, "другой запрос занимает Sense", sizeof P->why); return false; }
   strlcpy(P->host, host, sizeof P->host);
   P->port = port;
   P->why[0] = 0;
