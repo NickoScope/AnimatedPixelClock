@@ -127,9 +127,9 @@ static const char PAGE_HTML[] PROGMEM = R"PAGE(<!doctype html>
     </div>
 
     <div class="about">
-      <span class="line">AnimatedPixelClock &middot; <b id="aboutVer"></b></span>
+      <span class="line">NickoScope-Matrix &middot; <b id="aboutVer"></b></span>
       <a href="https://github.com/NickoScope/AnimatedPixelClock" target="_blank" rel="noopener"><span class="gh" aria-hidden="true"></span>github.com/NickoScope</a>
-      <span class="line">upstream <a href="https://github.com/Keralots/AnimatedPixelClock" target="_blank" rel="noopener">github.com/Keralots</a></span>
+      <span class="line">based on AnimatedPixelClock <a href="https://github.com/Keralots/AnimatedPixelClock" target="_blank" rel="noopener">github.com/Keralots</a></span>
     </div>
   </aside>
 

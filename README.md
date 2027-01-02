@@ -1,4 +1,4 @@
-# AnimatedPixelClock (NickoScope fork)
+# NickoScope-Matrix
 
 **English** · [По-русски](README.ru.md)
 
@@ -8,8 +8,8 @@ picture drawn for it, on the wall. Add a small camera module, and the panel can
 look around, film, listen to the music in the room, tell you how clean the air
 is and recognise the people you introduced to it.
 
-It started as [Keralots/AnimatedPixelClock](https://github.com/Keralots/AnimatedPixelClock),
-a retro-arcade clock, and all of that is still here. This fork adds live screens
+It grew out of [AnimatedPixelClock](https://github.com/Keralots/AnimatedPixelClock) by Keralots,
+a retro-arcade clock, and all of that is still here, with thanks. On top of it there are live screens
 fed from the network, Lua effects uploaded over WiFi, a knob, an infrared remote
 and a carousel, Home Assistant over MQTT, text in Latin and Cyrillic on every
 screen, and an SDK that lets an AI agent drive the panel.
@@ -86,10 +86,10 @@ without the module the panel works as it did before.
 | Seeed XIAO ESP32S3 Sense (optional) | The camera module, on the four-pin header where the knob would be; the knob then moves to the module |
 | M5Stack Unit ENV Pro, BME688 (optional) | Temperature, humidity, pressure and air of the room, on the module's I2C |
 
-This is the only board this fork is tested and released for. The firmware still
-builds for the boards upstream supports (ESP32-S3-WROOM-1 devkit, ESP32-S3-Zero,
+This is the only board this project is tested and released for. The firmware still
+builds for the boards AnimatedPixelClock supports (ESP32-S3-WROOM-1 devkit, ESP32-S3-Zero,
 Super Mini, wired by hand to the panels), but none of those has been flashed
-here; for them, see [upstream](https://github.com/Keralots/AnimatedPixelClock)
+here; for them, see [AnimatedPixelClock](https://github.com/Keralots/AnimatedPixelClock)
 and its [wiring guide](docs/HUB75_WIRING.md).
 
 ## What is on the panel
@@ -843,9 +843,10 @@ Thank you to [Waveshare](https://www.waveshare.com/) for the panels and the boar
 project stands on - the authors of the ideas and algorithms behind the effects, the data, the fonts -
 is in [CREDITS.md](CREDITS.md).
 
-This is a fork of [Keralots/AnimatedPixelClock](https://github.com/Keralots/AnimatedPixelClock)
-by Keralots: the clock styles, the ambient effects, the web portal, the PC
-companion and the audio visualizer come from there. Its sibling project for
+NickoScope-Matrix is based on [AnimatedPixelClock](https://github.com/Keralots/AnimatedPixelClock)
+by Keralots, and began as a fork of it in September 2026: the clock styles, the ambient effects, the first
+web portal, the PC companion and the audio visualizer come from there. Thank you, Keralots. What came from
+where is in [NOTICE.md](NOTICE.md); his copyright stands in [LICENSE](LICENSE) beside ours. Its sibling project for
 small OLED screens is [SmallOLED-PCMonitor](https://github.com/Keralots/SmallOLED-PCMonitor).
 
 The virtual twin (see "Virtual twin" above) runs on [esp32sim](https://github.com/joakimeriksson/esp32sim) by
