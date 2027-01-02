@@ -18,25 +18,38 @@ holiday::Day s_day[LUA_USER_MAX];
 bool     s_has[LUA_USER_MAX];
 uint8_t  s_count = 0;
 bool     s_scanned = false;
+holiday::Day s_newDay[LUA_USER_MAX];       // being read; s_day and s_has stay whole until all of them are
+bool     s_newHas[LUA_USER_MAX];
+int      s_at = -1;                // the next screen to read, or -1: not reading
+uint8_t  s_newCount = 0;
+uint32_t s_readMs = 0;
+constexpr uint32_t kReadEvery = 250;
 int      s_fx = -1;                // the effect whose time it is, or -1
 long     s_left = holiday::kNone;
 uint32_t s_awayUntil = 0, s_lookMs = 0;
 
-void scan() {
-  s_scanned = true;
-  s_count = luaStoreCount();
-  for (uint8_t i = 0; i < LUA_USER_MAX; i++) {
-    s_has[i] = false;
-    if (i >= s_count) continue;
+// To open a file of the store takes LittleFS over 0.1 s on the panel, and 38 of them five seconds, in which loop() stood:
+// the picture froze and the wire to the Sense lost its speed (2 January 2027). So one screen a turn, a quarter of a
+// second apart. True when all are read.
+bool readOne() {
+  if (s_at < 0 || s_newCount != luaStoreCount()) { s_at = 0; s_newCount = luaStoreCount(); }
+  if (s_at < s_newCount) {
+    const uint8_t i = (uint8_t)s_at++;
+    s_newHas[i] = false;
     File f = luaStoreOpen(i);
     char head[400];
     const int n = f ? f.read((uint8_t *)head, sizeof head) : 0;
-    if (n > 0) s_has[i] = holiday::parse(head, (size_t)n, s_day[i]);
+    if (n > 0) s_newHas[i] = holiday::parse(head, (size_t)n, s_newDay[i]);
   }
+  if (s_at < s_newCount) return false;
+  for (uint8_t i = 0; i < LUA_USER_MAX; i++) { s_has[i] = i < s_newCount && s_newHas[i]; if (s_has[i]) s_day[i] = s_newDay[i]; }
+  s_count = s_newCount;
+  s_at = -1;
+  return s_scanned = true;
 }
+bool fresh() { return s_scanned && s_count == luaStoreCount(); }
 int base() { return (int)luaEffectCount() - (int)luaStoreCount(); }
 void look() {
-  if (!s_scanned || s_count != luaStoreCount()) scan();
   const time_t now = time(nullptr);
   int best = -1;
   long left = holiday::kNone;
@@ -52,6 +65,7 @@ void look() {
 bool away() { return s_awayUntil && (int32_t)(millis() - s_awayUntil) < 0; }
 
 void handleList() {
+  while (!fresh()) readOne();      // the page asks: it waits for the whole list
   look();
   JsonDocument d(webJsonAllocator());
   d["success"] = true;
@@ -76,11 +90,18 @@ void handleList() {
 }
 }  // namespace
 
-void holidayRescan() { s_scanned = false; s_lookMs = 0; }
+void holidayRescan() { s_scanned = false; s_at = -1; s_lookMs = 0; }
 void holidayTouch() { if (s_fx >= 0) s_awayUntil = (millis() + kAway) | 1; }
 bool holidayHolds() { return s_fx >= 0 && luaEffectCurrent() == s_fx; }
 int holidayLoop(bool busy) {
   const uint32_t now = millis();
+  if (!fresh()) {
+    if (now - s_readMs < kReadEvery) return -1;
+    const bool whole = readOne();
+    s_readMs = millis();
+    if (!whole) return -1;
+    s_lookMs = 0;
+  }
   if (s_lookMs && now - s_lookMs < 1000) return -1;
   s_lookMs = now | 1;
   look();

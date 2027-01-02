@@ -56,6 +56,7 @@
 #include "../media/media.h"
 #endif
 #include "../sound/speakers.h"
+#include "../holiday/holiday.h"
 #include "../sound/voice_in.h"
 #include "mcp_send.h"
 #include "panel/links.h"
@@ -889,6 +890,7 @@ struct PanelWorld : World, Card, Photos, Device {
       if (what.bad()) { out.put("не хватило памяти"); return false; }
       ok = soundReport(what.c_str(), said, why) && soundNotes(what.c_str(), yes("loop"), SOUND_OWNER, why);
       if (ok && more.size()) { String at; ok = soundSave(more.c_str(), what.c_str(), at); if (ok) said += ". Сохранено: " + at; else why = at; }
+      if (ok && !soundVolumeNow()) said += ". Громкость 0: не слышно";
     } else if (!strcmp(op, "read")) { take("name"); if (!what.size()) take("what"); ok = soundRead(what.c_str(), said); why = "такой мелодии нет, посмотри library";
       const int most = 5600, len = said.length(), parts = (len + most - 1) / most, k = constrain(json_int(json_get(in, "value"), 1), 1, max(parts, 1));      // an answer holds 6 KB
       if (ok && parts > 1) said = String("часть ") + k + " из " + parts + ": " + said.substring((k - 1) * most, min(k * most, len)); }
@@ -1437,6 +1439,7 @@ bool storeScreen(const char *stem, const String &head, const char *body, size_t 
     if (!ok) { snprintf(err, sizeof err, "нет места"); luaStoreAbort(); }
     else ok = luaStoreFinish(err, sizeof err);
   }
+  if (ok) holidayRescan();                       // it may be a festive one now, or no more
   if (ok && luaEffectCurrent() >= (int16_t)(luaEffectCount() - luaStoreCount())) luaEffectsReload();     // as the portal's upload does: the list has moved
   dbgLogf("[agent] the screen %s, %u B: %s\n", stem, (unsigned)(head.length() + n), ok ? "kept" : err);
   why = err;

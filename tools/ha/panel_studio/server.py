@@ -147,7 +147,12 @@ def clock_of(c):
         m = re.fullmatch(r"#?([0-9a-fA-F]{6})", str(v or "")); h = m.group(1) if m else d
         return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
     x, y, h = max(0, min(127, int(c.get("x", 64)))), max(0, min(63, int(c.get("y", 20)))), max(10, min(48, int(c.get("h", 24))))
-    a = c.get("align", "c") if c.get("align") in ("l", "c", "r") else "c"
+    a = str(c.get("align") or "c").strip().lower()[:1]                  # "left" as well as "l"
+    a = a if a in "lcr" else "c"
+    wide = 5.3 if c.get("sec") else 3.3                                  # of its height: the time is never cut by the edge
+    h = min(h, int(126 / wide)); w = int(h * wide)
+    x = max(1, min(127 - w, x)) if a == "l" else max(w, min(127, x)) if a == "r" else max(w // 2 + 1, min(127 - w // 2, x))
+    y = min(y, 63 - h)
     return "CLOCK = {x = %d, y = %d, h = %d, c = {%d, %d, %d}, o = {%d, %d, %d}, align = \"%s\", sec = %s}\n" % (x, y, h, *rgb(c.get("color"), "ffffff"), *rgb(c.get("outline"), "000000"), a, "true" if c.get("sec") else "false")
 def lua_of(frames, fps, holiday=None, title="", clock=None):
     """A screen: the first picture whole, every later one as the patch that differs from the one before it."""
@@ -318,7 +323,7 @@ async def do_picture(q, to):
                       % title.replace("&", "&amp;").replace("<", "&lt;") if title else ""))
             job(name, state="making the screen")
             frames, errs = await S.render(html, 128, 64, 8, 1, 10)
-            st, j = await to_panel(name, lua_of(frames, 10, q.get("holiday"), title or name), q.get("show", True), to)
+            st, j = await to_panel(name, lua_of(frames, 10, q.get("holiday"), title or name, q.get("clock")), q.get("show", True), to)
             if st != 200 or not j.get("success"): raise RuntimeError("the panel did not take the screen: " + str(j)[:160])
             job(name, state="done", kind="picture")
     except Exception as e:
@@ -342,6 +347,7 @@ async def do_clip(q, to):
         print("clip:", name, repr(e), flush=True); job(name, state="failed", error=str(e)[:240])
 def begin(q, need):
     if not isinstance(q, dict): raise ValueError("a JSON object")
+    q["name"] = re.sub(r"[\s-]+", "_", str(q.get("name", "")).strip().lower())      # "TEST STUDIO" is test_studio
     if not NAME.fullmatch(str(q.get("name", ""))): raise ValueError("name: small Latin letters, digits and _, 2 to 31")
     for k in need:
         if not str(q.get(k, "")).strip() or len(str(q[k])) > 1500: raise ValueError(k + ": in words, up to 1500 letters")
@@ -377,7 +383,7 @@ async def body(req):
     try: return await req.json()
     except Exception: return None
 
-async def h_health(req): return web.json_response({"ok": True, "version": "0.6.1", "gx10": gx10(), "panel": panel(), "photos": len(list(PHOTOS.glob("*")))})
+async def h_health(req): return web.json_response({"ok": True, "version": "0.6.4", "gx10": gx10(), "panel": panel(), "photos": len(list(PHOTOS.glob("*")))})
 async def h_fonts(req):
     lang = req.query.get("lang", "")                       # /fonts?lang=ru: the families that have that language's letters
     p = await asyncio.create_subprocess_exec("fc-list", ":lang=" + lang if re.fullmatch(r"[a-z]{2,3}", lang) else ":", "family", stdout=asyncio.subprocess.PIPE)
