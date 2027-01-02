@@ -768,7 +768,7 @@ ir press 5      remote button 5, whatever it is set to
 ir status       what the IR module thinks
 ```
 
-The same over HTTP, since 2.5.4 (receiver on GPIO0, ten buttons with a
+The same over HTTP, since 2.5.4 (receiver on GPIO0, fifteen keys with a
 function each, src/ir/ir_map.h): `GET /api/ir` is the table and the functions
 this build offers; `/api/ir/do?fn=<name>[&page=N][&hold=ms]` runs a function,
 `/api/ir/press?btn=1..10`, `/api/ir/fn?btn=N&fn=<name>[&page=N]`,

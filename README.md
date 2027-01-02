@@ -33,9 +33,30 @@ Tetris clock.*
 - **OCEANARIUM, the tank on the panel and how it works:** [in English](https://nickoscope.github.io/NickoScope-Matrix/oceanarium/en.html) · [по-русски](https://nickoscope.github.io/NickoScope-Matrix/oceanarium/)
 - **Report a bug:** [issues](https://github.com/NickoScope/NickoScope-Matrix/issues)
 
-## New in 2.15
+## New in 2.58
 
-Everything since 2.7.14, in one release:
+The first release under the project's own name, and everything since 2.7.14 in it.
+
+Since 2.15:
+
+- **Sound.** The board's loudspeaker: internet radio, a player for Music Assistant, melodies played by recorded
+  instruments, chimes, speech. Page `/sound`.
+- **A MEDIA screen** for the players of the house through Home Assistant: what plays, the cover, the words of
+  the song, favourites, and the knob as its remote.
+- **A remote with fifteen keys**, each taught from any infrared remote and given a function; a key that opens a
+  screen keeps it by name.
+- **Commands by knocking on the case.** Six rhythms, each taught like a key: two quick knocks and two slow ones
+  are two commands. The panel takes its own music out of what the sensor feels.
+- **Fifty screens in Lua** instead of 36, 83 transitions between them, a gallery with previews.
+- **Festive screens** that come by the calendar. Page `/holidays`.
+- **A drawing studio** (optional, an app for Home Assistant): pictures and short clips made for the panel, for you
+  and for the agent. See `tools/ha/panel_studio`.
+- **The agent's skills and rules are files** on the card, added under your PIN; the firmware keeps no policy.
+- **The virtual twin** has a virtual Sense module, an LED strip and a card.
+- **The Sense module keeps no version of its own**: it is a part of this firmware, and the panel rewrites it only
+  when its build differs from the one kept inside.
+
+And in 2.15, all still here:
 
 - **Claude on the panel.** Questions from a web page, answers with an animated
   drawing, web search, a long memory on the SD card. See [Ask Claude](#ask-claude).
@@ -105,7 +126,7 @@ The pages:
 | Yacht radar | Vessels in six ports of the Riviera, Monaco to St Tropez: a sweeping plot over a chart of each and a vessel table | a free Pelyr key | [src/yachtradar](src/yachtradar/README.md) |
 | Media | Now playing on a Home Assistant or Music Assistant player, and the knob as its remote | Home Assistant, MQTT | [src/media](src/media/README.md) |
 | Markets | Indices, ticker, portfolio and holdings pages with an exchange tape | Home Assistant, MQTT | [src/market](src/market/README.md) |
-| Lua effects | Up to 36 on a panel, loaded over the air; none are compiled in since 2.6.0. The gallery has the ones that used to be (football, snooker, snake and Tetris clocks, Minecraft, the room radar, La Gioconda) and more | nothing; the room radar needs a presence sensor over MQTT | [src/lua](src/lua/README.md), [gallery](gallery/README.md) |
+| Lua effects | Up to 50 on a panel, loaded over the air; none are compiled in since 2.6.0. The gallery has the ones that used to be (football, snooker, snake and Tetris clocks, Minecraft, the room radar, La Gioconda) and more | nothing; the room radar needs a presence sensor over MQTT | [src/lua](src/lua/README.md), [gallery](gallery/README.md) |
 
 The weather clock, the ambient screensavers (all but upstream's aquarium and
 burning room, removed in 2.7.8), custom GIF animations, the PC monitor and the
@@ -171,8 +192,9 @@ than vanishing. Details and tests: [AGENTS.md](AGENTS.md), section 8.
 Turn the knob to walk every clock style, then every page. Click enters a page
 that has controls of its own, such as the media remote, and click again leaves
 it. An infrared receiver on the BOOT button's line adds a remote beside the
-knob: ten buttons you teach in the portal, each with a function you choose
-([src/ir](src/ir/README.md)). Leave the knob alone for 60 seconds and the carousel
+knob: fifteen keys you teach in the portal, each with a function you choose
+([src/ir](src/ir/README.md)). The board's motion sensor adds commands by knocking on the case: six rhythms, taught
+the same way (portal, card "Knocks"). Leave the knob alone for 60 seconds and the carousel
 takes over, showing each page and each clock style for 15 seconds. Both numbers
 can be changed in the web portal.
 
@@ -682,6 +704,9 @@ file, for the same address. `xiao/dist/xiao.img` alone updates only the module's
 A panel with the old one takes this firmware over WiFi and works, but has no place to keep
 the module's firmware. The layout itself changes only over USB: the web flasher does not
 bring uploaded effects and animations along, [tools/flash](tools/flash/README.md) does.
+
+**The repository was renamed on 2 January 2027** (it was `NickoScope/AnimatedPixelClock`). A panel on 2.57.0 or
+older asks for new versions at the old address and will not offer one by itself; from 2.58.0 on it does.
 
 From a [release](https://github.com/NickoScope/NickoScope-Matrix/releases/latest),
 upload `OTA_ONLY_firmware-v<version>-waveshare.bin`. Do not upload the full

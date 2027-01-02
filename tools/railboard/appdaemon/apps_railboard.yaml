@@ -17,7 +17,7 @@ railboard_rtt:
   station_entity: input_text.railboard_crs
   default_crs: GLD
   # The broker the panel and the flight_board app use, by IP: this container
-  # has no mDNS (the note on marta_bridge in this apps.yaml).
+  # has no mDNS (the note on the bridge in this apps.yaml).
   mqtt_host: "192.168.4.35"
   mqtt_port: 1883
   mqtt_user: !secret railboard_mqtt_user
