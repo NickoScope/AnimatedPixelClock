@@ -446,7 +446,8 @@ void linkInfoJson(JsonObject o) {
   // the fingerprint of its build. "same": the module runs the very build kept inside this firmware; when it does not,
   // fwStart() above gives it that build. "fw" is the label the build carries, not counted up any more.
   { char b[17]; for (int i = 0; i < 8; i++) snprintf(b + 2 * i, 3, "%02x", s_hello.build[i]); o["build"] = b; }
-  o["same"] = senseImage() && !memcmp(senseImage()->build, s_hello.build, sizeof s_hello.build);
+  if (!strcmp(s_hello.fw, "twin")) o["virtual"] = true;      // the twin's model of the module: it has no build to compare
+  else o["same"] = senseImage() && !memcmp(senseImage()->build, s_hello.build, sizeof s_hello.build);
   o["fw"] = (const char *)s_hello.fw; o["can"] = s_hello.can; o["xiaoUpS"] = s_hello.upS; o["rttUs"] = s_hello.rttUs;
   o["pipes"] = pipeCount();
   o["badThere"] = s_hello.bad; o["upS"] = (millis() - s_upMs) / 1000; o["clicks"] = s_clicks;
