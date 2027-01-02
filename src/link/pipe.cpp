@@ -26,6 +26,7 @@ struct Pipe {
   std::atomic<uint32_t> at, gave;                        // of the server's: come here, by loop(); read by who opened it
   uint32_t to, next;                                     // the Sense has; asked for
   uint32_t setMs, sentMs, askMs;
+  uint32_t heardMs;                                      // the Sense last spoke of this pipe
 };
 Pipe *P = nullptr;                                       // PSRAM; loop()'s, but for host, port and why while FREE or FAILED
 std::atomic<uint8_t> s_step{FREE};
@@ -85,6 +86,13 @@ void carry(uint32_t now) {
 bool pipeCan() { return linkCan(lnk::CAN_PIPE); }
 uint32_t pipeCount() { return s_count; }
 const char *pipeWhy() { return P ? P->why : ""; }
+// written: by us; had: of it by the Sense; the server's: what the Sense has, what has come here; heard: when it last spoke.
+void pipeState(char *out, size_t n) {
+  if (!P) { if (n) *out = 0; return; }
+  snprintf(out, n, "step %u, written %u, sent %u, had by the Sense %u; of the answer there %u, here %u%s; heard %u ms ago%s", (unsigned)s_step.load(),
+           (unsigned)P->made.load(), (unsigned)P->sent, (unsigned)P->took, (unsigned)P->to, (unsigned)P->at.load(), P->over ? ", over" : "",
+           (unsigned)(millis() - P->heardMs), pipeCan() ? "" : ", no module on the wire");
+}
 bool homeNet(lnk::Net &n) {
   if (!s_net.ssid[0]) return false;
   n = s_net;
@@ -159,6 +167,7 @@ void pipeLoop() {
     case ASKED:
       if (!++P->id) P->id = 1;
       P->known = P->late = false;
+      P->heardMs = now;
       P->over = false;
       P->asked = 0;
       P->made = 0; P->at = 0; P->gave = 0;
@@ -178,6 +187,7 @@ void pipeLoop() {
 void pipeTake(const lnk::Frame &f) {
   const uint8_t step = s_step;
   if (!P || (step != CALLING && step != OPEN) || !f.n || f.data[0] != P->id) return;
+  P->heardMs = millis();
   if (f.type == lnk::PIPE_PIECE) {
     lnk::PipeAt a;
     if (f.n <= sizeof a) return;

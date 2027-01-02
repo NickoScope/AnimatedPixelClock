@@ -208,7 +208,11 @@ struct Tls : Transport {
   bool fresh = false;                          // nothing has been written on this connection yet
   // How fast this road takes a question (road.h). Only Claude's requests are big enough to say.
   bool timed = false, bySense = false; uint32_t sentMs = 0, sentB = 0, heardMs = 0;
-  void went(float kbs) { if (timed && kbs <= 0) dbgLogf("[agent] the road by %s broke: %u B sent, %u ms\n", bySense ? "the Sense" : "its own Wi-Fi", (unsigned)sentB, (unsigned)(millis() - sentMs)); if (timed) road().note(bySense ? Road::SENSE : Road::OWN, kbs, millis()); timed = false; }
+  void went(float kbs) {
+#if defined(XIAO_LINK_ENABLED)
+    if (timed && kbs <= 0 && bySense) { char s[200]; pipeState(s, sizeof s); dbgLogf("[road] the pipe: %s\n", s); }
+#endif
+    if (timed && kbs <= 0) dbgLogf("[agent] the road by %s broke: %u B sent, %u ms\n", bySense ? "the Sense" : "its own Wi-Fi", (unsigned)sentB, (unsigned)(millis() - sentMs)); if (timed) road().note(bySense ? Road::SENSE : Road::OWN, kbs, millis()); timed = false; }
   void sent() {                                  // the request is out: the answer is being waited for
     if (!timed || heardMs) return;
     heardMs = millis() | 1;

@@ -17,6 +17,7 @@ int      pipeSend(const uint8_t *p, size_t n);            // taken so many; 0: n
 int      pipeRecv(uint8_t *p, size_t n);                  // given so many; 0: nothing yet; -1: over, and all was read
 void     pipeClose();                                    // by who opened it
 const char *pipeWhy();
+void     pipeState(char *out, size_t n);       // where the bytes stand, for the log: a road that broke half way
 void     pipeLoop();
 void     pipeTake(const lnk::Frame &f);
 uint32_t pipeCount();                                    // connections carried since the start
@@ -28,5 +29,6 @@ inline int      pipeSend(const uint8_t *, size_t) { return -1; }
 inline int      pipeRecv(uint8_t *, size_t) { return -1; }
 inline void     pipeClose() {}
 inline const char *pipeWhy() { return ""; }
+inline void pipeState(char *out, size_t n) { if (n) *out = 0; }
 inline uint32_t pipeCount() { return 0; }
 #endif
