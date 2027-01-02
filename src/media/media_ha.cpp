@@ -14,6 +14,7 @@
 #include <Preferences.h>
 #include <WiFi.h>
 #include <esp_heap_caps.h>
+#include <mutex>
 #include <string.h>
 #include <time.h>
 
@@ -66,7 +67,22 @@ class MediaJsonAllocator : public ArduinoJson::Allocator {
 
 static MediaJsonAllocator s_alloc;
 
+struct Found {                 // the last answer to a find
+  uint32_t id;
+  bool     have;
+  uint8_t  n;
+  char     err[kErrLen];
+  struct { char kind[10], name[64], uri[kFavIdLen]; } f[10];
+};
+
 struct Model {
+  Found      found;
+  MixView    mix;              // the playlist made last; n 0 = none
+  uint32_t   mixId;            // the question whose answer is a playlist
+  uint32_t   mixKeepId;        // the id it is kept under: its own, or of the kept one played again
+  bool       mixAgain, mixFresh;   // one of the kept was asked for; Home Assistant had lost it and made it anew
+  char       mixName[48];
+  char       mixWords[204];
   Sources    src;
   NowPlaying npLoc;            // the panel's own radio, and the lists the page sees
   Players    plAll;
@@ -135,6 +151,8 @@ bool isLocal() { return false; }
 const NowPlaying &now() { return isLocal() ? s_m->npLoc : s_m->np; }
 const Favs &favs() { return isLocal() ? s_m->fvLoc : s_m->fv; }
 const Sources &sources() { return s_m->src; }
+const NowPlaying &homeNow() { return s_m->np; }
+const Favs &homeFavs() { return s_m->fv; }
 #if defined(SOUND_ENABLED)
 const Players &players() { return s_m->plAll; }
 #else
@@ -173,8 +191,10 @@ bool stale() {
 
 // The player on screen gets the commands; before Home Assistant has named one,
 // the portal's choice.
+// The player a command is for. Right after a choice the state on the screen is still the one left: a turn of the knob then went
+// to it (2026-12-30). The choice once sent, the app follows the new one, and the command is its.
 static const char *target() {
-  if (isLocal()) return s_sel;
+  if (isLocal() || (s_sel[0] && !s_selToSend)) return s_sel;
   if (s_m && s_m->np.have && s_m->np.player[0]) return s_m->np.player;
   return s_sel;
 }
@@ -204,6 +224,32 @@ static void onMessage(const char *topic, const uint8_t *payload, uint16_t len) {
   // Ours, echoed back: the subscription is the whole media/+ level.
   if (!strcmp(leaf, "cmd") || !strcmp(leaf, "select") || !strcmp(leaf, "ask")) return;
   if (!strcmp(leaf, "song")) { songPart(payload, len); return; }
+  if (!strcmp(leaf, "found")) {
+    JsonDocument doc(&s_alloc);
+    if (deserializeJson(doc, (const char *)payload, len) || (doc["v"] | 0) != 1) return;
+    Found &o = s_m->found;
+    if ((doc["id"] | (uint32_t)0) != o.id || o.have) return;         // an answer to a question that is not waited for
+    o.n = 0;
+    copyUtf8(o.err, sizeof(o.err), doc["err"] | "");
+    for (JsonObjectConst x : doc["list"].as<JsonArrayConst>()) {
+      const char *u = x["u"] | "";
+      if (o.n >= 10 || !validFavId(u)) continue;
+      copyUtf8(o.f[o.n].kind, sizeof(o.f[0].kind), x["t"] | "");
+      copyUtf8(o.f[o.n].name, sizeof(o.f[0].name), x["n"] | u);
+      copyUtf8(o.f[o.n++].uri, sizeof(o.f[0].uri), u);
+    }
+    o.have = true;
+    if (o.id == s_m->mixId && o.n) {                  // a playlist was made and started: the page shows it
+      MixView &m = s_m->mix;
+      copyUtf8(m.name, sizeof(m.name), s_m->mixName);
+      m.n = o.n; m.total = doc["n"] | (int)o.n;
+      for (uint8_t i = 0; i < o.n; i++) copyUtf8(m.t[i], sizeof(m.t[0]), o.f[i].name);
+      setLook(LOOK_LIST);
+      s_m->mixFresh = doc["fresh"] | false;
+      if (!s_m->mixAgain || s_m->mixFresh) mixKeep(s_m->mixKeepId, m.name, s_m->mixWords, m);   // the same one again: nothing new to write
+    }
+    return;
+  }
   if (!strcmp(leaf, "ha")) {
     if (!len) { s_bridgeHave = false; return; }   // a cleared retained topic
     if (len == 6 && !memcmp(payload, "online", 6))       { s_bridgeHave = true; s_bridgeOnline = true; }
@@ -277,6 +323,8 @@ static void localTick(bool atOnce) {
     s_tuneAtMs = 0;
     String why;
     const bool ok = soundTune(s_station, why);
+    char started[kNameLen];
+    if (ok && soundStation(s_station, started, sizeof(started))) tasteStarted(started, "station", "station", kLocalId);
     localNote("tune", ok);
     copyUtf8(s_m->npLoc.err, sizeof(s_m->npLoc.err), ok ? "" : "NO START");
     soundRadio(&r);
@@ -345,6 +393,20 @@ static bool localCmd(const char *cmd) {
   return true;
 }
 
+// The remote's play / stop, by the owner's word of 2027-01-01: it stops the player through which the panel itself
+// sounds, whatever is chosen on the MEDIA page (it had gone to a speaker in another room while the panel's radio
+// played on). What it stopped it starts again; only a panel that was silent sends the press to the chosen player.
+static uint8_t s_own = 0;                              // what the press stopped: 1 a station, 2 a track held
+bool panelToggle() {
+  SoundRadio r;
+  soundRadio(&r);
+  if (r.on && !r.paused) { s_own = 1; return localCmd("toggle"); }          // a station: the stream is let go
+  if (soundMusic()) { soundPause(true); s_own = 2; return true; }            // a file, a song, a stream of Music Assistant: held
+  if (s_own == 2) { s_own = 0; soundPause(false); return true; }
+  if (s_own == 1) { s_own = 0; return localCmd("toggle"); }                  // the station it stopped, again
+  return sendSimple("toggle");
+}
+
 static bool localFav(const char *id) {
   if (strncmp(id, "station:", 8)) return false;
   s_station = atoi(id + 8);
@@ -356,6 +418,7 @@ const char *localStation() { return s_localId; }
 #else
 static void localTick(bool) {}
 static bool localCmd(const char *) { return false; }
+bool panelToggle() { return sendSimple("toggle"); }
 static bool localFav(const char *) { return false; }
 const char *localStation() { return ""; }
 #endif
@@ -467,30 +530,58 @@ const char *ownPlayer() {
   return "";
 }
 
+// Where Music Assistant's music goes: the Music Assistant player the owner chose in PLAYER; with the radio on, or another kind
+// of player there, the panel's own: what is chosen at the panel is heard at the panel (it went to the player of another room,
+// 2026-12-30). The choice is sent first, by the same road: the app refuses a command for a player it does not follow.
+static bool maPlayer(char to[kPlayerIdLen]) {
+  const NowPlaying &h = s_m->np;
+  const bool there = !isLocal() && h.have && (!strcmp(h.src, "MA") || !strcmp(h.src, "YA")) && h.st != ST_UNAVAILABLE;   // a speaker of Alice: Music Assistant plays into it too
+  copyUtf8(to, kPlayerIdLen, there ? h.player : ownPlayer());
+  if (!to[0]) return false;
+  if (isLocal()) localCmd("pause");
+  if (there) return true;
+  setSelected(to);
+  char b[128];
+  snprintf(b, sizeof(b), "{\"v\":1,\"cmd\":\"select\",\"player\":\"%s\"}", to);
+  return mqttBusPublish(s_tCmd, b, false);
+}
+
 bool sendSource(const char *id) {
   if (!s_m) return false;
   if (!strncmp(id, "station:", 8)) { useLocal(); return localFav(id); }
-  // On the Music Assistant player the owner chose in PLAYER; with the radio on, or another kind of player there, on the
-  // panel's own: what is chosen at the panel is heard at the panel (it went to the player of another room, 2026-12-30).
-  const NowPlaying &h = s_m->np;
-  const bool there = !isLocal() && h.have && !strcmp(h.src, "MA") && h.st != ST_UNAVAILABLE;
-  char to[kPlayerIdLen];
-  copyUtf8(to, sizeof(to), there ? h.player : ownPlayer());
-  if (!to[0]) return false;
-  if (isLocal()) localCmd("pause");
-  char b[224];
-  if (!there) {                                    // the choice first, by the same road: the app refuses a command for a player it does not follow
-    setSelected(to);
-    const int n = snprintf(b, sizeof(b), "{\"v\":1,\"cmd\":\"select\",\"player\":\"%s\"}", to);
-    if (!mqttBusPublish(s_tCmd, b, false) || n <= 0) return false;
-  }
-  return publishCmd(b, cmdFav(b, sizeof(b), to, id), "play_fav");
+  char to[kPlayerIdLen], b[224];
+  if (!maPlayer(to) || !publishCmd(b, cmdFav(b, sizeof(b), to, id), "play_fav")) return false;
+  for (uint8_t i = 0; i < s_m->src.n; i++) if (!strcmp(s_m->src.s[i].id, id)) tasteStarted(s_m->src.s[i].name, id, "radio", to);
+  return true;
 }
+
+bool sendUri(const char *uri, const char *kind, const char *name) {
+  char to[kPlayerIdLen], b[288];
+  for (const char *k = kind; *k; k++) if (*k < 'a' || *k > 'z') return false;      // it goes into the command as it is
+  if (!s_m || !*kind || !validFavId(uri) || !maPlayer(to)) return false;
+  const int n = snprintf(b, sizeof(b), "{\"v\":1,\"cmd\":\"play_uri\",\"player\":\"%s\",\"id\":\"%s\",\"type\":\"%s\"}", to, uri, kind);
+  if (n <= 0 || n >= (int)sizeof(b) || !publishCmd(b, n, "play_uri")) return false;
+  tasteStarted(name, uri, kind, to);
+  return true;
+}
+
+bool sendStation(const char *name) {
+  if (!s_m) return false;
+  for (uint8_t i = 0; i < s_m->fvLoc.n; i++)
+    if (!strcmp(s_m->fvLoc.f[i].name, name)) return sendSource(s_m->fvLoc.f[i].id);
+  return false;
+}
+
+static std::mutex s_luaLock;       // the copies a Lua screen reads from its own task, and what it asks for
+static LuaNow    *s_luaNow = nullptr;   // beside the model, in the outer memory: 404 bytes of the inner one were its (2.41.0)
+static char       s_luaCmd[8] = "", s_luaPlay[kFavIdLen] = "";
+static int        s_luaVol = -1;
 
 static void sourcesTick() {
   static uint32_t last = 0;
   if (!s_m || millis() - last < 300) return;
   last = millis();
+  std::lock_guard<std::mutex> g(s_luaLock);
   Sources &o = s_m->src;
   o.n = 0;
   auto add = [&o](const Favs &f, bool local) {
@@ -502,7 +593,59 @@ static void sourcesTick() {
   };
   if (hasLocal()) add(s_m->fvLoc, true);
   const NowPlaying &h = s_m->np;
-  if (bridgeReach() && s_bridgeOnline && (ownPlayer()[0] || (h.have && !strcmp(h.src, "MA") && h.st != ST_UNAVAILABLE))) add(s_m->fv, false);
+  if (bridgeReach() && s_bridgeOnline && (ownPlayer()[0] || (h.have && (!strcmp(h.src, "MA") || !strcmp(h.src, "YA")) && h.st != ST_UNAVAILABLE))) add(s_m->fv, false);
+}
+
+// For a Lua screen: a copy of what plays five times a second, and its commands carried out here, on the loop task.
+static void luaTick() {
+  static uint32_t last = 0;
+  if (!s_m || millis() - last < 200) return;
+  last = millis();
+  char cmd[8], play[kFavIdLen];
+  int vol;
+  {
+    std::lock_guard<std::mutex> g(s_luaLock);
+    const NowPlaying &n = now();
+    if (!s_luaNow) return;
+    LuaNow &o = *s_luaNow;
+    o.have = n.have && n.player[0]; o.st = n.st; o.kind = n.kind; o.look = look(); o.vol = volumeShown();
+    o.length = (float)n.dur; o.at = o.have ? songMs() / 1000.f : 0;
+    o.lines = songLines(); o.rough = songRough(); o.art = songArt() != nullptr;
+    o.line = 0;
+    const int32_t t = songMs();
+    while (o.line < o.lines && songLineMs(o.line) <= t) o.line++;
+    copyUtf8(o.name, sizeof(o.name), isLocal() ? "RADIO" : n.name); copyUtf8(o.src, sizeof(o.src), n.src);
+    copyUtf8(o.title, sizeof(o.title), n.title); copyUtf8(o.artist, sizeof(o.artist), n.artist); copyUtf8(o.album, sizeof(o.album), n.album);
+    memcpy(cmd, s_luaCmd, sizeof(cmd)); memcpy(play, s_luaPlay, sizeof(play)); vol = s_luaVol;
+    s_luaCmd[0] = s_luaPlay[0] = 0; s_luaVol = -1;
+  }
+  if (cmd[0]) sendSimple(cmd);
+  if (vol >= 0) setVolume(vol);
+  if (play[0]) sendSource(play);
+}
+void luaNow(LuaNow *out) { songWanted(); std::lock_guard<std::mutex> g(s_luaLock); if (s_luaNow) *out = *s_luaNow; else memset((void *)out, 0, sizeof(*out)); }
+bool luaLine(int i, char *text, size_t cap, float *at) {
+  int32_t ms = 0;
+  if (!songLineCopy(i - 1, text, cap, &ms)) return false;
+  *at = ms / 1000.f;
+  return true;
+}
+bool luaArt(uint16_t *px) { return songArtCopy(px); }
+int luaSources() { std::lock_guard<std::mutex> g(s_luaLock); return s_m ? s_m->src.n : 0; }
+bool luaSource(int i, char *name, size_t cap, bool *local) {
+  std::lock_guard<std::mutex> g(s_luaLock);
+  if (!s_m || i < 1 || i > s_m->src.n) return false;
+  copyUtf8(name, cap, s_m->src.s[i - 1].name);
+  *local = s_m->src.s[i - 1].local;
+  return true;
+}
+bool luaCmd(const char *what) { std::lock_guard<std::mutex> g(s_luaLock); strlcpy(s_luaCmd, what, sizeof(s_luaCmd)); return s_m != nullptr; }
+bool luaVolume(int v) { std::lock_guard<std::mutex> g(s_luaLock); s_luaVol = v; return s_m != nullptr; }
+bool luaPlay(int i) {
+  std::lock_guard<std::mutex> g(s_luaLock);
+  if (!s_m || i < 1 || i > s_m->src.n) return false;
+  copyUtf8(s_luaPlay, sizeof(s_luaPlay), s_m->src.s[i - 1].id);
+  return true;
 }
 
 bool sendVolStep(int step) {
@@ -532,6 +675,7 @@ void nudgeVolume(int delta) {
 
 int volumeShown() {
   if (s_volTarget >= 0) return s_volTarget;
+  if (!isLocal() && s_m && s_m->np.have && strcmp(s_m->np.player, s_sel)) return -1;   // the one left: its loudness is not the chosen one's, steps until that is known
   return (s_m && now().have) ? now().vol : -1;
 }
 
@@ -572,6 +716,7 @@ void mediaBegin() {
   using namespace media;
   s_m = static_cast<Model *>(heap_caps_calloc(1, sizeof(Model), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
   if (!s_m) s_m = static_cast<Model *>(heap_caps_calloc(1, sizeof(Model), MALLOC_CAP_8BIT));
+  if (!s_luaNow) s_luaNow = static_cast<LuaNow *>(heap_caps_calloc(1, sizeof(LuaNow), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
   if (!s_m) Serial.printf("[media] no memory for the model (%u B): the page says so\n", (unsigned)sizeof(Model));
   loadSelection();
   ensureTopics();
@@ -586,6 +731,8 @@ void mediaLoop() {
   localTick(false);
   sourcesTick();
   songTick();
+  tasteTick();
+  luaTick();
   pageTick();
 }
 
@@ -607,8 +754,17 @@ void mediaStatusJson(JsonObject out) {
   out["synced"]     = synced;
   out["volPending"] = s_volTarget;
   out["look"] = kLookNames[look()];
+  out["taste"] = tasteCount();
+  mixWeb(out["mixes"].to<JsonArray>());
+  if (s_m) {
+    const Found &fd = s_m->found;
+    JsonObject jf = out["found"].to<JsonObject>();
+    jf["id"] = fd.id; jf["have"] = fd.have; jf["err"] = (const char *)fd.err;
+    JsonArray l = jf["list"].to<JsonArray>();
+    for (uint8_t i = 0; fd.have && i < fd.n; i++) { JsonObject x = l.add<JsonObject>(); x["t"] = (const char *)fd.f[i].kind; x["n"] = (const char *)fd.f[i].name; }
+  }
   JsonObject sg = out["song"].to<JsonObject>();
-  sg["state"] = songState(); sg["art"] = songArt() != nullptr; sg["lines"] = songLines(); sg["rough"] = songRough();
+  sg["state"] = songState(); sg["art"] = songArt() != nullptr; sg["lines"] = songLines(); sg["rough"] = songRough(); sg["screenAgoMs"] = songWantedAgoMs();
   out["refused"]    = s_refused;
   out["lastRefusal"] = (const char *)s_refusal;
   out["jsonPeak"]   = (uint32_t)s_jsonPeak;
@@ -673,7 +829,7 @@ void mediaStatusJson(JsonObject out) {
 
 int mediaWebPost(JsonObjectConst in, const char **why) {
   using namespace media;
-  static const char *const kKeys[] = {"select", "cmd", "vol", "vol_step", "mute", "play_fav", "look"};
+  static const char *const kKeys[] = {"select", "cmd", "vol", "vol_step", "mute", "play_fav", "look", "find", "start", "mix", "name", "again"};
   int present = 0;
   for (JsonPairConst kv : in) {
     bool known = false;
@@ -681,7 +837,8 @@ int mediaWebPost(JsonObjectConst in, const char **why) {
     if (!known) { *why = "unknown key: send one of select, cmd, vol, vol_step, mute, play_fav"; return 400; }
     present++;
   }
-  if (present != 1) { *why = "send exactly one of select, cmd, vol, vol_step, mute, play_fav, look"; return 400; }
+  if (!in["name"].isNull() && !in["mix"].isNull()) present--;          // the two go together
+  if (present != 1) { *why = "send exactly one of select, cmd, vol, vol_step, mute, play_fav, look, find, start, mix (with name), again"; return 400; }
   if (!s_m) { *why = "the media player has no memory on this panel"; return 503; }
 
   JsonVariantConst v = in["select"];
@@ -696,10 +853,34 @@ int mediaWebPost(JsonObjectConst in, const char **why) {
     return 200;
   }
 
+  if (!(v = in["find"]).isNull()) {                 // the catalogue of Music Assistant: the answer comes to GET, in "found"
+    String said;
+    static String why2;
+    if (!v.is<const char *>() || !mediaFindAsk(v.as<const char *>(), "radio playlist", said)) { why2 = said.length() ? said : String("find: the words to look for"); *why = why2.c_str(); return 409; }
+    return 200;
+  }
+  if (!(v = in["mix"]).isNull()) {                  // a playlist made on the spot; "name" beside it is what it is called
+    String said;
+    static String why2;
+    if (!v.is<const char *>() || !mediaMixAsk(v.as<const char *>(), in["name"] | "", said)) { why2 = said.length() ? said : String("mix: track searches parted by ;"); *why = why2.c_str(); return 409; }
+    return 200;
+  }
+  if (!(v = in["again"]).isNull()) {                // one of the playlists kept, by its number
+    String said;
+    static String why2;
+    if (!v.is<long>() || !mediaMixAgain((int)v.as<long>(), "", said)) { why2 = said.length() ? said : String("again: the number of a kept playlist"); *why = why2.c_str(); return 409; }
+    return 200;
+  }
+  if (!(v = in["start"]).isNull()) {
+    String said;
+    static String why2;
+    if (!mediaAgent("start", "", v.is<long>() ? (int)v.as<long>() : 0, said)) { why2 = said; *why = why2.c_str(); return 409; }
+    return 200;
+  }
   if (!(v = in["look"]).isNull()) {
     for (uint8_t i = 0; i < LOOK_COUNT; i++)
       if (v.is<const char *>() && !strcmp(v.as<const char *>(), kLookNames[i])) { setLook(i); return 200; }
-    *why = "look must be player, cover, record, tape or words"; return 400;
+    *why = "look must be player, cover, record, tape, words or list"; return 400;
   }
 
   // Everything else is a command: it has to be able to go now.
@@ -741,6 +922,188 @@ int mediaWebPost(JsonObjectConst in, const char **why) {
   if (!listed) { *why = "not one of the favourites Home Assistant sent"; return 409; }
   if (!sendFav(id)) { *why = "not sent"; return 503; }
   return 200;
+}
+
+// ── the agent ───────────────────────────────────────────────────────────────
+static bool has(const char *text, const char *part) {      // a part of a name; Latin letters in any case
+  if (!*part) return false;
+  if (strstr(text, part)) return true;
+  const size_t n = strlen(part);
+  for (const char *p = text; *p; p++) if (!strncasecmp(p, part, n)) return true;
+  return false;
+}
+
+uint32_t mediaFindAsk(const char *words, const char *kinds, String &said) {
+  using namespace media;
+  if (!s_m || !bridgeReach() || !s_bridgeOnline) { said = "Home Assistant не на связи: каталог Music Assistant недоступен"; return 0; }
+  if (!*words || strlen(words) > 120) { said = "query: слова поиска, до 120 знаков"; return 0; }
+  JsonDocument d(&s_alloc);
+  static uint32_t last = 0;
+  const uint32_t id = last = (last + 1) | (millis() << 8) | 1;
+  d["v"] = 1; d["cmd"] = "find"; d["id"] = id; d["q"] = words;
+  JsonArray t = d["types"].to<JsonArray>();
+  for (const char *k : {"radio", "playlist", "album", "artist", "track"}) if (strstr(kinds, k)) t.add(k);
+  char body[320];
+  const size_t n = serializeJson(d, body, sizeof(body));
+  s_m->found.id = id; s_m->found.have = false; s_m->found.n = 0;
+  tasteAsked(words);
+  if (!n || n >= sizeof(body) - 1 || !mqttBusPublish(s_tCmd, body, false)) { said = "вопрос не отправлен"; return 0; }
+  return id;
+}
+
+static uint32_t mixSend(const char *words, const char *name, uint32_t again, String &said) {
+  using namespace media;
+  if (!s_m || !bridgeReach() || !s_bridgeOnline) { said = "Home Assistant не на связи: каталог Music Assistant недоступен"; return 0; }
+  if (!*words || strlen(words) > 200) { said = "query: несколько поисков треков через точку с запятой, до 200 знаков"; return 0; }
+  char to[kPlayerIdLen];
+  if (!maPlayer(to)) { said = "плеера Music Assistant на связи нет"; return 0; }
+  JsonDocument d(&s_alloc);
+  static uint32_t last = 0;
+  uint32_t id = last = (last + 1) | (millis() << 8) | 1;
+  const time_t now = time(nullptr);
+  if (!again && now > 1700000000) id = last = (uint32_t)now | 1;       // kept for long: the time names it, a count from the start would come again
+  char nm[48];
+  copyUtf8(nm, sizeof(nm), *name ? name : words);
+  d["v"] = 1; d["cmd"] = "mix"; d["id"] = id; d["q"] = words; d["name"] = (const char *)nm;
+  if (again) d["again"] = again;
+  char body[420];
+  const size_t n = serializeJson(d, body, sizeof(body));
+  s_m->found.id = id; s_m->found.have = false; s_m->found.n = 0;
+  s_m->mixId = id; s_m->mixKeepId = again ? again : id;
+  s_m->mixAgain = again != 0; s_m->mixFresh = false;
+  copyUtf8(s_m->mixName, sizeof(s_m->mixName), nm);
+  copyUtf8(s_m->mixWords, sizeof(s_m->mixWords), words);
+  if (!again) tasteAsked(words);
+  if (!n || n >= sizeof(body) - 1 || !mqttBusPublish(s_tCmd, body, false)) { said = "вопрос не отправлен"; return 0; }
+  return id;
+}
+
+uint32_t mediaMixAsk(const char *words, const char *name, String &said) { return mixSend(words, name, 0, said); }
+
+uint32_t mediaMixAgain(int n, const char *part, String &said) {
+  uint32_t kept = 0;
+  char name[48], words[204];
+  if (!media::mixKept(n, part, &kept, name, words)) { said = "такого плейлиста среди сохранённых нет: список даёт media, what mixes; новый: what mix с query"; return 0; }
+  return mixSend(words, name, kept, said);
+}
+const media::MixView *media::mixView() { return s_m && s_m->mix.n ? &s_m->mix : nullptr; }
+
+bool mediaFindGot(uint32_t id, String &said, bool &ok) {
+  using namespace media;
+  if (!s_m) return false;
+  const Found &f = s_m->found;
+  if (f.id != id || !f.have) return false;
+  ok = f.n > 0;
+  if (f.err[0]) said = String("Music Assistant не ответил на поиск (") + f.err + ")";
+  else if (!f.n) said = "ничего не найдено: другие слова, лучше по-английски, или другой вид (name: radio, playlist, album, artist, track)";
+  else if (id == s_m->mixId) {
+    said = String("Плейлист «") + s_m->mix.name + (!s_m->mixAgain ? "» составлен, сохранён и включён через Music Assistant: "
+           : s_m->mixFresh ? "» составлен заново по тем же поискам (прежний состав в Home Assistant не сохранился) и включён: " : "» включён снова, состав тот же: ") + s_m->mix.total + " треков. Первые:";
+    for (uint8_t i = 0; i < f.n && i < 6; i++) said += String(" ") + (i + 1) + ". " + f.f[i].name + ";";
+    said += " экран MEDIA показывает его списком (вид list); открой экран: panel show, name MEDIA. Заиграет сам за несколько секунд, на колонке Алисы до полуминуты: next и play не нужны";
+  }
+  else {
+    said = "Найдено:";
+    for (uint8_t i = 0; i < f.n; i++) said += String(" ") + (i + 1) + ". [" + f.f[i].kind + "] " + f.f[i].name + ";";
+    said += " включить: media, what start, value номер";
+  }
+  return true;
+}
+
+bool mediaAgent(const char *what, const char *name, int value, String &said) {
+  using namespace media;
+  static const char *const kLooksRu[LOOK_COUNT] = {"обычный", "обложка", "пластинка", "кассета", "слова", "плейлист"};
+  static const char *const kStRu[ST_COUNT] = {"нет на связи", "выключен", "молчит", "пауза", "играет"};
+  if (!s_m) { said = "плееру не хватило памяти"; return false; }
+  localTick(true);
+  const Players &pl = players();
+  const Sources &sr = sources();
+  if (!*what) {
+    const NowPlaying &n = now();
+    said = "На экране MEDIA: ";
+    if (!n.have || !n.player[0]) said += "плеер не выбран";
+    else {
+      said += String(isLocal() ? "радио панели" : n.name) + ", " + kStRu[n.st < ST_COUNT ? n.st : 0];
+      if (n.title[0]) said += String(": ") + (n.artist[0] ? String(n.artist) + " - " : String()) + n.title;
+      if (n.vol >= 0) said += String(", громкость ") + n.vol;
+      if (n.err[0]) said += String(", последняя команда не выполнена (") + n.err + ")";
+    }
+    said += String(". Вид: ") + kLookNames[look()] + " (" + kLooksRu[look()] + "); слова песни " + (songLines() ? "есть" : "не найдены") + ", обложка " + (songArt() ? "есть" : "нет");
+    said += ". Плееры:";
+    for (uint8_t i = 0; i < pl.n; i++) if (pl.p[i].st != ST_UNAVAILABLE) said += String(i ? ", " : " ") + (localId(pl.p[i].id) ? "радио панели" : pl.p[i].name) + " (" + kStRu[pl.p[i].st] + ")";
+    if (mixCount()) said += String(". Сохранённых плейлистов: ") + mixCount() + " (what mixes)";
+    said += ". Источники:";
+    for (uint8_t i = 0; i < sr.n; i++) said += String(i ? ", " : " ") + sr.s[i].name + (sr.s[i].local ? "" : " [MA]");
+    if (!bridgeReach() || !s_bridgeOnline) said += ". Home Assistant не на связи: работает только радио панели";
+    return true;
+  }
+  if (!strcmp(what, "mixes")) {
+    if (!strcmp(name, "clear")) { mixClear(); said = "сохранённые плейлисты забыты"; return true; }
+    return mixList(said);
+  }
+  if (!strcmp(what, "taste")) {
+    if (!strcmp(name, "clear")) { tasteClear(); said = "журнал музыки очищен"; return true; }
+    return tasteSummary(said);
+  }
+  if (!strcmp(what, "auto")) {                       // "put some music on", and nothing more said
+    char nm[64], id[kFavIdLen], kind[10];
+    if (!tastePick(nm, id, kind)) {
+      String all;
+      tasteSummary(all);
+      said = String("Для этого времени привычной музыки ещё нет: подбери сам по времени суток (find, start). ") + all;
+      return false;
+    }
+    const bool ok = !strcmp(kind, "station") ? sendStation(nm) : sendUri(id, kind, nm);
+    said = ok ? String("включаю привычное для этого времени: ") + nm : String("привычное для этого времени: ") + nm + ", но включить не вышло; найди его через find";
+    return ok;
+  }
+  if (!strcmp(what, "look")) {
+    for (uint8_t i = 0; i < LOOK_COUNT; i++)
+      if (!strcmp(name, kLookNames[i]) || !strcmp(name, kLooksRu[i])) { setLook(i); said = String("вид: ") + kLooksRu[i]; return true; }
+    said = "вид: player, cover, record, tape или words";
+    return false;
+  }
+  if (!strcmp(what, "player")) {
+    if (has("radio радио панель", name) && hasLocal() && strlen(name) > 3) { useLocal(); said = "выбрано радио панели"; return true; }
+    for (uint8_t i = 0; i < pl.n; i++)
+      if (!localId(pl.p[i].id) && pl.p[i].st != ST_UNAVAILABLE && has(pl.p[i].name, name)) { setSelected(pl.p[i].id); said = String("выбран плеер ") + pl.p[i].name; return true; }
+    said = "такого плеера на связи нет; список даёт media без what";
+    return false;
+  }
+  if (!strcmp(what, "source")) {
+    for (uint8_t i = 0; i < sr.n; i++)
+      if (has(sr.s[i].name, name)) {
+        const String title = sr.s[i].name;                 // the list is made anew by the call below
+        const bool ok = sendSource(sr.s[i].id);
+        said = ok ? String("включаю ") + title + (isLocal() ? " на радио панели" : " через Music Assistant") : String("не отправлено: Home Assistant не на связи");
+        return ok;
+      }
+    said = "такого источника нет; список даёт media без what";
+    return false;
+  }
+  if (!strcmp(what, "start")) {
+    const Found &f = s_m->found;
+    if (!f.have || value < 1 || value > f.n) { said = "value: номер из последнего find"; return false; }
+    const bool ok = sendUri(f.f[value - 1].uri, f.f[value - 1].kind, f.f[value - 1].name);
+    said = ok ? String("включаю ") + f.f[value - 1].name + " через Music Assistant; заиграло ли, скажет media без what через несколько секунд" : String("не отправлено: плеера Music Assistant на связи нет");
+    return ok;
+  }
+  if (!now().have || !now().player[0]) { said = "плеер не выбран: media, what player, name"; return false; }
+  if (!strcmp(what, "volume")) {
+    if (value < 0 || value > 100) { said = "value: громкость 0-100"; return false; }
+    setVolume(value);
+    said = String("громкость ") + value;
+    return true;
+  }
+  static const char *const kCmds[] = {"toggle", "play", "pause", "next", "prev"};
+  for (const char *k : kCmds)
+    if (!strcmp(what, k)) {
+      const bool ok = sendSimple(k);
+      said = ok ? String(k) + ": отправлено плееру " + (isLocal() ? "радио панели" : now().name) : "не отправлено: нет связи с Home Assistant";
+      return ok;
+    }
+  said = "what: auto, taste, mix, mixes, find, start, player, source, look, toggle, play, pause, next, prev, volume; без what: что играет и списки";
+  return false;
 }
 
 #endif  // MEDIAPLAYER_ENABLED

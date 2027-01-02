@@ -67,6 +67,27 @@ Verified with the real v2.7.3 image, unmodified (2026-09-29):
 - **Какой экран сейчас**: страница раз в 1,5 с (и сразу после поворота или нажатия на странице) спрашивает `GET <портал>/api/panel`; у этого ответа есть `Access-Control-Allow-Origin: *`. Для заставки ещё `/api/clips`, для Lua-страницы — `/api/lua` (какой файл у эффекта). Всё только GET.
 - **Где портал**: из строки консоли `IP Address:`, иначе `127.0.0.1:8080`. Если двойник запущен с другим `--http` или страница открыта после загрузки: `panel.html?portal=18131` (порт на этом же хосте) или `?portal=192.168.4.21`. Сам портал открывайте по `127.0.0.1` или IP, не по `localhost`: с выпуска 2.7.9 экспорт, значения портала и рынок отвечают 403 на имя хоста, которое не IPv4 и не `.local`.
 
+## Модуль Sense и лента
+
+Движок с ключом `--sense` (`twin.py run --sense`; приложение включает его само) ставит на разъём панели модуль Sense, которого нет. Прошивка находит его на проводе (UART1, IO45/IO46) как настоящий: «XIAO on the wire», четыре части.
+
+- **Воздух (BME688):** температура, влажность, качество воздуха и давление задаются ползунками карточки «Модуль Sense»; прошивка получает их раз в 3 с.
+- **Ручка:** с модулем на проводе прошивка не читает ручку на разъёме, поэтому ручка страницы идёт через модуль: поворот, нажатие, удержание дольше секунды.
+- **Лента:** светится под панелью. Кадры считает код самой прошивки (`src/link/lights.h`, `light_code.h`), 50 раз в секунду, поэтому эффекты, программы света агента и свет «вслед за экраном» выглядят как на настоящей ленте. Под лентой строка: сколько светодиодов, что показывает, ток.
+- **Чего нет:** камеры, микрофона, радио и собственной прошивки модуля (обновление ему не предлагается).
+- **Без модуля:** `defaults write com.nickoscope.TWIN-NickoScopeMatrix-64x128 sense -bool NO` — разъём пуст, ручка снова на нём.
+- **Заголовки прошивки** лежат в движке копией (`sense/fw/`): после правки `link_proto.h`, `lights.h` или `light_code.h` скопируйте их туда и пересоберите движок. Настольный тест модуля: `sense/vsense_test.cpp` (команда в первой строке).
+
+## SD-карта
+
+Движок с ключом `--sd ФАЙЛ` (`twin.py run --sd`; приложение включает его само) вставляет в слот платы SD-карту. Её память — файл-образ: у приложения `sdcard.img` рядом с `flash.bin` в `~/Library/Application Support/TWIN-NickoScopeMatrix-64x128/`, у `twin.py` — `~/twin/state/sdcard.img`.
+
+- **Новая карта:** если файла нет, движок создаёт 2 ГБ с FAT32 (`--sd-mb N` — другой размер, от 64 до 32768 МБ). Файл разрежённый: на диске занимает столько, сколько на карту записано.
+- **Что с ней работает:** всё, что у панели живёт на карте: журнал, альбом, музыка, записи, память агента, страница «SD-карта» портала (`/sd`).
+- **Файлы с Мака:** при закрытом приложении образ открывается как диск: `hdiutil attach -imagekey diskimage-class=CRawDiskImage sdcard.img`; перед запуском приложения диск извлеките.
+- **Без карты:** `defaults write com.nickoscope.TWIN-NickoScopeMatrix-64x128 sdcard -bool NO`.
+- **Чего модель не делает:** скорость карты не изображается (обмен мгновенный), карта не вынимается на ходу.
+
 ## Приложение для Мака
 
 `tools/twin/app/` — приложение «TWIN — панель» (`TWIN Panel.app`): окно со страницей панели и кнопками «Портал», «Прошивальщик», «Перезапустить».
@@ -512,7 +533,7 @@ The twin stands on other people's work. Thank you all.
   It boots the real ESP32-S3 ROM and runs Espressif's own Wi-Fi blob, which is what made a true twin possible.
   Our additions are the fork https://github.com/NickoScope/TWIN-NickoScopeMatrix-64x128 (NICKOSCOPE.md lists them).
 - **AnimatedPixelClock**, the firmware the twin runs: [Keralots](https://github.com/Keralots/AnimatedPixelClock), MIT;
-  the fork [NickoScope/AnimatedPixelClock](https://github.com/NickoScope/AnimatedPixelClock).
+  the project [NickoScope/NickoScope-Matrix](https://github.com/NickoScope/NickoScope-Matrix).
 - **ESP32-HUB75-MatrixPanel-DMA** by [mrcodetastic](https://github.com/mrcodetastic/ESP32-HUB75-MatrixPanel-DMA):
   the panel driver whose output the twin's HUB75 decoder reads back into light.
 - **Espressif**: the ESP32-S3 mask ROM ([esp-rom-elfs](https://github.com/espressif/esp-rom-elfs), Apache-2.0),

@@ -34,7 +34,7 @@ without the module).
 
 | | |
 |---|---|
-| `ir_map.h` | the ten buttons, the function list and the approved default layout, the learned map, and the state machine: frames in, detents, a button level or an action out. No Arduino, tested on the host |
+| `ir_map.h` | the fifteen buttons, the function list and the approved default layout, the learned map, and the state machine: frames in, detents, a button level or an action out. No Arduino, tested on the host |
 | `ir_actions.cpp` | what a button does when it is not the knob: each action calls what the matching HTTP route calls |
 | `ir_console.h` | the serial grammar: one line in, one command out. Tested on the host |
 | `ir.cpp` | the receiver, NVS, the serial console, `/api/info`, the portal's handlers |
@@ -126,7 +126,7 @@ a decoded frame does, so the seam, the encoder's state machine and every page
 are exercised. On the serial port at 115200:
 
 ```
-ir                         what the module knows: pin, receiver, the ten buttons
+ir                         what the module knows: pin, receiver, the fifteen buttons
 ir help                    the commands and every function's name
 ir cw 3                    three detents clockwise - the display should browse
 ir ccw                     one back
@@ -153,23 +153,41 @@ Learn button, the learned code, a drop-down of functions and Test:
 
 ## The buttons and what they can do
 
-Owner's list and default layout, approved 2026-09-23:
+The rows are the keys of the owner's remote (his photograph, 2026-12-31),
+named as the remote draws them and shown top to bottom, and a sixteenth with
+no code of its own: OK held for a second. The defaults of the first ten are
+his list of 2026-09-23, the rest are ours. A row's number is its place in
+the code (`ir press 3`), the portal shows the name.
 
-| Button | Default | | Function | Held |
-|---|---|---|---|---|
-| 1 | Back (turn left) | | `ccw`, `cw` - the knob's turn | once per press |
-| 2 | Forward (turn right) | | `ok` - the knob's press | held while frames arrive |
-| 3 | OK | | `long` - a long press | once per press |
-| 4 | Long press | | `power` - screen on/off | once |
-| 5 | Screen on/off | | `bright_up`, `bright_down` - 10 %, never below 1 %; kept across a reboot | once per press |
-| 6 | Brightness +10 % | | `home` - the clock page | once |
-| 7 | Brightness -10 % | | `next_style` - the next clock style | repeats |
-| 8 | Home: the clock | | `carousel` - on/off | once |
-| 9 | Carousel on/off | | `ambient` - the screensaver on/off | once |
-| 10 | Play/pause | | `page` - a chosen page (by number, as /api/panel lists them) | once |
-| | | | `media_toggle`, `media_next`, `media_prev` - through Home Assistant | once |
-| | | | `vol_up`, `vol_down` - the media page knob's step | repeats |
-| | | | `dismiss` - clear the notification; `none` | once |
+| Row | Key | Default | | Function | Held |
+|---|---|---|---|---|---|
+| 1 | Left | Back (turn left) | | `ccw`, `cw` - the knob's turn | once per press |
+| 2 | Right | Forward (turn right) | | `ok` - the knob's press | held while frames arrive |
+| 3 | OK | OK | | `long` - a long press | once per press |
+| 4 | Back | Long press | | `power` - screen on/off | once |
+| 5 | Power | Screen on/off | | `bright_up`, `bright_down` - 10 %, never below 1 %; kept across a reboot | once per press |
+| 6 | Up | Brightness +10 % | | `home` - the clock page | once |
+| 7 | Down | Brightness -10 % | | `next_style` - the next clock style | repeats |
+| 8 | Home | Home: the clock | | `carousel` - on/off | once |
+| 9 | Switch | Carousel on/off | | `ambient` - the screensaver on/off | once |
+| 10 | Mute | Player play/stop | | `page` - a chosen page (by number, as /api/panel lists them) | once |
+| 11 | Plus | Panel volume + | | `media_toggle` (the player's play and stop: the sound on and off, on any page), `media_next`, `media_prev` - the MEDIA page's player | once |
+| 12 | Minus | Panel volume - | | `vol_up`, `vol_down` - the media page knob's step | repeats |
+| 13 | Menu | Next clock style | | `dismiss` - clear the notification; `none` | once |
+| 14 | Cast | Clip on/off | | `sound_up`, `sound_down` - the panel's own loudness, 5 of 100, on any page | repeats |
+| 15 | Mouse | Dismiss the notification | | | |
+| 16 | OK, held | Long press | | | |
+
+**OK, held.** While it is the knob's long press and OK is the knob's press,
+holding OK is a held knob and the encoder tells click from long press, as
+before. Given any other function, it fires once after a second of holding
+(`kOkHoldMs`), and a short press of OK becomes a click when the key is let
+go, so that a hold is not a click as well. Set to "No action", OK is the
+plain knob.
+
+The codes live in the NVS namespace `irkey`. The ten numbered buttons of
+before lived in `irbtn`, in another order; it is left alone, and the remote
+is taught once more.
 
 The arrows and brightness step once per press, however long the button is
 held: the owner's word on 2026-09-23 after trying it, when repeats walking the

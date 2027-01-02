@@ -59,6 +59,11 @@ by air quality	по чистоте воздуха
 LED strip:	лента:
 , color	, цвет
 , brightness	, яркость
+the correction is from 10 to 300 percent	поправка от 10 до 300 процентов
+, brightness goes with the panel, correction	, яркость идёт за панелью с поправкой
+%, now	%, сейчас
+strip brightness: by hand,	яркость ленты: вручную,
+strip brightness goes with the panel, correction	яркость ленты идёт за панелью, поправка
 Sense could not make out the faces in this photo.	Лица на этом снимке Sense не разобрал.
 Sense found no faces in the photo.	Лиц на снимке Sense не нашёл.
 Faces found by Sense:	Sense нашёл лиц:
@@ -444,3 +449,14 @@ the code is out of date, start connecting again	код устарел, начн�
 the code was wrong three times, start connecting again	код не подошёл три раза, начните подключение снова
 the code is wrong	код не подошёл
 this speaker has not been joined	эта колонка не подключена
+Music Assistant did not answer in 18 seconds	Music Assistant не ответил за 18 секунд
+Music Assistant did not answer in 39 seconds	Music Assistant не ответил за 39 секунд
+the studio lives on Home Assistant, and there is no link with it now	студия живёт на Home Assistant, а связи с ним сейчас нет
+this build has no studio	в этой сборке студии нет
+the studio did not answer:	студия не ответила:
+the scene is too long	сцена слишком длинная
+the description is too long	описание слишком длинное
+the studio's address: http://address:port, with no slash at the end	адрес студии: http://адрес:порт, без косой черты в конце
+the studio is switched off by the owner: draw in the usual way, yourself	студия выключена хозяином: рисуй обычным способом, сам
+the studio lives on Home Assistant, and there is no link with it now: draw in the usual way, yourself	студия живёт на Home Assistant, а связи с ним сейчас нет: рисуй обычным способом, сам
+. Draw in the usual way, yourself	. Рисуй обычным способом, сам

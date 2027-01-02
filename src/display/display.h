@@ -44,6 +44,7 @@ void displayColumns(uint8_t *rgb, int columns);
 // wrote it, to the panel's own fineness. false: this driver's depth is not known here.
 bool displayRead(uint8_t *rgb, bool shown);
 void displayWrite(const uint8_t *rgb);         // a whole picture into the one being drawn, ten times quicker than by points
+int displayBrightPercent();          // what the panel is lit at this moment, 0..100, whoever set it: the owner, the schedule, the night
 int displayNightPercent();           // of the usual brightness: 100 by day, less while dimmed on schedule, 0 while the panel is dark
 void refreshDisplayBrightnessNow();
 void checkScheduledBrightness();

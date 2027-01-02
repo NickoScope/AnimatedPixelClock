@@ -113,6 +113,55 @@ bool cfgSet(int v) {
   return true;
 }
 
+// The watch's own settings (/sense): how easily it says "somebody moves", whether that is heard, whether it is photographed.
+// Seven bytes; a shorter file of an older build is read as it is, the rest stays as it is here.
+//   sens      1..10, 5 is the 3% of the view it always was; 10 takes 0.4%, 1 wants 10%
+//   beep      a quiet neutral note at a new movement, on any screen; silent at night
+//   guard     a warning at any movement, on any screen and at night, again every 10 s while it lasts
+//   ...Vol    0..100, under the panel's own volume
+//   shot      a photograph while something moves, `every` seconds apart (5..120), onto the card: /Room-Motion. It leaves the panel nowhere.
+struct Move { uint8_t sens = 5, beep = 0, beepVol = 40, guard = 0, guardVol = 80, shot = 0, every = 10; };
+const char *kMoveDir = "/Room-Motion/";
+bool s_shotWant = false, s_shotOurs = false, s_shotSave = false;      // a movement asks; the photo on its way is that one; it has come
+uint32_t s_shotMs = 0, s_shots = 0;
+const char *s_shotWhy = "";
+const char *kMove = "/agent/sensemove";
+const float kMovePct[10] = {10, 8, 6, 4.5f, 3, 2.2f, 1.6f, 1.1f, 0.7f, 0.4f};
+Move s_mv;
+bool s_mvRead = false;
+bool moveOk(const Move &m) { return m.sens >= 1 && m.sens <= 10 && m.beep <= 1 && m.beepVol <= 100 && m.guard <= 1 && m.guardVol <= 100 && m.shot <= 1 && m.every >= 5 && m.every <= 120; }
+const Move &mv() {
+  if (!s_mvRead) {
+    s_mvRead = true;
+    File f = LittleFS.exists(kMove) ? LittleFS.open(kMove, "r") : File();
+    Move m;
+    if (f && f.read((uint8_t *)&m, sizeof m) >= 5 && moveOk(m)) s_mv = m;
+  }
+  return s_mv;
+}
+bool mvSet(const Move &m) {
+  File f = LittleFS.open(kMove, "w");
+  if (!f || f.write((const uint8_t *)&m, sizeof m) != sizeof m) return false;
+  s_mv = m; s_mvRead = true;
+  return true;
+}
+// fresh: the first movement after ten quiet seconds.
+void moveHeard(uint32_t now, bool fresh) {
+  static uint32_t at = 0;
+  const Move &m = mv();
+  char notes[48];
+  String why;
+  if (m.guard) {
+    if (!m.guardVol || (!fresh && now - at < 10000)) return;
+    at = now;
+    snprintf(notes, sizeof notes, "t160 @81 o5 l16 v%d [a r a r]3", max(1, m.guardVol * 127 / 100));
+    soundSignal(notes, SOUND_OWNER, why);              // the owner switched the guard on himself: heard at night too
+  } else if (m.beep && m.beepVol && fresh) {
+    snprintf(notes, sizeof notes, "t140 @13 o6 l16 v%d e", max(1, m.beepVol * 127 / 100));
+    soundSignal(notes, SOUND_TIMER, why);
+  }
+}
+
 void order(const char *part, const char *what, uint16_t arg = 0, uint8_t id = 0) {
   lnk::Order o = {};
   strncpy(o.part, part, sizeof o.part - 1);
@@ -237,7 +286,8 @@ void whole() {
     Taken &t = *takenOf(rx.s.kind);
     heap_caps_free(t.p);
     t.p = rx.p; t.n = rx.s.size; t.step = READY;
-    if (t.kind == lnk::PHOTO && s_learn.step != L_WAIT) senseSignal(SIGNAL_PHOTO);
+    if (t.kind == lnk::PHOTO && s_shotOurs) { s_shotOurs = false; s_shotSave = true; }      // a movement's own: no signal, senseLoop() keeps it
+    else if (t.kind == lnk::PHOTO && s_learn.step != L_WAIT) senseSignal(SIGNAL_PHOTO);
     rx.p = nullptr;
     struct tm now;
     char when[24];
@@ -427,6 +477,8 @@ LightMood s_mood = MOOD_NONE;
 uint32_t s_moodMs = 0;
 bool s_moodOff = false;                          // the light itself was asked for: this answer does not paint over it
 int  s_auto = -1;
+int  s_follow = -1, s_gain = 100;                // with the panel's brightness: 0 by hand, 1 with it; the correction, percent
+const char *kFollowFile = "/sense_follow";
 const char *kAutoFile = "/sense_auto";
 
 // The clock one sleeps beside is on: no light in the case, whatever asked for it.
@@ -455,7 +507,13 @@ lnk::Light lightNow(const String *&code, bool &hears, bool &sees) {
     code = &o->code; hears = o->hears; sees = o->sees;
   }
   if (l.effect != lights::OWN) { hears = lights::hears(l.effect); sees = l.effect == lights::SCREEN; }
-  if (!night) l.effect = lights::OFF;
+  // With the panel: its brightness of this moment has the schedule and the night in it already, so they are not counted twice.
+  if (senseFollow()) {
+    const int panel = displayBrightPercent();
+    if (!night || !panel) l.effect = lights::OFF;
+    else l.bright = constrain(panel * s_gain / 100, 1, 100);
+  }
+  else if (!night) l.effect = lights::OFF;
   else if (night < 100) l.bright = max(3, l.bright * night / 100);
   return l;
 }
@@ -523,6 +581,7 @@ void lightJson(JsonObject o) {
   o["effect"] = lights::name(s_light.effect);
   o["own"] = s_ownName;
   o["auto"] = senseAuto();
+  o["follow"] = senseFollow() > 0; o["gain"] = senseFollowGain(); o["panel"] = displayBrightPercent(); o["now"] = senseLightNow();
   String names; senseLightNames(names);
   JsonArray l = o["mine"].to<JsonArray>();
   for (int at = 0, e; (e = names.indexOf('\n', at)) >= 0; at = e + 1) l.add(names.substring(at, e));
@@ -577,6 +636,8 @@ void handleGet() {
   o["watch"] = (cfg() & 2) != 0;
   o["turn"] = (cfg() & 4) != 0;
   if (senseWatching()) o["movedAgoS"] = senseMovedS();
+  { const Move &m = mv(); JsonObject j = o["move"].to<JsonObject>();
+    j["sens"] = m.sens; j["pct"] = kMovePct[m.sens - 1]; j["beep"] = m.beep != 0; j["beepVol"] = m.beepVol; j["guard"] = m.guard != 0; j["guardVol"] = m.guardVol; j["shot"] = m.shot != 0; j["every"] = m.every; j["shots"] = s_shots; if (s_shotWhy[0]) j["shotWhy"] = s_shotWhy; }
   const RoomSeen r = roomRadar();
   if (r.there) { o["seenAgoS"] = r.agoS; o["seenM"] = r.m; }
   o["pictures"] = s_pics;
@@ -602,6 +663,24 @@ void handlePost() {
     if (in["turn"].is<bool>()) v = in["turn"].as<bool>() ? v | 4 : v & ~4;
     if (v != cfg() && !cfgSet(v)) return refuse(500, "настройка не записалась");
   }
+  if (in["move"].is<JsonObject>()) {
+    JsonObjectConst j = in["move"];
+    Move m = mv();
+    if (j["sens"].is<int>()) m.sens = (uint8_t)constrain(j["sens"].as<int>(), 1, 10);
+    if (j["beep"].is<bool>()) m.beep = j["beep"].as<bool>();
+    if (j["beepVol"].is<int>()) m.beepVol = (uint8_t)constrain(j["beepVol"].as<int>(), 0, 100);
+    if (j["guard"].is<bool>()) m.guard = j["guard"].as<bool>();
+    if (j["guardVol"].is<int>()) m.guardVol = (uint8_t)constrain(j["guardVol"].as<int>(), 0, 100);
+    if (j["shot"].is<bool>()) m.shot = j["shot"].as<bool>();
+    if (j["every"].is<int>()) m.every = (uint8_t)constrain(j["every"].as<int>(), 5, 120);
+    if (memcmp(&m, &mv(), sizeof m) && !mvSet(m)) return refuse(500, "настройка не записалась");
+    if (j["try"].is<const char *>()) {              // hear it now, as it would sound
+      const bool g = !strcmp(j["try"].as<const char *>(), "guard");
+      char notes[48]; String why;
+      snprintf(notes, sizeof notes, g ? "t160 @81 o5 l16 v%d [a r a r]3" : "t140 @13 o6 l16 v%d e", max(1, (g ? m.guardVol : m.beepVol) * 127 / 100));
+      if (!soundSignal(notes, SOUND_OWNER, why)) return refuse(409, why.c_str());
+    }
+  }
   if (in["light"].is<JsonObject>()) {
     JsonObjectConst l = in["light"];
     LightWish w;
@@ -613,6 +692,12 @@ void handlePost() {
     if (l["flip"].is<bool>()) w.flip = l["flip"].as<bool>();
     String said;
     if (l["auto"].is<int>()) senseAuto(l["auto"]);
+    else if (l["follow"].is<bool>() || l["gain"].is<int>()) {
+      const int gain = l["gain"] | senseFollowGain();
+      if (gain < 10 || gain > 300) return refuse(400, "поправка от 10 до 300 процентов");
+      const bool on = l["follow"].is<bool>() ? l["follow"].as<bool>() : senseFollow() > 0;
+      senseFollow(gain); if (!on) senseFollow(0);
+    }
     else if (l["play"].is<const char *>()) { if (!senseLightPlay(l["play"], said)) return refuse(404, said.c_str()); }
     else if (l["drop"].is<const char *>()) { if (!senseLightForget(l["drop"])) return refuse(404, "такого эффекта нет"); }
     else if (!senseLight(w, said)) return refuse(409, said.c_str());
@@ -709,7 +794,7 @@ void senseTake(const lnk::Frame &f) {
   }
 }
 
-// Somebody moves: over 3% of the view changed in two looks of four seconds, so that one flicker is nobody. The Sense counts, twice
+// Somebody moves: over 3% of the view (the sensitivity of /sense moves that) changed in two looks of four seconds, so that one flicker is nobody. The Sense counts, twice
 // a second, and says it once; no picture leaves it. In the dark the camera sees nobody.
 bool s_watched = false, s_moved = false;
 uint32_t s_movedMs = 0;
@@ -721,11 +806,17 @@ void roomLook(uint32_t now) {
   float m;
   s_watched = (cfg() & 2) && linkPart("camera");
   if (!s_watched) { s_moved = first = false; return; }
-  if (!linkValue("camera", "motion", m, 999) || m <= 3) return;      // younger than a turn: none is counted twice
-  if (first && now - firstMs <= 4000) { s_moved = true; s_movedMs = now; }
+  if (!linkValue("camera", "motion", m, 999) || m <= kMovePct[mv().sens - 1]) return;      // younger than a turn: none is counted twice
+  if (mv().shot) s_shotWant = true;          // the first look already: who walks across is gone before a second one; senseLoop() keeps them `every` seconds apart
+  if (first && now - firstMs <= 4000) {
+    const bool fresh = !s_moved || now - s_movedMs > 10000;
+    s_moved = true; s_movedMs = now;
+    moveHeard(now, fresh);
+  }
   first = true; firstMs = now;
 }
 bool senseWatching() { return s_watched; }
+bool senseGuard() { return mv().guard && s_watched; }
 long senseMovedS() { return s_moved ? (long)((millis() - s_movedMs) / 1000) : -1; }
 
 void senseLoop() {
@@ -750,6 +841,27 @@ void senseLoop() {
   facesLoop();
   learnLoop();
   lightLoop();
+  // A movement's photograph: asked when the camera is free and `every` seconds after the one before; kept when it has come.
+  if (s_shotWant) {
+    s_shotWant = false;
+    if (cam && !photoBusy() && !filmBusy() && s_learn.step != L_SHOOT && s_learn.step != L_WAIT && (!s_shotMs || now - s_shotMs >= mv().every * 1000u)) {
+      s_shotMs = now ? now : 1;
+      s_shotOurs = true;
+      // Size 2 (the Sense from 0.14): the picture its watch kept, the one that moved most in the last seconds. A photo taken now
+      // comes three to five seconds after the movement began, and who walked across the view is out of it.
+      want(s_photo, "photo", lnk::PHOTO, (uint16_t)(((cfg() & 4) ? 1 : 0) | (linkSenseFrom(0, 14) ? 2 : 1) << 1), false);
+    }
+  }
+  if (s_shotOurs && s_photo.step == FAILED) s_shotOurs = false;
+  if (s_shotSave) {
+    s_shotSave = false;
+    if (s_photo.step == READY) {
+      const char *e = sdFileWrite((String(kMoveDir) + s_photo.name).c_str(), s_photo.p, s_photo.n);
+      s_shotWhy = e ? e : "";
+      if (!e) s_shots++;
+      dbgLogf("[sense] movement's photo %s: %s\n", s_photo.name, e ? e : "kept");
+    }
+  }
   if (s_flashMs && now - s_flashMs > 5000) s_flashMs = 0;
   if (s_showBy && s_clip.step == READY && !agentAnswering()) { s_showBy = 0; agentDismiss(); playClip(); }      // the agent's film, when its answer is off the screen
   else if (s_showBy && (int32_t)(now - s_showBy) > 0) s_showBy = 0;
@@ -898,6 +1010,26 @@ int senseAuto(int set) {
   if (set >= 0 && set <= AUTO_ALL && set != s_auto) { s_auto = set; File f = LittleFS.open(kAutoFile, "w"); if (f) f.write((uint8_t)('A' + set)); }
   return s_auto;
 }
+int senseFollowGain() { senseFollow(); return s_gain; }
+int senseFollow(int gain) {
+  if (s_follow < 0) {
+    uint8_t b[3] = {};
+    File f = LittleFS.exists(kFollowFile) ? LittleFS.open(kFollowFile, "r") : File();
+    s_follow = 0;
+    if (f && f.read(b, 3) == 3 && (b[1] | b[2] << 8) >= 10 && (b[1] | b[2] << 8) <= 300) { s_follow = b[0] == 1; s_gain = b[1] | b[2] << 8; }
+  }
+  if (gain >= 0) {
+    const int on = gain > 0, g = on ? constrain(gain, 10, 300) : s_gain;
+    if (on != s_follow || g != s_gain) {
+      s_follow = on; s_gain = g;
+      const uint8_t b[3] = {(uint8_t)on, (uint8_t)g, (uint8_t)(g >> 8)};
+      File f = LittleFS.open(kFollowFile, "w");
+      if (!f || f.write(b, 3) != 3) dbgLogf("[sense] the strip's way with the panel was not written\n");
+    }
+  }
+  return s_follow ? s_gain : 0;
+}
+int senseLightNow() { lightRead(); const String *c; bool h, s; const lnk::Light l = lightNow(c, h, s); return l.effect == lights::OFF ? 0 : l.bright; }
 void senseMood(LightMood m) { if (m != s_mood) s_moodMs = millis(); s_mood = m; }
 void senseGlowClear() { s_glow.on = s_moodOff = false; }
 static bool overOf(Over &o, const LightWish &w, const char *code, String &said) {
@@ -957,7 +1089,8 @@ bool senseLight(const LightWish &w, String &said) {
   if (l.effect == lights::OWN) said += " «" + s_ownName + "»";
   if (l.effect != lights::OFF) {
     if (l.effect != lights::RAINBOW && l.effect != lights::FIRE && l.effect <= lights::MUSIC) said += String(", цвет ") + c;
-    said += String(", яркость ") + l.bright + "%";
+    if (senseFollow()) said += String(", яркость идёт за панелью с поправкой ") + s_gain + "%, сейчас " + senseLightNow() + "%";
+    else said += String(", яркость ") + l.bright + "%";
   }
   return true;
 }

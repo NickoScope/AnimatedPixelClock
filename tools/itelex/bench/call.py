@@ -129,7 +129,10 @@ with tempfile.TemporaryDirectory() as t:           # the two Senses that are not
     subprocess.run([str(exe), "send", str(T / "short.wav"), t.get("host", ""), str(t.get("port", 0))], capture_output=True, env=dict(os.environ, NK_KEY=t.get("key", ""), NK_CALLER=str(t.get("flags", 0) & 1))); time.sleep(1.5)
     ok(st(B).get("voiceIn", 0) - was >= 48, "what a Sense sends by the panel's word alone, the called panel opens: %d packets of 50" % (st(B).get("voiceIn", 0) - was))
     knob(A, "ok"); ok(until(lambda: sense.last().get("flags") == 1 | 4, 15), "a click shuts it again")
-    time.sleep(5); ok(len(sense.sets) - nSets >= 4, "and the panel goes on saying so, for a Sense stops without it: %d times" % (len(sense.sets) - nSets))
+    # Counted by the chip's own clock: a twin on a busy computer runs at half the speed of the world's. Said every 2 s; a Sense waits 7.
+    up = lambda: c(A, path="/api/info")["uptime"]
+    n0, u0 = len(sense.sets), up(); until(lambda: up() - u0 >= 8, 60); n1, u1 = len(sense.sets), up()
+    ok(u1 - u0 >= 8 and n1 - n0 >= (u1 - u0) // 3, "and the panel goes on saying so, for a Sense stops without it: %d times in %d s of its own" % (n1 - n0, u1 - u0))
 ok(st(A)["st"] == "talking" and st(B)["st"] == "talking", "the talk is still on after %s s" % st(A).get("secs"))
 c(A, {"op": "hangup"}); ok(until(lambda: st(A)["st"] == "none" and st(B)["st"] == "none", 30), "rung off: %s / %s" % (st(A).get("note"), st(B).get("note")))
 ok(until(lambda: sense.last().get("on") == 0 and not int(sense.last().get("key", "1"), 16), 15), "at the end the Sense is told to stop, and the key is gone from the wire")

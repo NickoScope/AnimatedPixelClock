@@ -65,6 +65,7 @@ struct NowPlaying {
   char     title[kTitleLen];
   char     artist[kArtistLen];
   char     album[kAlbumLen];
+  char     cid[kFavIdLen];     // what it is in Music Assistant, "library://radio/5": "" when the app does not say
   int8_t   vol;                // 0..100, -1 not reported
   bool     muted;
   uint32_t pos;                // seconds into the track at posAt

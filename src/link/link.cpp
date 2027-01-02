@@ -424,6 +424,10 @@ bool linkCan(uint16_t what) { return s_up && !s_fw && (s_hello.can & what); }
 bool linkExpected() { return s_knobOff; }
 bool linkFast() { return s_baud != lnk::kBaud; }
 void linkSay(uint8_t type, const void *data, size_t n) { if (s_up && !s_fw) say(type, data, n); }
+bool linkSenseFrom(int major, int minor) {
+  int a = 0, b = 0;
+  return s_up && sscanf(s_hello.fw, "%d.%d", &a, &b) == 2 && (a > major || (a == major && b >= minor));
+}
 bool linkPart(const char *name) {
   for (uint8_t i = 0; s_up && !s_fw && s_parts && i < kParts; i++)
     if (s_parts[i].ms && s_parts[i].m.state == lnk::WORKING && !strcmp(s_parts[i].m.name, name)) return true;
@@ -438,6 +442,12 @@ void linkInfoJson(JsonObject o) {
   if (s_fwNote[0]) o["update"] = (const char *)s_fwNote;
   if (s_fw) { o["updateAt"] = s_fwAt; o["updateOf"] = s_fwSize; }
   if (!s_up) return;
+  // The module keeps no version of its own to follow (the owner, 2027-01-02): it is a part of this firmware, known by
+  // the fingerprint of its build. "same": the module runs the very build kept inside this firmware; when it does not,
+  // fwStart() above gives it that build. "fw" is the label the build carries, not counted up any more.
+  { char b[17]; for (int i = 0; i < 8; i++) snprintf(b + 2 * i, 3, "%02x", s_hello.build[i]); o["build"] = b; }
+  if (!strcmp(s_hello.fw, "twin")) o["virtual"] = true;      // the twin's model of the module: it has no build to compare
+  else o["same"] = senseImage() && !memcmp(senseImage()->build, s_hello.build, sizeof s_hello.build);
   o["fw"] = (const char *)s_hello.fw; o["can"] = s_hello.can; o["xiaoUpS"] = s_hello.upS; o["rttUs"] = s_hello.rttUs;
   o["pipes"] = pipeCount();
   o["badThere"] = s_hello.bad; o["upS"] = (millis() - s_upMs) / 1000; o["clicks"] = s_clicks;

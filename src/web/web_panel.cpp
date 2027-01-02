@@ -140,6 +140,7 @@
 #include "../link/sense.h"
 #include "../transit/transitions.h"
 #include "../home/home.h"
+#include "../holiday/holiday.h"
 #include "../fonts/pxfb_text.h"   // the Cyrillic advances the portal measures names with
 
 extern bool httpForceClock;
@@ -506,6 +507,7 @@ static void handlePanel() {
 #if defined(NIGHT_CLOCK_ENABLED)
     if (styleId >= 0 || showPage >= 0) nightTouch();         // a hand on the page is a hand on the panel
 #endif
+    if (styleId >= 0 || showPage >= 0) holidayTouch();
     if (styleId >= 0) panelShowStyle((uint8_t)styleId);
     if (showPage >= 0) panelShowPage((uint8_t)showPage);
   }
@@ -1226,15 +1228,20 @@ static void handleLua() {
       // that has just come to mean a different script.
       luaEffectStop();
       panelShowPage(0);   // the clock, which is always page 0 and always there
+      // Removing a file makes LittleFS look for free blocks through the whole filesystem, as an upload does: seconds on
+      // the panel, more than the loop's 15 s on the twin (2026-12-30). So the watchdog gets the time an upload gets.
+      esp_task_wdt_init(45, true);
       const int rc = luaStoreDelete(stem);
+      esp_task_wdt_reset(); esp_task_wdt_init(15, true);   // back to what main.cpp sets
       if (rc == LUA_STORE_ABSENT) REJECT(404, "no uploaded script by that name");
       if (rc != LUA_STORE_OK) REJECT(409, "the script is in use and could not be removed");
       panelEffectsPrune();   // a script uploaded again by the same name starts switched on
+      holidayRescan();
     }
 #else
     if (hasDel) REJECT(400, "this build stores no uploaded scripts");
 #endif
-    if (showI >= 0) luaEffectShow((uint8_t)showI);
+    if (showI >= 0) { holidayTouch(); luaEffectShow((uint8_t)showI); }
     // {"click":true}: the effect's button (px.button), as the knob's click or
     // the remote's OK on its page. For the portal and for Home Assistant.
     if (in["click"].is<bool>() && in["click"].as<bool>()) {
@@ -1275,10 +1282,10 @@ static void handleLua() {
   up["count"] = luaStoreCount();
   up["slots"] = LUA_USER_MAX;
   up["builtIn"] = (uint8_t)(luaEffectCount() - luaStoreCount());
-  up["maxBytes"] = (uint32_t)luaStoreRoomBytes();   // what fits now: free room, not a fixed cap
+  up["maxBytes"] = (uint32_t)luaStoreRoomBytesRecent();   // what fits: free room, not a fixed cap; measured within ten minutes
   up["ceiling"] = LUA_USER_SRC_MAX;
   up["maxDepth"] = LUA_USER_DEPTH_MAX;
-  up["fsFree"] = (uint32_t)luaStoreFreeBytes();
+  up["fsFree"] = (uint32_t)luaStoreFreeBytesRecent();
   JsonArray mine = up["scripts"].to<JsonArray>();
   for (uint8_t i = 0; i < luaStoreCount(); i++) {
     JsonObject o = mine.add<JsonObject>();
@@ -1365,6 +1372,7 @@ static void handleLuaUploadChunk() {
     }
   } else if (upload.status == UPLOAD_FILE_END) {
     if (s_luaUpErr) { luaStoreAbort(); return; }
+    holidayRescan();
     if (!luaStoreFinish(err, sizeof(err))) {
       snprintf(s_luaUpMsg, sizeof(s_luaUpMsg), "%s", err);
       s_luaUpErr = s_luaUpMsg;

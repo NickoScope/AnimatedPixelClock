@@ -20,6 +20,7 @@ OUT = {
     A.parent / "home/home_page.h": [("kHomePage", A.parent / "home/home.html")],
     A.parent / "itelex/telex_page.h": [("kTelexPage", A.parent / "itelex/telex.html")],
     A.parent / "sdfiles/sd_page.h": [("kSdPage", A.parent / "sdfiles/sd.html")],
+    A.parent / "holiday/holiday_page.h": [("kHolidayPage", A.parent / "holiday/holidays.html")],
 }
 bad = 0
 for dst, parts in OUT.items():

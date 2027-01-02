@@ -33,7 +33,7 @@ static const char PAGE_HTML[] PROGMEM = R"PAGE(<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AnimatedPixelClock - Config Portal</title>
+<title>NickoScope-Matrix - Config Portal</title>
 <meta name="theme-color" content="#f4f0e7">
 <script>(function(){try{var a=localStorage.getItem('soled_accent');if(a)document.documentElement.setAttribute('data-accent',a);var m=localStorage.getItem('soled_mode');if(m){document.documentElement.setAttribute('data-mode',m);var mt=document.querySelector('meta[name=theme-color]');if(mt)mt.setAttribute('content',m==='dark'?'#161512':'#f4f0e7');}}catch(e){}})();</script>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -127,9 +127,9 @@ static const char PAGE_HTML[] PROGMEM = R"PAGE(<!doctype html>
     </div>
 
     <div class="about">
-      <span class="line">AnimatedPixelClock &middot; <b id="aboutVer"></b></span>
-      <a href="https://github.com/NickoScope/AnimatedPixelClock" target="_blank" rel="noopener"><span class="gh" aria-hidden="true"></span>github.com/NickoScope</a>
-      <span class="line">upstream <a href="https://github.com/Keralots/AnimatedPixelClock" target="_blank" rel="noopener">github.com/Keralots</a></span>
+      <span class="line">NickoScope-Matrix &middot; <b id="aboutVer"></b></span>
+      <a href="https://github.com/NickoScope/NickoScope-Matrix" target="_blank" rel="noopener"><span class="gh" aria-hidden="true"></span>github.com/NickoScope</a>
+      <span class="line">based on AnimatedPixelClock <a href="https://github.com/Keralots/AnimatedPixelClock" target="_blank" rel="noopener">github.com/Keralots</a></span>
     </div>
   </aside>
 
@@ -304,14 +304,29 @@ static const char PAGE_HTML[] PROGMEM = R"PAGE(<!doctype html>
             <label class="check-row standalone" style="margin-top:16px">
               <input type="checkbox" name="irEnabled" id="irEnabled">
               <span class="check-box" aria-hidden="true"></span>
-              <span class="check-text"><strong>Listen to the remote</strong><span class="ct-hint">Ten buttons, each doing what you choose below; the knob keeps working alongside. Turn this off and the receiver is switched off with it.</span></span>
+              <span class="check-text"><strong>Listen to the remote</strong><span class="ct-hint">The keys of the remote, each doing what you choose below; the knob keeps working alongside. Turn this off and the receiver is switched off with it.</span></span>
             </label>
-            <p class="field-hint" style="margin-top:16px">Ten buttons. For each: <strong>Learn</strong>, then press that button on the remote within 15 seconds; choose what it does; <strong>Test</strong> runs it exactly as the remote would. Codes and choices are kept on the panel and survive a reflash, so a new remote is taught rather than flashed. The knob keeps working alongside.</p>
+            <p class="field-hint" style="margin-top:16px">Fifteen keys, named as the remote draws them, and OK held for a second. For each key: <strong>Learn</strong>, then press that button on the remote within 15 seconds; choose what it does; <strong>Test</strong> runs it exactly as the remote would. Codes and choices are kept on the panel and survive a reflash, so a new remote is taught rather than flashed. The knob keeps working alongside.</p>
             <div id="irTable" class="ir-table" style="margin-top:8px"></div>
             <div class="row" style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
               <button type="button" class="btn" id="irCancelBtn">Stop learning</button>
               <button type="button" class="btn btn-danger" id="irForgetBtn">Forget all codes</button>
             </div>
+          </div>
+          <div class="card" id="tapCard">
+            <h2 class="card-title">Knocks <span class="tag" id="tapTag">--</span></h2>
+            <p class="field-hint" id="tapNow">--</p>
+            <div class="row" style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+              <button type="button" class="btn" id="tapOnBtn">--</button>
+              <label for="tapSens" style="font-size:13px">Sensitivity</label>
+              <select id="tapSens"><option value="1">1, a hard knock</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5, a light one</option></select>
+              <button type="button" class="btn" id="tapCancelBtn">Stop teaching</button>
+              <button type="button" class="btn btn-danger" id="tapForgetBtn">Forget all rhythms</button>
+            </div>
+            <p class="field-hint" style="margin-top:16px">Six commands given by knocking on the case. For each: <strong>Teach</strong>, then knock its rhythm three times, with a pause of two seconds between; choose what it does; <strong>Test</strong> runs it. A rhythm is how many knocks, up to eight, and the pauses between them: two quick ones and two slow ones are two commands. The panel takes its own music out of what the sensor feels.</p>
+            <div id="tapTable" style="margin-top:8px"></div>
+            <p class="field-hint" style="margin-top:16px"><strong>What the sensor feels now</strong></p>
+            <div id="tapLive" style="font-family:var(--mono);font-size:12px;line-height:1.7">--</div>
           </div>
           <div id="colorsClock"></div>
         </section>
@@ -688,7 +703,7 @@ static const char PAGE_HTML[] PROGMEM = R"PAGE(<!doctype html>
             <p class="field-hint" id="fwNewText" style="margin:0 0 14px"></p>
             <div class="page-actions" style="margin-top:0">
               <button type="button" class="btn btn-accent" id="fwNewBtn"><span class="gl"></span> Update now</button>
-              <a class="btn" id="fwNewNotes" href="https://github.com/NickoScope/AnimatedPixelClock/releases" target="_blank" rel="noopener">What's new</a>
+              <a class="btn" id="fwNewNotes" href="https://github.com/NickoScope/NickoScope-Matrix/releases" target="_blank" rel="noopener">What's new</a>
             </div>
           </div>
 
@@ -1103,7 +1118,7 @@ drop.addEventListener('drop', function (e) { var f = e.dataTransfer.files[0]; if
 // once a load, quietly - a panel without internet just shows nothing. Only for
 // the board the releases are built for (/api/portal "board"). No Referer goes
 // with it: the panel's LAN address is nobody else's business.
-var FW_LATEST = 'https://nickoscope.github.io/AnimatedPixelClock/firmware/latest/';
+var FW_LATEST = 'https://nickoscope.github.io/NickoScope-Matrix/firmware/latest/';
 var fwNew = null;
 function verNum(v) { var m = /^v?(\d+)\.(\d+)\.(\d+)/.exec(v || ''); return m ? [+m[1], +m[2], +m[3]] : null; }
 function verNewer(a, b) { for (var i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i]; return false; }
@@ -1117,7 +1132,7 @@ if (!have || !want || !verNewer(want, have)) return;
 fwNew = 'v' + want.join('.');
 $('#fwNewTag').textContent = fwNew;
 $('#fwNewText').textContent = 'Version ' + fwNew + ' is out; this panel runs v' + d.ver + '. Update now downloads it from GitHub and writes it here, the same way as dropping the file below. The panel restarts when it is done; settings and keys stay.';
-$('#fwNewNotes').href = 'https://github.com/NickoScope/AnimatedPixelClock/releases/tag/' + fwNew;
+$('#fwNewNotes').href = 'https://github.com/NickoScope/NickoScope-Matrix/releases/tag/' + fwNew;
 $('#fwNewCard').hidden = false;
 $('#tbUpd').hidden = false; $('#tbUpd').textContent = fwNew + ' available';
 $('#navUpd').hidden = false;
@@ -1234,7 +1249,7 @@ tag.textContent = c.idle ? c.state + ', idle' : c.state;
 if (typeof c.tempC === 'number') now.textContent = (c.idle ? 'Not reading now: nothing on screen shows it and Home Assistant is off. Last: ' : 'Now ') + c.tempC.toFixed(1) + ' \u00b0C and ' + Math.round(c.humidity) + ' %RH; the sensor itself reads ' + c.sensorTempC.toFixed(1) + ' \u00b0C and ' + Math.round(c.sensorHumidity) + ' %RH (' + c.ageS + ' s ago).';
 else now.textContent = c.state === 'absent' ? 'No SHTC3 answered on the I2C bus.' : c.state === 'off' ? 'Not reading.' : c.idle ? 'Not reading now: nothing on screen shows it and Home Assistant is off.' : 'Looking for the sensor.';
 }
-// The Remote card: ten rows from GET /api/ir, which every /api/ir/* route
+// The Remote card: sixteen rows from GET /api/ir, which every /api/ir/* route
 // also answers with, so each click redraws from the reply it gets.
 var irPages = null, irLearnTimer = 0;
 function irEsc(s) { return String(s).replace(/[&<>"]/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
@@ -1247,11 +1262,12 @@ return d;
 function irLoad() {
 var t = $('#irTable'); if (!t) return;       // no Remote card in this build: nothing to ask for
 var pages = irPages ? Promise.resolve(irPages) : fetch('/api/panel').then(function (r) { return r.json(); })
-.then(function (p) { irPages = (p.pages || []).map(function (x) { return { i: x.i, name: x.name || x.key }; }); return irPages; })
+.then(function (p) { irPages = (p.pages || []).filter(function (x) { return x.name || x.key !== 'lua'; }).map(function (x) { return { i: x.i, name: x.name || x.key }; }); return irPages; })
 .catch(function () { irPages = []; return irPages; });
 pages.then(function () { return irCall('/api/ir'); });
 }
 function irRender(d) {
+irKeys = {}; (d.buttons || []).forEach(function (b) { irKeys[b.n] = b.key; });
 irStatus(d);
 var t = $('#irTable'); if (!t) return;
 var groups = {}, order = [];
@@ -1272,9 +1288,10 @@ return '<option value="' + p.i + '"' + (p.i === b.page ? ' selected' : '') + '>'
 var learning = d.learning === b.n;
 var code = learning ? 'press it on the remote…' : (b.bound ? irEsc(b.proto + ' ' + b.code) : 'not learned');
 html += '<div class="ir-row" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--line-soft)">' +
-'<strong style="width:2.2em">' + b.n + '</strong>' +
+'<strong style="width:7.5em">' + irEsc(b.key || b.n) + '</strong>' +
+(b.held ? '<span class="ir-code" style="min-width:11em;font-size:12px;color:var(--dim)">no code of its own</span>' :
 '<button type="button" class="btn ir-learn" data-btn="' + b.n + '"' + (learning ? ' disabled' : '') + '>Learn</button>' +
-'<span class="ir-code" style="min-width:11em;font-family:var(--mono);font-size:12px;color:var(--dim)">' + code + '</span>' +
+'<span class="ir-code" style="min-width:11em;font-family:var(--mono);font-size:12px;color:var(--dim)">' + code + '</span>') +
 '<select class="ir-fn" data-btn="' + b.n + '" style="max-width:15em">' + opts + '</select>' + pageSel +
 '<button type="button" class="btn ir-test" data-btn="' + b.n + '">Test</button>' +
 '<span style="font-size:12px;color:var(--dim)">' + b.hits + ' presses</span></div>';
@@ -1295,6 +1312,79 @@ function irWatchLearn(d) {
 if (irLearnTimer) clearTimeout(irLearnTimer);
 if (d && d.learning) irLearnTimer = setTimeout(function () { irCall('/api/ir').then(irWatchLearn); }, 1000);
 }
+// The Knocks card: six commands from GET /api/tap, which every /api/tap/* route answers with. While the card is on
+// screen it asks once a second, so teaching and the live levels move by themselves.
+var tapTimer = 0, tapShown = false;
+function tapCall(path, post) {
+return fetch(path, post ? { method: 'POST' } : { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (d) {
+if (d && d.commands) tapRender(d); else if (d && d.error) { var n = $('#tapNow'); if (n) n.textContent = d.error; }
+return d; }).catch(function () {});
+}
+function tapBar(label, v, max, note) {
+var w = Math.max(0, Math.min(100, Math.round(100 * v / max)));
+return '<div style="display:flex;gap:8px;align-items:center"><span style="width:15em">' + label + '</span>' +
+'<span style="flex:1;max-width:260px;height:8px;background:var(--line-soft);border-radius:4px;overflow:hidden"><span style="display:block;height:8px;width:' + w + '%;background:var(--accent)"></span></span>' +
+'<span style="width:5em;text-align:right">' + v + '</span><span style="color:var(--dim)">' + (note || '') + '</span></div>';
+}
+function tapRender(d) {
+var tag = $('#tapTag'), now = $('#tapNow'), on = $('#tapOnBtn'), sens = $('#tapSens'), live = $('#tapLive'), t = $('#tapTable');
+if (!t) return;
+if (tag) tag.textContent = !d.chip ? 'no sensor' : d.learning ? 'teaching' : d.on ? 'listening' : 'off';
+if (on) { on.textContent = d.on ? 'Stop listening' : 'Listen to knocks'; on.dataset.on = d.on ? '1' : '0'; }
+if (sens && document.activeElement !== sens) sens.value = d.sens;
+var s = !d.chip ? 'The sensor does not answer.' : d.learning ? 'Command ' + d.learning + ': knock its rhythm, heard ' + d.heard + ' of ' + d.of + '.' : (d.say || (d.on ? 'Listening.' : 'Not listening: knocks do nothing.'));
+if (d.last && d.lastAgeMs < 8000 && !d.learning) s = 'Heard ' + d.last + (d.lastCmd ? ': command ' + d.lastCmd : ': no such command') + '. ' + s;
+if (now) now.textContent = s;
+if (live) live.innerHTML = !d.listening ? 'The sensor sleeps: turn listening on to see the levels.' :
+tapBar('The case trembles', d.shake, 2000, '') + tapBar('Left after the music', d.floor, 2000, '') +
+tapBar('Strongest jump, last second', d.peak, 6000, 'a knock needs ' + d.need) +
+tapBar('The panel\'s own sound', d.own, 32767, '') +
+'<div>' + 'Of that sound reaches the sensor: ' + d.music + ' &nbsp; ' + 'knocks heard: ' + d.knocks + ' &nbsp; ' + 'readings: ' + d.reads + ', ' + 'failed: ' + d.fails + '</div>';
+if (document.activeElement && t.contains(document.activeElement)) return;      // a choice is being made: do not redraw under it
+var groups = {}, order = [];
+(d.functions || []).forEach(function (f) { if (!groups[f.group]) { groups[f.group] = []; order.push(f.group); } groups[f.group].push(f); });
+var html = '';
+(d.commands || []).forEach(function (b) {
+var opts = order.map(function (g) { return '<optgroup label="' + irEsc(g) + '">' + groups[g].map(function (f) {
+return '<option value="' + irEsc(f.name) + '"' + (f.name === b.fn ? ' selected' : '') + '>' + irEsc(f.label) + '</option>'; }).join('') + '</optgroup>'; }).join('');
+var pageSel = '';
+if (b.fn === 'page') pageSel = '<select class="tap-page" data-cmd="' + b.n + '">' + (irPages || []).map(function (p) {
+return '<option value="' + p.i + '"' + (p.name === b.pageName || (!b.pageName && p.i === b.page) ? ' selected' : '') + '>' + p.i + ' ' + irEsc(p.name) + '</option>'; }).join('') + '</select>';
+var dots = '';
+if (b.taught) { dots = '●'; (b.gaps || []).forEach(function (g) { dots += (g < 330 ? ' ' : g < 700 ? ' · ' : ' · · ') + '●'; }); }
+var learning = d.learning === b.n;
+html += '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--line-soft)">' +
+'<strong style="width:2em">' + b.n + '</strong>' +
+'<button type="button" class="btn tap-learn" data-cmd="' + b.n + '"' + (learning ? ' disabled' : '') + '>Teach</button>' +
+'<span style="min-width:11em;font-family:var(--mono);font-size:12px;color:var(--dim)">' + (learning ? 'knock it…' : b.taught ? dots + ' (' + irEsc(b.rhythm) + ')' : 'not taught') + '</span>' +
+'<select class="tap-fn" data-cmd="' + b.n + '" style="max-width:15em">' + opts + '</select>' + pageSel +
+'<button type="button" class="btn tap-test" data-cmd="' + b.n + '">Test</button>' +
+'<span style="font-size:12px;color:var(--dim)">' + b.hits + ' times</span></div>';
+});
+t.innerHTML = html;
+$$('.tap-learn', t).forEach(function (el) { el.addEventListener('click', function () { el.blur(); tapCall('/api/tap/learn?cmd=' + el.dataset.cmd); }); });
+$$('.tap-test', t).forEach(function (el) { el.addEventListener('click', function () { el.blur(); tapCall('/api/tap/run?cmd=' + el.dataset.cmd); }); });
+$$('.tap-fn', t).forEach(function (el) { el.addEventListener('change', function () {
+var q = '/api/tap/fn?cmd=' + el.dataset.cmd + '&fn=' + el.value;
+if (el.value === 'page') q += '&page=' + ((irPages && irPages.length) ? irPages[0].i : 0);
+el.blur(); tapCall(q); }); });
+$$('.tap-page', t).forEach(function (el) { el.addEventListener('change', function () { el.blur(); tapCall('/api/tap/fn?cmd=' + el.dataset.cmd + '&fn=page&page=' + el.value); }); });
+}
+function tapTick() {
+if (tapTimer) clearTimeout(tapTimer);
+if (!tapShown || document.hidden) { tapTimer = setTimeout(tapTick, 2000); return; }
+tapCall('/api/tap').then(function () { tapTimer = setTimeout(tapTick, 1000); });
+}
+function tapBind() {
+var card = $('#tapCard'); if (!card) return;
+var on = $('#tapOnBtn'); if (on) on.addEventListener('click', function () { tapCall('/api/tap/set?on=' + (on.dataset.on === '1' ? 0 : 1)); });
+var sens = $('#tapSens'); if (sens) sens.addEventListener('change', function () { sens.blur(); tapCall('/api/tap/set?sens=' + sens.value); });
+var c = $('#tapCancelBtn'); if (c) c.addEventListener('click', function () { tapCall('/api/tap/cancel'); });
+var f = $('#tapForgetBtn'); if (f) f.addEventListener('click', function () { if (confirm('Forget every taught rhythm? What each command does is kept.')) tapCall('/api/tap/clear?cmd=all', true); });
+var start = function () { if (!irPages) irLoad(); tapTick(); };
+if (!window.IntersectionObserver) { tapShown = true; start(); return; }
+new IntersectionObserver(function (es) { tapShown = es.some(function (e) { return e.isIntersecting; }); if (tapShown) start(); }).observe(card);
+}
 function irBind() {
 var c = $('#irCancelBtn'); if (c) c.addEventListener('click', function () { irCall('/api/ir/cancel'); });
 var f = $('#irForgetBtn'); if (f) f.addEventListener('click', function () {
@@ -1310,21 +1400,23 @@ if (es.some(function (e) { return e.isIntersecting; })) { io.disconnect(); irLoa
 });
 io.observe(t);
 }
+var irKeys = {};   // a row's name by its number, as the table gave them
 function irStatus(p) {
 var tag = $('#irTag'), now = $('#irNow');
 if (!p || !tag || !now) return;
 tag.textContent = p.receiver;
 var learned = p.bound + ' of ' + p.slots + ' buttons learned';
 if (p.learning) {
-now.textContent = 'Learning button ' + p.learning + ' - press it on the remote (' + Math.round(p.learnMs / 1000) + ' s left).';
+now.textContent = 'Learning button ' + (irKeys[p.learning] || p.learning) + ' - press it on the remote (' + Math.round(p.learnMs / 1000) + ' s left).';
 return;
 }
-var last = p.lastCode ? ' Last code ' + p.lastProto + ' ' + p.lastCode + (p.lastButton ? ' (button ' + p.lastButton + ')' : '') + ', ' + Math.round(p.lastAgeMs / 1000) + ' s ago.' : '';
+var last = p.lastCode ? ' Last code ' + p.lastProto + ' ' + p.lastCode + (p.lastButton ? ' (button ' + (irKeys[p.lastButton] || p.lastButton) + ')' : '') + ', ' + Math.round(p.lastAgeMs / 1000) + ' s ago.' : '';
 now.textContent = p.receiver === 'not built'
 ? 'No receiver in this firmware; Test still drives the panel. ' + learned + '.'
 : 'On IO' + p.pin + ', ' + p.receiver + '. ' + learned + ', ' + p.frames + ' frames seen, ' + p.ignored + ' ignored.' + last;
 }
 irBind();
+tapBind();
 function presenceStatus(p) {
 var tag = $('#presenceTag'), now = $('#presenceNow');
 if (!p || !tag || !now) return;
@@ -1449,7 +1541,7 @@ c.value = v[n];
 if (c.tagName === 'SELECT' && c.selectedIndex < 0) c.selectedIndex = 0;
 }
 });
-document.title = 'AnimatedPixelClock - Config Portal v' + d.ver;
+document.title = 'NickoScope-Matrix - Config Portal v' + d.ver;
 ['tbVer', 'aboutVer', 'fwVer'].forEach(function (id) { $('#' + id).textContent = 'v' + d.ver; });
 $('#fwBuilt').textContent = d.built;
 $('#fwHeap').textContent = (d.freeHeap / 1024).toFixed(1) + ' KB';

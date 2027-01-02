@@ -788,7 +788,9 @@ void audioTask(void *) {
     s_ending = true;
     memset(speaker, 0, SndCore::BLOCK * 4);
     for (const uint32_t t0 = millis(); !s_silenced && millis() - t0 < 1500;) i2s_write(kPort, speaker, SndCore::BLOCK * 4, &w, portMAX_DELAY);
-    A.stopStream();
+    // A paused track of Music Assistant stays as it is, the decoder and what has come: the task and the amplifier go, and "on"
+    // an hour later goes on from the same place. It was let go here, and "on" was then answered by silence (2026-12-30).
+    if (!(s_paused && A.now && A.now->slim && !A.now->stop)) A.stopStream();
     s_clock = false;
     // The driver frees its DMA channel and then its interrupt. One that was on its way found the channel gone and took the
     // panel down (gdma_default_tx_isr, 2026-12-27): stopped first, and the last buffer's interrupt let through.
@@ -1038,8 +1040,9 @@ struct Ma : SlimHost {
   void close(const char *why) {
     if (fd >= 0) { ::close(fd); if (up) dbgLogf("[sound] Music Assistant: %s\n", why); }
     fd = -1; up = false; tryMs = millis() + 5000;
-    std::lock_guard<std::mutex> g(s_lock);
-    if (s_now && s_now->slim) { letGo(s_now); letGo(s_then); }
+    bool mine;
+    { std::lock_guard<std::mutex> g(s_lock); mine = s_now && s_now->slim; if (mine) { letGo(s_now); letGo(s_then); } }
+    if (mine && s_paused) post({STREAM_STOP, nullptr, 0, 0, {}});      // a paused one would wait for an "on" that cannot come
   }
   void slimSend(const uint8_t *p, size_t n) override {
     if (fd >= 0 && ::send(fd, p, n, MSG_DONTWAIT) != (int)n && errno != EAGAIN) close("связь оборвалась");
@@ -1382,7 +1385,7 @@ static void clockLoop() {
 }
 
 bool soundTouch(const SndTone *t, int program, int key, int velocity, float seconds, float pan) {
-  if (!S || s_codecMissing || s_streaming || s_songOn || s_voiceOn || s_paused || audioI2sBusy()) return false;
+  if (!S || s_codecMissing || s_streaming || s_songOn || s_voiceOn || (s_paused && !s_gone) || audioI2sBusy()) return false;
 #if defined(NIGHT_CLOCK_ENABLED)
   if (nightHolds()) return false;
 #endif
@@ -1612,7 +1615,7 @@ void soundStop() {
   post({STREAM_STOP, nullptr, 0, 0, {}}); post({SONG_STOP, nullptr, 0, 0, {}}); post({QUIET, nullptr, 0, 0, {}});
 }
 void soundQuiet() { { std::lock_guard<std::mutex> g(s_lock); letGo(s_say); } if (!s_gone) post({QUIET, nullptr, 0, 0, {}}); }
-void soundPause(bool on) { if (!s_gone) post({PAUSE, nullptr, 0, on, {}}); }
+void soundPause(bool on) { if (!s_gone || s_paused) post({PAUSE, nullptr, 0, on, {}}); }   // a paused track outlives the task
 struct Fade { uint32_t from = 0, ms = 0; bool out = false; } s_fade;      // loop() only
 uint32_t s_wakeId = 0, s_wakeMs = 0;                                                    // a station the schedule started must be heard by then
 static void fade(bool out, uint32_t ms) { s_fresh = false; s_fade.from = millis(); s_fade.ms = ms; s_fade.out = out; if (!out && !s_gone) post({VOLUME, nullptr, 0, 0, {}}); }

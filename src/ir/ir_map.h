@@ -28,13 +28,33 @@
 namespace ir {
 
 // ── the buttons and their functions ─────────────────────────────────────────
-// Ten buttons, each a code learned from the remote and a function chosen for
+// Sixteen rows (ten until 2026-12-31): the fifteen keys of the owner's remote,
+// named as the remote draws them, and a sixteenth with no code of its own -
+// the OK key held down. Each key a code learned from the remote and a function chosen for
 // it in the portal (owner's list and layout, approved 2026-09-23). A button is
 // a place on the remote; a function is a thing the panel does, and they are
 // kept apart so any remote works and any button can do anything on the list.
 //
-// "Slot" in the code below is a button's index, 0..9; people see 1..10.
-static const uint8_t kSlotCount = 10;
+// "Slot" in the code below is a button's index, 0..15; people see 1..16.
+static const uint8_t kSlotCount = 16;
+static const uint8_t kKeyCount  = 15;   // the rows a code can be learned into
+static const uint8_t kOkSlot    = 2;    // the OK key
+static const uint8_t kHoldSlot  = 15;   // OK held: what kOkHoldMs of it does
+
+// A row's name, as the key is drawn on the remote (the owner's photograph,
+// 2026-12-31), and the rows in the order the remote has them, top to bottom.
+inline const char *keyName(uint8_t slot) {
+  static const char *const kName[kSlotCount + 1] = {
+      "\xE2\x97\x80 Left", "\xE2\x96\xB6 Right", "OK", "\xE2\x86\xA9 Back", "\xE2\x8F\xBB Power",
+      "\xE2\x96\xB2 Up", "\xE2\x96\xBC Down", "\xE2\x8C\x82 Home", "\xE2\xA7\x89 Switch", "\xF0\x9F\x94\x87 Mute",
+      "+ Plus", "\xE2\x88\x92 Minus", "\xE2\x98\xB0 Menu", "\xE2\x96\xAD Cast", "\xF0\x9F\x96\xB1 Mouse",
+      "OK, held", "?"};
+  return kName[slot < kSlotCount ? slot : kSlotCount];
+}
+inline uint8_t shownSlot(uint8_t row) {
+  static const uint8_t kShown[kSlotCount] = {4, 9, 8, 13, 14, 5, 0, 2, 15, 1, 6, 3, 12, 7, 11, 10};
+  return row < kSlotCount ? kShown[row] : 0;
+}
 
 enum Fn : uint8_t {
   kFnNone = 0,
@@ -46,6 +66,9 @@ enum Fn : uint8_t {
   kFnHome, kFnNextStyle, kFnCarousel, kFnAmbient, kFnPage,
   kFnMediaToggle, kFnMediaNext, kFnMediaPrev, kFnVolUp, kFnVolDown,
   kFnDismiss,
+  // the panel's own sound, on any page (owner, 2026-12-31). Added at the end:
+  // a button's function is kept in NVS by its number
+  kFnSoundUp, kFnSoundDown,
   kFnCount
 };
 
@@ -70,12 +93,14 @@ inline const FnInfo &fnInfo(uint8_t f) {
       {"carousel",     "Carousel on / off",         "Pages",      false},
       {"ambient",      "Clip on / off",      "Pages",      false},
       {"page",         "Go to page...",             "Pages",      false},
-      {"media_toggle", "Play / pause",              "Media",      false},
+      {"media_toggle", "Player play / stop",        "Media",      false},
       {"media_next",   "Next track",                "Media",      false},
       {"media_prev",   "Previous track",            "Media",      false},
       {"vol_up",       "Volume +",                  "Media",      true},
       {"vol_down",     "Volume -",                  "Media",      true},
       {"dismiss",      "Dismiss the notification",  "Other",      false},
+      {"sound_up",     "Panel volume +",            "Sound",      true},
+      {"sound_down",   "Panel volume -",            "Sound",      true},
       {"?",            "?",                         "?",          false},
   };
   return kInfo[f < kFnCount ? f : kFnCount];
@@ -101,11 +126,14 @@ inline bool fnByName(const char *w, uint8_t *out) {
 inline uint8_t defaultFn(uint8_t slot) {
   static const uint8_t kDefault[kSlotCount] = {
       kFnCcw, kFnCw, kFnOk, kFnLong, kFnPower,
-      kFnBrightUp, kFnBrightDown, kFnHome, kFnCarousel, kFnMediaToggle};
+      kFnBrightUp, kFnBrightDown, kFnHome, kFnCarousel, kFnMediaToggle,
+      // 11..16, ours, 2026-12-31: plus and minus are the panel's loudness,
+      // and OK held is the knob's long press, as it always was
+      kFnSoundUp, kFnSoundDown, kFnNextStyle, kFnAmbient, kFnDismiss, kFnLong};
   return slot < kSlotCount ? kDefault[slot] : kFnNone;
 }
 
-// A button by its number as people see it, 1..10.
+// A button by its number as people see it, 1..16.
 inline bool slotByNumber(const char *w, uint8_t *out) {
   if (!w || !*w || !out) return false;
   uint32_t v = 0;
@@ -141,6 +169,11 @@ static const uint32_t kLearnWindowMs = 15000;  // long enough to pick the remote
 // src/control's 1000 ms threshold with a debounce and a lost repeat to spare.
 // Our choice.
 static const uint32_t kLongSpanMs    = 1300;
+// OK held this long does what the "OK, held" row says, when that is not the
+// knob's own long press: a second, the knob's threshold (src/control). And the
+// click a short press of OK then gives the knob, once the key is let go.
+static const uint32_t kOkHoldMs      = 1000;
+static const uint32_t kOkClickMs     = 120;
 // Holding a repeating action (volume, next style): it fires on the
 // press, waits kActionDelayMs, then fires at most every kActionRepeatMs as the
 // 108 ms repeat frames arrive - about three steps a second rather than nine.
@@ -258,6 +291,7 @@ class Decoder {
     m_map.reset();
     m_rot = 0; m_okSinceMs = 0; m_okSpanMs = 0; m_hitSlot = -1; m_hitMs = 0;
     m_pressMs = 0; m_fireMs = 0;
+    m_okPend = false; m_okPendMs = 0; m_holdAtMs = 0; m_holdFired = false;
     m_learnSlot = -1; m_learnAtMs = 0;
     m_seenAny = false; m_seenProto = 0; m_seenValue = 0; m_seenRepeat = false; m_seenMs = 0;
     m_frames = 0; m_ignored = 0;
@@ -305,6 +339,7 @@ class Decoder {
     m_hitSlot = (int8_t)slot;
     m_hitMs = nowMs;
     m_hits[slot]++;
+    if (slot == kOkSlot && holdIsItsOwn()) return okWithHold(nowMs, f.repeat);
     return run(nowMs, m_map.fn((uint8_t)slot), m_map.arg((uint8_t)slot), f.repeat, (int8_t)slot);
   }
 
@@ -332,6 +367,11 @@ class Decoder {
   // Polled by the encoder's task at 1 kHz, so the span is cleared within a
   // millisecond of running out and can never be mistaken for a fresh press.
   bool okDown(uint32_t nowMs) {
+    // OK let go before its hold came due: the click it was (okWithHold)
+    if (m_okPend && (uint32_t)(nowMs - m_okPendMs) >= kHoldMs) {
+      m_okPend = false;
+      m_okSinceMs = nowMs; m_okSpanMs = kOkClickMs;
+    }
     if (!m_okSpanMs) return false;
     if ((uint32_t)(nowMs - m_okSinceMs) >= m_okSpanMs) { m_okSpanMs = 0; return false; }
     return true;
@@ -339,7 +379,7 @@ class Decoder {
 
   // ── learning ──────────────────────────────────────────────────────────────
   bool learnArm(uint8_t slot, uint32_t nowMs) {
-    if (slot >= kSlotCount) return false;
+    if (slot >= kKeyCount) return false;      // "OK, held" has no code of its own
     m_learnSlot = (int8_t)slot;
     m_learnAtMs = nowMs;
     return true;
@@ -372,6 +412,42 @@ class Decoder {
   uint32_t ignored() const { return m_ignored; }
 
  private:
+  // "OK, held" does something of its own unless it is set to nothing, or to
+  // the knob's long press while OK is the knob's press - then holding OK is a
+  // held knob already, and the encoder tells click from long press itself.
+  bool holdIsItsOwn() const {
+    const uint8_t h = m_map.fn(kHoldSlot);
+    if (h == kFnNone) return false;
+    return !(h == kFnLong && m_map.fn(kOkSlot) == kFnOk);
+  }
+  // A frame of the OK key when its hold is a function of its own. A press of
+  // the knob's button waits for the key to be let go (okDown), so that a hold
+  // is not a click as well; anything else OK is set to fires on the press.
+  Outcome okWithHold(uint32_t nowMs, bool repeat) {
+    const uint8_t fn = m_map.fn(kOkSlot);
+    if (!repeat) {
+      m_holdAtMs = nowMs; m_holdFired = false;
+      if (fn == kFnOk) {
+        m_okPend = true; m_okPendMs = nowMs;
+        Outcome o{Outcome::kButton, (int8_t)kOkSlot, -1, kFnNone, 0};
+        o.fn = fn;
+        return o;
+      }
+      return run(nowMs, fn, m_map.arg(kOkSlot), false, (int8_t)kOkSlot);
+    }
+    if (m_holdFired) return Outcome{Outcome::kNothing, (int8_t)kOkSlot, -1, kFnNone, 0};
+    if ((uint32_t)(nowMs - m_holdAtMs) >= kOkHoldMs) {
+      m_holdFired = true; m_okPend = false;
+      m_hits[kHoldSlot]++;
+      return run(nowMs, m_map.fn(kHoldSlot), m_map.arg(kHoldSlot), false, (int8_t)kHoldSlot);
+    }
+    if (fn == kFnOk) {
+      if (m_okPend) m_okPendMs = nowMs;
+      return Outcome{Outcome::kNothing, (int8_t)kOkSlot, -1, kFnNone, 0};
+    }
+    return run(nowMs, fn, m_map.arg(kOkSlot), true, (int8_t)kOkSlot);
+  }
+
   Outcome runHeld(uint32_t nowMs, uint8_t fn, uint8_t arg, uint32_t holdMs, int8_t slot) {
     if (fn == kFnOk && holdMs > 0) {
       if (holdMs > kSimHoldMaxMs) holdMs = kSimHoldMaxMs;
@@ -450,6 +526,10 @@ class Decoder {
   uint32_t m_seenMs = 0;
   uint32_t m_pressMs = 0;     // when the held action's button went down
   uint32_t m_fireMs = 0;      // when the held action last fired
+  bool     m_okPend = false;  // OK is down and its click waits for the key to be let go
+  uint32_t m_okPendMs = 0;    // its last frame
+  uint32_t m_holdAtMs = 0;    // when OK went down
+  bool     m_holdFired = false;
   uint32_t m_frames = 0;
   uint32_t m_ignored = 0;
   uint32_t m_hits[kSlotCount] = {};

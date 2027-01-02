@@ -65,6 +65,7 @@
 #endif
 #if defined(LUA_STORE_ENABLED)
 #include "lua_store.h"
+#include "../holiday/holiday.h"
 #endif
 
 static void fillWorld(LuaPxCanvas &c);   // px.weather, px.city: below, by luaEffectsRender
@@ -809,6 +810,7 @@ void luaEffectStop() { luaEffectsSelect(-1); }
 // This is also the delete case. Removing a script renumbers the slots after it,
 // so the index on screen can silently come to mean a different file.
 void luaEffectsReload() {
+  holidayRescan();
   if (s_selected < 0) return;
   s_keepFront = s_selected == LUA_FX_RAM && (s_keepFront || s_frontWord == s_wantWord);
   s_clicksBase.store(s_clicks.load(std::memory_order_relaxed), std::memory_order_release);

@@ -33,6 +33,7 @@
 #endif
 #if defined(IR_ENABLED)
 #include "../ir/ir.h"
+#include "../tap/tap.h"
 #endif
 #if defined(SKY_ENABLED)
 #include "../sky/sky.h"
@@ -82,6 +83,7 @@ static void handlePanelJs();
 #include "../network/net_lock.h"
 #include "../network/net_turns.h"
 #include "../debug/dbg_log.h"
+#include "../holiday/holiday.h"
 static String lastAnimationError;
 static bool writeAllGuarded(int sock, const char* data, size_t len, uint32_t totalDeadline);
 static void sendJsonGuarded(int code, const String& json);
@@ -302,7 +304,7 @@ void setupWebServer() {
  // save posts the whole form, so a one-setting route is what a script can use.
  // Unlike the display routes above this one is persisted: it is a stored setting.
 #if defined(IR_ENABLED)
- // The remote: ten buttons, a function each (src/ir/ir_map.h). The portal's
+ // The remote: fifteen keys and OK held, a function each (src/ir/ir_map.h). The portal's
  // half of the serial console; every route answers with the whole table, so
  // the Remote card redraws from one reply.
  //   GET /api/ir                               the table, the functions this build offers
@@ -313,7 +315,7 @@ void setupWebServer() {
  server.on("/api/ir", HTTP_GET, []() { sendIrTable(); });
  server.on("/api/ir/press", HTTP_GET, []() {
    uint8_t slot = 0;
-   if (!ir::slotByNumber(server.arg("btn").c_str(), &slot)) { irBad("btn must be 1..10"); return; }
+   if (!ir::slotByNumber(server.arg("btn").c_str(), &slot)) { irBad("btn must be 1..16"); return; }
 #if defined(SYNC_EVENTS_ENABLED)
    syncNoteSimulated(syncHttpBy());
 #endif
@@ -335,7 +337,7 @@ void setupWebServer() {
  });
  server.on("/api/ir/fn", HTTP_GET, []() {
    uint8_t slot = 0, fn = 0;
-   if (!ir::slotByNumber(server.arg("btn").c_str(), &slot)) { irBad("btn must be 1..10"); return; }
+   if (!ir::slotByNumber(server.arg("btn").c_str(), &slot)) { irBad("btn must be 1..16"); return; }
    if (!ir::fnByName(server.arg("fn").c_str(), &fn) || !irActionBuilt(fn)) { irBad("no such function in this build"); return; }
    const long page = server.arg("page").toInt();
    if (fn == ir::kFnPage && (!server.hasArg("page") || page < 0 || page > 255)) { irBad("page must be 0..255"); return; }
@@ -344,7 +346,7 @@ void setupWebServer() {
  });
  server.on("/api/ir/learn", HTTP_GET, []() {
    uint8_t slot = 0;
-   if (!ir::slotByNumber(server.arg("btn").c_str(), &slot)) { irBad("btn must be 1..10"); return; }
+   if (!ir::slotByNumber(server.arg("btn").c_str(), &slot)) { irBad("btn must be 1..16"); return; }
    irLearnArm(slot);
    sendIrTable();
  });
@@ -358,10 +360,58 @@ void setupWebServer() {
    if (webOriginForeign()) { irBad("refused: this request came from another origin"); return; }
    if (server.arg("btn") == "all") { irClearAll(); sendIrTable(); return; }
    uint8_t slot = 0;
-   if (!ir::slotByNumber(server.arg("btn").c_str(), &slot)) { irBad("btn must be 1..10 or all"); return; }
+   if (!ir::slotByNumber(server.arg("btn").c_str(), &slot)) { irBad("btn must be 1..16 or all"); return; }
    irClearSlot(slot);
    sendIrTable();
  });
+#endif
+#if defined(TAP_ENABLED)
+ // Commands by knocking on the case (src/tap). Every route answers with the whole state, as the remote's do.
+ //   GET /api/tap                          state, the six commands, the functions on offer
+ //   GET /api/tap/set?on=0|1&sens=1..5     listen or not, how light a knock counts
+ //   GET /api/tap/learn?cmd=2, /api/tap/cancel, /api/tap/fn?cmd=2&fn=page&page=20, /api/tap/run?cmd=2
+ //   POST /api/tap/clear?cmd=2|all
+ {
+   auto sendTap = []() { JsonDocument doc(webJsonAllocator()); tapJson(doc.to<JsonObject>()); doc["success"] = true; sendDocFromPsram(doc); };
+   auto cmdOf = []() -> int { const long c = server.arg("cmd").toInt(); return c >= 1 && c <= 6 ? (int)c - 1 : -1; };
+   server.on("/api/tap", HTTP_GET, [sendTap]() { sendTap(); });
+   server.on("/api/tap/set", HTTP_GET, [sendTap]() {
+     const int on = server.hasArg("on") ? (server.arg("on").toInt() ? 1 : 0) : -1;
+     const int sens = server.hasArg("sens") ? (int)server.arg("sens").toInt() : -1;
+     if (!tapSet(on, sens)) { irBad("sens must be 1..5"); return; }
+     sendTap();
+   });
+   server.on("/api/tap/learn", HTTP_GET, [sendTap, cmdOf]() {
+     const int c = cmdOf();
+     if (c < 0) { irBad("cmd must be 1..6"); return; }
+     if (!tapLearn((uint8_t)c)) { irBad("the sensor does not answer"); return; }
+     sendTap();
+   });
+   server.on("/api/tap/cancel", HTTP_GET, [sendTap]() { tapCancel(); sendTap(); });
+   server.on("/api/tap/fn", HTTP_GET, [sendTap, cmdOf]() {
+     const int c = cmdOf();
+     uint8_t fn = 0;
+     if (c < 0) { irBad("cmd must be 1..6"); return; }
+     if (!ir::fnByName(server.arg("fn").c_str(), &fn) || !irActionBuilt(fn)) { irBad("no such function in this build"); return; }
+     const long page = server.arg("page").toInt();
+     if (fn == ir::kFnPage && (!server.hasArg("page") || page < 0 || page > 255)) { irBad("page must be 0..255"); return; }
+     tapSetFn((uint8_t)c, fn, (uint8_t)page);
+     sendTap();
+   });
+   server.on("/api/tap/run", HTTP_GET, [sendTap, cmdOf]() {
+     const int c = cmdOf();
+     if (c < 0) { irBad("cmd must be 1..6"); return; }
+     tapRun((uint8_t)c);
+     sendTap();
+   });
+   server.on("/api/tap/clear", HTTP_POST, [sendTap, cmdOf]() {
+     if (webOriginForeign()) { irBad("refused: this request came from another origin"); return; }
+     const int c = server.arg("cmd") == "all" ? -1 : cmdOf();
+     if (c < 0 && server.arg("cmd") != "all") { irBad("cmd must be 1..6 or all"); return; }
+     tapClear(c);
+     sendTap();
+   });
+ }
 #endif
 
  server.on("/api/presence/mirror", HTTP_GET, []() {
@@ -412,6 +462,7 @@ void setupWebServer() {
 #if defined(CONTROL_ENCODER_ENABLED)
 #if defined(NIGHT_CLOCK_ENABLED)
  nightWebBegin();   // /api/night
+ holidayWebBegin(); // /holidays, /api/holidays
 #endif
  panelWebBegin();   // the Panel group: /api/panel, /api/knob and one per page module
 #endif

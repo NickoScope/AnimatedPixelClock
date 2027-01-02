@@ -11,6 +11,7 @@
 //   ambient       the httpForce* flags           /api/mode/ambient, /api/mode/auto
 //   media_*       media::sendSimple / nudgeVolume  the media page's own remote
 //   dismiss       notifyDismiss()                /api/notify/dismiss
+//   sound_*       soundVolume()                  /api/sound {"op":"volume"}: the panel's own loudness, on any page
 //
 // Run from loop() only (irLoop and the portal's handlers), like those routes.
 // The list and the default layout are the owner's (2026-09-23); ir_map.h has
@@ -36,6 +37,9 @@
 #endif
 #if defined(MEDIAPLAYER_ENABLED)
 #include "../media/media.h"
+#endif
+#if defined(SOUND_ENABLED)
+#include "../sound/sound.h"
 #endif
 
 extern bool httpForceClock;
@@ -71,10 +75,23 @@ bool irActionBuilt(uint8_t fn) {
 #else
       return false;
 #endif
+    case ir::kFnSoundUp: case ir::kFnSoundDown:
+#if defined(SOUND_ENABLED)
+      return true;
+#else
+      return false;
+#endif
     default:
       return fn < ir::kFnCount;
   }
 }
+
+#if defined(SOUND_ENABLED)
+// The panel's own loudness: 5 of 100 a press, three presses a second when held.
+static const int kSoundStep = 5;
+// Sound on and off is media_toggle, the player's play and stop (the owner,
+// 2026-12-31): no mute of its own here.
+#endif
 
 static int brightnessPercent() {
   return settings.displayBrightness ? (settings.displayBrightness * 100 + 127) / 255 : 0;
@@ -158,7 +175,7 @@ void irRunAction(uint8_t fn, uint8_t arg) {
       }
       break;
 #if defined(MEDIAPLAYER_ENABLED)
-    case ir::kFnMediaToggle: media::sendSimple("toggle"); break;
+    case ir::kFnMediaToggle: media::panelToggle(); break;
     case ir::kFnMediaNext:   media::sendSimple("next");   break;
     case ir::kFnMediaPrev:   media::sendSimple("prev");   break;
     // The media page knob's step, MEDIA_VOL_STEP per press.
@@ -168,6 +185,10 @@ void irRunAction(uint8_t fn, uint8_t arg) {
     case ir::kFnDismiss:
       notifyDismiss();
       break;
+#if defined(SOUND_ENABLED)
+    case ir::kFnSoundUp:   soundVolume(soundVolumeNow() + kSoundStep); break;
+    case ir::kFnSoundDown: soundVolume(soundVolumeNow() - kSoundStep); break;
+#endif
     default:
       break;   // the knob's four go through the seam, not here; "none" does nothing
   }

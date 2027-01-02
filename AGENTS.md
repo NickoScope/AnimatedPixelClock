@@ -26,6 +26,21 @@ python3 tools/agent/discover.py --mac AA:BB:CC:00:11:22   # just that one's addr
   AA:BB:CC:00:11:22  NickoSha-64x128.local   v2.5.0   NickoSha-64x128
 ```
 
+**Does everything free still pass?** One command runs every check that costs
+nothing - host tests, bridges against stand-ins, guides against the code - and
+writes a report to `reports/` (not committed); `--panel` adds a read-only look
+at a live panel. No question to Claude is asked: the Anthropic variables are
+taken out of the checks' environment.
+
+```bash
+python3 tools/free_check.py [--panel <IP>] [--jobs 3] [--lang en]   # ~1-3 min; --list to see the checks
+```
+
+A check that lacks a Python module here (Pillow, numpy, mcp, littlefs) is
+counted as skipped and named; it uses `~/.panel-checks-venv` when that is there
+(the script's head says how to make it), or the one `--python` names. A new
+host check gets a line in `CHECKS` of that script.
+
 **Is it healthy?** One command, before and after any change you make:
 
 ```bash
@@ -73,7 +88,7 @@ that is already running this firmware and already on the network. Getting it
 there is the one part you do not do alone: **you build, a person uploads**, and
 a person types their own Wi-Fi password.
 
-**Offer the browser first.** <https://nickoscope.github.io/AnimatedPixelClock/>
+**Offer the browser first.** <https://nickoscope.github.io/NickoScope-Matrix/>
 is this repository's own flasher - ESP Web Tools over WebSerial, Improv for the
 Wi-Fi in the same dialog, all three boards including this one. Chrome or Edge on
 a desktop, cable, Install, thirty seconds. A person still picks the port and
@@ -431,7 +446,7 @@ World clock, flights, trains, the four market pages, media, yachts.
 *The knob and the remote inside a page* (click / OK to enter, the arrows act
 inside, click again to leave; the system corner shows an amber arrow meanwhile):
 flights step the airport, trains walk LISTS then STATION, market pages their
-window and list, media TUNE then VOLUME, yachts scroll, and since 2.5.9 the
+window and list, media a row of controls (below), yachts scroll, and since 2.5.9 the
 **world clock steps the home city** through the portal's cities, built-in and
 custom, keeping the choice as the portal's "home" does.
 
@@ -599,6 +614,60 @@ curl -s http://$PANEL/api/railboard
 is the list the **knob** turns through on the rail page - the configuration
 portal has no station controls, by the owner's decision, and this replaced them.
 
+### The media page (2.36.2 - 2.39.0)
+
+`MEDIA` is a remote for one player of the home and, since 2.37.0, for the
+panel's own radio. `GET /api/media` gives `np` (what plays), `players` (the
+first is `media_player.panel_radio`, the panel's own radio, never sent out),
+`favs`, `look` and `song{state,art,lines,rough}`. `POST` takes exactly one of:
+
+| key | value | does |
+|---|---|---|
+| `select` | a player id from `players` | that player is on the page; the radio needs no broker |
+| `cmd` | `toggle` `play` `pause` `next` `prev` | to the player on the page |
+| `vol`, `vol_step`, `mute` | 0-100, -20..20, bool | its volume |
+| `play_fav` | an id from `favs` | a Music Assistant favourite, or `station:N` of the radio |
+| `look` | `player` `cover` `record` `tape` `words` | how the page looks, kept |
+
+On the page a click brings a row of controls: previous, play or pause, next,
+volume, `SOURCES`, `VIZ`, `PIC`, `PLAYER`, out. `SOURCES` is one list of the
+panel's stations and Music Assistant's radio favourites: a station plays on the
+panel's radio, a favourite on the Music Assistant player or the speaker of Alice chosen in
+`PLAYER`, else on the panel itself. The agent makes a playlist of its own (`sound media`, `what: mix`, `name`, `query` of
+several track searches parted by `;`): the bridge's `mix` searches each, takes the finds in turn (24 at the most, none twice),
+starts them as one queue (`music_assistant.play_media`, `enqueue: replace`) and answers on `found` with the first ten and `n`;
+the page shows it as the look `list`. A playlist made is kept: the panel holds the last eight (`/media_mixes.bin`: name, searches, first ten titles; `what: mixes` lists them), the bridge the last twelve whole, by track address, in `matrix_media_mixes.json` beside its apps folder. `what: mix` with no `query` and a `value` or a part of the `name` sends `again` with the kept id: the same tracks, or, should the bridge have lost them, the searches run anew (`fresh` in the answer). Choosing a player carries what Music
+Assistant plays in the one left to the one chosen (`music_assistant.transfer_queue`,
+done by the bridge; a speaker of Alice is reached through the Music Assistant
+player its provider `hass_players` made of it, found by its name). `VIZ` goes to the visualizers and back, `PIC` steps
+the look. `/api/ir/do?fn=ok|cw|ccw` works the same row from a script.
+
+The cover (46 x 46) and the timed words of the song are not fetched by the
+panel: it asks Home Assistant over MQTT (`media/ask`), only while the page shows
+a look with a picture, and the bridge `panel_oracle/songs.py` of the knowledge
+base answers in parts on `media/song` (format in `src/media/media_song.h`). Only
+the artist and the title leave the house, to LRCLIB and Apple's catalogue. With
+no bridge the record and the tape turn with a plain sticker.
+
+The panel's agent has the same remote as `sound`, action `media` (`what`:
+`player`, `source`, `look`, the five commands, `volume`; nothing: all of it in
+words; since 2.40.0 `find` with `query`, the whole catalogue of Music Assistant
+by words through the app's `find` and `media/found`, and `start` with the number
+of what was found: music by mood is the agent choosing the words. `taste` is the
+journal `src/media/media_taste.cpp` keeps of what played and when, `auto` plays
+the habit of this hour; `taste` with `name` `clear` wipes it). Players of Music Assistant and speakers with Alice are found by the
+AppDaemon app by itself (`auto: true`, `tools/media/appdaemon`).
+
+A Lua screen reaches all of it since 2.41.0 through the global `media`
+(`src/media/media_lua.cpp`): `media.now()` (the player, the title, the place in
+the song, how many lines of words, which is sung now, whether there is a cover),
+`media.line(i)`, `media.art(x, y [, size])`, `media.sources()`,
+`media.source(i)`, and with a hand at the knob `media.cmd()`, `media.volume()`,
+`media.play(i)`. Reading `media.now()` makes the panel fetch the words and the
+cover as the page does. Not on a computer: guard with `if media then`. Example:
+`docs/sdk_examples/media_now.lua`. `/api/media` also takes `{"find":"words"}`
+and `{"start":n}` and shows `found`: the catalogue without the agent.
+
 ### Everything else
 
 Each page has its own route with the same shape - `GET` to read, `POST` JSON to
@@ -699,7 +768,7 @@ ir press 5      remote button 5, whatever it is set to
 ir status       what the IR module thinks
 ```
 
-The same over HTTP, since 2.5.4 (receiver on GPIO0, ten buttons with a
+The same over HTTP, since 2.5.4 (receiver on GPIO0, fifteen keys with a
 function each, src/ir/ir_map.h): `GET /api/ir` is the table and the functions
 this build offers; `/api/ir/do?fn=<name>[&page=N][&hold=ms]` runs a function,
 `/api/ir/press?btn=1..10`, `/api/ir/fn?btn=N&fn=<name>[&page=N]`,
@@ -754,6 +823,13 @@ and breaks both the picture and TLS certificate verification. A single DMA frame
 has been tried (2026-09-23, branch feat/frame-in-psram): it frees 64 KB, but a
 frame copied while the panel scans it tore 1-2 % of frames, measured on the
 panel. Double buffering never tears.
+
+**Small blocks go outside too, since 2.42.0.** The Arduino core tells the allocator to keep every `malloc` under 4096 B
+in internal RAM (`CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL`). `setup()` lowers that to `SMALL_STAYS_INSIDE` = 256 B with
+`heap_caps_malloc_extmem_enable()`: strings, containers, handlers and buffers of 256 B and more come from PSRAM, and from
+internal RAM only when PSRAM cannot give them. Measured on the twin: 24.2 KB -> 35.5 KB free at rest, the low mark 16.7 KB
+-> 28.4 KB. Anything that must be inside (a DMA buffer, a driver's object an interrupt reads while the flash cache is off)
+has to ask for `MALLOC_CAP_INTERNAL` by name, as the IDF's own drivers do - a plain `malloc` no longer promises it.
 
 **What sits in internal RAM, 2.5.6, Waveshare build.** The frames (128 KB), the
 ESP-IDF, Wi-Fi and lwIP statics, our own statics (`.dram0.bss` + `.dram0.data`

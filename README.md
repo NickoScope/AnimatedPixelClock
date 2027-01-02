@@ -1,4 +1,4 @@
-# AnimatedPixelClock (NickoScope fork)
+# NickoScope-Matrix
 
 **English** · [По-русски](README.ru.md)
 
@@ -8,8 +8,8 @@ picture drawn for it, on the wall. Add a small camera module, and the panel can
 look around, film, listen to the music in the room, tell you how clean the air
 is and recognise the people you introduced to it.
 
-It started as [Keralots/AnimatedPixelClock](https://github.com/Keralots/AnimatedPixelClock),
-a retro-arcade clock, and all of that is still here. This fork adds live screens
+It grew out of [AnimatedPixelClock](https://github.com/Keralots/AnimatedPixelClock) by Keralots,
+a retro-arcade clock, and all of that is still here, with thanks. On top of it there are live screens
 fed from the network, Lua effects uploaded over WiFi, a knob, an infrared remote
 and a carousel, Home Assistant over MQTT, text in Latin and Cyrillic on every
 screen, and an SDK that lets an AI agent drive the panel.
@@ -28,14 +28,35 @@ aquarium, the world clock, the flight board. Middle: the rail board, the market
 dashboard, the media player. Bottom: the football clock, the room radar and the
 Tetris clock.*
 
-- **Flash it from the browser:** [nickoscope.github.io/AnimatedPixelClock](https://nickoscope.github.io/AnimatedPixelClock/)
-- **Releases:** [github.com/NickoScope/AnimatedPixelClock/releases](https://github.com/NickoScope/AnimatedPixelClock/releases/latest)
-- **OCEANARIUM, the tank on the panel and how it works:** [in English](https://nickoscope.github.io/AnimatedPixelClock/oceanarium/en.html) · [по-русски](https://nickoscope.github.io/AnimatedPixelClock/oceanarium/)
-- **Report a bug:** [issues](https://github.com/NickoScope/AnimatedPixelClock/issues)
+- **Flash it from the browser:** [nickoscope.github.io/NickoScope-Matrix](https://nickoscope.github.io/NickoScope-Matrix/)
+- **Releases:** [github.com/NickoScope/NickoScope-Matrix/releases](https://github.com/NickoScope/NickoScope-Matrix/releases/latest)
+- **OCEANARIUM, the tank on the panel and how it works:** [in English](https://nickoscope.github.io/NickoScope-Matrix/oceanarium/en.html) · [по-русски](https://nickoscope.github.io/NickoScope-Matrix/oceanarium/)
+- **Report a bug:** [issues](https://github.com/NickoScope/NickoScope-Matrix/issues)
 
-## New in 2.15
+## New in 2.58
 
-Everything since 2.7.14, in one release:
+The first release under the project's own name, and everything since 2.7.14 in it.
+
+Since 2.15:
+
+- **Sound.** The board's loudspeaker: internet radio, a player for Music Assistant, melodies played by recorded
+  instruments, chimes, speech. Page `/sound`.
+- **A MEDIA screen** for the players of the house through Home Assistant: what plays, the cover, the words of
+  the song, favourites, and the knob as its remote.
+- **A remote with fifteen keys**, each taught from any infrared remote and given a function; a key that opens a
+  screen keeps it by name.
+- **Commands by knocking on the case.** Six rhythms, each taught like a key: two quick knocks and two slow ones
+  are two commands. The panel takes its own music out of what the sensor feels.
+- **Fifty screens in Lua** instead of 36, 83 transitions between them, a gallery with previews.
+- **Festive screens** that come by the calendar. Page `/holidays`.
+- **A drawing studio** (optional, an app for Home Assistant): pictures and short clips made for the panel, for you
+  and for the agent. See `tools/ha/panel_studio`.
+- **The agent's skills and rules are files** on the card, added under your PIN; the firmware keeps no policy.
+- **The virtual twin** has a virtual Sense module, an LED strip and a card.
+- **The Sense module keeps no version of its own**: it is a part of this firmware, and the panel rewrites it only
+  when its build differs from the one kept inside.
+
+And in 2.15, all still here:
 
 - **Claude on the panel.** Questions from a web page, answers with an animated
   drawing, web search, a long memory on the SD card. See [Ask Claude](#ask-claude).
@@ -86,10 +107,10 @@ without the module the panel works as it did before.
 | Seeed XIAO ESP32S3 Sense (optional) | The camera module, on the four-pin header where the knob would be; the knob then moves to the module |
 | M5Stack Unit ENV Pro, BME688 (optional) | Temperature, humidity, pressure and air of the room, on the module's I2C |
 
-This is the only board this fork is tested and released for. The firmware still
-builds for the boards upstream supports (ESP32-S3-WROOM-1 devkit, ESP32-S3-Zero,
+This is the only board this project is tested and released for. The firmware still
+builds for the boards AnimatedPixelClock supports (ESP32-S3-WROOM-1 devkit, ESP32-S3-Zero,
 Super Mini, wired by hand to the panels), but none of those has been flashed
-here; for them, see [upstream](https://github.com/Keralots/AnimatedPixelClock)
+here; for them, see [AnimatedPixelClock](https://github.com/Keralots/AnimatedPixelClock)
 and its [wiring guide](docs/HUB75_WIRING.md).
 
 ## What is on the panel
@@ -105,7 +126,7 @@ The pages:
 | Yacht radar | Vessels in six ports of the Riviera, Monaco to St Tropez: a sweeping plot over a chart of each and a vessel table | a free Pelyr key | [src/yachtradar](src/yachtradar/README.md) |
 | Media | Now playing on a Home Assistant or Music Assistant player, and the knob as its remote | Home Assistant, MQTT | [src/media](src/media/README.md) |
 | Markets | Indices, ticker, portfolio and holdings pages with an exchange tape | Home Assistant, MQTT | [src/market](src/market/README.md) |
-| Lua effects | Up to 36 on a panel, loaded over the air; none are compiled in since 2.6.0. The gallery has the ones that used to be (football, snooker, snake and Tetris clocks, Minecraft, the room radar, La Gioconda) and more | nothing; the room radar needs a presence sensor over MQTT | [src/lua](src/lua/README.md), [gallery](gallery/README.md) |
+| Lua effects | Up to 50 on a panel, loaded over the air; none are compiled in since 2.6.0. The gallery has the ones that used to be (football, snooker, snake and Tetris clocks, Minecraft, the room radar, La Gioconda) and more | nothing; the room radar needs a presence sensor over MQTT | [src/lua](src/lua/README.md), [gallery](gallery/README.md) |
 
 The weather clock, the ambient screensavers (all but upstream's aquarium and
 burning room, removed in 2.7.8), custom GIF animations, the PC monitor and the
@@ -135,7 +156,7 @@ panel; the browser fetches it from GitHub, the panel never goes out for it.
 
 The [gallery](gallery/README.md) has an aquarium that reacts to people in the
 room, OCEANARIUM (a public aquarium's tank of over a hundred kinds of sea life,
-[how it works](https://nickoscope.github.io/AnimatedPixelClock/oceanarium/en.html)),
+[how it works](https://nickoscope.github.io/NickoScope-Matrix/oceanarium/en.html)),
 golf on real courses, a starship, the Bay of Cannes, La Gioconda, a laser that
 writes the time, the day, the date and the weather on a brick wall (LASER
 CLOCK), a flip board of seven-segment digits (KINETIC DIGITS LED) and a
@@ -171,8 +192,9 @@ than vanishing. Details and tests: [AGENTS.md](AGENTS.md), section 8.
 Turn the knob to walk every clock style, then every page. Click enters a page
 that has controls of its own, such as the media remote, and click again leaves
 it. An infrared receiver on the BOOT button's line adds a remote beside the
-knob: ten buttons you teach in the portal, each with a function you choose
-([src/ir](src/ir/README.md)). Leave the knob alone for 60 seconds and the carousel
+knob: fifteen keys you teach in the portal, each with a function you choose
+([src/ir](src/ir/README.md)). The board's motion sensor adds commands by knocking on the case: six rhythms, taught
+the same way (portal, card "Knocks"). Leave the knob alone for 60 seconds and the carousel
 takes over, showing each page and each clock style for 15 seconds. Both numbers
 can be changed in the web portal.
 
@@ -499,7 +521,7 @@ web-style config window, live device preview, drag-and-drop layout editor and
 sensor picker.
 
 - **Windows**: download and run
-  [`pc_stats_monitor_v4.exe`](https://github.com/NickoScope/AnimatedPixelClock/releases/latest/download/pc_stats_monitor_v4.exe),
+  [`pc_stats_monitor_v4.exe`](https://github.com/NickoScope/NickoScope-Matrix/releases/latest/download/pc_stats_monitor_v4.exe),
   no Python needed. Install
   [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/releases)
   and run it as Administrator for temperature/fan/power sensors (on 0.9.5+ enable
@@ -620,7 +642,7 @@ after detecting its new uptime (checked every 10 seconds).
 
 ### Web flasher (recommended)
 
-Open **[nickoscope.github.io/AnimatedPixelClock](https://nickoscope.github.io/AnimatedPixelClock/)**
+Open **[nickoscope.github.io/NickoScope-Matrix](https://nickoscope.github.io/NickoScope-Matrix/)**
 in Chrome or Edge on a desktop, plug the board in over USB and press Install. It
 asks whether to erase the board first: erase a new board; don't, to reinstall on
 a board that already runs this firmware, and its Wi-Fi, settings and keys stay.
@@ -683,7 +705,10 @@ A panel with the old one takes this firmware over WiFi and works, but has no pla
 the module's firmware. The layout itself changes only over USB: the web flasher does not
 bring uploaded effects and animations along, [tools/flash](tools/flash/README.md) does.
 
-From a [release](https://github.com/NickoScope/AnimatedPixelClock/releases/latest),
+**The repository was renamed on 2 January 2027** (it was `NickoScope/AnimatedPixelClock`). A panel on 2.57.0 or
+older asks for new versions at the old address and will not offer one by itself; from 2.58.0 on it does.
+
+From a [release](https://github.com/NickoScope/NickoScope-Matrix/releases/latest),
 upload `OTA_ONLY_firmware-v<version>-waveshare.bin`. Do not upload the full
 `firmware-v<version>-waveshare.bin`: it carries the bootloader and partition
 table and belongs at `0x0` over USB. Downloads can be checked against
@@ -843,9 +868,10 @@ Thank you to [Waveshare](https://www.waveshare.com/) for the panels and the boar
 project stands on - the authors of the ideas and algorithms behind the effects, the data, the fonts -
 is in [CREDITS.md](CREDITS.md).
 
-This is a fork of [Keralots/AnimatedPixelClock](https://github.com/Keralots/AnimatedPixelClock)
-by Keralots: the clock styles, the ambient effects, the web portal, the PC
-companion and the audio visualizer come from there. Its sibling project for
+NickoScope-Matrix is based on [AnimatedPixelClock](https://github.com/Keralots/AnimatedPixelClock)
+by Keralots, and began as a fork of it in September 2026: the clock styles, the ambient effects, the first
+web portal, the PC companion and the audio visualizer come from there. Thank you, Keralots. What came from
+where is in [NOTICE.md](NOTICE.md); his copyright stands in [LICENSE](LICENSE) beside ours. Its sibling project for
 small OLED screens is [SmallOLED-PCMonitor](https://github.com/Keralots/SmallOLED-PCMonitor).
 
 The virtual twin (see "Virtual twin" above) runs on [esp32sim](https://github.com/joakimeriksson/esp32sim) by

@@ -59,7 +59,7 @@ Who does what in a talk:
   sealed with a key from it (AES-256-GCM, `src/link/call_media.h`); the panel takes nothing that is open, of another key, or
   its own side's sent back. The key is never shown by the page; a twin's build alone gives it as `testKey`, for the bench.
 
-**The Sense's firmware in this branch is the released one, untouched** (`xiao/src`, `xiao/dist/xiao.img`, 0.13.3). The
+**The Sense's firmware in this branch is the released one, untouched** (`xiao/src`, `xiao/dist/xiao.img`, 0.14.0, as in main). The
 panel's build makes a new Sense firmware whenever its sources change, and the panel then offers it to its Sense by itself;
 the module of a talk has never run on a Sense, so it waits in `xiao/pending` (how to try it: the README there), and what
 the panel says to it is in `src/link/talk_proto.h`, not in `link_proto.h`. Until the owner has tried it on a Sense, a real

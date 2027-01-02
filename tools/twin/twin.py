@@ -700,6 +700,10 @@ def cmd_run(a, extra):
         args += ["--tft-png", a.png]
     if a.cpi:
         args += ["--cpi", a.cpi]
+    if a.sense:
+        args += ["--sense"]
+    if a.sd:
+        args += ["--sd", os.path.join(STATE, "sdcard.img")]
     if a.web and a.open:
         # Open the page once the engine's web server answers (macOS `open`).
         import threading, time, urllib.request
@@ -828,6 +832,8 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("run")
     r.add_argument("--web", type=int)
+    r.add_argument("--sd", action="store_true", help="an SD card in the slot: state/sdcard.img, made 2 GB of FAT32 if it is not there")
+    r.add_argument("--sense", action="store_true", help="a Sense module on the header: its air, knob and LED strip on the page")
     r.add_argument("--seconds", type=float)
     r.add_argument("--png")
     r.add_argument("--open", action="store_true", help="with --web, open the panel page in the browser")

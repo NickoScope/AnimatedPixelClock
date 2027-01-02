@@ -1,0 +1,3 @@
+c2e0c47e56538cda32dc802d529b229355089d91e210d9d98fb9429a31158826  OTA_ONLY_firmware-v2.58.0-waveshare.bin
+bc8e9e1f0e2772853f6eaaafa15420b03f2e8f1e27594a74375522716adf2a1a  firmware-v2.58.0-waveshare.bin
+ede50a9222f1cd5474ef5d79056d62053159ab73ff9c2372e6227a5dd4006aac  pc_stats_monitor_v4.exe

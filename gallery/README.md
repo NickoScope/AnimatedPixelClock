@@ -25,6 +25,8 @@ former built-ins included.
 `tools/agent/gallery.py list` says what is here; `panel_effects` says what is on
 the panel.
 
+**How one screen turns into the next** has a gallery of its own: [transitions](transitions/README.md).
+
 ---
 
 ## AQUARIUM
@@ -330,7 +332,7 @@ At night the tank lights come on when somebody is in the room. Night creatures c
 
 **How it is drawn.** It needs firmware 2.7.1 or later. Each pose of each animal (its size, its turn and its beat of the tail) is drawn once, cut out with px.grab and stamped with px.blit after that. The stamp is mirrored when the animal swims the other way, dimmed by the light at its depth and hazed by the water between it and the glass. The reef is cut out the same way. On the panel it runs at about 15 fps.
 
-How it works, with the tank running and the numbers from the panel: [in English](https://nickoscope.github.io/AnimatedPixelClock/oceanarium/en.html), [по-русски](https://nickoscope.github.io/AnimatedPixelClock/oceanarium/).
+How it works, with the tank running and the numbers from the panel: [in English](https://nickoscope.github.io/NickoScope-Matrix/oceanarium/en.html), [по-русски](https://nickoscope.github.io/NickoScope-Matrix/oceanarium/).
 
 ---
 
@@ -511,6 +513,14 @@ The same tank as OCEANARIUM with its day run in five minutes, to watch the light
 A one-armed bandit under a neon LAS VEGAS sign, and its four reels are the clock. Just before each new minute the lever comes down by itself, the reels spin through cherries, bells, sevens and BAR, and stop one after another on the new time; then coins pour out. Twice a minute the lever turns up something else for a few seconds: the date at :14 (day.month, the sign says DATE) and the year at :34 (YEAR). On the hour, and when the hours equal the minutes (07:07), it is a JACKPOT. Below are the day and date and a lamp for every five seconds.
 
 One press of the knob or the remote's OK plays a bonus spin, and the time comes back after about eight seconds. The reels follow the clock, not the frames, so every panel pulls the lever at the same moment. It needs firmware 2.7.3 or later.
+
+---
+
+## CLOCK OF CLOCKS
+
+![Clock Of Clocks](preview/clock_of_clocks.png)
+
+Twenty-four clocks, 8 across and 3 down, each a dark grey dial 16 pixels wide with two hands. A digit takes two clocks across and three down, and the hands of each clock are one stroke of it, so the time is written large, in a single line; a clock that is no part of its digit rests with both hands down-left. When the minute changes, the hands of the digits that change go a whole turn round, the wall answering from the upper left. Twice a minute the hands leave the time and come back. At 15 seconds they write words that run across, in letters made the way the digits are (even minutes, six Russian phrases), or draw one of eight pictures (odd minutes). At 45 seconds they move together as one of twelve figures: waves, a whirl, scissors, propellers, every clock telling the time, hands that follow a wandering point. It came from the kinetic clock of the NickoScope Apple TV app, drawn again for the panel.
 
 ---
 

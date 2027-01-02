@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --quiet --script
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["mcp>=1.2.0,<2", "pydantic>=2.6"]
+# dependencies = ["mcp>=1.2.0", "pydantic>=2.6"]
 # ///
 """An MCP server for a 128x64 HUB75 LED panel on an ESP32-S3.
 
@@ -49,7 +49,10 @@ import time
 from pathlib import Path
 from typing import Annotated, Literal
 
-from mcp.server.fastmcp import FastMCP
+try:                                    # mcp 2.x: the class has a new name and a new home
+    from mcp.server import MCPServer
+except ImportError:                     # mcp 1.x, 1.2.0 and later
+    from mcp.server.fastmcp import FastMCP as MCPServer
 from pydantic import BaseModel, ConfigDict, Field
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -82,7 +85,7 @@ def _find(name, from_gallery=False):
     a = SCRIPTS / f"{name}.lua"
     return a if a.exists() else (PRIVATE / f"{name}.lua")
 
-mcp = FastMCP("ledmatrix")
+mcp = MCPServer("ledmatrix")
 
 DEFAULT_PANEL = os.environ.get("LEDMATRIX_PANEL") or None
 
@@ -153,7 +156,7 @@ async def panel_bringup() -> str:
                 "own rollback. It never flashes a build of its own.",
         "0_easiest_path_offer_this_first": {
             "what": "A browser flasher, published from this repository: "
-                    "https://nickoscope.github.io/AnimatedPixelClock/ - ESP Web "
+                    "https://nickoscope.github.io/NickoScope-Matrix/ - ESP Web "
                     "Tools over WebSerial, with Improv for the Wi-Fi in the same "
                     "dialog. Chrome or Edge on a desktop. Nothing to install, no "
                     "PlatformIO, about thirty seconds.",
@@ -478,7 +481,7 @@ async def panel_update_check(panel: PanelArg = None) -> str:
     """What the panel runs, and every published release newer than that, with
     each release's notes - the list of what changed.
 
-    Releases are this fork's GitHub Releases (NickoScope/AnimatedPixelClock),
+    Releases are this fork's GitHub Releases (NickoScope/NickoScope-Matrix),
     the same ones the web flasher is published with. Read-only: nothing is
     downloaded or sent. To install, panel_update.
 
@@ -1634,6 +1637,8 @@ async def effect_write(args: WriteIn) -> str:
 class PreviewIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(pattern=r"^[A-Za-z0-9_]{1,40}$")
+    from_gallery: bool = Field(default=False, description="Take it from gallery/ instead of "
+                               "tools/luasim/scripts/.")
     frames: int = Field(default=40, ge=1, le=600)
     start: str | None = Field(default=None, pattern=r"^\d{1,2}:\d{2}$",
                               description="Clock the simulator starts at, HH:MM.")
@@ -1677,6 +1682,9 @@ def _contact_sheet(raw, out, frames, count, scale):
 
 
 def _run(cmd, cwd, timeout=300):
+    # The helpers need what this server's own Python has (Pillow); the python3 on PATH may not have it.
+    if cmd and cmd[0] == "python3":
+        cmd = [sys.executable] + list(cmd[1:])
     r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout)
     return r.returncode, (r.stdout or "") + (r.stderr or "")
 
@@ -2059,12 +2067,17 @@ async def effect_delete(args: DeleteIn) -> str:
     try:
         p = _pick(args.panel)
         a = p["address"]
+        # Looked up first: a delete the panel was slow to answer is sent again, and the second one finds nothing.
+        # That 404 means "done", and only this tells it from a name that was never there.
+        there = any((x.get("name") or "").lower() == args.name.lower()
+                    for x in (P.get(a, "/api/lua").get("uploaded") or {}).get("scripts") or [])
         try:
             P.post(a, "/api/lua", {"delete": args.name})
         except P.PanelError as e:
-            if "404" in str(e):
+            if "404" not in str(e):
+                raise
+            if not there:
                 return f"There is no uploaded script called {args.name!r} on that panel."
-            raise
         return _ok(removed=args.name, uploaded=P.get(a, "/api/lua").get("uploaded"))
     except Exception as e:  # noqa: BLE001
         return _say(e)

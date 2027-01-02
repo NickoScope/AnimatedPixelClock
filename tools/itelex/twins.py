@@ -8,7 +8,7 @@ if not all(x.startswith(("127.0.0.1:", "localhost:")) for x in (A, B)): sys.exit
 bad = []
 def call(p, b=None):
     for k in range(6):
-        try: return json.loads(U.urlopen(U.Request(f"http://{p}/api/telex", json.dumps(b).encode() if b else None, {"Content-Type": "application/json"}), timeout=10).read())
+        try: return json.loads(U.urlopen(U.Request(f"http://{p}/api/telex", json.dumps(b).encode() if b else None, {"Content-Type": "application/json"}), timeout=25).read())
         except U.HTTPError as e:
             if e.code != 503: return json.loads(e.read())
         except OSError: pass

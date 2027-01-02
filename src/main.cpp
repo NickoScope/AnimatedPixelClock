@@ -39,6 +39,7 @@
 #endif
 #if defined(IR_ENABLED)
 #include "ir/ir.h"
+#include "tap/tap.h"
 #endif
 #if defined(SKY_ENABLED)
 #include "sky/sky.h"
@@ -287,6 +288,7 @@ void webServe();                       // src/web/paced_server.cpp
 #include "web/web_heap_backoff.h"   // ALLOC_FAIL_WIFI_NEVER: the portal backs off while the radio starves
 #include "net/net_reserve.h"       // the contiguous block held back for the radio's recovery
 #include "debug/dbg_log.h"        // the log readable over the network, off by default
+#include "holiday/holiday.h"     // festive screens that take the panel on their day
 
 
 // ========== Helper Functions ==========
@@ -407,12 +409,21 @@ int getOptimalRefreshRate() {
 
 static IRAM_ATTR void onAllocFailed(size_t size, uint32_t caps, const char *function_name);
 
+#ifndef SMALL_STAYS_INSIDE
+#define SMALL_STAYS_INSIDE 256   // bytes; platformio.ini may say otherwise
+#endif
 void setup() {
   blackBoxBegin();
 #if defined(BOARD_HAS_PSRAM)
   tlsUsePsram();   // before anything opens TLS - see network/tls_psram.cpp
 #endif
   Serial.begin(115200);
+#if defined(BOARD_HAS_PSRAM)
+  // Every malloc under 4096 B came from the inner memory (the core sets CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL so), and with music
+  // through the Sense 792 B of it were left (2026-12-30). From here on only the really small stay inside; a block the outer
+  // memory cannot give still comes from the inner one. Drivers that must be inside ask for it by name and are not touched.
+  heap_caps_malloc_extmem_enable(SMALL_STAYS_INSIDE);
+#endif
   heap_caps_register_failed_alloc_callback(onAllocFailed);   // internal heap diagnostics: see loopMark()
   netReserveTake();
   dbgLogBegin();   // restores the remote log's switch from NVS; off costs nothing   // while the heap is still whole: net_reserve.h says why
@@ -647,6 +658,9 @@ void setup() {
 #endif
 #if defined(IR_ENABLED)
   irBegin();        // the remote's learned map, and its serial console: src/ir
+#if defined(TAP_ENABLED)
+  tapBegin();       // commands by knocking on the case: src/tap
+#endif
   MEMTRACE("ir");
 #endif
 #if defined(FX3D_ENABLED)
@@ -903,13 +917,20 @@ static uint8_t ctrlNextVisited(uint8_t from, int8_t d) {
 }
 
 static void ctrlBrowse(int8_t d) {
-  if (ctrlPage == PAGE_CLOCK && clockStyleBrowse(d)) return;   // next style, same page
-  if (!ctrlPageCount()) return;
   // A mode forced from the web - an uploaded clip via /api/anim/play, or
   // /api/mode/ambient|clock|viz - held the screen whatever the knob chose:
-  // on the panel, 2026-09-14, a clip could not be left. Choosing a page
-  // releases it.
-  httpForceAmbient = httpForceClock = httpForceViz = false;
+  // on the panel, 2026-09-14, a clip could not be left. A turn releases it,
+  // and before anything else: on 2027-01-01 a turn on the clock's page walked
+  // the clock's styles under a clip that stayed (the name of a style, the
+  // change of screens, and the same picture). That first turn only takes the
+  // clip away.
+  if (httpForceAmbient || httpForceClock || httpForceViz) {
+    const bool clip = httpForceAmbient;
+    httpForceAmbient = httpForceClock = httpForceViz = false;
+    if (clip) return;
+  }
+  if (ctrlPage == PAGE_CLOCK && clockStyleBrowse(d)) return;   // next style, same page
+  if (!ctrlPageCount()) return;
   ctrlPage = ctrlNextVisited(ctrlPage, d);
   if (ctrlPage == PAGE_CLOCK) clockStyleBrowseEnter(d);
   else ctrlToast(ctrlPageName(ctrlPage));
@@ -1225,6 +1246,7 @@ void loop() {
 #if defined(NIGHT_CLOCK_ENABLED)
     if (!nightOnScreen()) nightTouch();                   // also for a touch that an answer or a photograph takes for itself
 #endif
+    holidayTouch();
     ctrlLastEventMs = millis();
 #if defined(BOOT_SCREEN_ENABLED)
     if (bootActive()) { bootSkip(); continue; }
@@ -1444,6 +1466,20 @@ void loop() {
 #if defined(NIGHT_CLOCK_ENABLED)
   if (nightOnScreen()) carouselNote();     // nothing walks behind the night clock
 #endif
+  {
+    // A festive screen whose day has come (src/holiday): it takes the panel when nobody has it, and nothing walks behind it.
+    const bool busy = agentOnScreen() || errandsRinging() || ctrlEntered || httpForceAmbient
+#if defined(NIGHT_CLOCK_ENABLED)
+                      || nightOnScreen()
+#endif
+#if defined(BOOT_SCREEN_ENABLED)
+                      || bootActive()
+#endif
+        ;
+    const int fx = holidayLoop(busy);
+    if (fx >= 0) luaEffectShow((uint8_t)fx);
+    if (holidayHolds()) carouselNote();
+  }
 #endif
   loopMark("agent");
 #endif
@@ -1489,6 +1525,7 @@ void loop() {
     if ((ctrlPage != agentPage || settings.clockStyle != agentStyle) && agentPage != 0xff && agentOnScreen()) agentDismiss();
     agentPage = ctrlPage; agentStyle = settings.clockStyle;
   }
+  if (agentThinking()) holidayTouch();
 #if defined(NIGHT_CLOCK_ENABLED)
   if (agentThinking()) nightTouch();             // the agent has the panel; its answer is seen, two minutes from its end
   // The night's clock is up: the agent's page would lie over it, a turn would be the clock's brightness and a press would
@@ -1571,6 +1608,9 @@ void loop() {
 #endif
 #if defined(IR_ENABLED)
   irLoop();                  // decoded frames and the serial console; the detents go to the knob's task
+#if defined(TAP_ENABLED)
+  tapLoop();
+#endif
   loopMark("ir");
 #endif
 #if defined(MEDIAPLAYER_ENABLED)

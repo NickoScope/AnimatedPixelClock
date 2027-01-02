@@ -5,7 +5,7 @@ confirmations from the person the panel belongs to, and an honest outcome.
     python3 tools/agent/update.py --panel <name|MAC|IP>            # check: what is new
     python3 tools/agent/update.py --panel <name|MAC|IP> --install  # the three questions, then the update
 
-Where updates come from: the GitHub Releases of NickoScope/AnimatedPixelClock,
+Where updates come from: the GitHub Releases of NickoScope/NickoScope-Matrix,
 the same releases the web flasher is published with. Each carries
 OTA_ONLY_firmware-v<ver>-waveshare.bin and SHA256SUMS.txt; the release notes
 are the list of what changed. Only the Waveshare ESP32-S3-RGB-Matrix image is
@@ -53,7 +53,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import panel as P  # noqa: E402
 
-REPO = "NickoScope/AnimatedPixelClock"
+REPO = "NickoScope/NickoScope-Matrix"
 RELEASES = f"https://api.github.com/repos/{REPO}/releases?per_page=100"
 ASSET_PREFIX = f"https://github.com/{REPO}/releases/download/"
 BOARD_ASSET = "OTA_ONLY_firmware-{tag}-waveshare.bin"

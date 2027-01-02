@@ -24,10 +24,10 @@ untold = sorted(f"{n} ({f})" for n, f in opts.items() if n not in OWN and not re
 if len(opts) < 90 or untold:
     sys.exit(f"sdk_check: options not told: {untold}, {len(opts)} read")
 # The tables of the panel's own data, told in 11.7
-tables = {"radar": "src/link/room_radar.cpp", "sky": "src/sky/sky_lua.cpp", "presence": "src/presence/presence_lua.cpp", "P": "src/panel_lua/panel_lua.cpp"}      # P: the global `panel`
+tables = {"radar": "src/link/room_radar.cpp", "sky": "src/sky/sky_lua.cpp", "presence": "src/presence/presence_lua.cpp", "P": "src/panel_lua/panel_lua.cpp", "media": "src/media/media_lua.cpp"}      # P: the global `panel`
 life = text[text.index("## 11.7 "):text.index("## 11.8 ")]
 for tab, src in tables.items():
-    bound = set(re.findall(r'\{"(\w+)", l_\w+\}', (ROOT / src).read_text(encoding="utf-8"))); named = set(re.findall(rf"\b{tab}\.(\w+)", life))
+    bound = set(re.findall(r'\{"(\w+)", l_\w+\}', (ROOT / src).read_text(encoding="utf-8"))); named = set(re.findall(rf"\b{tab}\.(\w+)", text if tab == "media" else life))      # media: told in 10.16, with its player
     if not bound or bound != named:
         sys.exit(f"sdk_check: {tab}: not told {sorted(bound - named)}, invented {sorted(named - bound)}")
 fields = set(re.findall(r'"(\w+)"', "".join(re.findall(r'(?:str|num|setfield)\(L, (?:-2, )?"\w+"', (ROOT / tables["sky"]).read_text(encoding="utf-8")))))

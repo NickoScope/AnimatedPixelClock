@@ -126,6 +126,9 @@ install_fakes()
 from matrix_market import config, encode, ledger, publisher, registry, windows, timeline, stats  # noqa: E402
 from matrix_market import history, live, portfolio, tape, ha_entities, cli  # noqa: E402
 from matrix_market.app import MatrixMarket  # noqa: E402
+# The samples are of 14 September 2026: judged on the day after, whatever the day the tests run on
+# (three of them failed from late September on, when the real calendar made the samples stale).
+MatrixMarket._today = lambda self: dt.date(2026, 9, 15)
 from matrix_market.features import Context  # noqa: E402
 from matrix_market.store import Store  # noqa: E402
 from matrix_market.providers import base, ecb, fixtures, httpio, yahoo  # noqa: E402

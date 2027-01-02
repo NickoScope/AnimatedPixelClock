@@ -7,6 +7,9 @@
 
 #include "../config/config.h"
 #include "ir_console.h"
+#include "../util/psram_state.h"
+#include "../debug/dbg_log.h"
+#include "../panel/panel.h"
 
 #if defined(IR_RX_ENABLED)
 #include <IRrecv.h>
@@ -76,13 +79,64 @@ static bool     s_rxOn = false;
 // the length of one operation and closed again: a handle held open is a handle
 // that outlives a crash half-written.
 //
-// "irbtn" since 2026-09-23 (ten buttons with a function each). The earlier
+// "irbtn" since 2026-09-23 (ten buttons with a function each; fifteen since 2026-12-31, the keys v10..v14 and so on beside the old ones). The earlier
 // "irmap" held eight fixed slots; no receiver had ever been fitted, so it held
 // nothing, and it is left alone rather than migrated.
-static const char *kNs = "irbtn";
+// "irkey" since 2026-12-31: the rows are the keys of the owner's remote by
+// name, in another order than the ten numbered buttons were, so what "irbtn"
+// holds would sit under the wrong names. It is left alone; the remote is
+// taught once more.
+static const char *kNs = "irkey";
 
 static void keyFor(char *out, size_t n, char kind, uint8_t slot) {
-  snprintf(out, n, "%c%u", kind, (unsigned)slot);   // v0..v9 code, p protocol, f function, a page
+  snprintf(out, n, "%c%u", kind, (unsigned)slot);   // v0..v15 code, p protocol, f function, a page
+}
+
+// A button that opens a page keeps the page's NAME beside its number ("n<slot>"). Numbers move: screens of the
+// store stand by the alphabet, and on 2027-01-01 fifty places instead of 36 moved every page behind them by 14:
+// four buttons then opened other screens, or none. irPagesFollow() puts each such button back on its page.
+static PSRAM_ARRAY(char, s_pageName, [ir::kSlotCount][25]);   // loop() only: not the radio's memory (tools/ram_budget.py)
+static void mapSaveFn(uint8_t slot, uint8_t fn, uint8_t arg);
+static void pageNameSave(uint8_t slot, const char *name) {
+  Preferences p;
+  if (!p.begin(kNs, false)) return;
+  char k[8];
+  keyFor(k, sizeof(k), 'n', slot);
+  if (name && name[0]) p.putString(k, name); else if (p.isKey(k)) p.remove(k);
+  p.end();
+  strlcpy(s_pageName[slot], name ? name : "", sizeof s_pageName[slot]);
+}
+static void irPagesFollow() {
+  const uint8_t count = panelPageCount();
+  for (uint8_t i = 0; i < ir::kSlotCount; i++) {
+    portENTER_CRITICAL(&s_mux);
+    const uint8_t fn = s_dec.map().fn(i), arg = s_dec.map().arg(i);
+    portEXIT_CRITICAL(&s_mux);
+    if (fn != ir::kFnPage) continue;
+    uint8_t to = arg;
+    if (s_pageName[i][0]) {                                        // where is that page now
+      const char *now = arg < count ? panelPageName(arg) : "";
+      if (now && !strcmp(now, s_pageName[i])) continue;
+      to = 255;
+      for (uint8_t pg = 0; pg < count; pg++) { const char *n = panelPageName(pg); if (n && !strcmp(n, s_pageName[i])) { to = pg; break; } }
+      if (to == 255) continue;                                     // the screen is not there now: the button waits for it
+    } else {                                                       // bound before names were kept
+      const char *now = arg < count ? panelPageName(arg) : "";
+      if ((!now || !now[0]) && arg + 14 < count) {                 // an empty place: it was a page behind the store, 14 further now
+        const char *n = panelPageName((uint8_t)(arg + 14));
+        if (n && n[0] && panelPageKey((uint8_t)(arg + 14)) != PANEL_KEY_LUA) to = (uint8_t)(arg + 14);
+      }
+      const char *n = to < count ? panelPageName(to) : "";
+      if (!n || !n[0] || panelPageKey(to) == PANEL_KEY_LUA) continue;    // a screen of the store at an old number: which it was is not known
+      pageNameSave(i, n);
+      if (to == arg) continue;
+    }
+    portENTER_CRITICAL(&s_mux);
+    s_dec.map().setFn(i, fn, to);
+    portEXIT_CRITICAL(&s_mux);
+    mapSaveFn(i, fn, to);
+    dbgLogf("[ir] button %u follows its page %s: %u -> %u\n", (unsigned)(i + 1), s_pageName[i], (unsigned)arg, (unsigned)to);
+  }
 }
 
 static void mapLoad() {
@@ -99,6 +153,9 @@ static void mapLoad() {
       s_dec.map().setFn(i, f < ir::kFnCount ? f : ir::kFnNone, a);
       portEXIT_CRITICAL(&s_mux);
     }
+    keyFor(k, sizeof(k), 'n', i);
+    s_pageName[i][0] = 0;
+    if (p.isKey(k)) p.getString(k, s_pageName[i], sizeof s_pageName[i]);
     keyFor(k, sizeof(k), 'v', i);
     if (!p.isKey(k)) continue;
     const uint64_t v = p.getULong64(k, 0);
@@ -206,13 +263,13 @@ static uint8_t s_len = 0;
 
 static void printHelp() {
   Serial.println(F("[ir] ir                        what this module knows"));
-  Serial.println(F("[ir] ir press <1..10> [ms]     press a button: whatever it is set to"));
+  Serial.println(F("[ir] ir press <1..16> [ms]     press a button: whatever it is set to"));
   Serial.println(F("[ir] ir do <function> [n]      run a function; n = page for `page`, hold ms for `ok`"));
   Serial.println(F("[ir] ir cw [n] | ccw [n] | ok [ms]   the knob's three"));
-  Serial.println(F("[ir] ir fn <1..10> <function> [page]  what a button does"));
-  Serial.println(F("[ir] ir learn <1..10>          open the window, then press the remote"));
+  Serial.println(F("[ir] ir fn <1..16> <function> [page]  what a button does"));
+  Serial.println(F("[ir] ir learn <1..16>          open the window, then press the remote"));
   Serial.println(F("[ir] ir cancel                 close it"));
-  Serial.println(F("[ir] ir clear <1..10>|all      forget learned codes (functions stay)"));
+  Serial.println(F("[ir] ir clear <1..16>|all      forget learned codes (functions stay)"));
   Serial.print(F("[ir] functions:"));
   for (uint8_t i = 0; i < ir::kFnCount; i++) Serial.printf(" %s", ir::fnInfo(i).name);
   Serial.println();
@@ -245,7 +302,7 @@ static void printStatus() {
   Serial.printf("[ir] no receiver in this build (IR_RX_ENABLED off); pin would be IO%d\n", IR_PIN);
 #endif
   Serial.printf("[ir] %u of %u buttons learned, %lu frames, %lu ignored\n", (unsigned)bound,
-                (unsigned)ir::kSlotCount, (unsigned long)frames, (unsigned long)ignored);
+                (unsigned)ir::kKeyCount, (unsigned long)frames, (unsigned long)ignored);
   if (learn >= 0)
     Serial.printf("[ir] learning button %d - press it on the remote (%lu ms left)\n",
                   learn + 1, (unsigned long)learnLeft);
@@ -373,14 +430,15 @@ void irBegin() {
     s_rxOn = true;
   }
   Serial.printf("[ir] IO%d, %u/%u buttons learned, receiver %s. Type `ir help` on this port.\n", IR_PIN,
-                (unsigned)bound, (unsigned)ir::kSlotCount, s_rxOn ? "listening" : "off");
+                (unsigned)bound, (unsigned)ir::kKeyCount, s_rxOn ? "listening" : "off");
 #else
   Serial.printf("[ir] no receiver in this build, %u/%u buttons learned. Type `ir help` on this port.\n",
-                (unsigned)bound, (unsigned)ir::kSlotCount);
+                (unsigned)bound, (unsigned)ir::kKeyCount);
 #endif
 }
 
 void irLoop() {
+  { static uint32_t at = 0; if (millis() - at > 5000 && millis() > 20000) { at = millis(); irPagesFollow(); } }   // once the store is read, and after every change of it
   if (!s_begun) return;
   consolePoll();
   irActionsTick();   // before the receiver check: the portal's /api/ir/do presses too
@@ -429,7 +487,7 @@ bool irOkDown(uint32_t nowMs) {
 
 // ── the learn service and the simulator ─────────────────────────────────────
 bool irLearnArm(uint8_t slot) {
-  if (slot >= ir::kSlotCount) return false;
+  if (slot >= ir::kKeyCount) return false;
   bool ok;
   portENTER_CRITICAL(&s_mux);
   ok = s_dec.learnArm(slot, millis());
@@ -501,7 +559,14 @@ bool irSetFn(uint8_t slot, uint8_t fn, uint8_t arg) {
   same = s_dec.map().fn(slot) == fn && s_dec.map().arg(slot) == (fn == ir::kFnPage ? arg : 0);
   ok = s_dec.map().setFn(slot, fn, arg);
   portEXIT_CRITICAL(&s_mux);
-  if (ok && !same) mapSaveFn(slot, fn, fn == ir::kFnPage ? arg : 0);   // no NVS write for no change
+  if (ok && !same) {                                                    // no NVS write for no change
+    mapSaveFn(slot, fn, fn == ir::kFnPage ? arg : 0);
+  }
+  if (ok) {                                                             // the name too when the page was chosen before names were kept
+    const char *n = fn == ir::kFnPage && arg < panelPageCount() ? panelPageName(arg) : "";
+    if (!n) n = "";
+    if (strcmp(n, s_pageName[slot])) pageNameSave(slot, n);
+  }
   return ok;
 }
 
@@ -545,7 +610,7 @@ void irInfoJson(JsonObject out) {
   portEXIT_CRITICAL(&s_mux);
 
   out["bound"] = bound;
-  out["slots"] = (uint8_t)ir::kSlotCount;
+  out["slots"] = (uint8_t)ir::kKeyCount;
   out["frames"] = frames;
   out["ignored"] = ignored;
   if (learn >= 0) {
@@ -577,7 +642,8 @@ void irInfoJson(JsonObject out) {
 void irDetailJson(JsonObject out) {
   irInfoJson(out);
   JsonArray arr = out["buttons"].to<JsonArray>();
-  for (uint8_t i = 0; i < ir::kSlotCount; i++) {
+  for (uint8_t row = 0; row < ir::kSlotCount; row++) {
+    const uint8_t i = ir::shownSlot(row);   // as the remote has them, top to bottom
     bool b;
     uint64_t v;
     uint8_t p, fn, arg;
@@ -592,8 +658,10 @@ void irDetailJson(JsonObject out) {
     portEXIT_CRITICAL(&s_mux);
     JsonObject o = arr.add<JsonObject>();
     o["n"] = i + 1;
+    o["key"] = ir::keyName(i);
+    if (i >= ir::kKeyCount) o["held"] = true;   // no code of its own: nothing to learn
     o["fn"] = ir::fnInfo(fn).name;
-    if (fn == ir::kFnPage) o["page"] = arg;
+    if (fn == ir::kFnPage) { o["page"] = arg; if (s_pageName[i][0]) o["pageName"] = (const char *)s_pageName[i]; }
     o["bound"] = b;
     o["hits"] = h;
     if (b) {

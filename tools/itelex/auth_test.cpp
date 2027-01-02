@@ -1,4 +1,5 @@
 // Certificates between two stations in memory, with OpenSSL standing in for the chip. check_itelex.py makes the keys and runs it.
+#include <time.h>
 #include "telex_call.h"
 #include <openssl/evp.h>
 #include <openssl/pem.h>
@@ -42,7 +43,9 @@ struct Ssl : Crypto {
   }
 };
 struct Mem : Memory { std::map<uint32_t, PeerState> m; bool load(uint32_t n, PeerState &s) override { if (!m.count(n)) { s = PeerState(); return false; } s = m[n]; return true; } void save(uint32_t n, const PeerState &s) override { m[n] = s; } };
-struct Side { std::string cert, root; Ssl ssl; Mem mem; uint32_t counter = 0, revoked[2] = {0, 0}; int nRev = 0; uint32_t today = 20270101;
+// The papers of this test are issued today by ca.py: a date written here went out of use on 2 January 2027.
+static uint32_t date() { const time_t t = time(nullptr); tm d; localtime_r(&t, &d); return (uint32_t)((d.tm_year + 1900) * 10000 + (d.tm_mon + 1) * 100 + d.tm_mday); }
+struct Side { std::string cert, root; Ssl ssl; Mem mem; uint32_t counter = 0, revoked[2] = {0, 0}; int nRev = 0; uint32_t today = date();
   Side(const char *who, const std::string &r) : cert(file(std::string(who) + ".nkc")), root(r), ssl(std::string(who) + ".key") {}
   AuthConf conf() { AuthConf c; c.cert = cert.c_str(); c.root = root.c_str(); c.crypto = &ssl; c.memory = &mem; c.counter = ++counter; c.today = today; c.revoked = revoked; c.nRevoked = nRev; return c; } };
 struct Pipe { std::string q; };
@@ -93,7 +96,7 @@ int main(int, char **argv) {
   { Side a("a", root), t("thief", root); Result r = call(a, &t, 10201); CHECK(r.end == UNPROVED && r.text.empty()); if (r.end != UNPROVED) printf("[%s]\n", r.why.c_str()); }    // B's certificate without B's key
   { Side a("a", root), s("s", root); Result r = call(a, &s, 10201); CHECK(r.end == OTHER && r.text.empty()); }                                   // the certificate says another number
   { Side a("a", root), b("b", root); a.revoked[0] = 2; a.nRev = 1; Result r = call(a, &b, 10201); CHECK(r.end == UNPROVED); }                    // B's serial is revoked
-  { Side a("a", root), b("b", root); a.today = 20290101; Result r = call(a, &b, 10201); CHECK(r.end == UNPROVED); }                              // out of date
+  { Side a("a", root), b("b", root); a.today = date() + 20000; Result r = call(a, &b, 10201); CHECK(r.end == UNPROVED); }                              // out of date
   { Side a("a", root), b("b", wrong); Result r = call(a, &b, 10201); CHECK(r.end == UNPROVED && !r.bProved && r.text.empty()); }                                           // B trusts another root: neither proves itself to the other, nothing is sent
   { Side s("s", root), b("b", root); Result r = call(s, &b, 10201); CHECK(r.end == DELIVERED && r.levelOfA == L_STRANGERS); }                    // a stranger's level is said
   { Side a("a", root), b("b", root); Result r = call(a, &b, 10201, false); CHECK(r.end == DELIVERED && !r.aProved && !r.bProved && r.text == "ПРИВЕТ"); }      // an old station of ours: as before

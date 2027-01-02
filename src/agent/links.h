@@ -28,6 +28,9 @@ void linksNames(JsonArray to);                                                //
 bool linksApi(const char *name, const char *query, nc::Buf &out, uint32_t ms);
 int  linksMcp(const char *text, uint32_t session, bool clock, char *&servers, char *&tools);     // PSRAM, the caller's to free
 void linksMcpEnd(bool ok, const char *detail);
+// Panel Studio on Home Assistant (tools/ha/panel_studio): a picture or a screen drawn there by a browser engine. path:
+// "/screen", "/festive" or "/photos"; body: its JSON, nullptr for a GET. The answer, or why not, is in out.
+bool linksStudio(const char *path, const char *body, nc::Buf &out, uint32_t ms);
 
 // For the errands.
 float linksNumber(const char *source);                                        // the last one, asked for every five minutes while somebody wants it; NAN

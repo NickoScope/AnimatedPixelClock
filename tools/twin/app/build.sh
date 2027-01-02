@@ -49,7 +49,7 @@ INSTALL=1; [ "${1:-}" = "--no-install" ] && INSTALL=0
 
 VERSION="$(tr -d '[:space:]' < "$LATEST/VERSION")"                     # v2.7.13
 IMAGE="$LATEST/AnimatedPixelClock-waveshare-$VERSION-Full.bin"
-APP_VERSION="1.5.0"
+APP_VERSION="1.6.0"
 NAME="TWIN-NickoScopeMatrix-64x128"
 BUNDLE_ID="${TWIN_BUNDLE_ID:-com.nickoscope.TWIN-NickoScopeMatrix-64x128}"
 APP_OUT="${APP_OUT:-}"
@@ -115,7 +115,7 @@ cat > "$APP/Contents/Info.plist" <<EOF
   <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>NSHighResolutionCapable</key><true/>
-  <key>NSHumanReadableCopyright</key><string>Firmware: NickoScope/AnimatedPixelClock. Engine: esp32sim (MIT), fork NickoScope/TWIN-NickoScopeMatrix-64x128.</string>
+  <key>NSHumanReadableCopyright</key><string>Firmware: NickoScope/NickoScope-Matrix. Engine: esp32sim (MIT), fork NickoScope/TWIN-NickoScopeMatrix-64x128.</string>
   <key>NSLocalNetworkUsageDescription</key><string>Sync with panel finds the LED panel on your network (Bonjour) and talks to it and to the twin.</string>
   <key>NSBonjourServices</key><array><string>_http._tcp</string></array>
   <key>NSAppTransportSecurity</key>

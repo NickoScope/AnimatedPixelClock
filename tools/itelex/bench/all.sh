@@ -11,6 +11,6 @@ part() { n=$1; shift; r=$(python3 "$@" 2>&1 | tail -1); say "$n" "$r"; echo "$r"
 part twins "$H/../twins.py" 127.0.0.1:8181 127.0.0.1:8281 "$A" 9234 9134
 part many "$H/many.py" 5
 part subscribers "$H/subscribers.py" "$A"
-r=$($P -W ignore "$H/call.py" ${SHOTS:-} 2>&1 | grep -E '^(FAIL|call:)' | tr '\n' ' '); say "call" "$r"; echo "$r" | grep -q "all well" || bad=1
+r=$($P -W ignore "$H/call.py" ${SHOTS:-} 2>&1 | grep -E '^(FAIL|call:|[A-Za-z]*(Error|Exception))' | tr '\n' ' '); say "call" "$r"; echo "$r" | grep -q "all well" || bad=1
 [ $bad = 0 ] && echo "all: well" || echo "all: FAILED"
 exit $bad

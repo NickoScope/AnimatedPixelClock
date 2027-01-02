@@ -30,7 +30,8 @@
 // first thing a click brings. VIZ goes to the visualizers, a turn there changes
 // them and a click comes back, as from RADIO (main.cpp). PIC changes the look of
 // the page: the plain player, the cover, a record and a microcassette that turn
-// while it plays, with the cover for a sticker, or the words in large letters;
+// while it plays, with the cover for a sticker, the words in large letters, or the
+// playlist the agent made last, as a column of its tracks (sound media, what mix);
 // where the words are known they run beside the picture (media_song.h).
 //
 // Text: every string from Home Assistant is transliterated before it is drawn
@@ -765,10 +766,73 @@ static void drawWords(int16_t x, int16_t room, int16_t y0, int16_t y1, int16_t y
   if (media::now().st == ST_PLAYING) s_moving = true;
 }
 
+// The playlist the agent made: its name on a warm plate, the tracks in a column, each of its own hue; the one that plays is
+// white, with three small bars that dance beside it, and those gone by are dim. The column follows the one that plays.
+static void drawList(const media::MixView &m, time_t t, bool synced, uint32_t ms) {
+  const NowPlaying &n = media::now();
+  const bool plays = n.st == ST_PLAYING;
+  s_level = 100;
+  char buf[96], title[kTitleLen];
+  words(n.title, title, sizeof(title));
+  int cur = -1;
+  for (int i = 0; i < m.n && cur < 0 && title[0]; i++) { words(m.t[i], buf, sizeof(buf)); if (strcasestr(buf, title)) cur = i; }
+  static int shown = -1;
+  static uint32_t movedMs = 0;
+  if (cur != shown) { shown = cur; movedMs = ms; }
+
+  display.fillRect(0, 0, 128, 7, 0);
+  int16_t x = drawTag(0, "MIX", col(MP_COL_AMBER)) + MP_GAP;
+  const int16_t right = drawHeadRight(t, synced, n.st, false) - MP_GAP;
+  char count[8];
+  snprintf(count, sizeof(count), "%u", (unsigned)m.total);
+  const int16_t cw = textW(count);
+  words(m.name, buf, sizeof(buf));
+  fitCut(buf, right - x - cw - MP_GAP);
+  put(x, MP_Y_HEAD, buf, rgb(255, 210, 120));
+  put(x + textW(buf) + MP_GAP, MP_Y_HEAD, count, col(MP_COL_DIM));
+
+  const int rows = s_mode != MODE_NONE ? 5 : 6, rh = 8, top = 9;
+  int first = cur < 0 ? 0 : cur - 1;
+  if (first > m.n - rows) first = m.n - rows;
+  if (first < 0) first = 0;
+  const float k = (ms - movedMs) / 300.f;                     // the column slides up to the new one
+  const int16_t slide = cur > 0 && k < 1 ? (int16_t)((1 - k) * (1 - k) * rh) : 0;
+  for (int r = 0; r < rows + 1 && first + r < m.n; r++) {
+    const int i = first + r;
+    const int16_t y = top + r * rh + slide;
+    if (y + 7 > (s_mode != MODE_NONE ? MP_Y_BAR : 58)) break;
+    words(m.t[i], buf, sizeof(buf));
+    fitCut(buf, MP_X_RIGHT - 9);
+    uint16_t c;
+    if (i == cur) c = col(MP_COL_WHITE);
+    else if (cur >= 0 && i < cur) c = rgb(52, 56, 62);
+    else {                                                    // a slow rainbow down the column: amber, rose, violet, blue, teal
+      static const uint8_t hue[5][3] = {{255, 170, 60}, {255, 110, 130}, {190, 120, 255}, {110, 170, 255}, {80, 210, 190}};
+      const uint8_t *h = hue[i % 5];
+      c = rgb(h[0] * 3 / 4, h[1] * 3 / 4, h[2] * 3 / 4);
+    }
+    put(9, y, buf, c);
+    if (i == cur) {
+      for (int b = 0; b < 3; b++) {
+        const int hgt = plays ? 2 + (int)(2.5f + 2.5f * sinf(ms / (90.f + 37 * b) + b * 2.1f)) : 3;
+        display.fillRect(1 + b * 2, y + 6 - hgt, 1, hgt, plays ? col(MP_COL_GREEN) : col(MP_COL_AMBER));
+      }
+    } else display.fillRect(3, y + 3, 1, 1, c);
+  }
+  if (plays || slide) s_moving = true;
+  if (s_mode != MODE_NONE) { display.fillRect(0, MP_Y_BAR, 128, 64 - MP_Y_BAR, 0); drawHint(ms, false); return; }
+  if (n.kind == K_RADIO || !n.dur) return;
+  const int16_t done = (int16_t)(124LL * songMs() / 1000 / n.dur);
+  display.fillRect(2, 59, 124, 2, col(MP_COL_TRACK));
+  if (done > 0) display.fillRect(2, 59, done > 124 ? 124 : done, 2, col(plays ? MP_COL_GREEN : MP_COL_AMBER));
+}
+
 static void drawSong(time_t t, bool synced, uint32_t ms) {
-  const uint8_t lk = look();
+  const media::MixView *mix = media::mixView();
+  const uint8_t lk = look() == LOOK_LIST && !mix ? LOOK_RECORD : look();     // no playlist was made: the record
   const NowPlaying &n = media::now();
   if (lk == LOOK_PLAYER || media::stale() || n.st == ST_OFF) { drawNowPlaying(t, synced, ms); return; }
+  if (lk == LOOK_LIST) { drawList(*mix, t, synced, ms); return; }
   static uint32_t last = 0;
   const float dt = ms - last < 200 ? (ms - last) / 1000.f : 0;
   last = ms;

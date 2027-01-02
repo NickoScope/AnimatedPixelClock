@@ -46,7 +46,7 @@
 // port 8790, httpPort 8080, udpPort 4210, serialPort 4000, cpi "2.45", lanSocket, dataDir, migrate
 // (NO: never copy ~/twin/state in, for a test data directory);
 // syncEnabled (NO), panelAddress ("" = found over mDNS), panelMac, syncSettingsEveryS (60),
-// firmwareRepo ("NickoScope/AnimatedPixelClock": where releases and the gallery come from - the owner of
+// firmwareRepo ("NickoScope/NickoScope-Matrix": where releases and the gallery come from - the owner of
 // another panel names their own fork). Test-only switches, honoured only when the "panel" has a twin's
 // MAC and panelAddress names it by a loopback address: syncPanelMayBeTwinForTesting,
 // syncConsentForTesting, syncAlignForTesting, syncAutoConfirmForTesting, syncAnswerDelayForTesting,
@@ -77,6 +77,7 @@ struct Paths {
     var image: URL { res.appendingPathComponent("firmware/merged.bin") }
     var web: URL { res.appendingPathComponent("web") }
     var flash: URL { data.appendingPathComponent("flash.bin") }
+    var sdcard: URL { data.appendingPathComponent("sdcard.img") }      // the SD card in the slot: the engine makes it, 2 GB of FAT32, sparse
     var wifi: URL { data.appendingPathComponent("wifi.txt") }
     var lan: URL { data.appendingPathComponent("lan.txt") }
     var mac: URL { data.appendingPathComponent("mac.txt") }
@@ -271,6 +272,10 @@ final class Twin {
                  "--cpi", cpi, "--web", String(port), "--web-dir", p.web.path]
         // The USB port as RFC 2217 on 127.0.0.1, for esptool, PlatformIO and a serial monitor:
         // rfc2217://127.0.0.1:<serialPort> (esp-soc/src/rfc2217.rs).
+        // The Sense module on the header (its air, knob and LED strip are the page's): `defaults write … sense -bool NO` leaves the header empty.
+        if UserDefaults.standard.object(forKey: "sense") as? Bool ?? true { args += ["--sense"] }
+        // An SD card in the board's slot, its flash the file sdcard.img beside flash.bin: `defaults write … sdcard -bool NO` leaves the slot empty.
+        if UserDefaults.standard.object(forKey: "sdcard") as? Bool ?? true { args += ["--sd", p.sdcard.path] }
         if serialPort > 0 { args += ["--serial-tcp", String(serialPort)] }
         if !ssid.isEmpty && !ssid.contains(",") && !pw.contains(",") {
             args += ["--wifi", "ssid=\(ssid)" + (pw.isEmpty ? "" : ",psk=\(pw)")]
@@ -364,7 +369,7 @@ func fetch(_ url: String, limit: Int, timeout: TimeInterval = 30) throws -> Data
 }
 
 enum GitHub {
-    static let defaultRepo = "NickoScope/AnimatedPixelClock"
+    static let defaultRepo = "NickoScope/NickoScope-Matrix"
     /// Where releases and the gallery come from: the owner's fork by default, another owner's own fork
     /// by the setting firmwareRepo (menu Sync: "Firmware releases from...").
     static var repo: String {
@@ -827,8 +832,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNav
         let byName = twin.onLan && name.hasPrefix("TWIN-") ? L("\(name) (by its name on the network) or ", "\(name) (по имени в сети) или ") : ""
         let sp = twin.serialPort
         alert(L("For developers", "Для разработчиков"),
-              L("The twin is a device like the panel: the project's SDK (github.com/NickoScope/AnimatedPixelClock, tools/agent) works with it the same way.",
-                "Двойник — такое же устройство, как панель: SDK проекта (github.com/NickoScope/AnimatedPixelClock, папка tools/agent) работает с ним так же.")
+              L("The twin is a device like the panel: the project's SDK (github.com/NickoScope/NickoScope-Matrix, tools/agent) works with it the same way.",
+                "Двойник — такое же устройство, как панель: SDK проекта (github.com/NickoScope/NickoScope-Matrix, папка tools/agent) работает с ним так же.")
               + "\n\n" + L("The address for the SDK: ", "Адрес для SDK: ") + byName + api + "\n"
               + "  python3 tools/agent/update.py --panel \(api)   — " + L("updates from GitHub", "обновления с GitHub") + "\n"
               + "  python3 tools/agent/gallery.py show <effect> --mac <MAC>   — " + L("gallery effects", "эффекты из галереи") + "\n"

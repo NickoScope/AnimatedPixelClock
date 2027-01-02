@@ -79,7 +79,7 @@ import panel as P  # noqa: E402
 
 RADIO_BUFFER = 1626          # bytes, caps 0x80c: the allocation that fails first
 RISKY_KEYS = {"yachts"}      # pages that are known to hurt the panel when shown
-GALLERY_RAW = "https://raw.githubusercontent.com/NickoScope/AnimatedPixelClock/main/gallery/"
+GALLERY_RAW = "https://raw.githubusercontent.com/NickoScope/NickoScope-Matrix/main/gallery/"
 FEED_IDLE_S = 3.0            # presence.cpp and climate.cpp kIdleMs: a feed stops 3 s after the last read
 PORTAL_JSON = ["/api/portal", "/api/info", "/api/status", "/api/panel",
                "/api/anim/list", "/api/lua", "/api/worldclock", "/api/knob"]

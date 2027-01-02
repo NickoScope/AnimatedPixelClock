@@ -1,6 +1,6 @@
 # Credits
 
-This project stands on other people's work: hardware, a firmware to fork, ideas, algorithms, data and
+This project stands on other people's work: hardware, a firmware to build on, ideas, algorithms, data and
 fonts. Thank you all. Each entry below was checked against its source (the file and line here, or the
 author's own page); where the code only took an idea, that is said.
 

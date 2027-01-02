@@ -41,6 +41,7 @@ int  senseSayStep();                              // as sensePhotoStep
 bool senseSayTake(uint8_t *&p, uint32_t &n);      // once: free() it, no copy stays here
 bool senseFilm(int seconds, const char *&why);    // and shows it when it is there
 bool senseWatching();                             // "movement and light" is on in /sense and the camera answers
+bool senseGuard();                                // the guard of /sense is on and the camera watches
 long senseMovedS();                               // seconds since the camera saw something move, -1: not since the watch began
 bool senseLive(const char *&why);                 // the page CAMERA, until it is left
 void senseHear(uint32_t ms);                      // the microphone listens that long
@@ -70,6 +71,10 @@ bool senseLightFor(const LightWish &w, const char *name, int seconds, String &sa
 enum LightSignal : uint8_t { SIGNAL_ERROR, SIGNAL_PHOTO, SIGNAL_FACE, SIGNAL_NOTE };
 void senseSignal(LightSignal s);
 int  senseLightBright();                               // 0..100
+// The strip as bright as the panel is, times the owner's correction: gain 10..300 percent, 0 the owner's own brightness (by hand).
+int  senseFollow(int gain = -1);                       // set: 0 by hand, else the correction; said: the correction, 0 by hand
+int  senseFollowGain();                                // the correction kept, whichever way the strip goes now
+int  senseLightNow();                                  // 0..100, what the strip is lit at
 int  senseColor(const char *hex);                      // "#FF8800"; -1: not a colour
 void senseWebBegin();                             // /sense, /api/sense
 #endif

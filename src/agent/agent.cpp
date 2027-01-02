@@ -52,6 +52,9 @@
 #include "panel_book.h"
 #include "links.h"
 #include "../sound/sound.h"
+#if defined(MEDIAPLAYER_ENABLED)
+#include "../media/media.h"
+#endif
 #include "../sound/speakers.h"
 #include "../itelex/telex.h"
 #include "../sound/voice_in.h"
@@ -649,13 +652,14 @@ struct PanelWorld : World, Card, Photos, Device {
       LightWish w;
       if (!wishOf(in, w, out)) return false;
       const int seconds = json_int(json_get(in, "seconds"), 0);
-      const Span au = json_get(in, "auto");
+      const Span au = json_get(in, "auto"), fo = json_get(in, "follow");
       const bool sets = w.effect >= 0 || w.rgb >= 0 || w.rgb2 >= 0 || w.bright >= 0 || w.speed >= 0;
       String said = why;
       job([&] {
         ok = true;
         if (au.ok()) { senseAuto(au.n == 4 ? AUTO_ALL : AUTO_NIGHT); said = au.n == 4 ? "свет корпуса сам: включён" : "свет корпуса сам: выключен"; }
-        if (sets || !au.ok()) ok = seconds > 0 ? senseLightFor(w, nullptr, seconds, said) : senseLight(w, said);
+        if (fo.ok()) { const int g = json_int(fo, 0); senseFollow(g <= 0 ? 0 : constrain(g, 10, 300)); if (!sets) said = g <= 0 ? String("яркость ленты: вручную, ") + senseLightBright() + "%" : String("яркость ленты идёт за панелью, поправка ") + senseFollowGain() + "%, сейчас " + senseLightNow() + "%"; }
+        if (sets || !(au.ok() || fo.ok())) ok = seconds > 0 ? senseLightFor(w, nullptr, seconds, said) : senseLight(w, said);
       });
       out.put(said.c_str());
       return ok;
@@ -709,6 +713,16 @@ struct PanelWorld : World, Card, Photos, Device {
       ok = linksApi(name.c_str(), q.c_str(), out, ms);
       if (ok) g_foreign = true;
       return ok;
+    }
+    if (!strcmp(a, "picture") || !strcmp(a, "clip")) {         // the GX10 draws or films; the studio answers at once and brings the result itself
+      Buf body(pool);
+      if (!body.put(in.p, in.n) || body.bad()) { out.put("описание слишком длинное"); return false; }
+      return linksStudio(a[0] == 'p' ? "/picture" : "/clip", body.c_str(), out, 30000);
+    }
+    if (!strcmp(a, "studio") || !strcmp(a, "festive")) {      // on this task too: the studio draws, and uploads the screen to this panel while we wait
+      Buf body(pool);
+      if (!body.put(in.p, in.n) || body.bad()) { out.put("сцена слишком длинная"); return false; }
+      return linksStudio(a[0] == 's' ? "/screen" : "/festive", body.c_str(), out, 60000);
     }
     if (!strcmp(a, "skill")) {
       Buf name(pool);
@@ -896,6 +910,25 @@ struct PanelWorld : World, Card, Photos, Device {
       if (ok && parts > 1) said = String("часть ") + k + " из " + parts + ": " + said.substring((k - 1) * most, min(k * most, len)); }
     else if (!strcmp(op, "signal")) { take("what"); if (!what.size()) take("notes"); ok = soundSignal(what.c_str(), SOUND_OWNER, why); }
     else if (!strcmp(op, "say")) { take("text"); ok = soundSay(what.c_str(), SOUND_OWNER, why); }
+#if defined(MEDIAPLAYER_ENABLED)
+    else if (!strcmp(op, "media")) {                   // the remote of the MEDIA page: the players of the home, the sources, the look
+      take("what"); json_str(json_get(in, "name"), more);
+      const int v = json_int(json_get(in, "value"), -1);
+      const bool mix = !strcmp(what.c_str(), "mix");   // a playlist made on the spot: several searches, one queue
+      if (mix || !strcmp(what.c_str(), "find")) {      // the answer comes from Home Assistant: waited for here, not on the loop
+        Buf q(pool);
+        json_str(json_get(in, "query"), q);
+        uint32_t id = 0;
+        bool done = false;
+        job([&] { id = mix ? (q.size() ? mediaMixAsk(q.c_str(), more.c_str(), said) : mediaMixAgain(v, more.c_str(), said)) : mediaFindAsk(q.c_str(), more.size() ? more.c_str() : "radio playlist", said); });
+        ok = id != 0;
+        const int most = mix ? 130 : 60;               // six searches and a start take longer than one
+        for (int i = 0; ok && !done && i < most; i++) { vTaskDelay(pdMS_TO_TICKS(300)); job([&] { done = mediaFindGot(id, said, ok); }); }
+        if (id && !done) { ok = false; said = mix ? "Music Assistant не ответил за 39 секунд" : "Music Assistant не ответил за 18 секунд"; }
+      } else job([&] { ok = mediaAgent(what.c_str(), more.c_str(), v, said); });
+      why = said;
+    }
+#endif
     else if (!strcmp(op, "announce")) { take("text"); json_str(json_get(in, "what"), more); ok = speakersSay(what.c_str(), more.c_str(), yes("on"), said); why = said; }
     else if (!strcmp(op, "clock")) {
       take("what"); const Span on = json_get(in, "on"), qs = json_get(in, "loop");
@@ -1195,7 +1228,8 @@ size_t quickText(const char *text, const Around &a, char *out, size_t cap, bool 
       LightWish w;
       w.effect = l.effect ? lights::byName(l.effect) : -1; w.rgb = l.rgb; w.bright = l.bright;
       String said;
-      if (l.step) w.bright = constrain(senseLightBright() + l.step, 5, 100);
+      if (l.step && senseFollow()) senseFollow(constrain(senseFollowGain() + l.step, 10, 300));      // with the panel: "brighter" is a bigger correction
+      else if (l.step) w.bright = constrain(senseLightBright() + l.step, 5, 100);
       if (l.on) w.bright = w.bright < 0 ? senseLightBright() : w.bright;
       senseLight(w, said);
       said = "Готово, " + said + ".";

@@ -27,7 +27,7 @@ matrix_media:
   # Music Assistant's config entry, for the radio favourites. An id, not a
   # secret. Leave the line out and the app sends an empty favourites list.
   ma_config_entry_id: 01KSTJEYV7QZEMM7CMJEWXVEHP
-  # The broker by IP: this container has no mDNS (the note on marta_bridge here).
+  # The broker by IP: this container has no mDNS (the note on the bridge here).
   mqtt_host: "192.168.4.35"
   mqtt_port: 1883
   mqtt_user: !secret nicko_mqtt_user     # the login flight_board already uses here

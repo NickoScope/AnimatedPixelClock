@@ -56,3 +56,6 @@ tools/luasim/scripts/private/
 health-logs/
 tools/transit/trhost
 tools/transit/trhost.dSYM/
+
+# Reports of tools/free_check.py - made on each run, not committed
+reports/

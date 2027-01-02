@@ -57,6 +57,9 @@
 #define MEDIA_OVERLAY_MS   1600   // the volume band stays this long after a change (docs/17 6)
 #endif
 
+struct lua_State;
+struct LuaPxCanvas;
+void    mediaLuaOpen(lua_State *L, LuaPxCanvas *canvas);   // binds the global `media` of a Lua screen (media_lua.cpp)
 void    mediaBegin();       // setup(), after mqttBusBegin(): NVS, handler, subscription
 void    mediaLoop();        // loop(): selection out, coalesced volume, the tune timer, NVS
 void    mediaRender();      // one frame; the caller has cleared the screen
@@ -77,6 +80,43 @@ void mediaStatusJson(JsonObject out);
 // Returns an HTTP status; on anything but 200 *why says what was wrong.
 int  mediaWebPost(JsonObjectConst in, const char **why);
 
+// ---- the agent (src/agent/agent.cpp, tool sound, action media); on the loop task
+// what: "" all of it in words; "player", "source", "look" with a part of a name; toggle play pause next prev; "volume" with value.
+bool mediaAgent(const char *what, const char *name, int value, String &said);
+// Music Assistant's whole catalogue, by words. Ask: the number of the question, 0 with said the reason. Got: true once the answer
+// has come, said the list by numbers and ok whether anything was found. what "start", value n then plays the n-th of it.
+uint32_t mediaFindAsk(const char *words, const char *kinds, String &said);
+bool     mediaFindGot(uint32_t id, String &said, bool &ok);
+// A playlist made on the spot: words are several searches for tracks parted by ";", name what the playlist is called. Home Assistant
+// gathers the tracks, starts them as one queue on the chosen player and answers as to a find: mediaFindGot with the same number.
+uint32_t mediaMixAsk(const char *words, const char *name, String &said);
+// One of the playlists made before, again: by its number in the list (1 the newest) or by a part of its name. The same tracks,
+// kept by Home Assistant; the answer comes as to mediaMixAsk.
+uint32_t mediaMixAgain(int n, const char *part, String &said);
+namespace media {
+struct MixView { char name[48]; uint8_t n; uint16_t total; char t[10][64]; };   // the playlist made last, as the page shows it
+const MixView *mixView();          // nullptr: none was made since the start
+}
+
+// ---- for a Lua screen, which draws in a task of its own (media_lua.cpp): copies, and commands left for the loop task
+namespace media {
+struct LuaNow {
+  bool have, rough, art;
+  uint8_t st, kind, look;
+  int vol, lines, line;
+  float at, length;
+  char name[kNameLen], src[kSrcLen], title[kTitleLen], artist[kArtistLen], album[kAlbumLen];
+};
+void luaNow(LuaNow *out);
+bool luaLine(int i, char *text, size_t cap, float *at);     // 1..
+bool luaArt(uint16_t *px);                                  // 46 x 46, RGB565
+int  luaSources();
+bool luaSource(int i, char *name, size_t cap, bool *local); // 1..
+bool luaCmd(const char *what);
+bool luaVolume(int v);
+bool luaPlay(int i);
+}  // namespace media
+
 // ---- shared by media_ha.cpp and media_page.cpp
 namespace media {
 bool  ready();                      // the model has its memory; false: every accessor below is off limits
@@ -91,6 +131,25 @@ const Sources &sources();
 bool  sendSource(const char *id);   // a station: the panel's radio takes over; a favourite: the player of the home gets it
 const char *ownPlayer();            // the panel itself as Music Assistant has it, among the players of the home; "" = not there
 bool  isLocal();                    // it is the one on the screen
+const NowPlaying &homeNow();        // the player Home Assistant follows, whatever the page shows
+const Favs &homeFavs();
+bool  sendUri(const char *uri, const char *kind, const char *name);   // anything of Music Assistant's, on its player (sendSource's rule)
+bool  sendStation(const char *name);                                  // the panel's own station of that name
+// media_taste.cpp: what the owner listens to and when
+void  tasteStarted(const char *name, const char *id, const char *kind, const char *player);
+void  tasteAsked(const char *words);
+void  tasteTick();
+bool  tasteSummary(String &said);
+bool  tastePick(char name[64], char id[kFavIdLen], char kind[10]);
+void  tasteClear();
+int   tasteCount();
+// media_mixes.cpp: the playlists made, kept on the panel
+void  mixKeep(uint32_t id, const char *name, const char *words, const MixView &v);
+int   mixCount();
+bool  mixKept(int n, const char *part, uint32_t *id, char name[48], char words[204]);
+bool  mixList(String &said);
+void  mixClear();
+void  mixWeb(JsonArray out);
 bool  hasLocal();
 bool  localId(const char *id);
 void  useLocal();                   // the button RADIO of the page
@@ -109,6 +168,7 @@ uint32_t newTrackMs();              // millis() the track key last changed, 0 = 
 // Commands for the player on screen (the one Home Assistant follows, else the
 // portal's choice). False: not connected, no player, or not valid.
 bool  sendSimple(const char *cmd);  // toggle play pause next prev
+bool  panelToggle();                // the remote's play / stop: what sounds on the panel itself first
 bool  sendMute(bool muted);
 bool  sendFav(const char *favId);
 bool  sendVolStep(int step);        // -20..20, once

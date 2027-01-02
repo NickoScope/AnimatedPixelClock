@@ -12,7 +12,11 @@ and takes
 
   <base>/<device>/media/select    retained, from the panel: {"v":1,"player":"media_player.x"}
   <base>/<device>/media/cmd       from the panel: toggle play pause next prev vol vol_step mute
-                                  select play_fav
+                                  select play_fav find play_uri
+
+and answers a find, not retained, with
+
+  <base>/<device>/media/found     {"v":1,"id":n,"list":[{"t":"radio","n":name,"u":uri}],"err":""}
 
 The contract, field by field, is src/media/README.md in the firmware.
 
@@ -41,6 +45,7 @@ media_player.py (get_library response items with uri and name; play_media
 media_id, media_type; mass_player_type attribute on MA players).
 """
 import json
+import os
 import queue
 import re
 import threading
@@ -55,6 +60,12 @@ PAYLOAD_MAX = 1900        # the panel's bus buffer is 2048 B with the topic and 
 CMD_MAX = 512
 MAX_PLAYERS = 8
 MAX_FAVS = 16
+MAX_FOUND = 10
+MIX_PHRASES, MIX_EACH, MIX_MOST, MIX_WORDS = 6, 8, 24, 200      # a playlist made on the spot: searches, finds of each, tracks, bytes of words
+MIX_KEPT = 12             # the playlists made last are kept whole, so that the same one can be played again
+FOUND_NAME_BYTES = 60
+# What Music Assistant can look for, and the key of each kind in its answer.
+KINDS = {"radio": "radio", "playlist": "playlists", "album": "albums", "artist": "artists", "track": "tracks"}
 
 # Byte bounds for UTF-8 strings, one under the panel's buffers (src/media/media_model.h).
 NAME_BYTES, TITLE_BYTES, ARTIST_BYTES, ALBUM_BYTES = 47, 127, 95, 95
@@ -156,6 +167,8 @@ def compose_state(entity_id, state_obj, overrides, err=""):
         "st": st,
         "kind": kind_of(a),
     }
+    if st != "unavailable" and valid_fav(a.get("media_content_id")):
+        p["cid"] = a["media_content_id"]      # what it is in Music Assistant: the panel's journal of listening names it by this
     if st != "unavailable":
         for key, attr, limit in (("title", "media_title", TITLE_BYTES), ("artist", "media_artist", ARTIST_BYTES),
                                  ("album", "media_album_name", ALBUM_BYTES)):
@@ -242,6 +255,98 @@ def response_items(result):
     return None
 
 
+def response_dict(result):
+    """search's answer from what AppDaemon's call_service returned, or None: the same shapes as response_items."""
+    if not isinstance(result, dict) or result.get("success") is False:
+        return None
+    for path in (("result", "response"), ("response",), ()):
+        node = result
+        for key in path:
+            node = node.get(key) if isinstance(node, dict) else None
+        if isinstance(node, dict) and any(isinstance(node.get(k), list) for k in KINDS.values()):
+            return node
+    return None
+
+
+def found_from(answer, kinds):
+    """At most MAX_FOUND of what was found, the kinds in turn so that none crowds the others out."""
+    rows = []
+    for kind in kinds:
+        row = []
+        for it in answer.get(KINDS[kind]) or []:
+            if isinstance(it, dict) and valid_fav(it.get("uri")):
+                name = it.get("name") or it["uri"]
+                artists = it.get("artists") if kind in ("album", "track") else None
+                if isinstance(artists, list) and artists and isinstance(artists[0], dict) and artists[0].get("name"):
+                    name = "%s - %s" % (artists[0]["name"], name)
+                row.append({"t": kind, "n": clip(name, FOUND_NAME_BYTES), "u": it["uri"]})
+        rows.append(row)
+    out = []
+    while any(rows) and len(out) < MAX_FOUND:
+        for row in rows:
+            if row and len(out) < MAX_FOUND:
+                out.append(row.pop(0))
+    return out
+
+
+def mix_tracks(answer):
+    """The tracks of one search, named "artist - title"."""
+    out = []
+    for it in answer.get("tracks") or []:
+        if isinstance(it, dict) and valid_fav(it.get("uri")):
+            name = it.get("name") or it["uri"]
+            artists = it.get("artists")
+            if isinstance(artists, list) and artists and isinstance(artists[0], dict) and artists[0].get("name"):
+                name = "%s - %s" % (artists[0]["name"], name)
+            out.append({"n": clip(name, FOUND_NAME_BYTES), "u": it["uri"]})
+    return out
+
+
+def mix_from(rows):
+    """One queue of several searches: the finds in turn, none twice by its address or its name, MIX_MOST at the most."""
+    out, seen = [], set()
+    rows = [list(r) for r in rows]
+    while any(rows) and len(out) < MIX_MOST:
+        for row in rows:
+            while row:
+                it = row.pop(0)
+                key = it["n"].lower()
+                if it["u"] in seen or key in seen:
+                    continue
+                seen.update((it["u"], key))
+                out.append(it)
+                break
+            if len(out) >= MIX_MOST:
+                break
+    return out
+
+
+def mixes_load(path):
+    """The playlists kept, the newest first; an unreadable file is no playlists."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            book = json.load(f)
+    except (OSError, ValueError):
+        return []
+    out = []
+    for m in book if isinstance(book, list) else []:
+        if not isinstance(m, dict) or not is_int(m.get("id")) or not isinstance(m.get("tracks"), list):
+            continue
+        tracks = [{"t": "track", "n": str(t.get("n") or t["u"]), "u": t["u"]} for t in m["tracks"]
+                  if isinstance(t, dict) and valid_fav(t.get("u"))][:MIX_MOST]
+        if tracks:
+            out.append({"id": m["id"], "name": str(m.get("name") or "")[:96], "q": str(m.get("q") or "")[:MIX_WORDS], "tracks": tracks})
+    return out[:MIX_KEPT]
+
+
+def mixes_save(path, book):
+    """Written whole beside the old one, then put in its place: a cut write leaves the old file."""
+    tmp = path + ".new"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(book, f, ensure_ascii=False)
+    os.replace(tmp, path)
+
+
 def favs_from(items):
     out, seen = [], set()
     for it in items:
@@ -265,7 +370,7 @@ class MatrixMedia(hass.Hass):
         if not DEVICE_RE.fullmatch(device):
             raise ValueError("matrix_media: device must be the panel's six lower-case hex digits")
         root = "%s/%s/media/" % (a.get("topic_base", "nickoscope_matrix"), device)
-        self._t = {leaf: root + leaf for leaf in ("state", "players", "favs", "ha", "select", "cmd")}
+        self._t = {leaf: root + leaf for leaf in ("state", "players", "favs", "ha", "select", "cmd", "found")}
 
         players = [p for p in (a.get("players") or []) if valid_player(p)]
         if len(players) != len(a.get("players") or []):
@@ -283,6 +388,9 @@ class MatrixMedia(hass.Hass):
         self._find_players()
         self._tags = {k: v for k, v in (a.get("tags") or {}).items() if valid_player(k) and TAG_RE.fullmatch(str(v))}
         self._entry = a.get("ma_config_entry_id")
+        # Beside the apps folder, not in it: AppDaemon reloads an app when a file of its folder changes.
+        self._mixes_file = str(a.get("mixes_file") or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "matrix_media_mixes.json"))
+        self._mixes = mixes_load(self._mixes_file)
         self._keepalive = max(15, int(a.get("keepalive", 60)))
         self._min_interval = max(0.5, float(a.get("min_interval", 1)))
         self._favs_every = max(60, int(a.get("favs_refresh", 900)))
@@ -338,7 +446,7 @@ class MatrixMedia(hass.Hass):
         # from the worker - this is paho's thread, and reading the favourites
         # waits on Home Assistant.
         try:
-            self._inbox.put_nowait((None, b""))
+            self._inbox.put_nowait((None, b"", False))
         except queue.Full:
             self.log("media: command queue full, the resync waits for the keepalive", level="WARNING")
 
@@ -356,21 +464,21 @@ class MatrixMedia(hass.Hass):
         if len(msg.payload) > CMD_MAX:
             return
         try:
-            self._inbox.put_nowait((msg.topic, bytes(msg.payload)))
+            self._inbox.put_nowait((msg.topic, bytes(msg.payload), bool(getattr(msg, "retain", False))))
         except queue.Full:
             self.log("media: command queue full, one dropped", level="WARNING")
 
     def _work(self):
         while not self._stop.is_set():
             try:
-                topic, raw = self._inbox.get(timeout=1)
+                topic, raw, kept = self._inbox.get(timeout=1)
             except queue.Empty:
                 continue
             try:
                 if topic is None:
                     self._resync()
                 else:
-                    self.handle(topic, raw)
+                    self.handle(topic, raw, kept)
             except Exception as e:   # the type only: a message could quote a payload
                 self.log("media: %s handling %s" % (type(e).__name__, topic.rsplit("/", 1)[-1] if topic else "the resync"),
                          level="WARNING")
@@ -390,7 +498,12 @@ class MatrixMedia(hass.Hass):
             return map_state((every.get(e) or {}).get("state")) != "unavailable"
         def ours(e):
             return e.startswith("media_player.yandex_station") or "mass_player_type" in ((every.get(e) or {}).get("attributes") or {})
-        found = [e for e in sorted(every) if valid_player(e) and e not in self._listed and ours(e) and here(e)]
+        def name(e):
+            return ((every.get(e) or {}).get("attributes") or {}).get("friendly_name")
+        speakers = {name(e) for e in every if e.startswith("media_player.yandex_station") and here(e)}
+        def shadow(e):                                # Music Assistant's own player of a speaker that is here itself: one line, not two
+            return not e.startswith("media_player.yandex_station") and name(e) in speakers
+        found = [e for e in sorted(every) if valid_player(e) and e not in self._listed and ours(e) and here(e) and not shadow(e)]
         lst = [e for e in self._listed if here(e)] + found
         lst += [e for e in self._listed if e not in lst]
         lst = lst[:MAX_PLAYERS]
@@ -474,7 +587,7 @@ class MatrixMedia(hass.Hass):
             self._publish_favs()
 
     # ── the panel to Home Assistant ──────────────────────────────────────────
-    def handle(self, topic, raw):
+    def handle(self, topic, raw, kept=False):
         try:
             msg = json.loads(raw.decode("utf-8"))
         except (UnicodeDecodeError, ValueError):
@@ -483,13 +596,19 @@ class MatrixMedia(hass.Hass):
         if not isinstance(msg, dict) or msg.get("v") != SCHEMA:
             return
         if topic == self._t["select"]:
-            self._select(msg.get("player"))
+            self._select(msg.get("player"), move=not kept)      # a kept one is the broker's memory, not a hand at the knob
             return
         if topic != self._t["cmd"]:
             return
         cmd = msg.get("cmd")
         if cmd == "select":
             self._select(msg.get("player"))
+            return
+        if cmd == "find":
+            self._find(msg)
+            return
+        if cmd == "mix":
+            self._mix(msg)
             return
         player = msg.get("player")
         eid = self._followed
@@ -502,7 +621,11 @@ class MatrixMedia(hass.Hass):
             return
         value = msg.get("value")
         if cmd in SIMPLE:
-            self._call(cmd, SIMPLE[cmd], eid)
+            # A speaker with Music Assistant's music in it: "play" to the speaker itself left it paused (2026-12-30) - the queue is
+            # Music Assistant's, so its player is told. With the speaker's own music that player is idle, and the speaker is told.
+            ma = self._ma_of(eid)
+            busy = ma and ma != eid and map_state((self.get_state(ma, attribute="all") or {}).get("state")) in ("playing", "paused")
+            self._call(cmd, SIMPLE[cmd], ma if busy else eid)
         elif cmd == "vol":
             if not is_int(value) or not 0 <= value <= 100:
                 return
@@ -524,14 +647,134 @@ class MatrixMedia(hass.Hass):
             if not valid_fav(fav) or not any(f["id"] == fav for f in (self._favs or [])):
                 self._fail("NOT_A_FAV", cmd)
                 return
-            if "mass_player_type" not in (self.get_state(eid, attribute="all") or {}).get("attributes", {}):
-                self._fail("NOT_MA", cmd)   # play_media of Music Assistant targets its own players only
+            ma = self._ma_of(eid)           # play_media of Music Assistant targets its own players only: a speaker's is found by its name
+            if not ma:
+                self._fail("NOT_MA", cmd)
                 return
-            self._call(cmd, "music_assistant/play_media", eid, media_id=fav, media_type="radio")
+            self._call(cmd, "music_assistant/play_media", ma, media_id=fav, media_type="radio")
+        elif cmd == "play_uri":
+            uri, kind = msg.get("id"), msg.get("type")
+            if not valid_fav(uri) or kind not in KINDS:
+                return
+            ma = self._ma_of(eid)
+            if not ma:
+                self._fail("NOT_MA", cmd)
+                return
+            self._call(cmd, "music_assistant/play_media", ma, media_id=uri, media_type=kind)
         else:
             self.log("media: unknown command ignored", level="DEBUG")
 
-    def _select(self, player):
+    def _mix(self, msg):
+        """A playlist made on the spot: several searches for tracks, their finds taken in turn, the whole queue started on the
+        followed player. The answer names the question by its id and tells the first of what was chosen. What was chosen is
+        kept whole under that id; "again" with such an id plays the same tracks once more, and makes the playlist anew from
+        its words ("fresh" in the answer) when it is no longer kept."""
+        ident, words, again = msg.get("id"), msg.get("q"), msg.get("again")
+        if not is_int(ident) or not isinstance(words, str) or not words.strip() or len(words) > MIX_WORDS:
+            return
+        if again is not None and not is_int(again):
+            return
+        out = {"v": SCHEMA, "id": ident, "list": [], "err": ""}
+        phrases = [w.strip() for w in words.split(";") if w.strip()][:MIX_PHRASES]
+        ma = self._ma_of(self._followed)
+        if not self._entry:
+            out["err"] = "NO_MA"
+        elif not ma or map_state((self.get_state(ma, attribute="all") or {}).get("state")) == "unavailable":
+            out["err"] = "NOT_MA"
+        else:
+            kept = next((m for m in self._mixes if m["id"] == again), None) if again is not None else None
+            chosen, failed = (kept["tracks"] if kept else None), 0
+            if chosen is None:
+                rows = []
+                for phrase in phrases:
+                    try:
+                        answer = response_dict(self.call_service("music_assistant/search", config_entry_id=self._entry, name=phrase,
+                                                                 media_type=["track"], limit=MIX_EACH, return_response=True))
+                    except Exception as e:
+                        self.log("media: %s searching Music Assistant" % type(e).__name__, level="WARNING")
+                        answer = None
+                    if answer is None:
+                        failed += 1
+                        continue
+                    rows.append([{"t": "track", "n": f["n"], "u": f["u"]} for f in mix_tracks(answer)])
+                chosen = mix_from(rows)
+            if not chosen:
+                out["err"] = "CALL_FAILED" if failed == len(phrases) else ""
+            else:
+                self._call("mix", "music_assistant/play_media", ma, media_id=[c["u"] for c in chosen], media_type="track", enqueue="replace")
+                out["list"] = chosen[:MAX_FOUND]
+                out["n"] = len(chosen)
+                if not kept:
+                    if again is not None:
+                        out["fresh"] = True
+                    self._keep_mix(ident if again is None else again, msg.get("name"), words, chosen)
+        self._publish("found", fit_list(out), retain=False)
+
+    def _keep_mix(self, ident, name, words, chosen):
+        name = name if isinstance(name, str) else ""
+        self._mixes = ([{"id": ident, "name": name[:96], "q": words, "tracks": chosen}] + [m for m in self._mixes if m["id"] != ident])[:MIX_KEPT]
+        try:
+            mixes_save(self._mixes_file, self._mixes)
+        except OSError as e:
+            self.log("media: the playlists were not written (%s)" % type(e).__name__, level="WARNING")
+
+    def _find(self, msg):
+        """Music Assistant's whole catalogue, by words. The answer names the question by its id; nothing of it is kept."""
+        ident, words, kinds = msg.get("id"), msg.get("q"), msg.get("types")
+        if not is_int(ident) or not isinstance(words, str) or not words.strip() or len(words) > 120:
+            return
+        kinds = [k for k in kinds if k in KINDS] if isinstance(kinds, list) else []
+        kinds = kinds or ["radio", "playlist"]
+        out = {"v": SCHEMA, "id": ident, "list": [], "err": ""}
+        if not self._entry:
+            out["err"] = "NO_MA"
+        else:
+            try:
+                result = self.call_service("music_assistant/search", config_entry_id=self._entry, name=words.strip(),
+                                           media_type=kinds, limit=6, return_response=True)
+                answer = response_dict(result)
+                if answer is None:
+                    out["err"] = "CALL_FAILED"
+                else:
+                    out["list"] = found_from(answer, kinds)
+            except Exception as e:
+                self.log("media: %s searching Music Assistant" % type(e).__name__, level="WARNING")
+                out["err"] = "CALL_FAILED"
+        self._publish("found", fit_list(out), retain=False)
+
+    def _ma(self, eid):
+        s = self.get_state(eid, attribute="all") or {}
+        return s if "mass_player_type" in (s.get("attributes") or {}) else None
+
+    def _ma_of(self, eid):
+        """The Music Assistant player that sounds in this one: itself, or the one Music Assistant made of it and named alike."""
+        if self._ma(eid):
+            return eid
+        name = ((self.get_state(eid, attribute="all") or {}).get("attributes") or {}).get("friendly_name")
+        if not name:
+            return None
+        for e, st in sorted((self.get_state("media_player") or {}).items()):
+            a = (st or {}).get("attributes") or {}
+            if e != eid and "mass_player_type" in a and a.get("friendly_name") == name and map_state(st.get("state")) != "unavailable":
+                return e
+        return None
+
+    def _move(self, was, to):
+        """The music goes where the hand points: what Music Assistant plays in the player left is carried to the one chosen."""
+        src = self._ma_of(was)                        # back from a speaker too: its Music Assistant player is the one left
+        if not src or map_state((self.get_state(src, attribute="all") or {}).get("state")) != "playing":
+            return
+        if map_state((self.get_state(to, attribute="all") or {}).get("state")) == "playing":
+            return                                    # it plays its own: the choice is only whom the page shows
+        dst = self._ma_of(to)
+        if not dst:
+            self._fail("NOT_MA", "move")              # Music Assistant has no way into that player
+            return
+        if dst != src:
+            self._call("move", "music_assistant/transfer_queue", dst, source_player=src, auto_play=True)
+
+    def _select(self, player, move=True):
+        was = self._followed
         with self._lock:
             self._find_players()
         if not valid_player(player) or player not in self._players:
@@ -546,6 +789,8 @@ class MatrixMedia(hass.Hass):
                 self._err = ""
         if changed:
             self.log("media: following %s" % player)
+            if move and valid_player(was):
+                self._move(was, player)
         self._publish_players()
         self._publish_state(force=changed)
 
