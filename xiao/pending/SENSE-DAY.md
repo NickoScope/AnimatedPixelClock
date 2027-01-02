@@ -6,9 +6,10 @@ out is a WAV on this Mac to listen to. What is not tried: a real loudspeaker, a 
 
 Things only the owner does (they touch the Sense's USB, or are his secrets): steps 2, 3 and 5.
 
-1. **Before.** Both twins run the test build and `tools/itelex/bench/all.sh ADDRESS` says `all: well`.
-2. **The Sense's firmware**, as `README.md` here says: apply `sound_ring.patch`, move `call.cpp` into `xiao/src`, give the
-   firmware a number of its own in `xiao/platformio.ini`, then with the Sense on USB: `pio run -d xiao -t upload`.
+1. **Before.** Merge the panel's `main` into this branch (2.59.0 at least: until then an answer of the agent stopped the panel's
+   loop for 4-5 s, and the wire to the Sense with it). Both twins run the test build and `tools/itelex/bench/all.sh ADDRESS` says `all: well`.
+2. **The Sense's firmware**, as `README.md` here says: apply `sound_ring.patch`, move `call.cpp` into `xiao/src`,
+   then with the Sense on USB: `pio run -d xiao -t upload`. No number to give: the build's fingerprint is what counts.
    Do this in a copy of the checkout or take it back afterwards (`git checkout xiao/src xiao/dist`, `git mv` back): the
    branch must keep the released Sense firmware until the module has been tried.
 3. **The bridge**, in a terminal of the owner's, with the Sense's port (`ls /dev/cu.usbmodem*`):

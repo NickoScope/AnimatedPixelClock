@@ -9,7 +9,9 @@ To try it, on a Sense on the desk:
 
 1. `git apply xiao/pending/sound_ring.patch` (the microphone as a ring: `soundRing`, `soundRingAt`).
 2. `git mv xiao/pending/call.cpp xiao/src/call.cpp`.
-3. Give the Sense's firmware a number of its own in `xiao/platformio.ini`.
+3. Leave `XIAO_FW` alone: the Sense has no version of its own (the owner, 2 January 2027). A panel compares the fingerprint of
+   the build with the image inside itself, and writes its own over any other: **never plug the Sense on trial into a real
+   panel**, its firmware from `main` would write the module away. `link.same` in `/api/info` says whether they agree.
 4. `pio run -d xiao -t upload` by the Sense's own USB, and see that camera, microphone, radio, strip and knob work as before.
 5. Only then let the panel's build carry it: move the lines of `src/link/talk_proto.h` into `link_proto.h`.
 
