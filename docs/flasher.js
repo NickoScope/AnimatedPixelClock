@@ -44,7 +44,7 @@ function buildManifest(boardId, version) {
   const url = (name) => new URL(`firmware/latest/${name}`, location.href).href;
   const part = (label) => url(`AnimatedPixelClock-${board.firmware}-${version}-${label}.bin`);
   return {
-    name: 'AnimatedPixelClock',
+    name: 'NickoScope-Matrix',
     version,
     new_install_prompt_erase: true,
     // After flashing, wait up to 15s for the device to boot, then probe for

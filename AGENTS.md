@@ -88,7 +88,7 @@ that is already running this firmware and already on the network. Getting it
 there is the one part you do not do alone: **you build, a person uploads**, and
 a person types their own Wi-Fi password.
 
-**Offer the browser first.** <https://nickoscope.github.io/AnimatedPixelClock/>
+**Offer the browser first.** <https://nickoscope.github.io/NickoScope-Matrix/>
 is this repository's own flasher - ESP Web Tools over WebSerial, Improv for the
 Wi-Fi in the same dialog, all three boards including this one. Chrome or Edge on
 a desktop, cable, Install, thirty seconds. A person still picks the port and

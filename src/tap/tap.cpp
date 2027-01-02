@@ -88,11 +88,15 @@ bool chipBegin() {
 
 // The panel's own sound at this moment: the largest sample of the last 5 ms. The reference the detector takes out.
 float ownSound() {
+#if !defined(SOUND_ENABLED)
+  return 0;                          // a build without the loudspeaker has nothing of its own to take out
+#else
   static int16_t lr[2 * 256];
   if (!soundTap(lr, 256)) return 0;
   int m = 0;
   for (int i = 0; i < 512; i += 4) { const int v = lr[i] < 0 ? -lr[i] : lr[i]; if (v > m) m = v; }
   return (float)m;
+#endif
 }
 
 void task(void *) {

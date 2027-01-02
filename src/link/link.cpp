@@ -442,6 +442,11 @@ void linkInfoJson(JsonObject o) {
   if (s_fwNote[0]) o["update"] = (const char *)s_fwNote;
   if (s_fw) { o["updateAt"] = s_fwAt; o["updateOf"] = s_fwSize; }
   if (!s_up) return;
+  // The module keeps no version of its own to follow (the owner, 2027-01-02): it is a part of this firmware, known by
+  // the fingerprint of its build. "same": the module runs the very build kept inside this firmware; when it does not,
+  // fwStart() above gives it that build. "fw" is the label the build carries, not counted up any more.
+  { char b[17]; for (int i = 0; i < 8; i++) snprintf(b + 2 * i, 3, "%02x", s_hello.build[i]); o["build"] = b; }
+  o["same"] = senseImage() && !memcmp(senseImage()->build, s_hello.build, sizeof s_hello.build);
   o["fw"] = (const char *)s_hello.fw; o["can"] = s_hello.can; o["xiaoUpS"] = s_hello.upS; o["rttUs"] = s_hello.rttUs;
   o["pipes"] = pipeCount();
   o["badThere"] = s_hello.bad; o["upS"] = (millis() - s_upMs) / 1000; o["clicks"] = s_clicks;

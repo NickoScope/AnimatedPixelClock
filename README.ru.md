@@ -18,7 +18,7 @@ Claude вопрос с телефона, и ответ появится на п�
 кольца?», «Какая погода в комнате? Покажи красиво» и «Нарисуй ночной Токио под
 дождём». На панели они движутся, здесь по одному кадру.*
 
-- **Установить из браузера:** [nickoscope.github.io/AnimatedPixelClock](https://nickoscope.github.io/AnimatedPixelClock/)
+- **Установить из браузера:** [nickoscope.github.io/NickoScope-Matrix](https://nickoscope.github.io/NickoScope-Matrix/)
 - **Релизы:** [последний](https://github.com/NickoScope/NickoScope-Matrix/releases/latest)
 - **Сообщить об ошибке:** [issues](https://github.com/NickoScope/NickoScope-Matrix/issues)
 
@@ -127,7 +127,7 @@ Claude вместе со снимком. Добавляйте только те�
 
 ## Установка и обновление
 
-- **Новая плата:** [страница установки](https://nickoscope.github.io/AnimatedPixelClock/) в Chrome или Edge, кабель USB, Install.
+- **Новая плата:** [страница установки](https://nickoscope.github.io/NickoScope-Matrix/) в Chrome или Edge, кабель USB, Install.
 - **Панель на 2.7.11 и новее** сама предложит обновление на странице Maintenance.
 - **Панель постарше:** там же загрузите файл `OTA_ONLY_firmware-v<версия>-waveshare.bin` из релиза.
   Полный `firmware-…` для обновления не подходит.

@@ -15,7 +15,8 @@
     "web/web:server": "present at the 2026-09-23 baseline (2.5.6); WebServer, a library object with a constructor",
     "lua/lua_effects:(anonymous namespace)::s_fx": "present at the 2026-09-23 baseline (2.5.6); Lua effect task state, shared with that task",
     "network/improv_setup:improvSerial": "present at the 2026-09-23 baseline (2.5.6); the Improv serial object, a library object with a constructor",
-    "web/paced_server:server": "the WebServer of web/web:server, moved to its own file in 2.17; a library object with a constructor"
+    "web/paced_server:server": "the WebServer of web/web:server, moved to its own file in 2.17; a library object with a constructor",
+    "ir/ir:s_dec": "the remote's decoder and its map: read by the encoder's 1 kHz sampling task under the module's spinlock (irTakeRotate, irOkDown), so it stays internal"
   },
   "history": [
     {

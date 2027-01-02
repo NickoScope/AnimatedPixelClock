@@ -7,6 +7,7 @@
 
 #include "../config/config.h"
 #include "ir_console.h"
+#include "../util/psram_state.h"
 #include "../debug/dbg_log.h"
 #include "../panel/panel.h"
 
@@ -94,7 +95,7 @@ static void keyFor(char *out, size_t n, char kind, uint8_t slot) {
 // A button that opens a page keeps the page's NAME beside its number ("n<slot>"). Numbers move: screens of the
 // store stand by the alphabet, and on 2027-01-01 fifty places instead of 36 moved every page behind them by 14:
 // four buttons then opened other screens, or none. irPagesFollow() puts each such button back on its page.
-static char s_pageName[ir::kSlotCount][25];
+static PSRAM_ARRAY(char, s_pageName, [ir::kSlotCount][25]);   // loop() only: not the radio's memory (tools/ram_budget.py)
 static void mapSaveFn(uint8_t slot, uint8_t fn, uint8_t arg);
 static void pageNameSave(uint8_t slot, const char *name) {
   Preferences p;

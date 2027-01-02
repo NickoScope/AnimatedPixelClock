@@ -16,7 +16,8 @@ namespace tap {
 
 constexpr uint8_t  kSlots   = 6;
 constexpr uint8_t  kMaxTaps = 8;
-constexpr uint16_t kGapMin  = 90;     // ms: the case still rings from the knock before; nobody knocks faster
+constexpr uint16_t kGapMin  = 150;    // ms: the case still rings from the knock before. 90 was too little on the real panel
+                                      // (2027-01-01: one knock came out as two, 94 ms apart)
 constexpr uint16_t kGapMax  = 1300;   // ms: a longer pause ends the rhythm
 constexpr uint8_t  kRepeats = 3;      // a command is knocked this many times to be taught
 constexpr float    kTol     = 0.405f; // ln 1.5: a pause may be 1.5 times longer or shorter than taught

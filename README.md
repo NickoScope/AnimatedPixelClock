@@ -28,9 +28,9 @@ aquarium, the world clock, the flight board. Middle: the rail board, the market
 dashboard, the media player. Bottom: the football clock, the room radar and the
 Tetris clock.*
 
-- **Flash it from the browser:** [nickoscope.github.io/AnimatedPixelClock](https://nickoscope.github.io/AnimatedPixelClock/)
+- **Flash it from the browser:** [nickoscope.github.io/NickoScope-Matrix](https://nickoscope.github.io/NickoScope-Matrix/)
 - **Releases:** [github.com/NickoScope/NickoScope-Matrix/releases](https://github.com/NickoScope/NickoScope-Matrix/releases/latest)
-- **OCEANARIUM, the tank on the panel and how it works:** [in English](https://nickoscope.github.io/AnimatedPixelClock/oceanarium/en.html) · [по-русски](https://nickoscope.github.io/AnimatedPixelClock/oceanarium/)
+- **OCEANARIUM, the tank on the panel and how it works:** [in English](https://nickoscope.github.io/NickoScope-Matrix/oceanarium/en.html) · [по-русски](https://nickoscope.github.io/NickoScope-Matrix/oceanarium/)
 - **Report a bug:** [issues](https://github.com/NickoScope/NickoScope-Matrix/issues)
 
 ## New in 2.15
@@ -135,7 +135,7 @@ panel; the browser fetches it from GitHub, the panel never goes out for it.
 
 The [gallery](gallery/README.md) has an aquarium that reacts to people in the
 room, OCEANARIUM (a public aquarium's tank of over a hundred kinds of sea life,
-[how it works](https://nickoscope.github.io/AnimatedPixelClock/oceanarium/en.html)),
+[how it works](https://nickoscope.github.io/NickoScope-Matrix/oceanarium/en.html)),
 golf on real courses, a starship, the Bay of Cannes, La Gioconda, a laser that
 writes the time, the day, the date and the weather on a brick wall (LASER
 CLOCK), a flip board of seven-segment digits (KINETIC DIGITS LED) and a
@@ -620,7 +620,7 @@ after detecting its new uptime (checked every 10 seconds).
 
 ### Web flasher (recommended)
 
-Open **[nickoscope.github.io/AnimatedPixelClock](https://nickoscope.github.io/AnimatedPixelClock/)**
+Open **[nickoscope.github.io/NickoScope-Matrix](https://nickoscope.github.io/NickoScope-Matrix/)**
 in Chrome or Edge on a desktop, plug the board in over USB and press Install. It
 asks whether to erase the board first: erase a new board; don't, to reinstall on
 a board that already runs this firmware, and its Wi-Fi, settings and keys stay.

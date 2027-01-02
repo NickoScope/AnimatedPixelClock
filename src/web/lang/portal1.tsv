@@ -1,5 +1,5 @@
 # src/web/web_pages.h
-AnimatedPixelClock - Config Portal	AnimatedPixelClock - настройка
+NickoScope-Matrix - Config Portal	NickoScope-Matrix - настройка
 Toggle navigation	Меню навигации
 A newer firmware is out - open Maintenance	Вышла новая прошивка - откройте «Обслуживание»
 Clock	Часы
@@ -358,7 +358,7 @@ refused, JSON peak	отклонено, пик JSON
 KB	КБ
 Time digits + colon	Цифры времени и двоеточие
 Reset all sprite colors to defaults on save	Вернуть все цвета спрайтов по умолчанию при сохранении
-AnimatedPixelClock - Config Portal v	AnimatedPixelClock - настройка v
+NickoScope-Matrix - Config Portal v	NickoScope-Matrix - настройка v
 Settings did not load (	Настройки не загрузились (
 ◀ Left	◀ Влево
 ▶ Right	▶ Вправо

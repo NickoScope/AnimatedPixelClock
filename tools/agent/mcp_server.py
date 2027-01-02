@@ -156,7 +156,7 @@ async def panel_bringup() -> str:
                 "own rollback. It never flashes a build of its own.",
         "0_easiest_path_offer_this_first": {
             "what": "A browser flasher, published from this repository: "
-                    "https://nickoscope.github.io/AnimatedPixelClock/ - ESP Web "
+                    "https://nickoscope.github.io/NickoScope-Matrix/ - ESP Web "
                     "Tools over WebSerial, with Improv for the Wi-Fi in the same "
                     "dialog. Chrome or Edge on a desktop. Nothing to install, no "
                     "PlatformIO, about thirty seconds.",

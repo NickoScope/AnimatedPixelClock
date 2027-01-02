@@ -33,7 +33,7 @@ static const char PAGE_HTML[] PROGMEM = R"PAGE(<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AnimatedPixelClock - Config Portal</title>
+<title>NickoScope-Matrix - Config Portal</title>
 <meta name="theme-color" content="#f4f0e7">
 <script>(function(){try{var a=localStorage.getItem('soled_accent');if(a)document.documentElement.setAttribute('data-accent',a);var m=localStorage.getItem('soled_mode');if(m){document.documentElement.setAttribute('data-mode',m);var mt=document.querySelector('meta[name=theme-color]');if(mt)mt.setAttribute('content',m==='dark'?'#161512':'#f4f0e7');}}catch(e){}})();</script>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -1118,7 +1118,7 @@ drop.addEventListener('drop', function (e) { var f = e.dataTransfer.files[0]; if
 // once a load, quietly - a panel without internet just shows nothing. Only for
 // the board the releases are built for (/api/portal "board"). No Referer goes
 // with it: the panel's LAN address is nobody else's business.
-var FW_LATEST = 'https://nickoscope.github.io/AnimatedPixelClock/firmware/latest/';
+var FW_LATEST = 'https://nickoscope.github.io/NickoScope-Matrix/firmware/latest/';
 var fwNew = null;
 function verNum(v) { var m = /^v?(\d+)\.(\d+)\.(\d+)/.exec(v || ''); return m ? [+m[1], +m[2], +m[3]] : null; }
 function verNewer(a, b) { for (var i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i]; return false; }
@@ -1541,7 +1541,7 @@ c.value = v[n];
 if (c.tagName === 'SELECT' && c.selectedIndex < 0) c.selectedIndex = 0;
 }
 });
-document.title = 'AnimatedPixelClock - Config Portal v' + d.ver;
+document.title = 'NickoScope-Matrix - Config Portal v' + d.ver;
 ['tbVer', 'aboutVer', 'fwVer'].forEach(function (id) { $('#' + id).textContent = 'v' + d.ver; });
 $('#fwBuilt').textContent = d.built;
 $('#fwHeap').textContent = (d.freeHeap / 1024).toFixed(1) + ' KB';
