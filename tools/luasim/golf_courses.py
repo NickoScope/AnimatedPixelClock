@@ -180,7 +180,7 @@ def line_dist(p, pts):
 MIRRORS = ["https://overpass-api.de/api/interpreter",
            "https://overpass.private.coffee/api/interpreter",
            "https://maps.mail.ru/osm/tools/overpass/api/interpreter"]
-UA = "AnimatedPixelClock golf_courses.py (github.com/NickoScope/AnimatedPixelClock)"
+UA = "AnimatedPixelClock golf_courses.py (github.com/NickoScope/NickoScope-Matrix)"
 
 
 def overpass(query):

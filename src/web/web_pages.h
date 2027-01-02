@@ -128,7 +128,7 @@ static const char PAGE_HTML[] PROGMEM = R"PAGE(<!doctype html>
 
     <div class="about">
       <span class="line">NickoScope-Matrix &middot; <b id="aboutVer"></b></span>
-      <a href="https://github.com/NickoScope/AnimatedPixelClock" target="_blank" rel="noopener"><span class="gh" aria-hidden="true"></span>github.com/NickoScope</a>
+      <a href="https://github.com/NickoScope/NickoScope-Matrix" target="_blank" rel="noopener"><span class="gh" aria-hidden="true"></span>github.com/NickoScope</a>
       <span class="line">based on AnimatedPixelClock <a href="https://github.com/Keralots/AnimatedPixelClock" target="_blank" rel="noopener">github.com/Keralots</a></span>
     </div>
   </aside>
@@ -703,7 +703,7 @@ static const char PAGE_HTML[] PROGMEM = R"PAGE(<!doctype html>
             <p class="field-hint" id="fwNewText" style="margin:0 0 14px"></p>
             <div class="page-actions" style="margin-top:0">
               <button type="button" class="btn btn-accent" id="fwNewBtn"><span class="gl"></span> Update now</button>
-              <a class="btn" id="fwNewNotes" href="https://github.com/NickoScope/AnimatedPixelClock/releases" target="_blank" rel="noopener">What's new</a>
+              <a class="btn" id="fwNewNotes" href="https://github.com/NickoScope/NickoScope-Matrix/releases" target="_blank" rel="noopener">What's new</a>
             </div>
           </div>
 
@@ -1132,7 +1132,7 @@ if (!have || !want || !verNewer(want, have)) return;
 fwNew = 'v' + want.join('.');
 $('#fwNewTag').textContent = fwNew;
 $('#fwNewText').textContent = 'Version ' + fwNew + ' is out; this panel runs v' + d.ver + '. Update now downloads it from GitHub and writes it here, the same way as dropping the file below. The panel restarts when it is done; settings and keys stay.';
-$('#fwNewNotes').href = 'https://github.com/NickoScope/AnimatedPixelClock/releases/tag/' + fwNew;
+$('#fwNewNotes').href = 'https://github.com/NickoScope/NickoScope-Matrix/releases/tag/' + fwNew;
 $('#fwNewCard').hidden = false;
 $('#tbUpd').hidden = false; $('#tbUpd').textContent = fwNew + ' available';
 $('#navUpd').hidden = false;

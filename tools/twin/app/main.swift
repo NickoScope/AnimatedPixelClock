@@ -46,7 +46,7 @@
 // port 8790, httpPort 8080, udpPort 4210, serialPort 4000, cpi "2.45", lanSocket, dataDir, migrate
 // (NO: never copy ~/twin/state in, for a test data directory);
 // syncEnabled (NO), panelAddress ("" = found over mDNS), panelMac, syncSettingsEveryS (60),
-// firmwareRepo ("NickoScope/AnimatedPixelClock": where releases and the gallery come from - the owner of
+// firmwareRepo ("NickoScope/NickoScope-Matrix": where releases and the gallery come from - the owner of
 // another panel names their own fork). Test-only switches, honoured only when the "panel" has a twin's
 // MAC and panelAddress names it by a loopback address: syncPanelMayBeTwinForTesting,
 // syncConsentForTesting, syncAlignForTesting, syncAutoConfirmForTesting, syncAnswerDelayForTesting,
@@ -369,7 +369,7 @@ func fetch(_ url: String, limit: Int, timeout: TimeInterval = 30) throws -> Data
 }
 
 enum GitHub {
-    static let defaultRepo = "NickoScope/AnimatedPixelClock"
+    static let defaultRepo = "NickoScope/NickoScope-Matrix"
     /// Where releases and the gallery come from: the owner's fork by default, another owner's own fork
     /// by the setting firmwareRepo (menu Sync: "Firmware releases from...").
     static var repo: String {
@@ -832,8 +832,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNav
         let byName = twin.onLan && name.hasPrefix("TWIN-") ? L("\(name) (by its name on the network) or ", "\(name) (по имени в сети) или ") : ""
         let sp = twin.serialPort
         alert(L("For developers", "Для разработчиков"),
-              L("The twin is a device like the panel: the project's SDK (github.com/NickoScope/AnimatedPixelClock, tools/agent) works with it the same way.",
-                "Двойник — такое же устройство, как панель: SDK проекта (github.com/NickoScope/AnimatedPixelClock, папка tools/agent) работает с ним так же.")
+              L("The twin is a device like the panel: the project's SDK (github.com/NickoScope/NickoScope-Matrix, tools/agent) works with it the same way.",
+                "Двойник — такое же устройство, как панель: SDK проекта (github.com/NickoScope/NickoScope-Matrix, папка tools/agent) работает с ним так же.")
               + "\n\n" + L("The address for the SDK: ", "Адрес для SDK: ") + byName + api + "\n"
               + "  python3 tools/agent/update.py --panel \(api)   — " + L("updates from GitHub", "обновления с GitHub") + "\n"
               + "  python3 tools/agent/gallery.py show <effect> --mac <MAC>   — " + L("gallery effects", "эффекты из галереи") + "\n"

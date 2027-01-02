@@ -115,7 +115,7 @@ cat > "$APP/Contents/Info.plist" <<EOF
   <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>NSHighResolutionCapable</key><true/>
-  <key>NSHumanReadableCopyright</key><string>Firmware: NickoScope/AnimatedPixelClock. Engine: esp32sim (MIT), fork NickoScope/TWIN-NickoScopeMatrix-64x128.</string>
+  <key>NSHumanReadableCopyright</key><string>Firmware: NickoScope/NickoScope-Matrix. Engine: esp32sim (MIT), fork NickoScope/TWIN-NickoScopeMatrix-64x128.</string>
   <key>NSLocalNetworkUsageDescription</key><string>Sync with panel finds the LED panel on your network (Bonjour) and talks to it and to the twin.</string>
   <key>NSBonjourServices</key><array><string>_http._tcp</string></array>
   <key>NSAppTransportSecurity</key>

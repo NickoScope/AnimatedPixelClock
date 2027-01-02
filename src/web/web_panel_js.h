@@ -1731,7 +1731,7 @@ function renderLua(d) {
 // ---------------------------------------------------------------- gallery
 // The list comes from GitHub (gallery/index.json, written by
 // tools/gallery_index.py); "Add" fetches the script there and uploads it here.
-var GALLERY = 'https://raw.githubusercontent.com/NickoScope/AnimatedPixelClock/main/gallery/';
+var GALLERY = 'https://raw.githubusercontent.com/NickoScope/NickoScope-Matrix/main/gallery/';
 var galIndex = null, galBusy = false, galFailedAt = 0, galFull = false;
 // What an entry may name: the panel's own stem rule (validStem, lua_store.cpp)
 // and nothing else, so a bad index cannot point outside gallery/ or into the page.

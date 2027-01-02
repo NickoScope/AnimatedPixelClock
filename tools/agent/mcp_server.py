@@ -481,7 +481,7 @@ async def panel_update_check(panel: PanelArg = None) -> str:
     """What the panel runs, and every published release newer than that, with
     each release's notes - the list of what changed.
 
-    Releases are this fork's GitHub Releases (NickoScope/AnimatedPixelClock),
+    Releases are this fork's GitHub Releases (NickoScope/NickoScope-Matrix),
     the same ones the web flasher is published with. Read-only: nothing is
     downloaded or sent. To install, panel_update.
 

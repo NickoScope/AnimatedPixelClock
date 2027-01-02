@@ -533,7 +533,7 @@ The twin stands on other people's work. Thank you all.
   It boots the real ESP32-S3 ROM and runs Espressif's own Wi-Fi blob, which is what made a true twin possible.
   Our additions are the fork https://github.com/NickoScope/TWIN-NickoScopeMatrix-64x128 (NICKOSCOPE.md lists them).
 - **AnimatedPixelClock**, the firmware the twin runs: [Keralots](https://github.com/Keralots/AnimatedPixelClock), MIT;
-  the fork [NickoScope/AnimatedPixelClock](https://github.com/NickoScope/AnimatedPixelClock).
+  the fork [NickoScope/NickoScope-Matrix](https://github.com/NickoScope/NickoScope-Matrix).
 - **ESP32-HUB75-MatrixPanel-DMA** by [mrcodetastic](https://github.com/mrcodetastic/ESP32-HUB75-MatrixPanel-DMA):
   the panel driver whose output the twin's HUB75 decoder reads back into light.
 - **Espressif**: the ESP32-S3 mask ROM ([esp-rom-elfs](https://github.com/espressif/esp-rom-elfs), Apache-2.0),

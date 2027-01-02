@@ -29,9 +29,9 @@ dashboard, the media player. Bottom: the football clock, the room radar and the
 Tetris clock.*
 
 - **Flash it from the browser:** [nickoscope.github.io/AnimatedPixelClock](https://nickoscope.github.io/AnimatedPixelClock/)
-- **Releases:** [github.com/NickoScope/AnimatedPixelClock/releases](https://github.com/NickoScope/AnimatedPixelClock/releases/latest)
+- **Releases:** [github.com/NickoScope/NickoScope-Matrix/releases](https://github.com/NickoScope/NickoScope-Matrix/releases/latest)
 - **OCEANARIUM, the tank on the panel and how it works:** [in English](https://nickoscope.github.io/AnimatedPixelClock/oceanarium/en.html) · [по-русски](https://nickoscope.github.io/AnimatedPixelClock/oceanarium/)
-- **Report a bug:** [issues](https://github.com/NickoScope/AnimatedPixelClock/issues)
+- **Report a bug:** [issues](https://github.com/NickoScope/NickoScope-Matrix/issues)
 
 ## New in 2.15
 
@@ -499,7 +499,7 @@ web-style config window, live device preview, drag-and-drop layout editor and
 sensor picker.
 
 - **Windows**: download and run
-  [`pc_stats_monitor_v4.exe`](https://github.com/NickoScope/AnimatedPixelClock/releases/latest/download/pc_stats_monitor_v4.exe),
+  [`pc_stats_monitor_v4.exe`](https://github.com/NickoScope/NickoScope-Matrix/releases/latest/download/pc_stats_monitor_v4.exe),
   no Python needed. Install
   [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/releases)
   and run it as Administrator for temperature/fan/power sensors (on 0.9.5+ enable
@@ -683,7 +683,7 @@ A panel with the old one takes this firmware over WiFi and works, but has no pla
 the module's firmware. The layout itself changes only over USB: the web flasher does not
 bring uploaded effects and animations along, [tools/flash](tools/flash/README.md) does.
 
-From a [release](https://github.com/NickoScope/AnimatedPixelClock/releases/latest),
+From a [release](https://github.com/NickoScope/NickoScope-Matrix/releases/latest),
 upload `OTA_ONLY_firmware-v<version>-waveshare.bin`. Do not upload the full
 `firmware-v<version>-waveshare.bin`: it carries the bootloader and partition
 table and belongs at `0x0` over USB. Downloads can be checked against

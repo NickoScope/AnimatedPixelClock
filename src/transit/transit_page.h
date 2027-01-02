@@ -31,7 +31,7 @@ label{display:block;font-size:14px;color:var(--dim)}label>input,label>select,lab
 <form id="fM"><label>Имя латиницей<input id="name" maxlength="31" autocapitalize="off" autocorrect="off" pattern="[a-z0-9_]{2,31}"></label><label style="margin-top:10px">Lua<textarea id="text" spellcheck="false" autocapitalize="off"></textarea></label><div class="row"><button class="go">Сохранить и показать</button><label class="c"><button type="button" id="up">Загрузить .lua</button><input type="file" id="file" accept=".lua" multiple hidden></label><span class="err" id="mE" role="status"></span></div></form></section>
 </main><script>
 const $=i=>document.getElementById(i),el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e},say=(i,t)=>{$(i).textContent=t||''},btn=(t,f)=>{const b=el('button',t);b.type='button';b.onclick=f;return b};
-const nm=t=>window.LANG=='en'&&t.en||t.ru;const G='https://raw.githubusercontent.com/NickoScope/AnimatedPixelClock/main/gallery/transitions/';let L=[],more=null,busy=false;
+const nm=t=>window.LANG=='en'&&t.en||t.ru;const G='https://raw.githubusercontent.com/NickoScope/NickoScope-Matrix/main/gallery/transitions/';let L=[],more=null,busy=false;
 async function api(b){const r=await fetch('/api/transit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});let j={};try{j=await r.json()}catch(e){}if(!r.ok||!j.success)throw Error(j.error||'Панель занята, попробуйте ещё раз');return j}
 const act=(b,w='err')=>{say('err','');say('mE','');return api(b).then(j=>{take(j);say('said',j.said&&b.op?j.said:'')}).catch(e=>say(w,e.message))};
 function pic(n){const i=el('img');i.loading='lazy';i.alt='';i.src=G+'preview/'+n+'.webp';i.onerror=()=>i.remove();return i}

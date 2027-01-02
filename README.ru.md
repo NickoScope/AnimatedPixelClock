@@ -19,8 +19,8 @@ Claude вопрос с телефона, и ответ появится на п�
 дождём». На панели они движутся, здесь по одному кадру.*
 
 - **Установить из браузера:** [nickoscope.github.io/AnimatedPixelClock](https://nickoscope.github.io/AnimatedPixelClock/)
-- **Релизы:** [последний](https://github.com/NickoScope/AnimatedPixelClock/releases/latest)
-- **Сообщить об ошибке:** [issues](https://github.com/NickoScope/AnimatedPixelClock/issues)
+- **Релизы:** [последний](https://github.com/NickoScope/NickoScope-Matrix/releases/latest)
+- **Сообщить об ошибке:** [issues](https://github.com/NickoScope/NickoScope-Matrix/issues)
 
 ## Что нового в 2.15
 

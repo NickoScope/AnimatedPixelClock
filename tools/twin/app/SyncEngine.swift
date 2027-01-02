@@ -334,7 +334,7 @@
 // Settings (defaults): syncEnabled (off by default; the switch - `defaults write <bundle id> syncEnabled
 // -bool NO` from a terminal switches it too, at once, whatever window is open), panelAddress (host[:port];
 // empty: found over mDNS, and looked for again when the panel stops answering), panelMac (the panel picked
-// from the found ones), firmwareRepo (owner/name, default NickoScope/AnimatedPixelClock),
+// from the found ones), firmwareRepo (owner/name, default NickoScope/NickoScope-Matrix),
 // syncSettingsEveryS (60, at least 15).
 // For tests only: honoured only when the "panel" has a twin's MAC (02:54:57:49:*) and panelAddress names
 // it by a loopback address - 127.0.0.1 (localhost is one too, but since v2.7.9 /api/export, /api/portal
